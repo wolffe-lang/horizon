@@ -40,6 +40,21 @@ pub const KEYBOARD_SIZE: int = 48
 /// The most rectangles one request can carry.
 pub const RECTS: int = 64
 
+// "DPY1"
+const MAGIC: int = 0x31595044
+
+const HOLD: int = 1
+
+const RELEASE: int = 2
+
+const PRESENT: int = 3
+
+// The kind of the event that says our hold on the screen is over.
+const HOLD_ENDED: int = 19
+
+// A width or height past this is no screen's.
+const LARGEST: int = 32768
+
 /// The screen is held by whoever asked.
 pub const OURS: int = 1
 
@@ -90,77 +105,159 @@ pub struct Held {
 
 /// Where output `i` is asked for.
 pub fn output_at(i: int) -> int {
-    i
+    4096 + 128 * i
 }
 
 /// Where buffer `i` is asked for.
 pub fn buffer_at(i: int) -> int {
-    i
+    8192 + 64 * i
 }
 
 /// Where keyboard `n` is asked for.
 pub fn keyboard_at(n: int) -> int {
+    4096 + 64 * n
+}
+
+fn number(b: List[byte], at: int, size: int) -> int {
+    var n: int = 0
+    for i in 0..size { n = n | b[at + i] as int << 8 * i }
     n
+}
+
+// A 64-bit number, or -1 when it is too large to be meant.
+fn long(b: List[byte], at: int) -> int {
+    if b[at + 7] as int > 0 then -1 else number(b, at, 8)
+}
+
+// Letters up to the first zero; what is not plain ASCII becomes "?".
+fn letters(b: List[byte], at: int, most: int) -> str {
+    var clean = List[byte]()
+    for i in at..at + most {
+        let c = b[i] as int
+        if c == 0 { break }
+        (mut clean).push(if c < 32 || c > 126 then 63 as byte else b[i])
+    }
+    (str_from_utf8(clean) else "").trim()
 }
 
 /// The display's first answer. `bad_answer` when it speaks another version
 /// or says what cannot be: then this program and the kernel do not belong
 /// together.
 pub fn display(b: List[byte]) -> Display ! {bad_answer} {
-    if b.len == 0 then return bad_answer
-    Display { outputs: 0, buffers: 0, state: 0, generation: 0 }
+    if b.len != INFO_SIZE || number(b, 4, 4) != 1 then return bad_answer
+    let d = Display {
+        outputs: number(b, 12, 4),
+        buffers: number(b, 16, 4),
+        state: number(b, 20, 4),
+        generation: long(b, 24),
+    }
+    if d.outputs > 32 || d.buffers > 64 || d.state > 2 || d.generation < 0 then return bad_answer
+    d
 }
 
 /// Output `i`.
 pub fn output(b: List[byte], i: int) -> Output ! {bad_answer} {
-    if b.len == i then return bad_answer
-    Output {
-        connected: false,
-        w: 0,
-        h: 0,
-        refresh: 0,
-        mm_w: 0,
-        mm_h: 0,
-        buffer: 0,
-        maker: "",
-        model: "",
+    if b.len != OUTPUT_SIZE || number(b, 4, 4) != i then return bad_answer
+    let o = Output {
+        connected: number(b, 8, 4) != 0,
+        w: number(b, 12, 4),
+        h: number(b, 16, 4),
+        refresh: number(b, 20, 4),
+        mm_w: number(b, 24, 4),
+        mm_h: number(b, 28, 4),
+        buffer: number(b, 32, 4),
+        maker: letters(b, 44, 4),
+        model: letters(b, 48, 16),
     }
+    if o.connected && (o.w < 1 || o.h < 1 || o.w > LARGEST || o.h > LARGEST) then return bad_answer
+    o
 }
 
 /// Buffer `i`: pixels of 32 bits with eight for each colour, in rows that
 /// fit in its bytes. Anything else is `bad_answer`, for we would write
 /// outside it or draw nonsense.
 pub fn buffer(b: List[byte], i: int) -> Buffer ! {bad_answer} {
-    if b.len == i then return bad_answer
-    Buffer { w: 0, h: 0, stride: 0, bytes: 0, offset: 0, red: 0, green: 0, blue: 0 }
+    if b.len != BUFFER_SIZE || number(b, 4, 4) != i then return bad_answer
+    let f = Buffer {
+        w: number(b, 8, 4),
+        h: number(b, 12, 4),
+        stride: number(b, 16, 4),
+        bytes: long(b, 24),
+        offset: long(b, 32),
+        red: b[41] as int,
+        green: b[43] as int,
+        blue: b[45] as int,
+    }
+    if f.w < 1 || f.h < 1 || f.w > LARGEST || f.h > LARGEST then return bad_answer
+    if f.stride < f.w * 4 || f.stride % 4 != 0 || f.bytes < f.stride * f.h || f.offset < 0 {
+        return bad_answer
+    }
+    // Its bits a pixel, and those of each colour.
+    if b[40] as int != 32 || b[42] as int != 8 || b[44] as int != 8 || b[46] as int != 8 {
+        return bad_answer
+    }
+    var used: int = 0
+    for shift in [f.red, f.green, f.blue] {
+        if shift % 8 != 0 || shift > 24 then return bad_answer
+        used = used | 1 << shift / 8
+    }
+    // Two colours in one place leave a bit unset.
+    if used != 7 && used != 11 && used != 13 && used != 14 {
+        return bad_answer
+    }
+    f
 }
 
 /// What is down on keyboard `n`.
 pub fn held(b: List[byte], n: int) -> Held ! {bad_answer} {
-    if b.len == n then return bad_answer
-    Held { sequence: 0, keys: List[int]() }
+    if b.len != KEYBOARD_SIZE || number(b, 4, 2) != n then return bad_answer
+    var down = List[int]()
+    for usage in 0..256 {
+        if b[16 + usage / 8] as int >> usage % 8 & 1 == 1 then (mut down).push(usage)
+    }
+    Held { sequence: number(b, 8, 4), keys: down }
 }
 
 /// Whether one of the display's events, in whole records of 32 bytes, says
 /// that our hold is over. Kinds we do not know are passed by.
 pub fn is_over(events: List[byte]) -> bool {
-    events.len == 0
+    for i in 0..events.len / 32 {
+        if events[i * 32 + 14] as int == HOLD_ENDED then return true
+    }
+    false
+}
+
+fn put(mut b: List[byte], n: int, size: int) {
+    for i in 0..size { (mut b).push((n >> 8 * i & 255) as byte) }
+}
+
+fn head(what: int, screen: int, output: int, count: int, cookie: int) -> List[byte] {
+    var b = List[byte]()
+    for n in [MAGIC, what, screen, output, count, 0] { put(mut b, n, 4) }
+    put(mut b, cookie, 8)
+    b
 }
 
 /// Ask for the screen and the user's hands.
 pub fn hold() -> List[byte] {
-    List[byte]()
+    head(HOLD, 0, 0, 0, 0)
 }
 
 /// Give them back.
 pub fn release() -> List[byte] {
-    List[byte]()
+    head(RELEASE, 0, 0, 0, 0)
 }
 
 /// Say which parts of a buffer were written. With more than a request can
 /// carry, the smallest rectangle around them all goes instead. There must
 /// be one at least, and none is empty.
 pub fn present(screen: int, output: int, cookie: int, parts: zone.Zone) -> List[byte] {
-    if screen + output + cookie + parts.rects.len < 0 then return hold()
-    List[byte]()
+    if parts.rects.len > RECTS {
+        return present(screen, output, cookie, zone.Zone { rects: [zone.bounds(parts)] })
+    }
+    var b = head(PRESENT, screen, output, parts.rects.len, cookie)
+    for r in parts.rects {
+        for n in [r.x, r.y, r.w, r.h] { put(mut b, n, 4) }
+    }
+    b
 }
