@@ -1,4 +1,5 @@
 """Every row of hzgen. Run by tools/test."""
+import atexit
 import hashlib
 import importlib.util
 import os
@@ -911,18 +912,21 @@ def _():
         need(os.path.getsize(short) == 100, "a file of the wrong size was changed")
 
 
-class Desktop(Wired):
+class Desktop:
     """The real server without a screen, as a process of its own, and tests/wire/window.lu with the client's own files."""
 
+    program = None
+
     def __init__(self):
-        super().__init__()
-        self.program = built(self.path, "window", *(["--release"] if "--release" in sys.argv else []))
+        if not Desktop.program:
+            tree = Wired()
+            atexit.register(shutil.rmtree, tree.path)
+            Desktop.program = built(tree.path, "window", *(["--release"] if "--release" in sys.argv else []))
         server = os.path.join(os.path.dirname(HZGEN), "horizon-headless")
         need(os.path.exists(server), "there is no horizon-headless: run tools/server-build")
         self.dir = tempfile.mkdtemp(prefix="hz", dir="/tmp")
         self.at = os.path.join(self.dir, "display-1")
-        self.said = open(os.path.join(self.path, "said"), "w+")
-        self.server = subprocess.Popen([server, self.dir], stdin=subprocess.DEVNULL, stdout=self.said, stderr=self.said, env={"PATH": "/usr/bin:/bin"})
+        self.server = subprocess.Popen([server, self.dir], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin"})
         self.running = [self.server]
 
     def __enter__(self):
@@ -937,9 +941,7 @@ class Desktop(Wired):
             if p.poll() is None:
                 p.kill()
             p.wait()
-        self.said.close()
         shutil.rmtree(self.dir)
-        shutil.rmtree(self.path)
 
     def start(self, *args):
         p = subprocess.Popen([self.program, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

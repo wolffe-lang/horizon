@@ -3,13 +3,320 @@
 // A small real program, for the rows that run it against the real server: a window with two pictures in shared memory.
 // The first argument says what it does. It prints what it reached, never in an order that the server may choose.
 use app
+use std.fs
 
-fn main() -> int {
+/// A window, and what the server has said about it.
+struct Desk {
+    k: app.Connection,
+    surface: app.SurfaceId,
+    window: app.WindowId,
+    width: int,
+    height: int,
+    serial: u64,
+    sized: bool,
+    frames: int,
+    synced: bool,
+    /// Every pool that came, by its id, and the ids of those that did not.
+    pools: List[int],
+    places: List[app.Memory],
+    refused: List[int],
+    released: List[int],
+}
+
+/// Waits for one event. False when the server is gone.
+fn turn(mut d: Desk) -> bool {
+    let e = app.next_event(mut d.k) else return false
+    if e.kind == app.SURFACE_CONFIGURE {
+        let m = app.as_surface_configure(e) else return false
+        d.serial = m.serial
+        d.width = if m.width > 0 then m.width else 320
+        d.height = if m.height > 0 then m.height else 200
+        d.sized = true
+    }
+    if e.kind == app.SURFACE_FRAME { d.frames += 1 }
+    if e.kind == app.LINK_SYNCED { d.synced = true }
+    if e.kind == app.BUFFER_RELEASE { (mut d.released).push(e.object) }
+    if e.kind == app.POOL_READY {
+        let m = app.as_pool_ready(e) else return false
+        (mut d.pools).push(e.object)
+        (mut d.places).push(m.memory)
+    }
+    if e.kind == app.POOL_REFUSED { (mut d.refused).push(e.object) }
+    if e.kind == app.LINK_FAULT {
+        let m = app.as_link_fault(e) else return false
+        let whose = if m.object_ == d.surface.id then "the surface" else "{m.object_}"
+        print("fault {m.code} on {whose}: {m.text}")
+    }
+    true
+}
+
+/// Connects, or ends the program.
+fn begin() -> Desk ! {unconnected} {
     let k = app.connect("window", ["core"]) else |e| {
         print("no connection: {e}")
-        return 1
+        return unconnected
     }
     print("connected")
-    app.close(take k)
+    Desk {
+        k: k,
+        surface: app.SurfaceId { id: 0 },
+        window: app.WindowId { id: 0 },
+        width: 0,
+        height: 0,
+        serial: 0,
+        sized: false,
+        frames: 0,
+        synced: false,
+        pools: List[int](),
+        places: List[app.Memory](),
+        refused: List[int](),
+        released: List[int](),
+    }
+}
+
+/// Opens a window and waits for its size.
+fn open_window(mut d: Desk) -> bool {
+    let desk = app.root_desk(d.k.client)
+    d.surface = app.desk_make_surface(mut d.k.client, desk)
+    d.window = app.desk_make_window(mut d.k.client, desk, d.surface)
+    app.window_title(mut d.k.client, d.window, "Two pictures")
+    app.window_app_id(mut d.k.client, d.window, "org.example.window")
+    app.window_open(mut d.k.client, d.window)
+    while !d.sized {
+        if !turn(mut d) then return false
+    }
+    print("sized")
+    true
+}
+
+/// Two pictures in one pool.
+struct Pictures {
+    file: app.SharedFile,
+    images: List[app.Image],
+    buffers: List[app.BufferId],
+    pixels: List[u32],
+}
+
+/// Asks for a pool, waits for it, and draws both pictures.
+fn draw(mut d: Desk) -> Pictures ! {undrawn} {
+    let desk = app.root_desk(d.k.client)
+    let stride = d.width * 4
+    // A picture begins at a multiple of 64 bytes.
+    let size = (stride * d.height + 63) / 64 * 64
+    let bytes = (size * 2 + 4095) / 4096 * 4096
+    let pool = app.desk_make_pool(mut d.k.client, desk, bytes)
+    while d.places.len == 0 {
+        if d.refused.len > 0 || !turn(mut d) then return undrawn
+    }
+    var file = app.open_memory(d.places[0], bytes) else |e| {
+        print("memory: {e}")
+        return undrawn
+    }
+    app.pool_opened(mut d.k.client, pool)
+    print("memory")
+    var pixels = List[u32]()
+    for y in 0..d.height {
+        for x in 0..d.width { (mut pixels).push((4278190080 + x % 256 * 65536 + y % 256) as u32) }
+    }
+    var images = List[app.Image]()
+    var buffers = List[app.BufferId]()
+    for i in 0..2 {
+        let at = i * size
+        let image = app.Image { offset: at, stride: stride, width: d.width, height: d.height }
+        app.write_pixels(mut file, image, pixels, 0, 0, d.width, d.height) else |e| {
+            print("pixels: {e}")
+            return undrawn
+        }
+        let b = app.pool_make_buffer(
+            mut d.k.client,
+            pool,
+            at,
+            d.width,
+            d.height,
+            stride,
+            app.FORMAT_BGRX,
+        )
+        (mut images).push(image)
+        (mut buffers).push(b)
+    }
+    Pictures { file: file, images: images, buffers: buffers, pixels: pixels }
+}
+
+/// Shows a picture, of which `rows` rows changed, and waits until the server asks for the next.
+fn show(mut d: Desk, p: Pictures, which: int, rows: int) -> bool {
+    if d.sized {
+        app.surface_accept(mut d.k.client, d.surface, d.serial)
+        d.sized = false
+    }
+    app.surface_attach(mut d.k.client, d.surface, p.buffers[which])
+    app.surface_damage(
+        mut d.k.client,
+        d.surface,
+        [app.Rect { x: 0, y: 0, width: d.width, height: rows }],
+    )
+    app.surface_want_frame(mut d.k.client, d.surface)
+    app.surface_commit(mut d.k.client, d.surface)
+    let before = d.frames
+    while d.frames == before {
+        if !turn(mut d) then return false
+    }
+    true
+}
+
+/// Ends the window and waits until the server has done it.
+fn finish(mut d: Desk) -> bool {
+    app.window_end(mut d.k.client, d.window)
+    app.surface_end(mut d.k.client, d.surface)
+    d.synced = false
+    app.link_sync(mut d.k.client, 1)
+    while !d.synced {
+        if !turn(mut d) then return false
+    }
+    print("ended")
+    true
+}
+
+fn gone() -> int {
+    print("the server is gone")
     0
+}
+
+fn life() -> int {
+    var d = begin() else return 1
+    if !open_window(mut d) then return gone()
+    var p = draw(mut d) else return 1
+    if !show(mut d, p, 0, d.height) then return gone()
+    print("first frame")
+    if !show(mut d, p, 1, d.height) then return gone()
+    print("second frame")
+    // The first is free once the second is shown, and only a free one may be written to.
+    while !d.released.any(fn(id: int) { id == p.buffers[0].id }) {
+        if !turn(mut d) then return gone()
+    }
+    print("first picture released")
+    var which = 0
+    for _ in 0..100 {
+        d.released = List[int]()
+        app.write_pixels(mut p.file, p.images[which], p.pixels, 0, 0, d.width, 1) else return 1
+        if !show(mut d, p, which, 1) then return gone()
+        let other = 1 - which
+        while !d.released.any(fn(id: int) { id == p.buffers[other].id }) {
+            if !turn(mut d) then return gone()
+        }
+        which = other
+    }
+    print("100 frames more")
+    if !finish(mut d) then return gone()
+    app.close_memory(take p.file)
+    app.close(take d.k)
+    0
+}
+
+/// Shows its window until its standard input ends, or the server does.
+fn hold() -> int {
+    var d = begin() else return 1
+    if !open_window(mut d) then return gone()
+    let p = draw(mut d) else return 1
+    if !show(mut d, p, 0, d.height) then return gone()
+    print("first frame")
+    print("holding")
+    loop {
+        app.write_ready(mut d.k)
+        let (ready, _) = os_wait_ready([app.socket(d.k), 0], 0, -1) else return 1
+        for i in 0..ready.len / 2 {
+            if ready[i * 2] == 0 {
+                app.read_ready(mut d.k)
+            } else {
+                let _ = fs_read_chunk(0, 100) else |_| List[byte]()
+                if !finish(mut d) then return gone()
+                return 0
+            }
+        }
+        loop {
+            let e = app.next(mut d.k.client)
+            if e.kind == app.NOTHING || e.kind == app.BROKEN { break }
+        }
+        if !app.is_open(d.k) then return gone()
+    }
+}
+
+/// Asks for a pool as large as the server gives, and then whether everything before that is processed.
+fn large() -> int {
+    var d = begin() else return 1
+    if !open_window(mut d) then return gone()
+    let p = draw(mut d) else return 1
+    if !show(mut d, p, 0, d.height) then return gone()
+    print("first frame")
+    let bytes: int = 268435456 - 16777216
+    let desk = app.root_desk(d.k.client)
+    let pool = app.desk_make_pool(mut d.k.client, desk, bytes)
+    app.link_sync(mut d.k.client, 7)
+    while !d.synced {
+        if !turn(mut d) then return gone()
+    }
+    if d.pools.len == 1 { print("synced before the large pool") }
+    while d.pools.len == 1 {
+        if d.refused.len > 0 {
+            print("no large pool")
+            return 1
+        }
+        if !turn(mut d) then return gone()
+    }
+    // It has a name until this program says that it opened it.
+    var f = fs.open(d.places[1].path) else return 1
+    var left = bytes
+    var zeros = true
+    while left > 0 {
+        let some = fs.read_chunk(mut f, 1048576) else return 1
+        if some.len == 0 { break }
+        if some.any(fn(b: byte) { b as int != 0 }) { zeros = false }
+        left -= some.len
+    }
+    if zeros && left == 0 { print("the large pool is all zeros") }
+    fs.close(take f) else |_| {}
+    app.pool_opened(mut d.k.client, pool)
+    if !finish(mut d) then return gone()
+    0
+}
+
+/// Asks for one pool more than a client may have.
+fn pools() -> int {
+    var d = begin() else return 1
+    let desk = app.root_desk(d.k.client)
+    for _ in 0..17 { let _ = app.desk_make_pool(mut d.k.client, desk, 4096) }
+    while d.pools.len + d.refused.len < 17 {
+        if !turn(mut d) then return gone()
+    }
+    print("{d.pools.len} pools given")
+    print("{d.refused.len} refused")
+    app.link_sync(mut d.k.client, 1)
+    while !d.synced {
+        if !turn(mut d) then return gone()
+    }
+    print("still connected")
+    app.close(take d.k)
+    print("ended")
+    0
+}
+
+/// Ends the surface under its window, which the rules forbid.
+fn fault() -> int {
+    var d = begin() else return 1
+    if !open_window(mut d) then return gone()
+    app.surface_end(mut d.k.client, d.surface)
+    while turn(mut d) {}
+    print("closed")
+    0
+}
+
+fn main() -> int {
+    let args = env_args()
+    match if args.len > 0 then args[0] else "" {
+        "life" => life(),
+        "hold" => hold(),
+        "large" => large(),
+        "pools" => pools(),
+        "fault" => fault(),
+        _ => 2,
+    }
 }
