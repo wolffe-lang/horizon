@@ -64,10 +64,124 @@ pub fn floating(area: zone.Rect) -> Floating {
 
 /// The window's place in the list from the back, or -1.
 pub fn find(f: Floating, window: int) -> int {
-    -2
+    for i in 0..f.spots.len {
+        if f.spots[i].window == window then return i
+    }
+    -1
+}
+
+fn least(a: int, b: int) -> int {
+    if a < b then a else b
+}
+
+fn most(a: int, b: int) -> int {
+    if a > b then a else b
+}
+
+fn within(size: int, low: int, high: int) -> int {
+    let capped = if high > 0 then least(size, high) else size
+    most(capped, low)
+}
+
+fn open(mut f: Floating, window: int, w: int, h: int) {
+    let room_x = most(f.area.w - w, 0)
+    let room_y = most(f.area.h - h, 0)
+    // From the middle to the corner, then from the middle again.
+    let turns = least(room_x - room_x / 2, room_y - room_y / 2) / STEP + 1
+    let slide = f.opened % turns * STEP
+    let frame = zone.rect(f.area.x + room_x / 2 + slide, f.area.y + room_y / 2 + slide, w, h)
+    (mut f.spots).push(Spot { window: window, frame: frame })
+    f.opened += 1
+}
+
+// Take the window at i out, keeping the order of the others.
+fn remove(mut f: Floating, i: int) -> Spot {
+    let gone = copy f.spots[i]
+    for j in i + 1..f.spots.len { f.spots[j - 1] = copy f.spots[j] }
+    (mut f.spots).pop() else gone
+}
+
+fn raise(mut f: Floating, i: int) {
+    let spot = copy f.spots[i]
+    let _last = remove(mut f, i)
+    (mut f.spots).push(spot)
+}
+
+fn place(mut f: Floating, window: int, frame: zone.Rect) {
+    let i = find(f, window)
+    if i >= 0 { f.spots[i] = Spot { window: window, frame: copy frame } }
+}
+
+// Where a range has to begin so that a grip of it stays inside.
+fn gripped(at: int, size: int, start: int, room: int) -> int {
+    most(least(at, start + room - GRIP), start + GRIP - size)
 }
 
 /// Apply one event. Events about windows that are not here do nothing.
 pub fn step(mut f: Floating, e: Event) {
-    f.opened = 99
+    match e {
+        Event.Opened(window, low_w, low_h, high_w, high_h) => {
+            if find(f, window) < 0 {
+                open(
+                    mut f,
+                    window,
+                    within(f.area.w * 2 / 3, low_w, high_w),
+                    within(f.area.h * 2 / 3, low_h, high_h),
+                )
+            }
+        },
+        Event.Closed(window) => {
+            let i = find(f, window)
+            if i >= 0 {
+                let _gone = remove(mut f, i)
+                if f.dragged == window { f.dragged = 0 }
+            }
+        },
+        Event.Raised(window) => {
+            let i = find(f, window)
+            if i >= 0 then raise(mut f, i)
+        },
+        Event.Sized(window, w, h) => {
+            let i = find(f, window)
+            if i >= 0 then place(mut f, window, zone.rect(f.spots[i].frame.x, f.spots[i].frame.y, w, h))
+        },
+        Event.DragBegan(window, x, y) => {
+            let i = find(f, window)
+            if i >= 0 {
+                f.dragged = window
+                f.home = copy f.spots[i].frame
+                f.from_x = x - f.home.x
+                f.from_y = y - f.home.y
+                raise(mut f, i)
+            }
+        },
+        Event.DragMoved(x, y) => {
+            let i = find(f, f.dragged)
+            if i >= 0 {
+                let now = copy f.spots[i].frame
+                place(mut f, f.dragged, zone.rect(x - f.from_x, y - f.from_y, now.w, now.h))
+            }
+        },
+        Event.DragEnded => { f.dragged = 0 },
+        Event.DragCancelled => {
+            let i = find(f, f.dragged)
+            if i >= 0 {
+                let now = copy f.spots[i].frame
+                place(mut f, f.dragged, zone.rect(f.home.x, f.home.y, now.w, now.h))
+            }
+            f.dragged = 0
+        },
+        Event.AreaChanged(area) => {
+            f.area = copy area
+            for i in 0..f.spots.len {
+                let now = copy f.spots[i].frame
+                let x = gripped(now.x, now.w, area.x, area.w)
+                let y = gripped(now.y, now.h, area.y, area.h)
+                f.spots[i] = Spot {
+                    window: f.spots[i].window,
+                    frame: zone.rect(x, y, now.w, now.h),
+                }
+            }
+        },
+    }
 }
