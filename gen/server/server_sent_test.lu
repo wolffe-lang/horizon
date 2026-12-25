@@ -110,6 +110,7 @@ fn at_work(object: int, interface: int, state: int) -> Server {
 
 fn left(s: Server, object: int, state: int, gone: bool) -> str {
     if state_of(s, object) != state then return "state {state_of(s, object)}, not {state}"
+    if unwritten(s).event != "" then return "remembered: {unwritten(s).why}"
     if (s.gone[object] else false) != gone then "the object is there or gone" else ""
 }
 

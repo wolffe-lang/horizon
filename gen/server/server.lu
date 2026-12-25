@@ -1940,7 +1940,7 @@ fn pull_enum_refusal(mut c: Cursor) -> int {
 }
 
 fn put_enum_refusal(mut w: Writer, n: int) {
-    if !is_refusal(n) { w.bad = true }
+    if !is_refusal(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -1990,7 +1990,7 @@ fn pull_enum_farewell(mut c: Cursor) -> int {
 }
 
 fn put_enum_farewell(mut w: Writer, n: int) {
-    if !is_farewell(n) { w.bad = true }
+    if !is_farewell(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2008,7 +2008,7 @@ fn pull_enum_pool_problem(mut c: Cursor) -> int {
 }
 
 fn put_enum_pool_problem(mut w: Writer, n: int) {
-    if !is_pool_problem(n) { w.bad = true }
+    if !is_pool_problem(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2026,7 +2026,7 @@ fn pull_enum_format(mut c: Cursor) -> int {
 }
 
 fn put_enum_format(mut w: Writer, n: int) {
-    if !is_format(n) { w.bad = true }
+    if !is_format(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2068,7 +2068,7 @@ fn pull_enum_wanted_state(mut c: Cursor) -> int {
 }
 
 fn put_enum_wanted_state(mut w: Writer, n: int) {
-    if !is_wanted_state(n) { w.bad = true }
+    if !is_wanted_state(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2086,7 +2086,7 @@ fn pull_enum_popup_kind(mut c: Cursor) -> int {
 }
 
 fn put_enum_popup_kind(mut w: Writer, n: int) {
-    if !is_popup_kind(n) { w.bad = true }
+    if !is_popup_kind(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2104,7 +2104,7 @@ fn pull_enum_side(mut c: Cursor) -> int {
 }
 
 fn put_enum_side(mut w: Writer, n: int) {
-    if !is_side(n) { w.bad = true }
+    if !is_side(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2122,7 +2122,7 @@ fn pull_enum_align(mut c: Cursor) -> int {
 }
 
 fn put_enum_align(mut w: Writer, n: int) {
-    if !is_align(n) { w.bad = true }
+    if !is_align(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2168,7 +2168,7 @@ fn pull_enum_button(mut c: Cursor) -> int {
 }
 
 fn put_enum_button(mut w: Writer, n: int) {
-    if !is_button(n) { w.bad = true }
+    if !is_button(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2186,7 +2186,7 @@ fn pull_enum_press(mut c: Cursor) -> int {
 }
 
 fn put_enum_press(mut w: Writer, n: int) {
-    if !is_press(n) { w.bad = true }
+    if !is_press(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2204,7 +2204,7 @@ fn pull_enum_scroll_kind(mut c: Cursor) -> int {
 }
 
 fn put_enum_scroll_kind(mut w: Writer, n: int) {
-    if !is_scroll_kind(n) { w.bad = true }
+    if !is_scroll_kind(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2222,7 +2222,7 @@ fn pull_enum_shape(mut c: Cursor) -> int {
 }
 
 fn put_enum_shape(mut w: Writer, n: int) {
-    if !is_shape(n) { w.bad = true }
+    if !is_shape(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2240,7 +2240,7 @@ fn pull_enum_item_kind(mut c: Cursor) -> int {
 }
 
 fn put_enum_item_kind(mut w: Writer, n: int) {
-    if !is_item_kind(n) { w.bad = true }
+    if !is_item_kind(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2266,7 +2266,7 @@ fn pull_enum_item_role(mut c: Cursor) -> int {
 }
 
 fn put_enum_item_role(mut w: Writer, n: int) {
-    if !is_item_role(n) { w.bad = true }
+    if !is_item_role(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2310,7 +2310,7 @@ fn pull_enum_weight(mut c: Cursor) -> int {
 }
 
 fn put_enum_weight(mut w: Writer, n: int) {
-    if !is_weight(n) { w.bad = true }
+    if !is_weight(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2340,7 +2340,7 @@ fn pull_enum_closing(mut c: Cursor) -> int {
 }
 
 fn put_enum_closing(mut w: Writer, n: int) {
-    if !is_closing(n) { w.bad = true }
+    if !is_closing(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2358,7 +2358,7 @@ fn pull_enum_direction(mut c: Cursor) -> int {
 }
 
 fn put_enum_direction(mut w: Writer, n: int) {
-    if !is_direction(n) { w.bad = true }
+    if !is_direction(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2376,7 +2376,7 @@ fn pull_enum_switch(mut c: Cursor) -> int {
 }
 
 fn put_enum_switch(mut w: Writer, n: int) {
-    if !is_switch(n) { w.bad = true }
+    if !is_switch(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2394,7 +2394,7 @@ fn pull_enum_mode(mut c: Cursor) -> int {
 }
 
 fn put_enum_mode(mut w: Writer, n: int) {
-    if !is_mode(n) { w.bad = true }
+    if !is_mode(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2412,7 +2412,7 @@ fn pull_enum_stacking(mut c: Cursor) -> int {
 }
 
 fn put_enum_stacking(mut w: Writer, n: int) {
-    if !is_stacking(n) { w.bad = true }
+    if !is_stacking(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2430,7 +2430,7 @@ fn pull_enum_outcome(mut c: Cursor) -> int {
 }
 
 fn put_enum_outcome(mut w: Writer, n: int) {
-    if !is_outcome(n) { w.bad = true }
+    if !is_outcome(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2448,7 +2448,7 @@ fn pull_enum_cause(mut c: Cursor) -> int {
 }
 
 fn put_enum_cause(mut w: Writer, n: int) {
-    if !is_cause(n) { w.bad = true }
+    if !is_cause(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2526,7 +2526,7 @@ fn pull_enum_layer(mut c: Cursor) -> int {
 }
 
 fn put_enum_layer(mut w: Writer, n: int) {
-    if !is_layer(n) { w.bad = true }
+    if !is_layer(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2544,7 +2544,7 @@ fn pull_enum_edge(mut c: Cursor) -> int {
 }
 
 fn put_enum_edge(mut w: Writer, n: int) {
-    if !is_edge(n) { w.bad = true }
+    if !is_edge(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2562,7 +2562,7 @@ fn pull_enum_keyboard_use(mut c: Cursor) -> int {
 }
 
 fn put_enum_keyboard_use(mut w: Writer, n: int) {
-    if !is_keyboard_use(n) { w.bad = true }
+    if !is_keyboard_use(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2604,7 +2604,7 @@ fn pull_enum_source(mut c: Cursor) -> int {
 }
 
 fn put_enum_source(mut w: Writer, n: int) {
-    if !is_source(n) { w.bad = true }
+    if !is_source(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -3927,6 +3927,73 @@ fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
     }
 }
 
+/// An event's name, for messages to people.
+fn event_name(kind: int) -> str {
+    match kind {
+        5 => "link.group",
+        6 => "link.group_refused",
+        7 => "link.ready",
+        8 => "link.synced",
+        9 => "link.ping",
+        10 => "link.fault",
+        11 => "link.goodbye",
+        16 => "desk.output",
+        17 => "desk.seat",
+        18 => "desk.limits",
+        19 => "output.gone",
+        20 => "output.info",
+        24 => "pool.ready",
+        25 => "pool.refused",
+        27 => "buffer.release",
+        36 => "surface.configure",
+        37 => "surface.frame",
+        47 => "window.close_wanted",
+        50 => "popup.placed",
+        51 => "popup.dismissed",
+        52 => "seat.gone",
+        53 => "seat.pointer",
+        54 => "seat.keyboard",
+        55 => "pointer.gone",
+        58 => "pointer.enter",
+        59 => "pointer.leave",
+        60 => "pointer.motion",
+        61 => "pointer.button",
+        62 => "pointer.scroll",
+        63 => "keyboard.gone",
+        64 => "keyboard.enter",
+        65 => "keyboard.leave",
+        66 => "keyboard.key",
+        67 => "keyboard.text",
+        68 => "keyboard.modifiers",
+        74 => "menu.chosen",
+        75 => "menu.opening",
+        79 => "notice.acted",
+        80 => "notice.closed",
+        84 => "control.ran",
+        85 => "control.watching",
+        86 => "control.window",
+        87 => "control.window_closed",
+        88 => "control.titled",
+        89 => "control.focused",
+        90 => "control.workspace",
+        91 => "control.output",
+        92 => "control.output_gone",
+        131 => "shell.show_wanted",
+        132 => "shell.menu",
+        133 => "shell.menu_items",
+        134 => "shell.menu_removed",
+        135 => "shell.menu_ready",
+        136 => "shell.notice",
+        137 => "shell.notice_gone",
+        138 => "shell.approval_wanted",
+        139 => "shell.approval_over",
+        140 => "shell.replaced",
+        145 => "panel.close_wanted",
+        146 => "panel.closed",
+        _ => "nothing",
+    }
+}
+
 /// A group was given; root is its first object. The answer is false if it could not be sent.
 pub fn send_link_group(mut s: Server, object: int, name: str, version: int, root: int) -> bool {
     if !may_send(s, object, LINK, 0) then return false
@@ -4826,9 +4893,22 @@ struct Writer {
     taken: int,
     start: int,
     sequence: int,
+    /// Whether the message being written cannot be sent, and which rule it breaks, with that rule's numbers. Only
+    /// numbers are kept here: a server may work in a region that is gone after each turn.
     bad: bool,
+    rule: int,
+    rule_a: int,
+    rule_b: int,
+    rule_c: int,
     last_object: int,
     last_kind: int,
+    /// The first message that could not be written, since the start or since it was cleared; its kind is 0 for none.
+    lost_kind: int,
+    lost_object: int,
+    lost_rule: int,
+    lost_a: int,
+    lost_b: int,
+    lost_c: int,
 }
 
 fn writer() -> Writer {
@@ -4840,9 +4920,45 @@ fn writer() -> Writer {
         start: 0,
         sequence: 1,
         bad: false,
+        rule: 0,
+        rule_a: 0,
+        rule_b: 0,
+        rule_c: 0,
         last_object: 0,
         last_kind: 0,
+        lost_kind: 0,
+        lost_object: 0,
+        lost_rule: 0,
+        lost_a: 0,
+        lost_b: 0,
+        lost_c: 0,
     }
+}
+
+const RULE_RANGE: int = 1
+
+const RULE_FLAGS: int = 2
+
+const RULE_VALUE: int = 3
+
+const RULE_LONG: int = 4
+
+const RULE_ZERO: int = 5
+
+const RULE_COUNT: int = 6
+
+const RULE_NO_OBJECT: int = 7
+
+const RULE_LARGE: int = 8
+
+/// The message being written breaks a rule. The first one counts.
+fn spoil(mut w: Writer, rule: int, a: int, b: int, c: int) {
+    if w.bad then return
+    w.bad = true
+    w.rule = rule
+    w.rule_a = a
+    w.rule_b = b
+    w.rule_c = c
 }
 
 fn put_byte(mut w: Writer, n: int) {
@@ -4874,7 +4990,7 @@ fn put_raw(mut w: Writer, n: int) {
 
 fn put_i32(mut w: Writer, n: int, low: int, high: int) {
     if n < low || n > high {
-        w.bad = true
+        spoil(mut w, RULE_RANGE, n, low, high)
         return
     }
     put_raw(mut w, n)
@@ -4886,7 +5002,7 @@ fn put_u32(mut w: Writer, n: int, low: int, high: int) {
 
 fn put_wide(mut w: Writer, n: int, low: int, high: int) {
     if n < low || n > high {
-        w.bad = true
+        spoil(mut w, RULE_RANGE, n, low, high)
         return
     }
     put_pad(mut w, 8)
@@ -4904,7 +5020,7 @@ fn put_u64(mut w: Writer, n: u64) {
 
 fn put_flags(mut w: Writer, n: int, known: int) {
     if n < 0 || n & !known != 0 {
-        w.bad = true
+        spoil(mut w, RULE_FLAGS, n, 0, 0)
         return
     }
     put_raw(mut w, n)
@@ -4912,7 +5028,7 @@ fn put_flags(mut w: Writer, n: int, known: int) {
 
 fn put_run(mut w: Writer, run: List[byte], most: int) {
     if run.len > most {
-        w.bad = true
+        spoil(mut w, RULE_LONG, run.len, most, 0)
         return
     }
     put_raw(mut w, run.len)
@@ -4924,7 +5040,7 @@ fn put_run(mut w: Writer, run: List[byte], most: int) {
 
 fn put_string(mut w: Writer, s: str, most: int) {
     for b in s.bytes() {
-        if b as int == 0 { w.bad = true }
+        if b as int == 0 { spoil(mut w, RULE_ZERO, 0, 0, 0) }
     }
     put_run(mut w, s.bytes(), most)
 }
@@ -4935,11 +5051,12 @@ fn put_memory(mut w: Writer, m: Memory) {
 }
 
 fn put_count(mut w: Writer, n: int, most: int) {
+    if n > most { spoil(mut w, RULE_COUNT, n, most, 0) }
     put_u32(mut w, n, 0, most)
 }
 
 fn put_id(mut w: Writer, id: int, optional: bool) {
-    if id == 0 && !optional { w.bad = true }
+    if id == 0 && !optional { spoil(mut w, RULE_NO_OBJECT, 0, 0, 0) }
     put_u32(mut w, id, 0, 4294967295)
 }
 
@@ -4960,11 +5077,20 @@ fn drop_to(mut w: Writer, len: int) {
     }
 }
 
-/// Closes a message. One that would break a rule is taken back, and the answer is false.
+/// Closes a message. One that would break a rule is taken back and remembered, and the answer is false.
 fn end_message(mut w: Writer, object: int, kind: int) -> bool {
     put_pad(mut w, 8)
     let size = w.size - w.start
-    if w.bad || size > LARGEST {
+    if size > LARGEST { spoil(mut w, RULE_LARGE, size, LARGEST, 0) }
+    if w.bad {
+        if w.lost_kind == 0 {
+            w.lost_kind = kind
+            w.lost_object = object
+            w.lost_rule = w.rule
+            w.lost_a = w.rule_a
+            w.lost_b = w.rule_b
+            w.lost_c = w.rule_c
+        }
         drop_to(mut w, w.start)
         return false
     }
@@ -5114,6 +5240,47 @@ pub fn waiting(s: Server) -> int {
 /// Says that the first `n` bytes of `output` were sent.
 pub fn taken(mut s: Server, n: int) {
     written(mut s.out, n)
+}
+
+/// An event that broke a rule of its description, so that nothing was sent.
+pub struct Unwritten {
+    /// Its name, such as "pool.ready", or "" for none.
+    event: str,
+    object: int,
+    why: str,
+}
+
+/// The rule that the first event that could not be written broke.
+fn reason(w: Writer) -> str {
+    let rule = w.lost_rule
+    if rule == RULE_RANGE then return "{w.lost_a} is not in {w.lost_b} to {w.lost_c}"
+    if rule == RULE_FLAGS then return "{w.lost_a} has unknown flags"
+    if rule == RULE_VALUE then return "{w.lost_a} is not a declared value"
+    if rule == RULE_LONG then return "a string of {w.lost_a} bytes, at most {w.lost_b}"
+    if rule == RULE_ZERO then return "a string with a zero byte"
+    if rule == RULE_COUNT then return "a list of {w.lost_a}, at most {w.lost_b}"
+    if rule == RULE_NO_OBJECT then return "no object where one is needed"
+    if rule == RULE_LARGE then return "a message of {w.lost_a} bytes, at most {w.lost_b}"
+    ""
+}
+
+/// The first event that could not be written, since the start or since `clear_unwritten`. That is always a mistake of the
+/// server's, and the client waits for nothing. An event for an object that is gone, or that this client does not know,
+/// is none of these.
+pub fn unwritten(s: Server) -> Unwritten {
+    let kind = s.out.lost_kind
+    Unwritten {
+        event: if kind == 0 then "" else event_name(kind),
+        object: s.out.lost_object,
+        why: reason(s.out),
+    }
+}
+
+/// Forgets it, so that the next one is remembered.
+pub fn clear_unwritten(mut s: Server) {
+    s.out.lost_kind = 0
+    s.out.lost_object = 0
+    s.out.lost_rule = 0
 }
 
 /// Whether a fault ended the conversation: send what waits, then close.
