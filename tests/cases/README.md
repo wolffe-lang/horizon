@@ -59,6 +59,22 @@ An item is new at a revision if that commit made it, changed its kind, or made i
 new, in one commit too. It is chosen only if the window and the item are there, it is enabled and an action, check or choice, and it is not newer than REVISION. A
 revision that has not been given yet chooses nothing.
 
+## popups: where a popup goes
+`area X Y WIDTH HEIGHT` is the part of the output that popups may use and `parent X Y` the top left of the parent's content, in the same coordinates. Then
+`popup AX AY AWIDTH AHEIGHT SIDE ALIGN GAP WIDTH HEIGHT` for each: the anchor relative to the parent, then what the client wants. Answer: `X Y WIDTH HEIGHT SIDE`, relative to the parent.
+The box is the one that is seen; its shadow is outside it and counts for nothing here.
+
+A popup's *length* is its height at `below` and `above`, its width at `left` and `right`. Its *breadth* is the other one.
+
+1. A side has a line: the anchor's edge there, `GAP` further away from the anchor, moved into the area if it is outside. The side's *space* goes from that line to the area's edge.
+2. The popup goes to the wanted side if its length is at most the space there, else to the opposite side if it is at most the space there. It touches the line. How little of the area that space is does not matter.
+3. If it fits on neither, it goes to the side with more space, or the wanted one if they are equal, and its length is cut to the space. *But* if four times that space is less than
+   the area's own height (or width), it lies over the anchor: on the wanted side, its length cut to the area's, touching the line as far as it can and moved into the area by the least.
+4. Along the side, `start` puts the left or top edges of popup and whole anchor together, `end_edge` the right or bottom ones, and `centre` the middles; half a pixel goes left or up. Then the breadth is
+   cut to the area's, and the popup moved into the area by the least.
+
+Whatever the table says, an answer is wrong if it is not inside the area, has a side of 0, is larger than asked for, or is not on the wanted side though it fits there.
+
 ## focus: when a crossed window gets the focus
 It holds where focus follows the pointer.
 

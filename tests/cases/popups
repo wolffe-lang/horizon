@@ -1,0 +1,362 @@
+# Where a popup goes. README.md has the rules.
+
+# The anchor is at 110 to 190 and 120 to 150 of the area here and in most cases.
+case below
+area 0 0 1000 800
+parent 100 100
+popup 10 20 80 30 below start 0 200 300
+want 10 50 200 300 below
+popup 10 20 80 30 below centre 0 200 300
+want -50 50 200 300 below
+popup 10 20 80 30 below end_edge 0 150 300
+want -60 50 150 300 below
+
+case above
+area 0 0 1000 800
+parent 100 100
+popup 10 20 80 30 above start 0 60 100
+want 10 -80 60 100 above
+popup 10 20 80 30 above centre 0 200 100
+want -50 -80 200 100 above
+popup 10 20 80 30 above end_edge 0 150 100
+want -60 -80 150 100 above
+
+case right
+area 0 0 1000 800
+parent 100 100
+popup 10 20 80 30 right start 0 50 60
+want 90 20 50 60 right
+popup 10 20 80 30 right centre 0 50 60
+want 90 5 50 60 right
+popup 10 20 80 30 right end_edge 0 50 60
+want 90 -10 50 60 right
+
+case left
+area 0 0 1000 800
+parent 100 100
+popup 10 20 80 30 left start 0 50 60
+want -40 20 50 60 left
+popup 10 20 80 30 left centre 0 50 60
+want -40 5 50 60 left
+popup 10 20 80 30 left end_edge 0 50 60
+want -40 -10 50 60 left
+
+case gap
+area 0 0 1000 800
+parent 100 100
+popup 10 20 80 30 below start 5 200 300
+want 10 55 200 300 below
+popup 10 20 80 30 above start 5 60 100
+want 10 -85 60 100 above
+popup 10 20 80 30 right start 2 50 60
+want 92 20 50 60 right
+popup 10 20 80 30 left start 2 50 60
+want -42 20 50 60 left
+
+case half-a-pixel
+area 0 0 1000 800
+parent 100 100
+popup 10 20 80 30 below centre 0 201 300
+want -51 50 201 300 below
+popup 10 20 80 30 below centre 0 79 300
+want 10 50 79 300 below
+popup 10 20 80 30 left centre 0 50 61
+want -40 4 50 61 left
+
+case fits-exactly
+area 0 0 1000 800
+parent 100 600
+popup 10 100 80 30 below start 0 200 70
+want 10 130 200 70 below
+popup 10 100 80 30 below start 0 200 71
+want 10 29 200 71 above
+popup 10 100 80 30 below start 0 200 700
+want 10 -600 200 700 above
+
+case turns-over
+area 0 0 1000 800
+parent 100 600
+popup 10 100 80 30 below start 0 200 300
+want 10 -200 200 300 above
+popup 10 100 80 30 below start 8 200 300
+want 10 -208 200 300 above
+popup 10 100 80 30 below end_edge 0 60 300
+want 30 -200 60 300 above
+
+case turns-down
+area 0 0 1000 800
+parent 100 100
+popup 10 20 80 30 above start 0 200 300
+want 10 50 200 300 below
+popup 10 20 80 30 left start 0 200 60
+want 90 20 200 60 right
+
+case turns-left
+area 0 0 1000 800
+parent 700 100
+popup 10 20 80 30 right start 0 250 60
+want -240 20 250 60 left
+popup 10 20 80 30 right start 0 210 60
+want 90 20 210 60 right
+
+case slides-left
+area 0 0 1000 800
+parent 900 100
+popup 10 20 80 30 below start 0 200 300
+want -100 50 200 300 below
+popup 10 20 80 30 below start 0 90 300
+want 10 50 90 300 below
+
+case slides-right
+area 0 0 1000 800
+parent 100 100
+popup 10 20 80 30 below end_edge 0 200 300
+want -100 50 200 300 below
+
+case slides-up
+area 0 0 1000 800
+parent 100 600
+popup 10 100 80 30 right start 0 50 200
+want 90 0 50 200 right
+
+case slides-down
+area 0 0 1000 800
+parent 100 100
+popup 10 20 80 30 right end_edge 0 50 200
+want 90 -100 50 200 right
+
+case turns-and-slides
+area 0 0 1000 800
+parent 900 600
+popup 10 100 80 30 below start 0 200 300
+want -100 -200 200 300 above
+
+# Neither 370 below nor 400 above is enough for 500.
+case more-space-above
+area 0 0 1000 800
+parent 100 300
+popup 10 100 80 30 below start 0 200 500
+want 10 -300 200 400 above
+
+case more-space-below
+area 0 0 1000 800
+parent 100 200
+popup 10 100 80 30 below start 0 200 500
+want 10 130 200 470 below
+popup 10 100 80 30 above start 0 200 500
+want 10 130 200 470 below
+popup 10 100 80 30 below start 10 200 500
+want 10 140 200 460 below
+
+case as-much-on-both-sides
+area 0 0 1000 800
+parent 100 300
+popup 10 100 80 0 below start 0 200 500
+want 10 100 200 400 below
+popup 10 100 80 0 above start 0 200 500
+want 10 -300 200 400 above
+
+case cut-in-width
+area 0 0 1000 800
+parent 500 100
+popup 10 20 180 30 right start 0 520 60
+want -500 20 510 60 left
+
+case cut-in-width-turned-over
+area 0 0 1000 800
+parent 400 100
+popup 10 20 80 30 left start 0 520 60
+want 90 20 510 60 right
+
+case broader-than-the-area
+area 0 0 1000 800
+parent 100 100
+popup 10 20 80 30 below start 0 1200 100
+want -100 50 1000 100 below
+popup 10 20 80 30 below end_edge 0 1200 100
+want -100 50 1000 100 below
+popup 10 20 80 30 right centre 0 50 900
+want 90 -100 50 800 right
+
+case larger-than-the-area
+area 0 0 1000 800
+parent 100 100
+popup 10 20 80 30 below centre 0 16384 16384
+want -100 50 1000 650 below
+
+case a-point
+area 0 0 1000 800
+parent 100 100
+popup 50 60 0 0 below start 0 200 300
+want 50 60 200 300 below
+popup 50 60 0 0 right start 0 200 300
+want 50 60 200 300 right
+popup 50 60 0 0 below centre 0 201 300
+want -51 60 201 300 below
+
+case a-point-in-the-corner
+area 0 0 1000 800
+parent 900 700
+popup 50 60 0 0 below start 0 200 300
+want -100 -240 200 300 above
+
+# The middle of the whole anchor counts, not of the part that can be seen.
+case anchor-partly-off-the-left
+area 0 0 1000 800
+parent -50 100
+popup 10 20 80 30 below start 0 200 300
+want 50 50 200 300 below
+popup 10 20 80 30 below centre 0 20 300
+want 50 50 20 300 below
+popup 10 20 80 30 left start 0 50 60
+want 90 20 50 60 right
+
+case anchor-partly-off-the-bottom
+area 0 0 1000 800
+parent 100 760
+popup 10 20 80 30 below start 0 200 300
+want 10 -280 200 300 above
+popup 10 20 80 30 right start 0 50 60
+want 90 -20 50 60 right
+
+case anchor-below-the-area
+area 0 0 1000 800
+parent 100 900
+popup 10 20 80 30 below start 0 200 300
+want 10 -400 200 300 above
+popup 10 20 80 30 above start 0 200 300
+want 10 -400 200 300 above
+popup 10 20 80 30 above start 0 200 900
+want 10 -900 200 800 above
+
+case anchor-above-the-area
+area 0 0 1000 800
+parent 100 -200
+popup 10 20 80 30 above start 0 200 300
+want 10 200 200 300 below
+popup 10 20 80 30 below start 7 200 300
+want 10 200 200 300 below
+popup 10 20 80 30 below start 0 200 900
+want 10 200 200 800 below
+
+case anchor-left-of-the-area
+area 0 0 1000 800
+parent -500 100
+popup 10 20 80 30 right start 0 50 60
+want 500 20 50 60 right
+popup 10 20 80 30 below start 0 200 300
+want 500 50 200 300 below
+
+case anchor-right-of-the-area
+area 0 0 1000 800
+parent 1200 100
+popup 10 20 80 30 right start 0 50 60
+want -250 20 50 60 left
+popup 10 20 80 30 below start 0 200 300
+want -400 50 200 300 below
+
+# A line outside the area is moved into it.
+case overlaps-as-asked
+area 0 0 1000 800
+parent 100 100
+popup 10 20 80 30 right start -6 50 60
+want 84 20 50 60 right
+popup 10 20 80 30 below start -200 200 300
+want 10 -100 200 300 below
+
+case overlaps-turned-over
+area 0 0 1000 800
+parent 700 100
+popup 10 20 80 30 right start -6 250 60
+want -234 20 250 60 left
+
+case a-gap-larger-than-the-area
+area 0 0 1000 800
+parent 100 100
+popup 10 20 80 30 below start 700 200 300
+want 10 400 200 300 below
+
+case anchor-fills-the-area
+area 0 0 1000 800
+parent 0 0
+popup 0 0 1000 800 below start 0 200 300
+want 0 500 200 300 below
+popup 0 0 1000 800 above start 0 200 300
+want 0 0 200 300 above
+popup 0 0 1000 800 below start 0 200 900
+want 0 0 200 800 below
+popup 0 0 1000 800 right start 0 200 300
+want 800 0 200 300 right
+
+# 200 of 800 above and 100 below: enough to be cut to.
+case exactly-a-quarter
+area 0 0 1000 800
+parent 100 100
+popup 10 100 80 500 below start 0 200 300
+want 10 -100 200 200 above
+
+# 199 above and 101 below, and it fits in neither: over the anchor.
+case one-pixel-less-than-a-quarter
+area 0 0 1000 800
+parent 100 100
+popup 10 99 80 500 below start 0 200 300
+want 10 400 200 300 below
+
+# The same 199 and 101: what fits beside the anchor stays beside it, on either side.
+case fits-in-less-than-a-quarter
+area 0 0 1000 800
+parent 100 100
+popup 10 99 80 500 below start 0 200 100
+want 10 599 200 100 below
+popup 10 99 80 500 below start 0 200 150
+want 10 -51 200 150 above
+popup 10 99 80 500 below start 0 200 199
+want 10 -100 200 199 above
+
+case less-than-a-quarter-across
+area 0 0 1000 800
+parent 0 100
+popup 240 20 520 30 right start 0 300 60
+want 700 20 300 60 right
+popup 240 20 520 30 left start 0 300 60
+want 0 20 300 60 left
+
+# It does not go to the output on the left, though there is space.
+case second-output
+area 2560 40 1000 760
+parent 2600 140
+popup 10 20 80 30 left start 0 100 60
+want 90 20 100 60 right
+popup 10 20 80 30 below start 0 1200 300
+want -40 50 1000 300 below
+
+# The window belongs to this output, and its button is on the next.
+case anchor-on-another-output
+area 0 0 1000 800
+parent 900 100
+popup 150 20 40 30 below start 0 200 300
+want -100 50 200 300 below
+
+case under-a-bar
+area 0 28 1000 772
+parent 0 0
+popup 40 0 60 28 below start 0 200 300
+want 40 28 200 300 below
+popup 40 0 60 28 above start 0 200 300
+want 40 28 200 300 below
+
+case output-left-of-zero
+area -1920 0 1920 1080
+parent -1900 100
+popup 0 0 10 10 left start 0 50 60
+want 10 0 50 60 right
+popup 0 0 10 10 below centre 0 21 60
+want -6 10 21 60 below
+
+case one-pixel
+area 5 5 1 1
+parent 0 0
+popup 5 5 1 1 below start 0 10 10
+want 5 5 1 1 below
+popup 5 5 1 1 left centre 0 10 10
+want 5 5 1 1 left
