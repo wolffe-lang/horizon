@@ -19,3 +19,6 @@ esac
 mkdir -p "target/$tier"
 "$WOLF" build ${flag:+"$flag"} --deny-warnings server/headless.lu -o "target/$tier/horizon-headless"
 echo "server-build: target/$tier/horizon-headless"
+# A client that the rows in real time use.
+"$WOLF" build ${flag:+"$flag"} --deny-warnings server/steady.lu -o "target/$tier/horizon-steady"
+echo "server-build: target/$tier/horizon-steady"

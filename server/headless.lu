@@ -1,16 +1,103 @@
 //! member: false
 //!
-//! horizon-headless: the display server without a display. It draws into
-//! memory and takes its input and its clock from a scenario, so that every
-//! row can compare exact pixels. It does nothing yet.
+//! horizon-headless: the display server without a display, for tests. It
+//! serves clients at DIR/display-1 and has a keyboard and a pointer that
+//! nobody touches. It draws nothing yet.
+//!
+//! ```text
+//! horizon-headless DIR [-- PROGRAM ARGUMENT...]
+//! ```
+//!
+//! With a program, it starts that with HORIZON_SOCKET set and ends when the
+//! program does. Without one it ends on a signal. At its end it says how
+//! often it woke.
 
+use conn
+use input
+use talk
 use std.env
+use std.fs
+use std.os.random
+use std.process
+use std.signal
+
+const MS: int = 1000000
+
+fn say(text: str) {
+    var err = fs.stderr()
+    fs.write(mut err, "horizon-headless: {text}\n") else |_| {}
+}
+
+// Start a program in a session of its own. Answers its number, or -1.
+fn start(argv: List[str]) -> int {
+    let child = process.start_session(process.from_argv(argv), 0) else |e| {
+        say("cannot start {argv[0]}: {e}")
+        return -1
+    }
+    child.slot
+}
+
+// Hear of every program that ended. Answers whether `first` was one.
+fn reap(first: int) -> bool {
+    var over = false
+    loop {
+        let one = process.poll() else |_| return over
+        if !one.changed then return over
+        let ended = process.is_exited(one.status) || process.is_signalled(one.status)
+        if ended && one.child.slot == first { over = true }
+    }
+}
 
 fn main() -> int {
-    if env.args().len != 1 {
-        fs_write_text("/dev/stderr", "usage: horizon-headless SCENARIO\n") else |_| {}
+    let args = env.args()
+    if args.len == 0 || args.len > 1 && args[1] != "--" || args.len == 2 {
+        say("usage: horizon-headless DIR [-- PROGRAM ARGUMENT...]")
         return 2
     }
-    fs_write_text("/dev/stderr", "horizon-headless: nothing is built yet\n") else |_| {}
-    1
+    let program = if args.len > 2 then args[2..] else List[str]()
+    let secret = random.bytes(16) else |_| {
+        say("this system gives no random bytes")
+        return 1
+    }
+    let uid = env.euid() else -1
+    var d = conn.open(take talk.talk(1280, 800, 20 * MS), args[0], uid, secret, 1) else |e| {
+        say("{e}")
+        return 1
+    }
+    let _k = talk.feel(mut d.talk, 0, input.Input.KeyboardCame(1))
+    let _p = talk.feel(mut d.talk, 0, input.Input.PointerCame(2))
+    let ends = signal.terminate() | signal.interrupt() | signal.reload() | signal.quit()
+    signal.listen(ends | signal.child()) else |_| {
+        say("signals cannot be heard")
+        return 1
+    }
+    var first: int = -1
+    if program.len > 0 {
+        env.set("HORIZON_SOCKET", d.path) else |_| {}
+        first = start(program)
+        if first < 0 {
+            conn.close(take d)
+            return 1
+        }
+    }
+    var going = true
+    while going {
+        // Whatever a turn makes for itself is given back at its end.
+        region turn {
+            var others = List[int]()
+            let came = conn.wait(mut d, ends | signal.child(), -1, mut others)
+            if came & ends != 0 { going = false }
+            if came == signal.child() && reap(first) { going = false }
+            conn.work(mut d)
+            if conn.is_frame_due(d) { let _drawn = conn.draw(mut d) }
+            conn.send(mut d)
+            for _ in 0..d.talk.chores.starts {
+                if program.len > 0 { let _more = start(program) }
+            }
+            d.talk.chores.starts = 0
+        }
+    }
+    say("woke {d.wakes} times")
+    conn.close(take d)
+    0
 }
