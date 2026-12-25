@@ -1,6 +1,8 @@
 //! Menus: what to send when one changes, and which choices still count.
 //! The rules are in tests/cases/README.md, and its tables are the rows.
 
+use std.map
+
 /// A plain entry.
 pub const ACTION: int = 0
 
@@ -34,6 +36,11 @@ pub const REMOVES: int = 1024
 /// The most bytes in one message.
 pub const BYTES: int = 65536
 
+// What a message takes before its items, and an item without its label.
+const HEAD: int = 20
+
+const FIXED: int = 36
+
 /// One entry of a menu.
 pub struct Item {
     id: int,
@@ -60,11 +67,108 @@ pub struct Changes {
     messages: List[int],
 }
 
+fn is_same(a: Item, b: Item) -> bool {
+    a.inside == b.inside && a.kind == b.kind && a.state == b.state && a.label == b.label
+}
+
+// Which of these numbers to leave alone so that they are the most that
+// rise already. `stays` says so for the thing at the same place in `at`.
+fn leave(numbers: List[int], at: List[int], mut stays: List[bool]) {
+    // `ends[n]` is where the best run of n + 1 numbers ends; `back` is the
+    // one before each.
+    var ends = List[int]()
+    var back = List[int]()
+    for i in 0..numbers.len {
+        var low: int = 0
+        var high: int = ends.len
+        while low < high {
+            let mid = (low + high) / 2
+            if numbers[ends[mid]] < numbers[i] { low = mid + 1 } else { high = mid }
+        }
+        (mut back).push(if low > 0 then ends[low - 1] else -1)
+        if low == ends.len { (mut ends).push(i) } else { ends[low] = i }
+    }
+    var i: int = if ends.len > 0 then ends[ends.len - 1] else -1
+    while i >= 0 {
+        stays[at[i]] = true
+        i = back[i]
+    }
+}
+
 /// What to send to a shell that shows `was` so that it shows `now`. In both
 /// an item comes after the submenu it is inside.
 pub fn changes(was: List[Item], now: List[Item]) -> Changes {
-    let n = was.len + now.len
-    Changes { removes: [n], puts: List[Put](), messages: List[int]() }
+    var out = Changes { removes: List[int](), puts: List[Put](), messages: List[int]() }
+    var news = Map[int, int]()
+    for i in 0..now.len { news[now[i].id] = i }
+    // An item goes when it is not wanted, when a submenu turns into
+    // something else, and when what it is inside goes: that is removed
+    // whole, and what should live on is put again.
+    var olds = Map[int, int]()
+    var goes = Map[int, bool]()
+    for i in 0..was.len {
+        let id = was[i].id
+        let next = news[id] else -1
+        let turned = next >= 0 && was[i].kind == SUBMENU && now[next].kind != SUBMENU
+        let with_it = was[i].inside != 0 && (goes[was[i].inside] else false)
+        let gone = next < 0 || turned || with_it
+        goes[id] = gone
+        if gone {
+            if !with_it { (mut out.removes).push(id) }
+        } else {
+            olds[id] = i
+        }
+    }
+    // The rows of the new menu, each as a chain from its last item to its
+    // first. The bar's comes first, then the submenus' in their order.
+    var last = List[int]()
+    var previous = List[int]()
+    var stays = List[bool]()
+    for _ in 0..now.len + 1 { (mut last).push(-1) }
+    for i in 0..now.len {
+        let row = if now[i].inside == 0 then 0 else (news[now[i].inside] else -1) + 1
+        (mut previous).push(last[row])
+        last[row] = i
+        (mut stays).push(false)
+    }
+    var size: int = 0
+    var count: int = 0
+    for row in 0..now.len + 1 {
+        // Of those that were in this row already, as many as can stay do.
+        var numbers = List[int]()
+        var at = List[int]()
+        var i: int = last[row]
+        while i >= 0 {
+            let old = olds[now[i].id] else -1
+            if old >= 0 && was[old].inside == now[i].inside {
+                // From last to first they fall, so they count from below 0.
+                (mut numbers).push(-old)
+                (mut at).push(i)
+            }
+            i = previous[i]
+        }
+        leave(numbers, at, mut stays)
+        var before: int = 0
+        i = last[row]
+        while i >= 0 {
+            let old = olds[now[i].id] else -1
+            if !stays[i] || old < 0 || !is_same(was[old], now[i]) {
+                let more = FIXED + (now[i].label.len + 3) / 4 * 4
+                if count == 0 || count == PUTS || size + more > BYTES {
+                    if count > 0 { (mut out.messages).push(count) }
+                    size = HEAD
+                    count = 0
+                }
+                size += more
+                count += 1
+                (mut out.puts).push(Put { at: i, before: before })
+            }
+            before = now[i].id
+            i = previous[i]
+        }
+    }
+    if count > 0 { (mut out.messages).push(count) }
+    out
 }
 
 // An item as the program last said it, and as the last commit showed it.
@@ -107,15 +211,69 @@ pub fn book() -> Book {
     }
 }
 
+fn count(mut b: Book, id: int, by: int) {
+    let slot = b.slots[id] else return
+    b.entries[slot].inner += by
+}
+
 /// Put an item, or change the one with this id. Nothing counts before the
 /// commit.
 pub fn put(mut b: Book, id: int, inside: int, kind: int, state: int) {
-    (mut b.spare).push(id + inside + kind + state)
+    var slot: int = b.slots[id] else -1
+    if slot < 0 {
+        let fresh = Entry {
+            id: id,
+            there: false,
+            inside: 0,
+            kind: kind,
+            state: state,
+            inner: 0,
+            remade: false,
+            shown: false,
+            shown_kind: 0,
+            shown_state: 0,
+            born: 0,
+        }
+        if b.spare.len > 0 {
+            slot = b.spare[b.spare.len - 1]
+            let _s = (mut b.spare).pop()
+            b.entries[slot] = fresh
+        } else {
+            slot = b.entries.len
+            (mut b.entries).push(fresh)
+        }
+        b.slots[id] = slot
+    }
+    if b.entries[slot].there { count(mut b, b.entries[slot].inside, -1) }
+    b.entries[slot].there = true
+    b.entries[slot].inside = inside
+    b.entries[slot].kind = kind
+    b.entries[slot].state = state
+    count(mut b, inside, 1)
 }
 
 /// Remove an item and everything inside it.
 pub fn remove(mut b: Book, id: int) {
-    (mut b.spare).push(id)
+    let top = b.slots[id] else return
+    if !b.entries[top].there then return
+    count(mut b, b.entries[top].inside, -1)
+    b.entries[top].there = false
+    b.entries[top].remade = true
+    var left = [id]
+    while left.len > 0 {
+        let up = left[left.len - 1]
+        let _u = (mut left).pop()
+        let slot = b.slots[up] else { continue }
+        if b.entries[slot].inner == 0 { continue }
+        b.entries[slot].inner = 0
+        for i in 0..b.entries.len {
+            if b.entries[i].there && b.entries[i].inside == up {
+                b.entries[i].there = false
+                b.entries[i].remade = true
+                (mut left).push(b.entries[i].id)
+            }
+        }
+    }
 }
 
 /// Make everything since the last commit count. An item is new when it was
@@ -123,10 +281,32 @@ pub fn remove(mut b: Book, id: int) {
 /// and when it became dangerous.
 pub fn commit(mut b: Book) {
     b.revision += 1
+    for i in 0..b.entries.len {
+        let e = copy b.entries[i]
+        if e.id == 0 { continue }
+        if !e.there {
+            let _g = map.remove(mut b.slots, e.id) else 0
+            b.entries[i].id = 0
+            (mut b.spare).push(i)
+            continue
+        }
+        let danger = e.state & DANGEROUS != 0 && e.shown_state & DANGEROUS == 0
+        if !e.shown || e.remade || e.kind != e.shown_kind || danger {
+            b.entries[i].born = b.revision
+        }
+        b.entries[i].shown = true
+        b.entries[i].shown_kind = e.kind
+        b.entries[i].shown_state = e.state
+        b.entries[i].remade = false
+    }
 }
 
 /// Whether what the user chose in the menu of this revision reaches the
 /// program: the item is there as it was shown, and is enabled.
 pub fn is_chosen(b: Book, id: int, revision: int) -> bool {
-    b.revision + id + revision < 0
+    if !b.open || revision > b.revision then return false
+    let slot = b.slots[id] else return false
+    let e = copy b.entries[slot]
+    let can = e.shown_kind == ACTION || e.shown_kind == CHECK || e.shown_kind == CHOICE
+    e.shown && can && e.shown_state & ENABLED != 0 && e.born <= revision
 }
