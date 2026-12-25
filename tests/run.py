@@ -3,9 +3,13 @@ import hashlib
 import os
 import re
 import shutil
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ARGS = [a for a in sys.argv[1:] if a != "--release"]
@@ -545,6 +549,160 @@ def _():
         run("lupin", tree, "app/app_pins_test.lu")
         said = run("lupin", tree, "app/app_test.lu")
         need(said == run("wolf", tree, "app/app_test.lu"), f"the interpreter says {said[:2000]}")
+
+
+class Served(Wired):
+    """A program of tests/wire/conn.lu and a server in Python, which knows only the documented bytes."""
+
+    def __init__(self):
+        super().__init__()
+        shutil.copy(os.path.join(ROOT, "client", "conn.lu"), os.path.join(self.path, "app"))
+        shutil.copy(os.path.join(ROOT, "tests", "wire", "conn.lu"), self.path)
+        built = subprocess.run([WOLF, "build", "--deny-warnings", os.path.join(self.path, "conn.lu"), "-o", os.path.join(self.path, "conn")],
+                               env=dict(os.environ, WOLF_STD=os.path.join(ROOT, ".wolf-bin", "std")), capture_output=True, timeout=300)
+        need(built.returncode == 0, f"conn.lu does not build:\n{(built.stdout + built.stderr).decode()[:3000]}")
+        # The path of a unix socket is short on macOS.
+        self.dir = tempfile.mkdtemp(prefix="hz", dir="/tmp")
+        self.at = os.path.join(self.dir, "s")
+        self.server = socket.socket(socket.AF_UNIX)
+        self.server.bind(self.at)
+        self.server.listen(1)
+        self.server.settimeout(20)
+        self.sequence = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.server.close()
+        shutil.rmtree(self.dir)
+        shutil.rmtree(self.path)
+
+    def start(self, which, **env):
+        return subprocess.Popen([os.path.join(self.path, "conn"), which], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                env={"HORIZON_SOCKET": self.at, **env}, text=True)
+
+    def message(self, number, body, to=1):
+        self.sequence += 1
+        body += b"\0" * (-len(body) % 8)
+        return struct.pack("<IIHBBI", 16 + len(body), to, number, 0, 0, self.sequence) + body
+
+    def greet(self):
+        """Takes the client's hello and gives it core."""
+        peer, _ = self.server.accept()
+        peer.settimeout(20)
+        size = struct.unpack("<I", peer.recv(4, socket.MSG_WAITALL))[0]
+        peer.recv(size - 4, socket.MSG_WAITALL)
+        return peer, (self.message(1, struct.pack("<I4sII", 4, b"core", 0, 0x80000000))
+                      + self.message(3, struct.pack("<IIQII", 4096, 16, 1 << 28, 256, 1 << 20)))
+
+
+def finish(program, given=""):
+    try:
+        out, _ = program.communicate(given, timeout=20)
+    except subprocess.TimeoutExpired:
+        program.kill()
+        raise Wrong(f"it hangs; so far it said {program.communicate()[0]!r}")
+    return program.returncode, out
+
+
+@row("conn.open")
+def _():
+    with Served() as s:
+        program = s.start("plain")
+        peer, welcome = s.greet()
+        # ready and what follows arrive in one piece: nothing may be lost.
+        peer.sendall(welcome + s.message(4, struct.pack("<Q", 9)) + s.message(4, struct.pack("<Q", 10)))
+        peer.close()
+        got = finish(program)
+        need(got == (0, "core 2147483648 nothing 0\nlink.synced\nlink.synced\nclosed\n"), str(got))
+
+
+@row("conn.last_words")
+def _():
+    with Served() as s:
+        program = s.start("plain")
+        peer, welcome = s.greet()
+        said = b"a rule was broken"
+        peer.sendall(welcome + s.message(6, struct.pack("<IIII", 7, 5, 100, len(said)) + said))
+        peer.close()
+        got = finish(program)
+        need(got == (0, "core 2147483648 nothing 0\nfault 100: a rule was broken\nclosed\n"), str(got))
+
+
+@row("conn.none")
+def _():
+    with Served() as s:
+        for env, said in [({"HORIZON_SOCKET": s.at + "x"}, "no_server"), ({"HORIZON_SOCKET": "", "HORIZON_FD": "3"}, "inherited")]:
+            got = finish(s.start("plain", **env))
+            need(got == (0, f"no connection: {said}\n"), f"{env}: {got}")
+        program = s.start("plain")
+        peer, _ = s.server.accept()
+        peer.close()
+        got = finish(program)
+        need(got == (0, "no connection: closed\n"), f"a server that closes at once: {got}")
+        s.sequence = 0
+        program = s.start("plain")
+        peer, _ = s.greet()
+        s.sequence = 0
+        peer.sendall(s.message(7, struct.pack("<I", 1)))
+        got = finish(program)
+        need(got == (0, "no connection: turned_away\n"), f"goodbye: {got}")
+        peer.close()
+
+
+@row("conn.two_waits")
+def _():
+    with Served() as s:
+        program = s.start("both")
+        peer, welcome = s.greet()
+        peer.sendall(welcome)
+        need(program.stdout.readline() == "ready\n", "ready")
+        for _ in range(3):
+            program.stdin.write("typed")
+            program.stdin.flush()
+            need(program.stdout.readline() == "input: typed\n", "input while the display is quiet")
+            peer.sendall(s.message(4, struct.pack("<Q", 1)))
+            need(program.stdout.readline() == "display: link.synced\n", "an event while the input is quiet")
+        peer.close()
+        need(finish(program) == (0, ""), "it ends when the server closes")
+
+
+@row("conn.never_waits")
+def _():
+    with Served() as s:
+        program = s.start("quiet")
+        peer, welcome = s.greet()
+        peer.sendall(welcome)
+        watch = threading.Timer(20, program.kill)
+        watch.start()
+        said = [program.stdout.readline() for _ in range(4)]
+        watch.cancel()
+        need(said == ["read nothing, open true\n", "still to write true\n", "no more goes true\n", "go on\n"], str(said))
+        total = 0
+        while piece := peer.recv(65536):
+            total += len(piece)
+        got = finish(program)
+        # Two creations of 24 bytes, and 2,000 titles of 16 + 4 + 1000 bytes and padding.
+        need(got == (0, "all written\n") and total == 2 * 24 + 2000 * 1024, f"{got}, {total} bytes")
+
+
+@row("conn.idle")
+def _():
+    with Served() as s:
+        program = s.start("plain")
+        peer, welcome = s.greet()
+        peer.sendall(welcome)
+        need(program.stdout.readline().startswith("core"), "it opens")
+        def used():
+            done = subprocess.run(["ps", "-o", "time=", "-p", str(program.pid)], capture_output=True, text=True)
+            return done.stdout.strip()
+        time.sleep(0.5)
+        before = used()
+        time.sleep(3)
+        need(used() == before != "", f"three idle seconds took processor time: {before} to {used()}")
+        peer.close()
+        need(finish(program)[0] == 0, "it ends")
 
 
 def main():

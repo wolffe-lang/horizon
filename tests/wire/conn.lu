@@ -1,0 +1,89 @@
+//! member: false
+
+// Small clients for the rows of client/conn.lu. The first argument says which.
+use app
+
+/// Opens, says which groups were given, then prints events until the server closes.
+fn plain() -> int {
+    var k = app.connect("plain", ["core", "nothing"]) else |e| {
+        print("no connection: {e}")
+        return 0
+    }
+    print("core {app.root(k.client, "core")} nothing {app.root(k.client, "nothing")}")
+    loop {
+        let e = app.next_event(mut k) else |_| {
+            print("closed")
+            return 0
+        }
+        if e.kind == app.LINK_FAULT {
+            let f = app.as_link_fault(e) else { continue }
+            print("fault {f.code}: {f.text}")
+        } else {
+            print(app.name_of(e.kind))
+        }
+    }
+}
+
+/// One wait of its own over the display and standard input, as a terminal has over the display and its shell.
+fn both() -> int {
+    var k = app.connect("both", ["core"]) else return 3
+    print("ready")
+    var typing = true
+    loop {
+        loop {
+            let e = app.next(mut k.client)
+            if e.kind == app.NOTHING { break }
+            print("display: {app.name_of(e.kind)}")
+        }
+        if !app.is_open(k) then return 0
+        var over = [app.socket(k)]
+        if typing then (mut over).push(0)
+        let (ready, _) = os_wait_ready(over, 0, -1) else return 4
+        for i in 0..ready.len / 2 {
+            if ready[i * 2] == 0 {
+                app.read_ready(mut k)
+            } else {
+                let bytes = fs_read_chunk(0, 100) else |_| {
+                    typing = false
+                    List[byte]()
+                }
+                if bytes.len > 0 then print("input: {str_from_utf8(bytes) else "?"}")
+            }
+        }
+    }
+}
+
+/// Reads with nothing there, and writes to a server that does not read. Neither may wait.
+fn quiet() -> int {
+    var k = app.connect("quiet", ["core"]) else return 3
+    app.read_ready(mut k)
+    print("read nothing, open {app.is_open(k)}")
+    let desk = app.root_desk(k.client)
+    let surface = app.desk_make_surface(mut k.client, desk)
+    let window = app.desk_make_window(mut k.client, desk, surface)
+    let title = "x".repeat(1000)
+    for _ in 0..2000 { app.window_title(mut k.client, window, title) }
+    app.write_ready(mut k)
+    print("still to write {app.wants_write(k)}")
+    let left = app.waiting(k.client)
+    app.write_ready(mut k)
+    print("no more goes {app.waiting(k.client) == left}")
+    // The server starts to read when it sees this line.
+    print("go on")
+    while app.wants_write(k) {
+        let _ = os_wait_ready([app.socket_to_write(k)], 0, -1) else return 4
+        app.write_ready(mut k)
+    }
+    print("all written")
+    0
+}
+
+fn main() -> int {
+    let args = env_args()
+    match if args.len > 0 then args[0] else "" {
+        "plain" => plain(),
+        "both" => both(),
+        "quiet" => quiet(),
+        _ => 2,
+    }
+}
