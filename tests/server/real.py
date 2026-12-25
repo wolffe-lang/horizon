@@ -1,0 +1,143 @@
+"""The headless server as a process of its own, in real time: that it sleeps when nothing happens, that it does not grow, and
+that it ends when it should. Run by tools/server-test after a build.
+
+    real.py [--release]
+"""
+import os
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+TIER = "release" if sys.argv[1:] == ["--release"] else "native"
+SERVER = os.path.join(ROOT, "target", TIER, "horizon-headless")
+STEADY = os.path.join(ROOT, "target", TIER, "horizon-steady")
+
+
+class Server:
+    def __init__(self, *program):
+        self.dir = tempfile.mkdtemp(prefix="hz-")
+        self.path = os.path.join(self.dir, "display-1")
+        env = {"PATH": os.environ["PATH"], "HOME": self.dir}
+        self.process = subprocess.Popen([SERVER, self.dir, *(["--", *program] if program else [])], env=env,
+                                        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.clients = []
+
+    def __enter__(self):
+        limit = time.monotonic() + 20
+        while not os.path.exists(self.path) and self.process.poll() is None:
+            assert time.monotonic() < limit, "the server does not listen"
+            time.sleep(0.02)
+        return self
+
+    def __exit__(self, *_):
+        for one in [*self.clients, self.process]:
+            if one.poll() is None:
+                one.kill()
+            one.wait()
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def client(self, *args):
+        one = subprocess.Popen([STEADY, *args], env={"HORIZON_SOCKET": self.path}, stdin=subprocess.PIPE,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.clients.append(one)
+        return one
+
+    def run(self, *args):
+        out, _ = self.client(*args).communicate(timeout=120)
+        assert out.decode() == f"{args[0]} {args[1]}\n", out
+
+    def resident(self):
+        """Resident memory, in KiB."""
+        out = subprocess.run(["ps", "-o", "rss=", "-p", str(self.process.pid)], capture_output=True, text=True, check=True)
+        return int(out.stdout)
+
+    def end(self, how=signal.SIGTERM):
+        self.process.send_signal(how)
+        out, _ = self.process.communicate(timeout=20)
+        return self.process.returncode, out.decode()
+
+
+def woke(text):
+    return int(re.search(r"woke (\d+) times", text).group(1))
+
+
+def ends():
+    for how in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP, signal.SIGQUIT):
+        with Server() as s:
+            holder = s.client("hold")
+            wait_for_windows(s, 1)
+            code, _ = s.end(how)
+            assert code == 0, (how, code)
+            assert os.listdir(s.dir) == ["mem"] and os.listdir(os.path.join(s.dir, "mem")) == [], os.listdir(s.dir)
+            holder.stdin.close()
+            holder.wait(timeout=20)
+
+
+def ends_with_its_program():
+    with Server("/bin/sh", "-c", 'test -S "$HORIZON_SOCKET" && sleep 0.3') as s:
+        out, _ = s.process.communicate(timeout=20)
+        assert s.process.returncode == 0 and b"woke" in out, out
+        assert not os.path.exists(s.path)
+    with Server("/nonexistent/program") as s:
+        out, _ = s.process.communicate(timeout=20)
+        assert s.process.returncode == 1 and b"cannot start" in out, out
+
+
+def wait_for_windows(s, count):
+    """A client that holds its window has had a frame; then its sockets are quiet. Half a second is far more than that takes."""
+    time.sleep(0.5 + count * 0.1)
+    assert all(one.poll() is None for one in s.clients), "a client ended early"
+
+
+def sleeps():
+    """Ten windows on the screen and nothing happening: five seconds more add not one wake."""
+    count = []
+    for seconds in (0, 5):
+        with Server() as s:
+            for _ in range(10):
+                s.client("hold")
+                time.sleep(0.2)
+            wait_for_windows(s, 10)
+            time.sleep(seconds)
+            count.append(woke(s.end()[1]))
+    # The clients' own timing may join or split a few wakes, but nothing that comes with time passing: a timer of even one
+    # second would add five, a frame clock 250.
+    assert abs(count[1] - count[0]) <= 4, count
+    print(f"     woke {count[0]} times, and {count[1]} with five seconds more")
+
+
+def does_not_grow():
+    with Server() as s:
+        # First to the high-water mark, then ten times as much.
+        s.run("lives", "200")
+        s.run("titles", "20000")
+        before = s.resident()
+        s.run("lives", "2000")
+        s.run("titles", "200000")
+        after = s.resident()
+        print(f"     {before} KiB, then {after} KiB")
+        assert after - before < 512, (before, after)
+
+
+ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow)]
+
+
+def main():
+    bad = 0
+    for name, row in ROWS:
+        try:
+            row()
+            print(f"PASS {name}")
+        except (AssertionError, subprocess.TimeoutExpired, AttributeError) as e:
+            print(f"FAIL {name}: {e!r}")
+            bad += 1
+    sys.exit(1 if bad else 0)
+
+
+if __name__ == "__main__":
+    main()
