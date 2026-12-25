@@ -1,0 +1,160 @@
+// Whose desktop it is, against sample account files.
+use session
+
+// As on a machine with two people, a service, and what is found in old
+// files: a comment, a broken line, an account that is root under another
+// name, one without a shell or a home, and a second line for a name.
+fn passwd() -> str {
+    "# accounts\nroot:x:0:0:root:/:/bin/pelt\nbroken:x:12\nada:x:1000:1000:Ada:/home/ada:/bin/pelt\nbo:x:1001:100:Bo:/home/bo:/bin/sh\nlobo:x:990:990::/var/lobo:/bin/false\nweb:x:991:991::/:/usr/sbin/nologin\ntoor:x:0:0::/:/bin/sh\nbare:x:1002:1002:::\nada:x:0:0:again:/:/bin/sh\nalias:x:1000:1000::/home/alias:/bin/sh\n"
+}
+
+fn group() -> str {
+    "root:x:0:\nsudo:x:27:ada\nusers:x:100:\nvideo:x:44:bo,ada\nada:x:1000:\nadams:x:1003:adam\nagain:x:27:ada\n"
+}
+
+fn refused(uid: int, name: str) -> str {
+    let c = session.choose(passwd(), group(), uid, uid, name)
+    if c.wrong == "" || c.session.uid != -1 { print("{uid} as {name}") }
+    assert(c.wrong != "" && c.session.uid == -1 && c.session.groups.len == 0)
+    copy c.wrong
+}
+
+fn chosen(uid: int, name: str) -> session.Session {
+    let c = session.choose(passwd(), group(), uid, uid, name)
+    if c.wrong != "" { print(c.wrong) }
+    assert(c.wrong == "")
+    copy c.session
+}
+
+fn expect(got: str, want: str) {
+    if got != want { print("got:\n{got}\nwant:\n{want}") }
+    assert(got == want)
+}
+
+fn test_root_starts_it_for_a_user() {
+    let s = chosen(0, "ada")
+    assert(s.name == "ada" && s.uid == 1000 && s.gid == 1000 && s.changes)
+    assert(s.home == "/home/ada" && s.shell == "/bin/pelt")
+    // The own group first, each once, and none of a name that begins alike.
+    assert(s.groups.len == 3 && s.groups[0] == 1000 && s.groups[1] == 27 && s.groups[2] == 44)
+    let b = chosen(0, "bo")
+    assert(b.gid == 100 && b.groups.len == 2 && b.groups[0] == 100 && b.groups[1] == 44)
+}
+
+fn test_root_must_say_for_whom() {
+    expect(refused(0, ""), "started as root: say whose desktop it is, with --session NAME")
+    let s = chosen(0, "root")
+    // Even then the groups are set.
+    assert(s.uid == 0 && s.changes && s.groups.len == 1 && s.groups[0] == 0)
+    expect(refused(0, "toor"), "toor is root by another name: say root")
+}
+
+fn test_a_user_starts_it() {
+    let s = chosen(1000, "")
+    assert(s.name == "ada" && s.uid == 1000 && !s.changes)
+    assert(chosen(1000, "ada").uid == 1000 && !chosen(1000, "ada").changes)
+    // Another name of the same user.
+    expect(chosen(1000, "alias").home, "/home/alias")
+}
+
+fn test_not_for_another_user() {
+    expect(refused(1000, "bo"), "only bo and root can start bo's desktop")
+    expect(refused(1000, "root"), "only root can start root's desktop")
+}
+
+fn test_names_that_are_none() {
+    expect(refused(0, "eve"), "there is no account eve")
+    expect(refused(1000, "Ada"), "there is no account Ada")
+    // Neither a broken line nor a comment is an account.
+    expect(refused(0, "broken"), "there is no account broken")
+    expect(refused(0, "ada:x"), "there is no account ada:x")
+    expect(refused(4242, ""), "user 4242 has no account")
+}
+
+fn test_accounts_that_do_not_log_in() {
+    expect(refused(0, "lobo"), "lobo is an account that does not log in")
+    expect(refused(991, ""), "web is an account that does not log in")
+}
+
+fn test_not_with_rights_that_were_lent() {
+    let c = session.choose(passwd(), group(), 1000, 0, "ada")
+    expect(c.wrong, "horizon must not be set-user-id")
+    assert(c.session.uid == -1)
+}
+
+fn test_what_an_account_leaves_out() {
+    let s = chosen(1002, "")
+    assert(s.home == "/" && s.shell == "/bin/sh")
+}
+
+fn words(args: List[str]) -> str {
+    let r = session.arguments(args)
+    if r.wrong != "" {
+        assert(r.name == "" && r.program.len == 0)
+        return "wrong"
+    }
+    var text = "[{r.name}]"
+    for w in r.program { text += " {w}" }
+    text
+}
+
+fn test_the_command_line() {
+    expect(
+        words(["--session", "ada", "--", "/bin/hollow", "-e", "yew"]),
+        "[ada] /bin/hollow -e yew",
+    )
+    expect(words(["--", "hollow"]), "[] hollow")
+    // What comes after belongs to the program.
+    expect(words(["--", "hollow", "--session", "bo"]), "[] hollow --session bo")
+    var none = List[str]()
+    expect(words(none), "wrong")
+    for l in [
+        "hollow",
+        "--",
+        "--session",
+        "--session ada",
+        "--session ada hollow",
+        "--session ada --",
+        "--session -- hollow",
+        "--session --session -- hollow",
+        "--session ada --session bo -- hollow",
+        "--sessions ada -- hollow",
+    ] {
+        none = l.split(" ")
+        if words(none) != "wrong" { print(l) }
+        assert(words(none) == "wrong")
+    }
+    expect(words(["--session", "", "--", "hollow"]), "wrong")
+    expect(words(["--", ""]), "wrong")
+    expect(
+        session.arguments(["x"]).wrong,
+        "usage: horizon [--session NAME] -- PROGRAM [ARGUMENT...]",
+    )
+}
+
+fn test_the_search_path() {
+    let defs = "# ENV_PATH PATH=/no\nENV_PATHS /no\nENV_SUPATH\tPATH=/sbin:/bin\nENV_PATH   /bin:/games  \n"
+    expect(session.search_path(defs, 1000), "/bin:/games")
+    expect(session.search_path(defs, 0), "/sbin:/bin")
+    expect(
+        session.search_path("", 1000),
+        "/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games",
+    )
+    expect(
+        session.search_path("ENV_SUPATH PATH=\n", 0),
+        "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+    )
+}
+
+fn test_the_programs_environment() {
+    let s = chosen(0, "ada")
+    var text = ""
+    for one in session.environment(s, "/bin", "/run/user/1000/horizon/display-1", "/etc/shrc") {
+        text += one + "\n"
+    }
+    expect(
+        text,
+        "HOME=/home/ada\nSHELL=/bin/pelt\nPATH=/bin\nLOGNAME=ada\nUSER=ada\nMAIL=/var/mail/ada\nXDG_RUNTIME_DIR=/run/user/1000\nHORIZON_SOCKET=/run/user/1000/horizon/display-1\nENV=/etc/shrc\n",
+    )
+    assert(session.environment(s, "/bin", "x", "").len == 8)
+}

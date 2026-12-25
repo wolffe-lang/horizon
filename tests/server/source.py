@@ -13,7 +13,8 @@ SERVER = os.path.join(ROOT, "server")
 UNSAFE = {"backend/pax/device.lu"}
 # The directories that meet the world. Every other one is part of the core.
 WORLD = ("backend/", "conn/", "control/", "store/", "cases.lu", "headless.lu", "horizon.lu", "steady.lu")
-CORE_STD = {"math", "list", "map", "str", "option", "cmp", "x.crypto.sha2"}
+# `os.users` only reads text that it is given.
+CORE_STD = {"math", "list", "map", "str", "option", "cmp", "os.users", "x.crypto.sha2"}
 REACH = re.compile(r"\b(fs|net|os|time|env|random)_[a-z_]+\s*\(")
 USE = re.compile(r"^use\s+([a-z0-9_.]+)", re.M)
 
