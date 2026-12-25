@@ -1,0 +1,104 @@
+//! What a key means. A layout is a table with one line for each key that
+//! types, holds or locks something:
+//!
+//! ```text
+//! 04 letter a A       types; Caps Lock swaps the two
+//! 1e text 1 !         types; Caps Lock does nothing
+//! 14 letter q Q @     a third character, and a fourth, with AltGr held
+//! 59 pad 1 1          types while Num Lock is on
+//! e1 held shift       a modifier
+//! 39 lock caps        a lock
+//! ```
+//!
+//! The number is the key's, in hexadecimal; `space` stands for a space.
+
+/// Modifier bits, as the protocol's `modifiers` numbers them.
+pub const SHIFT: int = 1
+
+/// Control.
+pub const CTRL: int = 2
+
+/// Alt.
+pub const ALT: int = 4
+
+/// Super, which belongs to the desktop alone.
+pub const SUPER: int = 8
+
+/// AltGr or its equivalent.
+pub const LEVEL3: int = 16
+
+/// Caps Lock is on.
+pub const CAPS: int = 32
+
+/// Num Lock is on.
+pub const NUM: int = 64
+
+/// A key that types nothing has this and its number as its symbol.
+pub const NAMED: int = 1114112
+
+const NAME: int = 0
+
+const TEXT: int = 1
+
+const LETTER: int = 2
+
+const PAD: int = 3
+
+const HELD: int = 4
+
+const LOCK: int = 5
+
+const KEYS: int = 256
+
+// The characters are 0 where the table gives none; `bit` is for modifiers
+// and locks.
+struct Key {
+    class: int,
+    plain: int,
+    shifted: int,
+    third: int,
+    fourth: int,
+    bit: int,
+}
+
+/// A layout, ready to be asked.
+pub struct Keymap {
+    keys: List[Key],
+}
+
+/// Read a layout. `bad_line` for a line that is not as described above.
+pub fn read(lines: List[str]) -> Keymap ! {bad_line} {
+    if lines.len == 0 then return bad_line
+    Keymap { keys: List[Key]() }
+}
+
+/// The US layout.
+pub fn us() -> Keymap {
+    Keymap { keys: List[Key]() }
+}
+
+/// What the key means without any modifier.
+pub fn symbol(map: Keymap, usage: int) -> int {
+    0
+}
+
+/// What the key means with Shift.
+pub fn shifted(map: Keymap, usage: int) -> int {
+    0
+}
+
+/// The character the key types with these modifiers and locks, or 0. With
+/// Ctrl, Alt or Super held no key types anything.
+pub fn typed(map: Keymap, usage: int, modifiers: int) -> int {
+    1
+}
+
+/// The modifier this key holds down, as a bit, or 0.
+pub fn held(map: Keymap, usage: int) -> int {
+    0
+}
+
+/// The lock this key switches, as a bit, or 0.
+pub fn lock(map: Keymap, usage: int) -> int {
+    0
+}
