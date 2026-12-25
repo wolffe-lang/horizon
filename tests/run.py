@@ -136,7 +136,7 @@ def _():
 
 @row("gen.refuse.meaning")
 def _():
-    return codes({f"G{n:02}" for n in range(7, 28)} - {"G22"})
+    return codes({f"G{n:02}" for n in range(7, 29)} - {"G22"})
 
 
 @row("gen.refuse.all")
