@@ -1,0 +1,111 @@
+//! Pixels into shared memory. Put this file beside a generated client file, as client/conn.lu.
+//!
+//! A pool is a file that the server made. This writes to it by position and never maps it: no `unsafe` is needed, and
+//! a pool that is taken away gives an error and not a signal. The price is one copy of the pixels that changed.
+
+use std.fs
+
+/// Why a pool cannot be used.
+pub error MemoryErrors = {
+    /// Its file is not there, or not a file.
+    cannot_open,
+    /// Its file is not as long as the pool that was asked for.
+    wrong_size,
+}
+
+/// Why pixels were not written.
+pub error WriteErrors = {
+    /// The area is not inside the image, the image is not inside the pool, or there are fewer pixels than the image has.
+    /// Nothing was written.
+    outside,
+    /// The host refused. Some rows may be written.
+    io,
+}
+
+/// An open pool.
+pub struct SharedFile {
+    file: fs.File,
+    size: int,
+    band: List[byte],
+}
+
+/// Where an image lies in a pool: what `pool_make_buffer` was told.
+pub struct Image {
+    offset: int,
+    stride: int,
+    width: int,
+    height: int,
+}
+
+/// The most bytes given to the host at once.
+const BAND: int = 262144
+
+/// Opens what `pool.ready` named. `size` is what was asked for. Send `pool_opened` afterwards.
+pub fn open_memory(m: Memory, size: int) -> SharedFile ! MemoryErrors {
+    // The mode that reads and writes would make a file that is not there.
+    if !fs.exists(m.path) {
+        return cannot_open
+    }
+    var file = fs.open_mode(m.path, 3 + fs.NOFOLLOW) else return cannot_open
+    let there = fs.seek_end(mut file, 0) else -1
+    if there != size {
+        fs.close(take file) else |_| {}
+        return wrong_size
+    }
+    SharedFile { file: file, size: size, band: List[byte]() }
+}
+
+/// Writes an area of an image. `pixels` is the whole image, row by row with nothing between, each 0xAARRGGBB. Write only
+/// to a buffer that the server does not hold.
+pub fn write_pixels(
+    mut f: SharedFile,
+    to: Image,
+    pixels: List[u32],
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+) -> () ! WriteErrors {
+    if x < 0 || y < 0 || width < 0 || height < 0 then return outside
+    if x + width > to.width || y + height > to.height then return outside
+    if to.offset < 0 || to.width < 0 || to.stride < to.width * 4 then return outside
+    if to.offset + to.stride * to.height > f.size then return outside
+    if pixels.len < to.width * to.height then return outside
+    if width == 0 || height == 0 then return
+    // Rows that touch each other in the file go together.
+    let joined = width * 4 == to.stride
+    var rows = 1
+    if joined && BAND / to.stride > 1 { rows = BAND / to.stride }
+    var row = y
+    while row < y + height {
+        let last = if row + rows < y + height then row + rows else y + height
+        let bytes = (last - row) * width * 4
+        while f.band.len < bytes { (mut f.band).push(0 as byte) }
+        for r in row..last {
+            put_row(mut f.band, (r - row) * width * 4, pixels, r * to.width + x, width)
+        }
+        let _ = fs.seek(mut f.file, to.offset + row * to.stride + x * 4) else return io
+        if bytes == f.band.len {
+            fs.write_chunk(mut f.file, f.band) else return io
+        } else {
+            fs.write_chunk(mut f.file, f.band[0..bytes]) else return io
+        }
+        row = last
+    }
+}
+
+/// Puts `n` pixels into bytes that are there already, which is three times as fast as adding them one by one.
+fn put_row(mut out: List[byte], at: int, pixels: List[u32], from: int, n: int) {
+    for i in 0..n {
+        let p = pixels[from + i] as int
+        out[at + i * 4] = p as byte
+        out[at + i * 4 + 1] = (p >> 8) as byte
+        out[at + i * 4 + 2] = (p >> 16) as byte
+        out[at + i * 4 + 3] = (p >> 24) as byte
+    }
+}
+
+/// Closes the pool. The buffers in it stay as they are.
+pub fn close_memory(take f: SharedFile) {
+    fs.close(take f.file) else |_| {}
+}
