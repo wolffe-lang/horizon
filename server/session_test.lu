@@ -149,12 +149,18 @@ fn test_the_search_path() {
 fn test_the_programs_environment() {
     let s = chosen(0, "ada")
     var text = ""
-    for one in session.environment(s, "/bin", "/run/user/1000/horizon/display-1", "/etc/shrc") {
+    for one in session.environment(
+        s,
+        "/bin",
+        "/run/user/1000",
+        "/run/user/1000/horizon/display-1",
+        "/etc/shrc",
+    ) {
         text += one + "\n"
     }
     expect(
         text,
         "HOME=/home/ada\nSHELL=/bin/pelt\nPATH=/bin\nLOGNAME=ada\nUSER=ada\nMAIL=/var/mail/ada\nXDG_RUNTIME_DIR=/run/user/1000\nHORIZON_SOCKET=/run/user/1000/horizon/display-1\nENV=/etc/shrc\n",
     )
-    assert(session.environment(s, "/bin", "x", "").len == 8)
+    assert(session.environment(s, "/bin", "/run/user/1000", "x", "").len == 8)
 }

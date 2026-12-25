@@ -105,11 +105,6 @@ pub fn choose(passwd: str, group: str, real: int, effective: int, name: str) -> 
     Choice { session: s, wrong: "" }
 }
 
-/// Where a user's sockets and shared memory go.
-pub fn runtime(uid: int) -> str {
-    "/run/user/{uid}"
-}
-
 /// PATH for a user, from the text of /etc/login.defs, or what login takes
 /// when that says nothing.
 pub fn search_path(defs: str, uid: int) -> str {
@@ -130,8 +125,9 @@ pub fn search_path(defs: str, uid: int) -> str {
 }
 
 /// Everything the session's program finds in its environment. Nothing of
-/// the server's own goes there. `rc` is the shells' start file, or "".
-pub fn environment(s: Session, path: str, socket: str, rc: str) -> List[str] {
+/// the server's own goes there. `runtime` is the user's directory for
+/// sockets, and `rc` the shells' start file, or "".
+pub fn environment(s: Session, path: str, runtime: str, socket: str, rc: str) -> List[str] {
     var all = [
         "HOME={s.home}",
         "SHELL={s.shell}",
@@ -139,7 +135,7 @@ pub fn environment(s: Session, path: str, socket: str, rc: str) -> List[str] {
         "LOGNAME={s.name}",
         "USER={s.name}",
         "MAIL=/var/mail/{s.name}",
-        "XDG_RUNTIME_DIR={runtime(s.uid)}",
+        "XDG_RUNTIME_DIR={runtime}",
         "HORIZON_SOCKET={socket}",
     ]
     if rc != "" then (mut all).push("ENV={rc}")
