@@ -656,6 +656,19 @@ def _():
         run("wolf", tree, "server/server_unwritten_test.lu")
 
 
+@row("wire.renew")
+def _():
+    """A used connection made new is in every part what a new one is, and holds none of the last client's grants."""
+    with Wired() as tree:
+        test = get(ROOT, "tests/wire/server_renew_test.lu")
+        source = get(ROOT, "gen/server/server.lu")
+        for struct, at in (("Server", r"s\."), ("Writer", r"s\.out\.")):
+            body = re.search(r"^(?:pub )?struct " + struct + r" \{\n(.*?)^\}", source, flags=re.M | re.S)[1]
+            for field in re.findall(r"^    (\w+): ", body, flags=re.M):
+                need(field == "out" or re.search(r"\{" + at + field + r"\b", test), f"{struct}.{field} is not looked at")
+        run("wolf", tree, "server/server_renew_test.lu")
+
+
 @row("wire.replace")
 def _():
     with Wired() as tree:

@@ -1,0 +1,138 @@
+//! member: false
+
+// A connection that served one client is made a new one's, in the storage it has. Nothing of the old client may stay:
+// least of all what it was allowed.
+fn allowed_here() -> Allowance {
+    Allowance { objects: 50, pools: 4, pool_bytes: 4096, surfaces: 4, unread_bytes: 1000 }
+}
+
+/// The hello of a client that wants these groups.
+fn hello(wants: List[str]) -> List[byte] {
+    var asked = List[Wish]()
+    for w in wants {
+        let known = known_group(w)
+        (mut asked).push(Wish { name: copy w, version: known.version, digest: known.digest })
+    }
+    var w = writer()
+    begin(mut w, 1, 2)
+    put_string(mut w, "x", 64)
+    put_raw(mut w, 0)
+    put_count(mut w, asked.len, 32)
+    for a in asked { put_record_wish(mut w, a) }
+    let _ = end_message(mut w, 1, LINK_HELLO)
+    copy w.bytes
+}
+
+/// Every part of a connection. The runner checks that none is missing here.
+fn every(s: Server) -> str {
+    var out = ""
+    out += "inbox {s.inbox}\n"
+    out += "start {s.start}\n"
+    out += "sequence {s.sequence}\n"
+    out += "interfaces {s.interfaces.pairs()}\n"
+    out += "states {s.states.pairs()}\n"
+    out += "gone {s.gone.pairs()}\n"
+    out += "inert {s.inert.pairs()}\n"
+    out += "highest {s.highest}\n"
+    out += "fresh {s.fresh}\n"
+    out += "objects {s.objects}\n"
+    out += "serves {s.serves.pairs()}\n"
+    out += "may {s.may.pairs()}\n"
+    out += "agreed {s.agreed.pairs()}\n"
+    out += "roots {s.roots.pairs()}\n"
+    out += "allowance {s.allowance.objects} {s.allowance.pool_bytes}\n"
+    out += "stopped {s.stopped}\n"
+    out += "bytes {s.out.bytes}\n"
+    out += "tail {s.out.tail}\n"
+    out += "size {s.out.size}\n"
+    out += "taken {s.out.taken}\n"
+    out += "start {s.out.start}\n"
+    out += "sequence {s.out.sequence}\n"
+    out += "bad {s.out.bad}\n"
+    out += "rule {s.out.rule}\n"
+    out += "rule_a {s.out.rule_a}\n"
+    out += "rule_b {s.out.rule_b}\n"
+    out += "rule_c {s.out.rule_c}\n"
+    out += "last_object {s.out.last_object}\n"
+    out += "last_kind {s.out.last_kind}\n"
+    out += "lost_kind {s.out.lost_kind}\n"
+    out += "lost_object {s.out.lost_object}\n"
+    out += "lost_rule {s.out.lost_rule}\n"
+    out += "lost_a {s.out.lost_a}\n"
+    out += "lost_b {s.out.lost_b}\n"
+    out += "lost_c {s.out.lost_c}\n"
+    out
+}
+
+fn check(name: str, got: str, want: str) -> int {
+    if got == want then return 0
+    print("{name}:\n  {got}\n  not\n  {want}")
+    1
+}
+
+/// Leaves something in every part of a connection.
+fn use_up(mut s: Server) {
+    permit(mut s, "shell")
+    feed(mut s, hello(["core", "shell"]))
+    let _ = next(mut s)
+    let desk = root(s, "core")
+    taken(mut s, 10)
+    let o = create(mut s, OUTPUT)
+    let _ = send_desk_output(mut s, desk, o)
+    let _ = send_output_gone(mut s, o)
+    // A request to an object that is gone makes its new object inert.
+    s.gone[desk] = true
+    var w = writer()
+    w.sequence = 2
+    begin(mut w, desk, 1)
+    put_raw(mut w, 2)
+    let _ = end_message(mut w, desk, 1)
+    feed(mut s, w.bytes)
+    let _ = next(mut s)
+    s.gone[desk] = false
+    let screen = create(mut s, OUTPUT)
+    let _ = send_output_info(mut s, screen, "", "", -5, 1, 1, 1, 0, 0, 0)
+    // The start of a message that never ends.
+    feed(mut s, [24 as byte, 0 as byte, 0 as byte])
+    fault(mut s, 1, 1, "over")
+    // And what a connection holds only in the middle of its work.
+    s.start = 1
+    begin(mut s.out, 1, 1)
+    put_byte(mut s.out, 7)
+    spoil(mut s.out, RULE_RANGE, 4, 5, 6)
+}
+
+fn main() -> int {
+    var bad = 0
+    let none = List[str]()
+    let serves = ["core", "shell"]
+    var s = open(allowed_here(), serves, none)
+    let fresh = every(open(allowed_here(), serves, none))
+    use_up(mut s)
+    bad += check(
+        "it was used",
+        "{unwritten(s).event}, {is_stopped(s)}, {waiting(s) > 0}",
+        "output.info, true, true",
+    )
+    renew(mut s)
+    bad += check("every part of it is as new", every(s), fresh)
+
+    // The next client asks for what the last one had.
+    feed(mut s, hello(["core", "shell"]))
+    let _ = next(mut s)
+    bad += check("the grant is gone", "{root(s, "shell")}", "0")
+    var other = open(allowed_here(), serves, none)
+    feed(mut other, hello(["core", "shell"]))
+    let _ = next(mut other)
+    bad += check("and it is told the same as a new one", "{output(s)}", "{output(other)}")
+
+    // A server does this in a region that is gone after each turn.
+    for _ in 0..3 {
+        region turn {
+            use_up(mut s)
+            renew(mut s)
+        }
+    }
+    bad += check("again and again", every(s), fresh)
+    if bad > 0 then 1 else 0
+}
