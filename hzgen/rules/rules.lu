@@ -1,0 +1,625 @@
+//! What a description must hold to beyond the grammar. Every problem is found, not only the first.
+
+use model
+
+fn words() -> List[str] {
+    [
+        "u32",
+        "i32",
+        "u64",
+        "i64",
+        "bool",
+        "fixed",
+        "memory",
+        "string",
+        "bytes",
+        "list",
+        "new",
+        "ref",
+        "root",
+    ]
+}
+
+/// Names of arguments and fields that say a length, a position or a size.
+fn measures() -> List[str] {
+    ["width", "height", "x", "y", "offset", "stride", "gap", "bytes", "count"]
+}
+
+fn is_measure(name: str) -> bool {
+    for m in measures() {
+        if name == m || name.ends_with("_{m}") then return true
+    }
+    false
+}
+
+fn is_whole(base: str) -> bool {
+    base == "u32" || base == "i32" || base == "u64" || base == "i64"
+}
+
+fn twice(file: str, names: List[model.Word], mut out: List[model.Problem]) {
+    var seen = Map[str, bool]()
+    for n in names {
+        if seen[n.text] else false {
+            (mut out).push(model.at(file, n, "G03: the name \"{n.text}\" is used twice"))
+        }
+        seen[n.text] = true
+    }
+}
+
+fn number_twice(file: str, numbers: List[model.Number], mut out: List[model.Problem]) {
+    var seen = Map[int, bool]()
+    for n in numbers {
+        if seen[n.value] else false {
+            (mut out).push(model.at_number(file, n, "G04: the number {n.value} is used twice"))
+        }
+        seen[n.value] = true
+    }
+}
+
+fn within(
+    file: str,
+    n: model.Number,
+    low: int,
+    high: int,
+    what: str,
+    mut out: List[model.Problem],
+) {
+    if n.value < low || n.value > high {
+        (mut out).push(model.at_number(file, n, "G05: {what} from {low} to {high}"))
+    }
+}
+
+fn documented(file: str, doc: model.Word, mut out: List[model.Problem]) {
+    if doc.text.trim().len == 0 {
+        (mut out).push(model.at(file, doc, "G06: this documentation is empty"))
+    }
+}
+
+fn young(file: str, since: model.Number, version: int, mut out: List[model.Problem]) {
+    if since.value > version {
+        (mut out).push(
+            model.at_number(file, since, "G20: {since.value} is above the group's version"),
+        )
+    }
+}
+
+/// An interface by name: its place, or a problem at the name.
+fn interface_at(
+    b: model.Book,
+    home: int,
+    name: model.Word,
+    mut out: List[model.Problem],
+) -> model.Place {
+    let p = model.find(b, home, name.text)
+    let file = b.groups[home].file
+    if p.group < 0 {
+        (mut out).push(model.at(file, name, "G07: unknown interface \"{name.text}\""))
+        return p
+    }
+    if b.groups[p.group].decls[p.decl].kind != "interface" {
+        (mut out).push(model.at(file, name, "G07: \"{name.text}\" is not an interface"))
+        return model.Place { group: -1, decl: -1 }
+    }
+    p
+}
+
+/// A type by itself: that it exists, and that its range makes sense.
+fn typed(b: model.Book, home: int, f: model.Field, mut out: List[model.Problem]) {
+    let file = b.groups[home].file
+    let t = copy f.kind
+    if t.base == "named" {
+        let p = model.find(b, home, t.name.text)
+        if p.group < 0 {
+            (mut out).push(model.at(file, t.name, "G07: unknown type \"{t.name.text}\""))
+        } else if b.groups[p.group].decls[p.decl].kind == "interface" {
+            let n = t.name.text
+            (mut out).push(
+                model.at(
+                    file,
+                    t.name,
+                    "G07: \"{n}\" is an interface: write \"new {n}\" or \"ref {n}\"",
+                ),
+            )
+        }
+    }
+    if t.base == "ref" || t.base == "new" && t.name.text != "root" {
+        let _ = interface_at(b, home, t.name, mut out)
+    }
+    if t.ranged {
+        let (low, high) = match t.base {
+            "u32" => (0, 4294967295),
+            "i32" => (-2147483648, 2147483647),
+            "u64" => (0, 9223372036854775807),
+            _ => (-9223372036854775807, 9223372036854775807),
+        }
+        if t.low.value > t.high.value {
+            (mut out).push(model.at_number(file, t.low, "G15: this range is empty"))
+        } else if t.low.value < low || t.high.value > high {
+            (mut out).push(model.at_number(file, t.low, "G15: this range does not fit {t.base}"))
+        }
+    } else if is_whole(t.base) && t.lists.len == 0 && is_measure(f.name.text) {
+        (mut out).push(model.at(file, f.name, "G16: \"{f.name.text}\" needs a range"))
+    }
+}
+
+fn state_of(file: str, d: model.Decl, w: model.Word, mut out: List[model.Problem]) {
+    if w.text != "" && !model.has_state(d, w.text) {
+        (mut out).push(model.at(file, w, "G08: \"{w.text}\" is not a state of this interface"))
+    }
+}
+
+fn applied(d: model.Decl) -> bool {
+    for m in d.messages {
+        if m.clauses.applies then return true
+    }
+    false
+}
+
+fn moves(b: model.Book, home: int, m: model.Message, mut out: List[model.Problem]) {
+    let c = copy m.clauses
+    if c.moved.text == "" then return
+    let file = b.groups[home].file
+    for a in m.args {
+        if a.name.text != c.moved.text { continue }
+        if a.kind.base != "ref" || a.kind.lists.len > 0 {
+            (mut out).push(model.at(file, c.moved, "G10: \"{c.moved.text}\" is not a ref"))
+            return
+        }
+        let p = model.find(b, home, a.kind.name.text)
+        if p.group < 0 then return
+        for w in [copy c.moved_from, copy c.moved_to] {
+            if !model.has_state(b.groups[p.group].decls[p.decl], w.text) {
+                (mut out).push(
+                    model.at(file, w, "G10: \"{w.text}\" is not a state of \"{a.kind.name.text}\""),
+                )
+            }
+        }
+        return
+    }
+    (mut out).push(model.at(file, c.moved, "G10: \"{c.moved.text}\" is not an argument"))
+}
+
+/// What a message creates must belong to whoever sends it.
+fn creates(
+    b: model.Book,
+    home: int,
+    d: model.Decl,
+    m: model.Message,
+    mut out: List[model.Problem],
+) {
+    let g = b.groups[home].file
+    for a in m.args {
+        if a.kind.base != "new" { continue }
+        if a.kind.name.text == "root" {
+            let known = b.groups[home].name.text == "link" &&
+                d.name.text == "link" &&
+                m.name.text == "group" &&
+                !m.request
+            if !known {
+                (mut out).push(model.at(g, a.kind.name, "G23: only link.group may create a root"))
+            }
+            continue
+        }
+        let p = model.find(b, home, a.kind.name.text)
+        if p.group < 0 { continue }
+        let maker = b.groups[p.group].decls[p.decl].maker
+        if m.request && maker != "client" {
+            (mut out).push(
+                model.at(g, a.kind.name, "G14: a request may only create what the client makes"),
+            )
+        }
+        if !m.request && maker != "server" {
+            (mut out).push(
+                model.at(g, a.kind.name, "G14: an event may only create what the server makes"),
+            )
+        }
+    }
+}
+
+fn has_text(b: model.Book, home: int, t: model.Type) -> bool {
+    if t.lists.len > 0 then return false
+    if is_whole(t.base) || t.base == "bool" || t.base == "string" then return true
+    if t.base != "named" then return false
+    let p = model.find(b, home, t.name.text)
+    // An unknown type has its own problem.
+    p.group < 0 || b.groups[p.group].decls[p.decl].kind != "record"
+}
+
+fn message(
+    b: model.Book,
+    home: int,
+    d: model.Decl,
+    m: model.Message,
+    mut out: List[model.Problem],
+) {
+    let file = b.groups[home].file
+    let c = copy m.clauses
+    documented(file, m.doc, mut out)
+    within(file, m.number, 0, 65535, "a message's number is", mut out)
+    young(file, c.since, b.groups[home].version.value, mut out)
+    twice(file, m.args.map(fn(f: model.Field) { copy f.name }), mut out)
+    for a in m.args { typed(b, home, a, mut out) }
+    for w in c.allowed { state_of(file, d, w, mut out) }
+    state_of(file, d, c.next, mut out)
+    state_of(file, d, c.enters, mut out)
+    state_of(file, d, c.enters_from, mut out)
+    for f in c.faults {
+        var known = false
+        for v in d.faults {
+            if v.name.text == f.text { known = true }
+        }
+        if !known {
+            (mut out).push(model.at(file, f, "G09: this interface has no fault \"{f.text}\""))
+        }
+    }
+    moves(b, home, m, mut out)
+    creates(b, home, d, m, mut out)
+    if c.pending.text != "" {
+        var sure = applied(d)
+        if c.pending_in.text != "" {
+            let p = interface_at(b, home, c.pending_in, mut out)
+            sure = p.group < 0 || applied(b.groups[p.group].decls[p.decl])
+        }
+        if !sure {
+            (mut out).push(model.at(file, c.pending, "G12: nothing applies what is pending"))
+        }
+    }
+    let last = if m.request then "end" else "gone"
+    if c.ends.text != "" && m.name.text != last {
+        (mut out).push(model.at(file, c.ends, "G13: only \"end\" and \"gone\" may end an object"))
+    }
+    if d.texted && m.request && m.name.text != "end" {
+        for a in m.args {
+            if !has_text(b, home, a.kind) {
+                (mut out).push(model.at(file, a.name, "G25: \"{a.name.text}\" has no text form"))
+            }
+        }
+    }
+}
+
+/// Whether the interface has the message that ends its objects.
+fn ends(d: model.Decl, request: bool, name: str) -> bool {
+    for m in d.messages {
+        if m.request == request &&
+            m.name.text == name &&
+            m.number.value == 0 &&
+            m.clauses.ends.text != "" {
+            return true
+        }
+    }
+    false
+}
+
+/// Whether some message, or a line of protocol/paths, leads to this state.
+fn reached(b: model.Book, home: int, d: model.Decl, state: str) -> bool {
+    if d.states[0].text == state then return true
+    for m in d.messages {
+        if m.clauses.next.text == state || m.clauses.enters.text == state then return true
+    }
+    let here = "{b.groups[home].name.text}.{d.name.text}"
+    for p in b.paths {
+        if p.owner.text == here && p.state.text == state then return true
+    }
+    for g in 0..b.groups.len {
+        for e in b.groups[g].decls {
+            for m in e.messages {
+                if m.clauses.moved.text == "" || m.clauses.moved_to.text != state { continue }
+                for a in m.args {
+                    if a.name.text != m.clauses.moved.text { continue }
+                    let p = model.find(b, g, a.kind.name.text)
+                    if p.group == home && b.groups[home].decls[p.decl].name.text == d.name.text {
+                        return true
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
+fn interface(b: model.Book, home: int, d: model.Decl, mut out: List[model.Problem]) {
+    let file = b.groups[home].file
+    let link = b.groups[home].name.text == "link"
+    twice(file, d.states, mut out)
+    var requests = List[model.Word]()
+    var events = List[model.Word]()
+    var request_numbers = List[model.Number]()
+    var event_numbers = List[model.Number]()
+    for m in d.messages {
+        if m.request {
+            (mut requests).push(copy m.name)
+            (mut request_numbers).push(copy m.number)
+        } else {
+            (mut events).push(copy m.name)
+            (mut event_numbers).push(copy m.number)
+        }
+        message(b, home, d, m, mut out)
+    }
+    twice(file, requests, mut out)
+    twice(file, events, mut out)
+    number_twice(file, request_numbers, mut out)
+    number_twice(file, event_numbers, mut out)
+    twice(file, d.faults.map(fn(v: model.Value) { copy v.name }), mut out)
+    number_twice(file, d.faults.map(fn(v: model.Value) { copy v.number }), mut out)
+    for f in d.faults {
+        documented(file, f.doc, mut out)
+        within(file, f.number, 100, 4294967295, "a fault's number is", mut out)
+        young(file, f.since, b.groups[home].version.value, mut out)
+        var named = f.unprompted
+        for m in d.messages {
+            for w in m.clauses.faults {
+                if w.text == f.name.text { named = true }
+            }
+        }
+        if !named {
+            (mut out).push(
+                model.at(file, f.name, "G11: no request names the fault \"{f.name.text}\""),
+            )
+        }
+    }
+    if d.maker == "client" && !ends(d, true, "end") {
+        (mut out).push(
+            model.at(
+                file,
+                d.name,
+                "G13: an interface made by the client needs \"request end = 0\" with \"ends\"",
+            ),
+        )
+    }
+    if d.maker == "server" && !d.root && !ends(d, false, "gone") {
+        (mut out).push(
+            model.at(
+                file,
+                d.name,
+                "G13: an interface made by the server needs \"event gone = 0\" with \"ends\"",
+            ),
+        )
+    }
+    if d.maker == "nobody" && !link {
+        (mut out).push(
+            model.at(file, d.name, "G19: only link may have an interface made by nobody"),
+        )
+    }
+    if d.root && d.maker != "server" {
+        (mut out).push(model.at(file, d.name, "G19: a root is made by the server"))
+    }
+    for s in d.states {
+        if !reached(b, home, d, s.text) {
+            (mut out).push(model.at(file, s, "G21: nothing leads to the state \"{s.text}\""))
+        }
+    }
+}
+
+fn group(b: model.Book, home: int, mut out: List[model.Problem]) {
+    let g = copy b.groups[home]
+    let file = g.file
+    if file != "protocol/{g.name.text}.hzn" {
+        let base = file[9..file.len]
+        (mut out).push(
+            model.at(
+                file,
+                g.name,
+                "G02: the group \"{g.name.text}\" is in a file named \"{base}\"",
+            ),
+        )
+    }
+    within(file, g.version, 0, 65535, "a version is", mut out)
+    documented(file, g.doc, mut out)
+    twice(file, g.decls.map(fn(d: model.Decl) { copy d.name }), mut out)
+    var roots = 0
+    for d in g.decls {
+        for w in words() {
+            if d.name.text == w {
+                (mut out).push(model.at(file, d.name, "G03: \"{w}\" is a word of the language"))
+            }
+        }
+        documented(file, d.doc, mut out)
+        if d.root {
+            roots += 1
+            if roots == 2 {
+                (mut out).push(model.at(file, d.name, "G19: a group has one root interface"))
+            }
+        }
+        twice(file, d.values.map(fn(v: model.Value) { copy v.name }), mut out)
+        number_twice(file, d.values.map(fn(v: model.Value) { copy v.number }), mut out)
+        for v in d.values {
+            documented(file, v.doc, mut out)
+            young(file, v.since, g.version.value, mut out)
+            if d.kind == "flags" {
+                within(file, v.number, 0, 31, "a flag is a bit number", mut out)
+            } else {
+                within(file, v.number, 0, 4294967295, "a value is", mut out)
+            }
+        }
+        twice(file, d.fields.map(fn(f: model.Field) { copy f.name }), mut out)
+        for f in d.fields { typed(b, home, f, mut out) }
+        if d.kind == "interface" { interface(b, home, d, mut out) }
+    }
+    if roots == 0 && g.name.text != "link" {
+        (mut out).push(model.at(file, g.name, "G19: this group has no root interface"))
+    }
+}
+
+/// Whether a record holds itself, through any number of others.
+fn round(b: model.Book, group: int, decl: int) -> bool {
+    var work = [model.Place { group: group, decl: decl }]
+    var seen = Map[str, bool]()
+    while work.len > 0 {
+        let p = (mut work).pop() else return false
+        for f in b.groups[p.group].decls[p.decl].fields {
+            if f.kind.base != "named" { continue }
+            let q = model.find(b, p.group, f.kind.name.text)
+            if q.group < 0 { continue }
+            if q.group == group && q.decl == decl then return true
+            let key = "{q.group}.{q.decl}"
+            if seen[key] else false { continue }
+            seen[key] = true
+            (mut work).push(q)
+        }
+    }
+    false
+}
+
+const LARGEST: int = 65536
+
+/// Where `t` ends at the least when it starts at `from`. It stops counting soon after LARGEST.
+fn after(b: model.Book, home: int, t: model.Type, from: int, mut sizes: Map[str, int]) -> int {
+    let four = (from + 3) / 4 * 4
+    if t.lists.len > 0 || t.base == "string" || t.base == "bytes" then return four + 4
+    if t.base == "u64" || t.base == "i64" then return (from + 7) / 8 * 8 + 8
+    if t.base == "memory" then return four + 8
+    if t.base != "named" then return four + 4
+    let p = model.find(b, home, t.name.text)
+    if b.groups[p.group].decls[p.decl].kind != "record" then return four + 4
+    from + record_size(b, p, from % 8, mut sizes)
+}
+
+/// The least a record takes when it starts `phase` bytes after a multiple of 8.
+fn record_size(b: model.Book, p: model.Place, phase: int, mut sizes: Map[str, int]) -> int {
+    let key = "{p.group}.{p.decl}.{phase}"
+    let known = sizes[key] else -1
+    if known >= 0 then return known
+    var end = phase
+    for f in b.groups[p.group].decls[p.decl].fields {
+        if end > LARGEST + 8 { break }
+        end = after(b, p.group, f.kind, end, mut sizes)
+    }
+    sizes[key] = end - phase
+    end - phase
+}
+
+fn too_large(b: model.Book, mut out: List[model.Problem]) {
+    var sizes = Map[str, int]()
+    for g in 0..b.groups.len {
+        for i in 0..b.groups[g].decls.len {
+            let d = copy b.groups[g].decls[i]
+            let place = model.Place { group: g, decl: i }
+            if d.kind == "record" && record_size(b, place, 0, mut sizes) > LARGEST {
+                (mut out).push(
+                    model.at(
+                        b.groups[g].file,
+                        d.name,
+                        "G17: the smallest encoding is over {LARGEST} bytes",
+                    ),
+                )
+            }
+            for m in d.messages {
+                var end = 16
+                for a in m.args {
+                    if end <= LARGEST { end = after(b, g, a.kind, end, mut sizes) }
+                }
+                if end > LARGEST {
+                    (mut out).push(
+                        model.at(
+                            b.groups[g].file,
+                            m.name,
+                            "G17: the smallest encoding is over {LARGEST} bytes",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+fn paths(b: model.Book, mut out: List[model.Problem]) {
+    let file = "protocol/paths"
+    for p in b.paths {
+        // Every owner is written with its group, so any home will do.
+        let q = model.find(b, 0, p.owner.text)
+        if q.group < 0 || b.groups[q.group].decls[q.decl].kind != "interface" {
+            (mut out).push(model.at(file, p.owner, "G21: unknown interface \"{p.owner.text}\""))
+        } else if !model.has_state(b.groups[q.group].decls[q.decl], p.state.text) {
+            (mut out).push(
+                model.at(
+                    file,
+                    p.state,
+                    "G21: \"{p.state.text}\" is not a state of \"{p.owner.text}\"",
+                ),
+            )
+        }
+    }
+}
+
+/// The interfaces of other groups that a group's messages and records name.
+fn abroad(g: model.Group) -> List[str] {
+    var out = List[str]()
+    for d in g.decls {
+        for f in d.fields {
+            if f.kind.base == "ref" && f.kind.name.text.contains(".") {
+                (mut out).push(f.kind.name.text)
+            }
+        }
+        for m in d.messages {
+            if m.clauses.pending_in.text.contains(".") { (mut out).push(m.clauses.pending_in.text) }
+            for a in m.args {
+                if a.kind.base == "ref" && a.kind.name.text.contains(".") {
+                    (mut out).push(a.kind.name.text)
+                }
+            }
+        }
+    }
+    out
+}
+
+fn bundles(b: model.Book, mut out: List[model.Problem]) {
+    let file = "protocol/bundles"
+    twice(file, b.bundles.map(fn(x: model.Bundle) { copy x.name }), mut out)
+    for x in b.bundles {
+        twice(file, x.groups, mut out)
+        var held = Map[str, bool]()
+        for w in x.groups { held[w.text] = true }
+        if !(held["link"] else false) {
+            (mut out).push(model.at(file, x.name, "G24: a bundle must hold link"))
+        }
+        for w in x.groups {
+            let g = model.group_named(b, w.text)
+            if g < 0 {
+                (mut out).push(model.at(file, w, "G24: there is no group \"{w.text}\""))
+                continue
+            }
+            for name in abroad(b.groups[g]) {
+                let dot = name.find(".") else 0
+                if !(held[name[0..dot]] else false) {
+                    (mut out).push(
+                        model.at(
+                            file,
+                            w,
+                            "G24: {w.text} refers to {name}, which is not in this bundle",
+                        ),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/// Every problem in a book that was read whole.
+pub fn problems(b: model.Book) -> List[model.Problem] {
+    var out = List[model.Problem]()
+    for g in 0..b.groups.len { group(b, g, mut out) }
+    if b.groups.len > 0 { paths(b, mut out) }
+    bundles(b, mut out)
+    var loops = false
+    for g in 0..b.groups.len {
+        for i in 0..b.groups[g].decls.len {
+            if b.groups[g].decls[i].kind == "record" && round(b, g, i) {
+                loops = true
+                (mut out).push(
+                    model.at(
+                        b.groups[g].file,
+                        b.groups[g].decls[i].name,
+                        "G18: this record contains itself",
+                    ),
+                )
+            }
+        }
+    }
+    // Sizes can only be counted when every type is known and none is endless.
+    var unknown = false
+    for p in out {
+        if p.text.starts_with("G07") { unknown = true }
+    }
+    if !loops && !unknown { too_large(b, mut out) }
+    out
+}

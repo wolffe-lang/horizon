@@ -1,6 +1,48 @@
 //! member: false
 
 // hzgen: reads the protocol's description and writes what is generated from it.
+// Exit status: 0 good, 1 something is refused, 2 it could not run.
+use load
+use model
+use rules
+
+fn before(a: model.Problem, b: model.Problem) -> bool {
+    if a.file != b.file then return a.file < b.file
+    if a.line != b.line then return a.line < b.line
+    a.col < b.col
+}
+
+/// Prints problems by place, each once.
+fn report(problems: List[model.Problem]) {
+    var last = ""
+    for p in problems.sorted_by(before) {
+        let line = "{p.file}:{p.line}:{p.col}: {p.text}"
+        if line != last { eprint(line) }
+        last = line
+    }
+}
+
+fn usage() -> int {
+    eprint("usage: hzgen check")
+    2
+}
+
 fn main() -> int {
+    let args = env_args()
+    if args.len != 1 || args[0] != "check" then return usage()
+    let read = load.all()
+    if read.unread != "" {
+        eprint("hzgen: cannot read {read.unread}: {os_error_text(os_error())}")
+        return 2
+    }
+    if read.problems.len > 0 {
+        report(read.problems)
+        return 1
+    }
+    let found = rules.problems(read.book)
+    if found.len > 0 {
+        report(found)
+        return 1
+    }
     0
 }
