@@ -47,19 +47,83 @@ pub struct Panel {
 
 /// Whether a panel may ask for this place.
 pub fn is_spot(edge: int, w: int, h: int, keep: int) -> bool {
-    edge + w + h + keep < 0
+    if edge == MIDDLE then return w > 0 && h > 0 && keep == 0
+    if edge == EVERYWHERE then return w == 0 && h == 0 && keep == 0
+    if edge == LEFT || edge == RIGHT then w > 0 else h > 0
+}
+
+// Half of a length, the odd half pixel to the left or up, below 0 too.
+fn half(n: int) -> int {
+    if n < 0 then (n - 1) / 2 else n / 2
+}
+
+// Where a length starts in a stretch of the room.
+fn begin(align: int, start: int, room: int, size: int, inset: int) -> int {
+    if size == 0 || align == START then return start + inset
+    if align == END then return start + room - size - inset
+    start + half(room - size) + inset
+}
+
+// How long it is there.
+fn length(room: int, size: int, inset: int) -> int {
+    if size > 0 then return size
+    if room - 2 * inset < 1 then 1 else room - 2 * inset
+}
+
+fn place(p: Panel, room: zone.Rect) -> zone.Rect {
+    if p.edge == MIDDLE {
+        return zone.rect(
+            begin(CENTRE, room.x, room.w, p.w, p.inset),
+            begin(CENTRE, room.y, room.h, p.h, p.gap),
+            p.w,
+            p.h,
+        )
+    }
+    if p.edge == LEFT || p.edge == RIGHT {
+        let x = if p.edge == LEFT then room.x + p.gap else room.x + room.w - p.w - p.gap
+        return zone.rect(
+            x,
+            begin(p.align, room.y, room.h, p.h, p.inset),
+            p.w,
+            length(room.h, p.h, p.inset),
+        )
+    }
+    let y = if p.edge == TOP then room.y + p.gap else room.y + room.h - p.h - p.gap
+    zone.rect(begin(p.align, room.x, room.w, p.w, p.inset), y, length(room.w, p.w, p.inset), p.h)
+}
+
+// The room without the strip that a panel keeps. At least half of the
+// output stays, whatever is asked.
+fn without(room: zone.Rect, whole: zone.Rect, edge: int, keep: int) -> zone.Rect {
+    if edge == LEFT || edge == RIGHT {
+        let most = room.w - (whole.w + 1) / 2
+        let n = if keep < most then keep else most
+        return zone.rect(if edge == LEFT then room.x + n else room.x, room.y, room.w - n, room.h)
+    }
+    let most = room.h - (whole.h + 1) / 2
+    let n = if keep < most then keep else most
+    zone.rect(room.x, if edge == TOP then room.y + n else room.y, room.w, room.h - n)
 }
 
 /// Give each panel, in the order they were opened, its place in `places`,
 /// which is emptied first. Answers the room left for windows.
 pub fn arrange(whole: zone.Rect, panels: List[Panel], mut places: List[zone.Rect]) -> zone.Rect {
     (mut places).reset()
-    for _ in panels { (mut places).push(copy whole) }
-    copy whole
+    var room = copy whole
+    for p in panels {
+        (mut places).push(place(p, room))
+        if p.keep > 0 { room = without(room, whole, p.edge, p.keep) }
+    }
+    // Those that keep nothing stand in what the others leave.
+    for i in 0..panels.len {
+        if panels[i].keep > 0 { continue }
+        places[i] = if panels[i].edge == EVERYWHERE then copy whole else place(panels[i], room)
+    }
+    room
 }
 
 /// Whether a picture of this length is right where the panel chose
 /// `chosen`, 0 when it left the length to us, and we gave `given`.
 pub fn fits(chosen: int, given: int, picture: int) -> bool {
-    chosen + given + picture < 0
+    picture == if chosen > 0 then chosen else given
 }
