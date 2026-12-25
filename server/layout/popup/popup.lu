@@ -1,0 +1,49 @@
+//! Where a popup goes: beside its anchor if it can, on the other side if
+//! not, and always inside the area. The rules are in tests/cases/README.md,
+//! and its table is the row.
+
+use zone
+
+/// Under the anchor.
+pub const BELOW: int = 0
+
+/// Over the anchor.
+pub const ABOVE: int = 1
+
+/// To its right.
+pub const RIGHT: int = 2
+
+/// To its left.
+pub const LEFT: int = 3
+
+/// Left or top edges meet.
+pub const START: int = 0
+
+/// Middles meet.
+pub const CENTRE: int = 1
+
+/// Right or bottom edges meet.
+pub const END: int = 2
+
+/// What a client asked for, in pixels of the output.
+pub struct Wish {
+    /// The part of the parent that the popup belongs to. It may be empty.
+    anchor: zone.Rect,
+    side: int,
+    align: int,
+    gap: int,
+    w: int,
+    h: int,
+}
+
+/// Where the popup goes, and the side it is on.
+pub struct Place {
+    at: zone.Rect,
+    side: int,
+}
+
+/// The place of a popup in `area`, the part of its parent's output that
+/// popups may use, at least 1 by 1. The same wish has the same place.
+pub fn place(area: zone.Rect, wish: Wish) -> Place {
+    Place { at: copy area, side: wish.side }
+}

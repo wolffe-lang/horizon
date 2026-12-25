@@ -4,11 +4,12 @@
 //! prints ours.
 //!
 //! ```text
-//! horizon-cases spots|panels|sizes|changes|choices|focus PATH
+//! horizon-cases spots|panels|sizes|changes|choices|focus|popups PATH
 //! ```
 
 use layout.follow
 use layout.panels
+use layout.popup
 use menu
 use std.env
 use std.fs
@@ -194,6 +195,33 @@ fn focus_case(lines: List[str]) {
     }
 }
 
+fn sides() -> List[str] {
+    ["below", "above", "right", "left"]
+}
+
+// The table counts from the parent's corner, and the server from the
+// output's.
+fn popups_case(lines: List[str]) {
+    let a = lines[0].split(" ")
+    let area = zone.rect(number(a[1]), number(a[2]), number(a[3]), number(a[4]))
+    let p = lines[1].split(" ")
+    let x = number(p[1])
+    let y = number(p[2])
+    for l in lines[2..] {
+        let w = l.split(" ")
+        let place = popup.place(area, popup.Wish {
+            anchor: zone.rect(x + number(w[1]), y + number(w[2]), number(w[3]), number(w[4])),
+            side: index(w[5], sides()),
+            align: index(w[6], ["start", "centre", "end_edge"]),
+            gap: number(w[7]),
+            w: number(w[8]),
+            h: number(w[9]),
+        })
+        let at = copy place.at
+        print("{at.x - x} {at.y - y} {at.w} {at.h} {sides()[place.side]}")
+    }
+}
+
 fn answer(table: str, lines: List[str]) {
     if table == "spots" {
         for l in lines {
@@ -207,6 +235,7 @@ fn answer(table: str, lines: List[str]) {
     if table == "changes" { changes_case(lines) }
     if table == "choices" { choices_case(lines) }
     if table == "focus" { focus_case(lines) }
+    if table == "popups" { popups_case(lines) }
 }
 
 fn main() -> int {
