@@ -1,4 +1,5 @@
 """Every row of hzgen. Run by tools/test."""
+import hashlib
 import os
 import re
 import shutil
@@ -139,7 +140,7 @@ def _():
 
 @row("gen.accepts")
 def _():
-    with Tree() as tree:
+    with Written() as tree:
         status, out, err = hzgen(tree, "check")
         need((status, out, err) == (0, "", ""), f"exit {status}: {out + err}")
         # The same tree with one word changed must not pass, or the row proves nothing.
@@ -204,9 +205,10 @@ def after_lock(edits):
                 else:
                     place = marks[at[1:]]
                 wanted.append(f"{place}: G22: {rest}\n")
-            status, out, err = hzgen(tree, "check")
-            need((status, out, err) == (1 if wanted else 0, "", "".join(wanted)),
-                 f"{new}\n    exit {status}\n      wanted {''.join(wanted)!r}\n      got    {out + err!r}")
+            # digest applies the same rules as check and does not look at gen/.
+            status, _, err = hzgen(tree, "digest")
+            need((status, err) == (1 if wanted else 0, "".join(wanted)),
+                 f"{new}\n    exit {status}\n      wanted {''.join(wanted)!r}\n      got    {err!r}")
     return f"{len(edits)} edits"
 
 
@@ -314,7 +316,7 @@ def _():
         need(hzgen(tree, "lock", "demo") == (1, "", said), f"locking version 0: {hzgen(tree, 'lock', 'demo')}")
         need(not os.path.exists(os.path.join(tree, "protocol/protocol.lock")), "a lock file was written")
         put(tree, "protocol/demo.hzn", changed("version 1", "version 0").replace("dry = 1", "dry = 7"))
-        need(hzgen(tree, "check") == (0, "", ""), "version 0 may change freely")
+        need(hzgen(tree, "digest")[0] == 0, "version 0 may change freely")
 
 
 @row("gen.lock.whole")
@@ -346,6 +348,108 @@ def _():
             os.remove(lock)
         got = hzgen(tree, "check")
         need(got == (1, "", "protocol/link.hzn:1:7: G22: link must be locked: run hzgen lock link\n"), f"link not locked: {got}")
+
+
+def files(tree, under="gen"):
+    """Every file under a directory, with its bytes."""
+    found = {}
+    for at, _, names in os.walk(os.path.join(tree, under)):
+        for n in names:
+            path = os.path.join(at, n)
+            with open(path, "rb") as f:
+                found[os.path.relpath(path, tree)] = f.read()
+    return found
+
+
+class Written(Tree):
+    """This repository's protocol/ with what hzgen writes from it."""
+
+    def __init__(self):
+        super().__init__()
+        shutil.copytree(os.path.join(ROOT, "hzgen", "parts"), os.path.join(self.path, "hzgen", "parts"))
+        done = hzgen(self.path, "write")
+        need(done == (0, "", ""), f"write: {done}")
+
+
+@row("gen.write.same")
+def _():
+    with Written() as one, Written() as two:
+        first = files(one)
+        need(len(first) > 1, "nothing is written")
+        need(first == files(two), "two directories, two results")
+        for path in first:
+            os.remove(os.path.join(two, path))
+        env = {"HOME": "/nowhere", "LC_ALL": "C", "TZ": "Asia/Tokyo", "PATH": "/usr/bin", "USER": "someone"}
+        need(hzgen(two, "write", env=env) == (0, "", ""), "write in another environment")
+        need(first == files(two), "another environment, another result")
+        need(all(one.encode() not in text and b"\r" not in text for text in first.values()), "a path or a CR in the output")
+        listed = {f"gen/{l[66:]}": l[:64] for l in get(one, "gen/MANIFEST").splitlines() if not l.startswith("#")}
+        need(listed == {p: hashlib.sha256(b).hexdigest() for p, b in first.items() if p != "gen/MANIFEST"}, "the manifest")
+        need(list(listed) == sorted(listed), "the manifest's order")
+    return f"{len(first)} files"
+
+
+@row("gen.write.whole")
+def _():
+    need(os.geteuid() != 0, "this row needs an ordinary user: root may write anywhere")
+    with Written() as tree:
+        before = files(tree)
+        put(tree, "protocol/link.hzn", get(tree, "protocol/link.hzn").replace("Answers ping.", "Answers a ping."))
+        put(tree, "protocol/core.hzn", get(tree, "protocol/core.hzn").replace("One monitor.", "A monitor."))
+        for sub in sorted(os.listdir(os.path.join(tree, "gen"))):
+            closed = os.path.join(tree, "gen", sub)
+            if not os.path.isdir(closed) or sub == "client":
+                continue
+            os.chmod(closed, 0o555)
+            status, out, err = hzgen(tree, "write")
+            os.chmod(closed, 0o755)
+            changed_by = "cannot write" in err
+            need(status == 2 and out == "" and changed_by, f"gen/{sub} closed: exit {status}: {out + err}")
+            need(files(tree) == before, f"gen/{sub} closed: something changed")
+        need(hzgen(tree, "write") == (0, "", "") and files(tree) != before, "and with all of them open it is written")
+        stamp = os.stat(os.path.join(tree, "gen/MANIFEST")).st_mtime_ns
+        need(hzgen(tree, "write") == (0, "", ""), "a second write")
+        need(os.stat(os.path.join(tree, "gen/MANIFEST")).st_mtime_ns == stamp, "an unchanged file was written again")
+
+
+@row("gen.check.stale")
+def _():
+    with Written() as tree:
+        good = files(tree)
+        need(hzgen(tree, "check") == (0, "", ""), f"a fresh tree: {hzgen(tree, 'check')}")
+        def said(want):
+            before = files(tree)
+            got = hzgen(tree, "check")
+            need(got == (1, "", want), f"wanted {want!r}\n    got {got}")
+            need(files(tree) == before, "check changed something")
+        put(tree, "gen/doc/link.md", good["gen/doc/link.md"].decode() + "x")
+        os.remove(os.path.join(tree, "gen/doc/core.md"))
+        said("gen/doc/core.md: missing: run hzgen write\ngen/doc/link.md: not what hzgen writes: run hzgen write\n")
+        need(hzgen(tree, "write") == (0, "", "") and files(tree) == good, "write repairs both")
+        put(tree, "gen/doc/mine.md", "by hand\n")
+        said("gen/doc/mine.md: hzgen writes no such file\n")
+        need(hzgen(tree, "write") == (1, "", "gen/doc/mine.md: hzgen writes no such file\n"), "write beside a strange file")
+        # A file that an older hzgen wrote, by its manifest, is removed.
+        put(tree, "gen/MANIFEST", good["gen/MANIFEST"].decode() + hashlib.sha256(b"by hand\n").hexdigest() + "  doc/mine.md\n")
+        need(hzgen(tree, "write") == (0, "", "") and files(tree) == good, "an old file goes")
+    with Tree() as tree:
+        shutil.copytree(os.path.join(ROOT, "hzgen", "parts"), os.path.join(tree, "hzgen", "parts"))
+        need(hzgen(tree, "check")[0] == 1, "a tree without gen/ is stale")
+
+
+@row("gen.fresh")
+def _():
+    got = hzgen(ROOT, "check")
+    need(got == (0, "", ""), f"gen/ is not what hzgen writes: {got}")
+
+
+@row("gen.doc.whole")
+def _():
+    with Written() as tree:
+        for group in get(tree, "protocol/groups").split():
+            page = get(tree, f"gen/doc/{group}.md")
+            for said in re.findall(r'"([^"]*)"', re.sub(r"#[^\n]*", "", get(tree, f"protocol/{group}.hzn"))):
+                need(said in page, f"{group}: the page does not say {said!r}")
 
 
 def main():
