@@ -62,7 +62,7 @@ fn quiet() -> int {
     let surface = app.desk_make_surface(mut k.client, desk)
     let window = app.desk_make_window(mut k.client, desk, surface)
     let title = "x".repeat(1000)
-    for _ in 0..2000 { app.window_title(mut k.client, window, title) }
+    for _ in 0..2000 { let _ = app.window_title(mut k.client, window, title) }
     app.write_ready(mut k)
     print("still to write {app.wants_write(k)}")
     let left = app.waiting(k.client)
