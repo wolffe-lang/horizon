@@ -33,6 +33,7 @@ fn to_server(mut p: Pipe) {
                 server.Request.LinkHello(h) => {
                     let o = server.create(mut p.s, server.OUTPUT)
                     let root = server.root(p.s, "core")
+                    server.send_desk_limits(mut p.s, root, 1000000, 9000000)
                     server.send_desk_output(mut p.s, root, o)
                     server.send_output_info(mut p.s, o, "one", "", 2560, 1440, 1, 1, 0, 0, 0)
                     "hello from {h.name}"

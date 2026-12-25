@@ -6,6 +6,7 @@ interface desk made by server root "The root of core." {
   request make_window = 3 (window: new window, surface: ref surface) moves surface from bare to waiting "Makes the surface a window."
   event output = 1 (output: new output) "A monitor exists."
   event seat = 2 (seat: new seat) "The user's input devices."
+  event limits = 3 (image_bytes: u64 range 0..1099511627776, server_pool_bytes: u64 range 0..1099511627776) "What all the client's buffers may add up to, counted as stride times height, and what the pools of all clients together may. Sent before anything else in core."
 }
 
 interface output made by server "One monitor." {
@@ -14,7 +15,7 @@ interface output made by server "One monitor." {
 }
 enum pool_problem "Why no memory was given." {
   over_allowance = 0 "The client would exceed its own limit."
-  no_memory = 1 "The machine is short of memory."
+  no_memory = 1 "The machine is short of memory, or the pools of all clients together have reached their limit."
 }
 
 enum format "32-bit pixels. Names give bytes in memory order." {
@@ -26,10 +27,11 @@ interface pool made by client "A block of shared memory." {
   states asked, usable, open, failed
   request end = 0 () ends "Memory stays until the last buffer in it is ended."
   request opened = 1 () from usable to open "The client has opened the memory; its name may go."
-  request make_buffer = 2 (buffer: new buffer, offset: u64 range 0..1073741824, width: u32 range 1..16384, height: u32 range 1..16384, stride: u32 range 4..65536, format: format) from open faults outside "Describes one image in the pool."
+  request make_buffer = 2 (buffer: new buffer, offset: u64 range 0..1073741824, width: u32 range 1..16384, height: u32 range 1..16384, stride: u32 range 4..65536, format: format) from open faults outside, too_much "Describes one image in the pool. Images may overlap."
   event ready = 1 (memory: memory) from asked to usable "Here is the memory. It is zeroed."
   event refused = 2 (reason: pool_problem) from asked to failed "No memory. End the object."
   fault outside = 100 "The image does not fit in the pool, or is misaligned."
+  fault too_much = 102 "The client's buffers would add up to more than limits allows."
   fault shrunk = 101 unprompted "The pool's file became shorter than promised."
 }
 

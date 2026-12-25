@@ -1,6 +1,7 @@
 server: hello from talk
 client: link.group
 client: link.ready
+client: desk.limits
 client: desk.output
 client: output.info
 server: Request.DeskMakeSurface(DeskMakeSurface { object: 2147483648, surface: 2 })
