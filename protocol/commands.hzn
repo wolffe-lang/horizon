@@ -1,0 +1,124 @@
+group commands version 0 granted "Scripts set up, watch and command the desktop."
+
+enum direction "A direction on the screen." {
+  left = 0 "Left."
+  right = 1 "Right."
+  up = 2 "Up."
+  down = 3 "Down."
+}
+
+enum switch "Turning something on or off." {
+  off = 0 "Off."
+  on = 1 "On."
+  toggle = 2 "The other of the two."
+}
+
+enum mode "How a workspace arranges windows." {
+  tiled = 0 "In tiles."
+  floating = 1 "Freely."
+  other = 2 "Whichever it is not."
+}
+
+enum stacking "What to do with the stack at the focused tile." {
+  gather = 0 "Make the tile and its neighbour one stack."
+  spread = 1 "Turn the stack back into tiles."
+  next = 2 "Show the next window of the stack."
+  previous = 3 "Show the previous one."
+}
+
+enum outcome "What became of a run." {
+  done = 0 "Every step was carried out."
+  nothing = 1 "A step had nothing to act on, such as no window in that direction. Later steps were still carried out."
+  gone = 2 "The window or layout named does not exist. Nothing was changed."
+  superseded = 3 "A newer script of this unit has taken over. Nothing was changed."
+  too_many = 4 "Scripts are giving commands too fast. Nothing was changed."
+  not_permitted = 5 "The unit may not start programs. Nothing was changed."
+}
+
+enum cause "Who brought a change about." {
+  user = 0 "Keys, pointer, or a binding of the user."
+  you = 1 "A run of this connection."
+  script = 2 "Another script."
+  program = 3 "The window's own program, by opening or closing."
+}
+
+flags kinds "What to be told about." {
+  windows = 0 "Windows opening, closing, changing place or state."
+  titles = 1 "Window titles. Separate, because some change many times a second."
+  focus = 2 "Which window is focused."
+  workspaces = 3 "Which workspaces exist, are shown, and how they are arranged."
+  outputs = 4 "Monitors."
+}
+
+record area "A rectangle on the whole desktop, in device pixels." {
+  x: i32 range -1048576..1048576
+  y: i32 range -1048576..1048576
+  width: u32 range 0..65536
+  height: u32 range 0..65536
+}
+
+flags condition "What else there is to know about a window." {
+  attention = 0 "It asked for the user, and has not been in focus since."
+  not_responding = 1 "Its program has not answered for three seconds."
+  dialog = 2 "It belongs to another window."
+}
+
+record facts "Everything about a window but its title." {
+  window: u64
+  app_id: string max 128
+  unit: string max 128
+  workspace: u32 range 0..10
+  scratchpad: string max 32
+  output: string max 64
+  place: area
+  state: core.state
+  condition: condition
+  shown: bool
+}
+
+interface control made by server root "The root of commands." {
+  request make_steps = 1 (steps: new steps) "Starts a list of commands."
+  request watch = 3 (kinds: kinds) "What to be told about from now on. Replaces the earlier choice."
+  request run = 4 (steps: ref steps, tag: u32) "Carries the steps out as one change. Answered by ran if tag is not 0."
+  event ran = 1 (tag: u32, outcome: outcome, step: u32) "Answers run; step is the first that was not carried out, counted from 1, or 0."
+  event watching = 2 (kinds: kinds) "The present state of these kinds has been sent; from here on come changes."
+  event window = 3 (facts: facts) "A window as it is now: a new one, or one that changed."
+  event window_closed = 4 (window: u64) "It is gone."
+  event titled = 5 (window: u64, title: string max 1024) "Its title now."
+  event focused = 6 (window: u64, cause: cause) "The focused window now; 0 is none."
+  event workspace = 7 (number: u32 range 1..10, output: string max 64, shown: bool, mode: mode, layout: string max 32, windows: u32, cause: cause) "A workspace as it is now."
+  event output = 8 (name: string max 64, place: area, scale_num: u32 range 1..1024, scale_den: u32 range 1..1024) "A monitor as it is now."
+  event output_gone = 9 (name: string max 64) "It was removed."
+}
+
+interface steps made by client text "A list of commands. Each request adds one." {
+  request end = 0 () ends "Whoever was given the steps keeps a copy."
+  request on = 1 (window: u64) "Later steps act on this window and not on the focused one."
+  request focus = 2 (direction: direction) "Focuses the window on that side; past the edge, the next monitor's."
+  request focus_window = 3 (window: u64) "Focuses this window, showing its workspace."
+  request focus_last = 4 () "Focuses the window that was focused before."
+  request move = 5 (direction: direction) "Takes the window out and puts it in again past that edge; the layout reshapes. At the screen's edge it goes to the next monitor."
+  request swap = 6 (direction: direction) "Exchanges it with its neighbour; the layout keeps its shape."
+  request resize = 7 (direction: direction, points: u32 range 1..4096) "Moves the nearest split that way."
+  request equalise = 8 () "Makes all splits of the workspace even."
+  request split_next = 9 (direction: direction) "The next window opens on that side of this one."
+  request flip_split = 10 () "Turns the split at this tile the other way."
+  request promote = 11 () "Moves the window up to the first split."
+  request stack = 12 (what: stacking) "Works on the stack at this tile."
+  request float = 13 (to: switch) "Floats the window, or tiles it where the pointer is."
+  request fullscreen = 14 (to: switch) "Covers the monitor, or stops."
+  request close = 15 () "Asks the window to close."
+  request workspace = 16 (number: u32 range 1..10) "Shows this workspace."
+  request workspace_near = 17 (step: i32 range -9..9) "Shows the workspace so many further on that has windows, going round."
+  request send_to = 18 (number: u32 range 1..10) "Moves the window to this workspace without showing it."
+  request workspace_to = 19 (direction: direction) "Moves the shown workspace to the next monitor."
+  request mode = 20 (mode: mode) "Tiled or floating, for the shown workspace."
+  request layout = 21 (name: string max 32) "Arranges the shown workspace by this layout. Empty is the built-in tree."
+  request scratchpad = 22 (name: string max 32) "Shows or hides this scratchpad over the workspace."
+  request send_to_scratchpad = 23 (name: string max 32) "Moves the window into it."
+  request keys = 24 (mode: string max 32) "Switches to another set of bindings. Empty is the usual one."
+  request start = 25 (unit: string max 128) "Starts this unit, through alpha. Needs permission."
+  request reload = 26 () "Asks alpha to start changed scripts again."
+  request show = 28 (name: string max 32) "Asks the shell to open or close this part of itself."
+  request end_session = 27 () "Closes the desktop."
+}
