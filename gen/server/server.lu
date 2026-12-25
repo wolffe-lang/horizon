@@ -5216,6 +5216,52 @@ pub fn open(allowance: Allowance, serves: List[str], may: List[str]) -> Server {
     s
 }
 
+/// Makes a used connection a new one's, in the storage it has: what a server makes anew for each client is never given
+/// back while it runs. It keeps its allowance and the groups it serves. **The granted groups are gone** with the client
+/// that had them; `permit` the new one's before its bytes are read.
+pub fn renew(mut s: Server) {
+    (mut s.inbox).reset()
+    s.start = 0
+    s.sequence = 1
+    renew_writer(mut s.out)
+    for k in map.keys(s.interfaces) { let _ = map.remove(mut s.interfaces, k) else 0 }
+    for k in map.keys(s.states) { let _ = map.remove(mut s.states, k) else 0 }
+    for k in map.keys(s.gone) { let _ = map.remove(mut s.gone, k) else false }
+    for k in map.keys(s.inert) { let _ = map.remove(mut s.inert, k) else false }
+    s.highest = 1
+    s.fresh = SERVER_HALF
+    s.objects = 0
+    for k in map.keys(s.may) { let _ = map.remove(mut s.may, k) else false }
+    for k in map.keys(s.agreed) { let _ = map.remove(mut s.agreed, k) else 0 }
+    for k in map.keys(s.roots) { let _ = map.remove(mut s.roots, k) else 0 }
+    s.stopped = false
+    s.interfaces[1] = LINK
+    s.states[1] = 0
+    s.agreed[LINK] = 1
+}
+
+fn renew_writer(mut w: Writer) {
+    (mut w.bytes).reset()
+    (mut w.tail).reset()
+    w.size = 0
+    w.taken = 0
+    w.start = 0
+    w.sequence = 1
+    w.bad = false
+    w.rule = 0
+    w.rule_a = 0
+    w.rule_b = 0
+    w.rule_c = 0
+    w.last_object = 0
+    w.last_kind = 0
+    w.lost_kind = 0
+    w.lost_object = 0
+    w.lost_rule = 0
+    w.lost_a = 0
+    w.lost_b = 0
+    w.lost_c = 0
+}
+
 /// Allows the connection one more granted group. It counts only before `hello`.
 pub fn permit(mut s: Server, group: str) {
     s.may[copy group] = true
