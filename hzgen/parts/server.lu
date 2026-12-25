@@ -1,0 +1,285 @@
+// ---- One connection, seen from the server. Bytes go in and requests come out; events go in and bytes come out.
+/// A connection's state.
+pub struct Server {
+    inbox: List[byte],
+    start: int,
+    sequence: int,
+    out: Writer,
+    interfaces: Map[int, int],
+    states: Map[int, int],
+    /// Objects of the server that it has ended, and objects made by requests that were ignored.
+    gone: Map[int, bool],
+    inert: Map[int, bool],
+    highest: int,
+    fresh: int,
+    objects: int,
+    may: Map[str, bool],
+    agreed: Map[int, int],
+    roots: Map[str, int],
+    allowance: Allowance,
+    stopped: bool,
+}
+
+/// What stopped a connection. The fault is already among the bytes to send.
+pub struct Broken {
+    object: int,
+    code: int,
+}
+
+/// A new connection. `may` names the granted groups it may have.
+pub fn open(allowance: Allowance, may: List[str]) -> Server {
+    var s = Server {
+        inbox: List[byte](),
+        start: 0,
+        sequence: 1,
+        out: writer(),
+        interfaces: Map[int, int](),
+        states: Map[int, int](),
+        gone: Map[int, bool](),
+        inert: Map[int, bool](),
+        highest: 1,
+        fresh: SERVER_HALF,
+        objects: 0,
+        may: Map[str, bool](),
+        agreed: Map[int, int](),
+        roots: Map[str, int](),
+        allowance: copy allowance,
+        stopped: false,
+    }
+    s.interfaces[1] = LINK
+    s.states[1] = 0
+    s.agreed[LINK] = 1
+    for g in may { permit(mut s, g) }
+    s
+}
+
+/// Allows the connection one more granted group. It counts only before `hello`.
+pub fn permit(mut s: Server, group: str) {
+    s.may[copy group] = true
+}
+
+/// Adds bytes that were read.
+pub fn feed(mut s: Server, bytes: List[byte]) {
+    if s.stopped then return
+    for b in bytes { (mut s.inbox).push(b) }
+}
+
+/// The bytes to send now.
+pub fn output(s: Server) -> List[byte] {
+    s.out.bytes[s.out.taken..s.out.bytes.len]
+}
+
+/// How many bytes wait to be sent.
+pub fn waiting(s: Server) -> int {
+    s.out.bytes.len - s.out.taken
+}
+
+/// Says that the first `n` bytes of `output` were sent.
+pub fn taken(mut s: Server, n: int) {
+    written(mut s.out, n)
+}
+
+/// Whether a fault ended the conversation: send what waits, then close.
+pub fn is_stopped(s: Server) -> bool {
+    s.stopped
+}
+
+/// The root object of a group, or 0.
+pub fn root(s: Server, group: str) -> int {
+    s.roots[group] else 0
+}
+
+/// The interface of an object, or 0.
+pub fn interface_of(s: Server, object: int) -> int {
+    s.interfaces[object] else 0
+}
+
+/// The state of an object, by its place in the description.
+pub fn state_of(s: Server, object: int) -> int {
+    s.states[object] else 0
+}
+
+/// Puts an object in a state that no message leads to.
+pub fn move_to(mut s: Server, object: int, state: int) {
+    if interface_of(s, object) != 0 { s.states[object] = state }
+}
+
+/// Makes an object of the server's and gives its id. The event that announces it is sent next.
+pub fn create(mut s: Server, interface: int) -> int {
+    let id = s.fresh
+    s.fresh += 1
+    s.interfaces[id] = interface
+    s.states[id] = 0
+    id
+}
+
+/// Ends the conversation for a fault found by the server's own rules.
+pub fn fault(mut s: Server, object: int, code: int, text: str) {
+    if s.stopped then return
+    // The request at fault was read already.
+    let at = (s.sequence + TWO_32 - 1) % TWO_32
+    write_link_fault(mut s.out, 1, at, object, code, text)
+    s.stopped = true
+}
+
+fn refuse(mut s: Server, object: int, code: int) -> Request {
+    write_link_fault(mut s.out, 1, s.sequence, object, code, sentence(code))
+    s.stopped = true
+    Request.Broken(Broken { object: object, code: code })
+}
+
+/// The next request that passed every check; `More` when there is none; `Broken` once, when a rule was broken.
+pub fn next(mut s: Server) -> Request {
+    while !s.stopped {
+        let f = frame(s.inbox, s.start, s.sequence)
+        if f.status == FRAME_BAD then return refuse(mut s, f.object, FAULT_BAD_FRAME)
+        if f.status == FRAME_SHORT {
+            if s.start > 0 {
+                shift(mut s.inbox, s.start)
+                s.start = 0
+            }
+            return Request.More
+        }
+        let interface = s.interfaces[f.object] else 0
+        if interface == 0 {
+            let ended = f.object > 1 && f.object <= s.highest
+            return refuse(
+                mut s,
+                f.object,
+                if ended then FAULT_DEAD_OBJECT else FAULT_NO_SUCH_OBJECT,
+            )
+        }
+        let kind = request_kind(interface, f.number)
+        if kind == 0 || request_since(kind) > (s.agreed[interface_group(interface)] else 0) {
+            return refuse(mut s, f.object, FAULT_UNKNOWN_MESSAGE)
+        }
+        var c = cursor(s.start, f.end)
+        var request = read_request(kind, s.inbox, mut c, f.object)
+        finished(s.inbox, mut c)
+        if c.fault != 0 then return refuse(mut s, f.object, c.fault)
+        var highest = s.highest
+        for m in c.news {
+            if m.id <= highest || m.id >= SERVER_HALF { c.fault = FAULT_BAD_ID }
+            highest = m.id
+        }
+        if c.fault == 0 && s.objects + c.news.len > s.allowance.objects {
+            c.fault = FAULT_OVER_LIMIT
+        }
+        if c.fault != 0 then return refuse(mut s, f.object, c.fault)
+        var ignored = (s.gone[f.object] else false) || (s.inert[f.object] else false)
+        var again = false
+        if !ignored {
+            for r in c.refs {
+                if r.id == 0 && r.optional { continue }
+                let other = s.interfaces[r.id] else 0
+                if other == 0 {
+                    let ended = r.id > 1 && r.id <= s.highest
+                    let code = if ended then FAULT_DEAD_OBJECT else FAULT_NO_SUCH_OBJECT
+                    return refuse(mut s, f.object, code)
+                }
+                if other != r.interface then return refuse(mut s, f.object, FAULT_WRONG_KIND)
+                if s.inert[r.id] else false { ignored = true }
+                if s.gone[r.id] else false {
+                    // They crossed on the way: the reference becomes none, or the request nothing.
+                    if r.optional {
+                        for i in 0..4 { s.inbox[r.place + i] = 0 as byte }
+                        again = true
+                    } else {
+                        ignored = true
+                    }
+                }
+            }
+        }
+        if again {
+            var second = cursor(s.start, f.end)
+            request = read_request(kind, s.inbox, mut second, f.object)
+        }
+        if !ignored {
+            let state = s.states[f.object] else 0
+            if !request_allows(kind, state) then return refuse(mut s, f.object, FAULT_WRONG_STATE)
+            let m = request_moves(kind)
+            if m.place >= 0 {
+                let other = c.refs[m.place].id
+                if (s.states[other] else 0) != m.from {
+                    return refuse(mut s, f.object, FAULT_WRONG_STATE)
+                }
+                s.states[other] = m.to
+            }
+            s.states[f.object] = request_leads(kind, state)
+        }
+        for m in c.news {
+            s.interfaces[m.id] = m.interface
+            s.states[m.id] = 0
+            if ignored { s.inert[m.id] = true }
+            s.objects += 1
+        }
+        s.highest = highest
+        let from = s.start
+        s.start = f.end
+        s.sequence = (s.sequence + 1) % TWO_32
+        if request_ends(kind) {
+            // Ending works on an object that ignores everything else.
+            forget(mut s, f.object)
+        }
+        if ignored { continue }
+        if kind == LINK_SYNC {
+            var token = cursor(from, f.end)
+            let n = pull_u64(s.inbox, mut token)
+            send_link_synced(mut s, 1, n)
+            continue
+        }
+        if kind == LINK_HELLO {
+            match copy request {
+                Request.LinkHello(hello) => answer(mut s, hello.wishes),
+                _ => {},
+            }
+        }
+        return request
+    }
+    Request.More
+}
+
+fn forget(mut s: Server, object: int) {
+    let _ = map.remove(mut s.interfaces, object) else 0
+    let _ = map.remove(mut s.states, object) else 0
+    let _ = map.remove(mut s.inert, object) else false
+    s.objects -= 1
+}
+
+/// Answers every wish of `hello`, then says what the connection may use.
+fn answer(mut s: Server, wishes: List[Wish]) {
+    for w in wishes {
+        let g = known_group(w.name)
+        var why = -1
+        if g.interface == 0 {
+            why = REFUSAL_UNKNOWN
+        } else if g.granted && !(s.may[w.name] else false) {
+            why = REFUSAL_NOT_PERMITTED
+        } else if (g.version == 0 || w.version == 0) &&
+            (g.version != w.version || g.digest != w.digest) {
+            why = REFUSAL_DIFFERENT_BUILD
+        }
+        if why >= 0 {
+            send_link_group_refused(mut s, 1, w.name, why)
+            continue
+        }
+        // Asking twice changes nothing.
+        if (s.roots[w.name] else 0) != 0 { continue }
+        let version = if w.version < g.version then w.version else g.version
+        let id = create(mut s, g.interface)
+        s.agreed[interface_group(g.interface)] = version
+        s.roots[copy w.name] = id
+        let _ = send_link_group(mut s, 1, w.name, version, id)
+    }
+    let room = copy s.allowance
+    let _ = send_link_ready(mut s, 1, room)
+}
+
+/// Whether an event may go to this object now.
+fn may_send(s: Server, object: int, interface: int, since: int) -> bool {
+    !s.stopped &&
+        (s.interfaces[object] else 0) == interface &&
+        !(s.gone[object] else false) &&
+        !(s.inert[object] else false) &&
+        since <= (s.agreed[interface_group(interface)] else 0)
+}

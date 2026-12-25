@@ -1,0 +1,73 @@
+// ---- Comparing with the golden cases.
+struct Tally {
+    cases: int,
+    bad: int,
+}
+
+fn digit(b: int) -> int {
+    if b >= 65 then b - 55 else b - 48
+}
+
+/// Bytes written as groups of eight digits, where `61616161*3` is a group three times.
+fn unhex(text: str) -> List[byte] {
+    var out = List[byte]()
+    for group in text.words() {
+        let times = if group.len > 8 then (group[9..group.len].to_int() else 0) else 1
+        for _ in 0..times {
+            for i in 0..4 {
+                let high = digit(group.bytes()[i * 2] as int)
+                (mut out).push((high * 16 + digit(group.bytes()[i * 2 + 1] as int)) as byte)
+            }
+        }
+    }
+    out
+}
+
+/// A string of exactly `n` bytes, one-byte and four-byte characters in turn as far as they fit.
+fn filled(n: int) -> str {
+    var out = List[byte]()
+    while out.len + 5 <= n {
+        for b in "a😀".bytes() { (mut out).push(b) }
+    }
+    while out.len < n { (mut out).push(97 as byte) }
+    str_from_utf8(out) else ""
+}
+
+/// A writer about to write message 9.
+fn ninth() -> Writer {
+    var w = writer()
+    w.sequence = 9
+    w
+}
+
+fn wrote(mut t: Tally, name: str, ok: bool, w: Writer, want: str) {
+    t.cases += 1
+    let wanted = unhex(want)
+    var same = ok && w.bytes.len == wanted.len
+    if same {
+        for i in 0..wanted.len {
+            if w.bytes[i] != wanted[i] { same = false }
+        }
+    }
+    if !same {
+        t.bad += 1
+        print("{name}: written otherwise: {w.bytes.len} bytes for {wanted.len}")
+    }
+}
+
+fn read_back(mut t: Tally, name: str, fault: int, got: str, want: str) {
+    t.cases += 1
+    if fault != 0 || got != want {
+        t.bad += 1
+        print("{name}: read otherwise, fault {fault}\n  got  {got}\n  want {want}")
+    }
+}
+
+fn verdict(t: Tally) -> int {
+    if t.bad > 0 {
+        print("{t.bad} of {t.cases} cases are wrong")
+        return 1
+    }
+    print("{t.cases} cases")
+    0
+}

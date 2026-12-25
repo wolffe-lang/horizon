@@ -1,0 +1,192 @@
+// ---- One connection, seen from the client. Requests go in and bytes come out; bytes go in and events come out.
+/// A connection's state.
+pub struct Client {
+    inbox: List[byte],
+    start: int,
+    sequence: int,
+    out: Writer,
+    interfaces: Map[int, int],
+    highest: int,
+    fresh: int,
+    agreed: Map[int, int],
+    roots: Map[str, int],
+    /// Devices whose last `enter` was for an object that is ended.
+    muted: Map[int, bool],
+    broken: int,
+}
+
+/// An event. Compare `kind` with the constants, then read it with the function `as_` and its name.
+pub struct Event {
+    kind: int,
+    object: int,
+    bytes: List[byte],
+}
+
+/// There is no whole event yet.
+pub const NOTHING: int = 0
+
+/// The server broke a rule; `code_of` says which. Close the connection.
+pub const BROKEN: int = -1
+
+/// A new connection that asks for these groups. `name` is for the server's log.
+pub fn open(name: str, groups: List[str]) -> Client {
+    var c = Client {
+        inbox: List[byte](),
+        start: 0,
+        sequence: 1,
+        out: writer(),
+        interfaces: Map[int, int](),
+        highest: SERVER_HALF - 1,
+        fresh: 2,
+        agreed: Map[int, int](),
+        roots: Map[str, int](),
+        muted: Map[int, bool](),
+        broken: 0,
+    }
+    c.interfaces[1] = LINK
+    c.agreed[LINK] = 1
+    var wishes = List[Wish]()
+    for g in groups {
+        let known = known_group(g)
+        (mut wishes).push(Wish { name: g, version: known.version, digest: known.digest })
+    }
+    write_link_hello(mut c.out, 1, name, false, wishes)
+    c
+}
+
+/// Adds bytes that were read.
+pub fn feed(mut c: Client, bytes: List[byte]) {
+    for b in bytes { (mut c.inbox).push(b) }
+}
+
+/// The bytes to send now.
+pub fn output(c: Client) -> List[byte] {
+    c.out.bytes[c.out.taken..c.out.bytes.len]
+}
+
+/// How many bytes wait to be sent.
+pub fn waiting(c: Client) -> int {
+    c.out.bytes.len - c.out.taken
+}
+
+/// Says that the first `n` bytes of `output` were sent.
+pub fn taken(mut c: Client, n: int) {
+    written(mut c.out, n)
+}
+
+/// Which rule the server broke, or 0.
+pub fn code_of(c: Client) -> int {
+    c.broken
+}
+
+/// The root object of a group, or 0 if the group was not given.
+pub fn root(c: Client, group: str) -> int {
+    c.roots[group] else 0
+}
+
+/// Asks for `link.synced` with this token, once everything sent before it is processed.
+pub fn link_sync(mut c: Client, token: u64) -> bool {
+    write_link_sync(mut c.out, 1, token)
+}
+
+fn event(kind: int, object: int, bytes: List[byte]) -> Event {
+    Event { kind: kind, object: object, bytes: copy bytes }
+}
+
+fn stop(mut c: Client, code: int) -> Event {
+    c.broken = code
+    event(BROKEN, 0, List[byte]())
+}
+
+/// A new object of the client's.
+fn make(mut c: Client, interface: int) -> int {
+    let id = c.fresh
+    c.fresh += 1
+    c.interfaces[id] = interface
+    id
+}
+
+fn forget(mut c: Client, object: int) {
+    let _ = map.remove(mut c.interfaces, object) else 0
+    let _ = map.remove(mut c.muted, object) else false
+}
+
+/// Whether the client made and ended this object.
+fn is_ended(c: Client, id: int) -> bool {
+    id > 1 && id < c.fresh && (c.interfaces[id] else 0) == 0
+}
+
+/// The next event, or one of kind `NOTHING`. It answers `ping` itself, and drops events for objects that the client
+/// has ended.
+pub fn next(mut c: Client) -> Event {
+    while c.broken == 0 {
+        let f = frame(c.inbox, c.start, c.sequence)
+        if f.status == FRAME_BAD then return stop(mut c, FAULT_BAD_FRAME)
+        if f.status == FRAME_SHORT {
+            if c.start > 0 {
+                shift(mut c.inbox, c.start)
+                c.start = 0
+            }
+            return event(NOTHING, 0, List[byte]())
+        }
+        let from = c.start
+        c.start = f.end
+        c.sequence = (c.sequence + 1) % TWO_32
+        if is_ended(c, f.object) { continue }
+        let interface = c.interfaces[f.object] else 0
+        if interface == 0 then return stop(mut c, FAULT_NO_SUCH_OBJECT)
+        let kind = event_kind(interface, f.number)
+        if kind == 0 || event_since(kind) > (c.agreed[interface_group(interface)] else 0) {
+            return stop(mut c, FAULT_UNKNOWN_MESSAGE)
+        }
+        var at = cursor(from, f.end)
+        check_event(kind, c.inbox, mut at)
+        finished(c.inbox, mut at)
+        if at.fault != 0 then return stop(mut c, at.fault)
+        for m in at.news {
+            if m.id <= c.highest then return stop(mut c, FAULT_BAD_ID)
+            c.highest = m.id
+            if m.interface != 0 { c.interfaces[m.id] = m.interface }
+        }
+        var dropped = false
+        for r in at.refs {
+            if r.id == 0 && r.optional { continue }
+            if is_ended(c, r.id) {
+                if r.optional {
+                    for i in 0..4 { c.inbox[r.place + i] = 0 as byte }
+                } else {
+                    dropped = true
+                }
+                continue
+            }
+            let other = c.interfaces[r.id] else 0
+            if other == 0 then return stop(mut c, FAULT_NO_SUCH_OBJECT)
+            if other != r.interface then return stop(mut c, FAULT_WRONG_KIND)
+        }
+        if event_ends(kind) { forget(mut c, f.object) }
+        if event_enters(kind) { c.muted[f.object] = dropped }
+        if dropped || (c.muted[f.object] else false) { continue }
+        if kind == LINK_PING {
+            var token = cursor(from, f.end)
+            write_link_pong(mut c.out, 1, pull_u64(c.inbox, mut token))
+            continue
+        }
+        let e = event(kind, f.object, c.inbox[from..f.end])
+        if kind == LINK_GROUP {
+            let g = as_link_group(e) else return stop(mut c, FAULT_BAD_VALUE)
+            let known = known_group(g.name)
+            if known.interface == 0 then return stop(mut c, FAULT_BAD_VALUE)
+            c.interfaces[g.root] = known.interface
+            c.agreed[interface_group(known.interface)] = g.version
+            c.roots[copy g.name] = g.root
+        }
+        return e
+    }
+    event(NOTHING, 0, List[byte]())
+}
+
+/// A request on an object that still exists.
+fn may_ask(c: Client, object: int, interface: int, since: int) -> bool {
+    (c.interfaces[object] else 0) == interface &&
+        since <= (c.agreed[interface_group(interface)] else 0)
+}

@@ -1,0 +1,460 @@
+// ---- Reading and writing bytes. The same text stands in every generated file.
+/// The largest message, in bytes.
+pub const LARGEST: int = 65536
+
+/// Size, alignment, padding, the zero byte, the sequence or the descriptor count is wrong.
+pub const FAULT_BAD_FRAME: int = 1
+
+/// A value outside its range, an undeclared enum or flag, bad UTF-8, or too long a list or string.
+pub const FAULT_BAD_VALUE: int = 2
+
+/// The object was never created.
+pub const FAULT_NO_SUCH_OBJECT: int = 3
+
+/// The object was ended by the client.
+pub const FAULT_DEAD_OBJECT: int = 4
+
+/// A reference to an object of another interface.
+pub const FAULT_WRONG_KIND: int = 5
+
+/// No such number, or newer than the agreed version.
+pub const FAULT_UNKNOWN_MESSAGE: int = 6
+
+/// The object's state does not allow this request.
+pub const FAULT_WRONG_STATE: int = 7
+
+/// A new id is not higher than the last, or in the other side's half.
+pub const FAULT_BAD_ID: int = 8
+
+/// Too many objects.
+pub const FAULT_OVER_LIMIT: int = 9
+
+/// The client left too much unread.
+pub const FAULT_NOT_READING: int = 10
+
+/// The first id the server gives.
+const SERVER_HALF: int = 2147483648
+
+const TWO_32: int = 4294967296
+
+/// Shared memory as a message names it. Kind 0 is a file's path.
+pub struct Memory {
+    kind: int,
+    path: str,
+}
+
+struct Made {
+    id: int,
+    interface: int,
+}
+
+struct Named {
+    id: int,
+    interface: int,
+    optional: bool,
+    place: int,
+}
+
+/// A place in a message being read. The first fault stays, and nothing is read after it.
+struct Cursor {
+    start: int,
+    at: int,
+    end: int,
+    fault: int,
+    news: List[Made],
+    refs: List[Named],
+}
+
+const FRAME_SHORT: int = 0
+
+const FRAME_WHOLE: int = 1
+
+const FRAME_BAD: int = 2
+
+struct Frame {
+    status: int,
+    object: int,
+    number: int,
+    end: int,
+}
+
+fn raw_u32(b: List[byte], at: int) -> int {
+    b[at] as int + b[at + 1] as int * 256 + b[at + 2] as int * 65536 + b[at + 3] as int * 16777216
+}
+
+/// Looks at the message that starts at `start`.
+fn frame(b: List[byte], start: int, sequence: int) -> Frame {
+    var f = Frame { status: FRAME_SHORT, object: 0, number: 0, end: 0 }
+    if b.len - start < 4 then return f
+    let size = raw_u32(b, start)
+    if size < 16 || size > LARGEST || size % 8 != 0 {
+        f.status = FRAME_BAD
+        return f
+    }
+    if b.len - start < 16 then return f
+    f.object = raw_u32(b, start + 4)
+    f.number = b[start + 8] as int + b[start + 9] as int * 256
+    f.end = start + size
+    if b[start + 10] as int != 0 ||
+        b[start + 11] as int != 0 ||
+        raw_u32(b, start + 12) != sequence {
+        f.status = FRAME_BAD
+        return f
+    }
+    if b.len >= f.end { f.status = FRAME_WHOLE }
+    f
+}
+
+/// Reading what follows the header.
+fn cursor(start: int, end: int) -> Cursor {
+    Cursor {
+        start: start,
+        at: start + 16,
+        end: end,
+        fault: 0,
+        news: List[Made](),
+        refs: List[Named](),
+    }
+}
+
+fn wrong(mut c: Cursor, fault: int) {
+    if c.fault == 0 { c.fault = fault }
+}
+
+/// Steps over zeros to a multiple of `to`, and makes sure of `n` bytes after them.
+fn room(b: List[byte], mut c: Cursor, to: int, n: int) -> bool {
+    if c.fault != 0 then return false
+    while (c.at - c.start) % to != 0 {
+        if c.at >= c.end || b[c.at] as int != 0 {
+            c.fault = FAULT_BAD_FRAME
+            return false
+        }
+        c.at += 1
+    }
+    if n > c.end - c.at {
+        c.fault = FAULT_BAD_FRAME
+        return false
+    }
+    true
+}
+
+/// The end of a message: nothing may be left but zeros to a multiple of 8.
+fn finished(b: List[byte], mut c: Cursor) {
+    if room(b, mut c, 8, 0) && c.at != c.end { c.fault = FAULT_BAD_FRAME }
+}
+
+fn pull_u32(b: List[byte], mut c: Cursor, low: int, high: int) -> int {
+    if !room(b, mut c, 4, 4) then return low
+    let n = raw_u32(b, c.at)
+    c.at += 4
+    if n < low || n > high {
+        c.fault = FAULT_BAD_VALUE
+        return low
+    }
+    n
+}
+
+fn pull_i32(b: List[byte], mut c: Cursor, low: int, high: int) -> int {
+    if !room(b, mut c, 4, 4) then return low
+    let raw = raw_u32(b, c.at)
+    let n = if raw >= SERVER_HALF then raw - TWO_32 else raw
+    c.at += 4
+    if n < low || n > high {
+        c.fault = FAULT_BAD_VALUE
+        return low
+    }
+    n
+}
+
+/// A 64-bit number that fits an int: signed, or with a range below 2^63.
+fn pull_wide(b: List[byte], mut c: Cursor, signed: bool, low: int, high: int) -> int {
+    if !room(b, mut c, 8, 8) then return low
+    let bottom = raw_u32(b, c.at)
+    var top = raw_u32(b, c.at + 4)
+    c.at += 8
+    if top >= SERVER_HALF {
+        if !signed {
+            c.fault = FAULT_BAD_VALUE
+            return low
+        }
+        top -= TWO_32
+    }
+    let n = top * TWO_32 + bottom
+    if n < low || n > high {
+        c.fault = FAULT_BAD_VALUE
+        return low
+    }
+    n
+}
+
+fn pull_u64(b: List[byte], mut c: Cursor) -> u64 {
+    if !room(b, mut c, 8, 8) then return 0
+    let bottom = raw_u32(b, c.at) as u64
+    let top = raw_u32(b, c.at + 4) as u64
+    c.at += 8
+    top * 4294967296 + bottom
+}
+
+fn pull_flags(b: List[byte], mut c: Cursor, known: int) -> int {
+    let n = pull_u32(b, mut c, 0, 4294967295)
+    if n & !known != 0 {
+        wrong(mut c, FAULT_BAD_VALUE)
+        return 0
+    }
+    n
+}
+
+/// The bytes of a string or bytes, whose length comes first.
+fn pull_run(b: List[byte], mut c: Cursor, most: int) -> List[byte] {
+    let n = pull_u32(b, mut c, 0, 4294967295)
+    if c.fault != 0 then return List[byte]()
+    if n > most {
+        c.fault = FAULT_BAD_VALUE
+        return List[byte]()
+    }
+    if !room(b, mut c, 4, n) then return List[byte]()
+    c.at += n
+    b[c.at - n..c.at]
+}
+
+fn pull_string(b: List[byte], mut c: Cursor, most: int) -> str {
+    let run = pull_run(b, mut c, most)
+    // The padding is part of the string, and is looked at before the text is.
+    if !room(b, mut c, 4, 0) {
+        return ""
+    }
+    for x in run {
+        if x as int == 0 {
+            c.fault = FAULT_BAD_VALUE
+            return ""
+        }
+    }
+    str_from_utf8(run) else |_| {
+        c.fault = FAULT_BAD_VALUE
+        ""
+    }
+}
+
+fn pull_memory(b: List[byte], mut c: Cursor) -> Memory {
+    let kind = pull_u32(b, mut c, 0, 0)
+    Memory { kind: kind, path: pull_string(b, mut c, 108) }
+}
+
+fn pull_count(b: List[byte], mut c: Cursor, most: int) -> int {
+    pull_u32(b, mut c, 0, most)
+}
+
+fn pull_new(b: List[byte], mut c: Cursor, interface: int) -> int {
+    let id = pull_u32(b, mut c, 0, 4294967295)
+    if c.fault == 0 then (mut c.news).push(Made { id: id, interface: interface })
+    id
+}
+
+fn pull_ref(b: List[byte], mut c: Cursor, interface: int, optional: bool) -> int {
+    let id = pull_u32(b, mut c, 0, 4294967295)
+    if c.fault == 0 {
+        (mut c.refs).push(Named {
+            id: id,
+            interface: interface,
+            optional: optional,
+            place: c.at - 4,
+        })
+    }
+    id
+}
+
+/// Messages on their way out. `taken` of the bytes are already gone.
+struct Writer {
+    bytes: List[byte],
+    taken: int,
+    start: int,
+    sequence: int,
+    bad: bool,
+    last_object: int,
+    last_kind: int,
+}
+
+fn writer() -> Writer {
+    Writer {
+        bytes: List[byte](),
+        taken: 0,
+        start: 0,
+        sequence: 1,
+        bad: false,
+        last_object: 0,
+        last_kind: 0,
+    }
+}
+
+fn put_byte(mut w: Writer, n: int) {
+    (mut w.bytes).push(n as byte)
+}
+
+fn put_pad(mut w: Writer, to: int) {
+    while (w.bytes.len - w.start) % to != 0 { put_byte(mut w, 0) }
+}
+
+/// Four bytes of a number from -2^31 to 2^32 - 1.
+fn put_raw(mut w: Writer, n: int) {
+    put_pad(mut w, 4)
+    var rest = if n < 0 then n + TWO_32 else n
+    for _ in 0..4 {
+        put_byte(mut w, rest % 256)
+        rest /= 256
+    }
+}
+
+fn put_i32(mut w: Writer, n: int, low: int, high: int) {
+    if n < low || n > high {
+        w.bad = true
+        return
+    }
+    put_raw(mut w, n)
+}
+
+fn put_u32(mut w: Writer, n: int, low: int, high: int) {
+    put_i32(mut w, n, low, high)
+}
+
+fn put_wide(mut w: Writer, n: int, low: int, high: int) {
+    if n < low || n > high {
+        w.bad = true
+        return
+    }
+    put_pad(mut w, 8)
+    // The low half of a negative number counts up from the multiple of 2^32 below it.
+    let bottom = (n % TWO_32 + TWO_32) % TWO_32
+    put_raw(mut w, bottom)
+    put_raw(mut w, (n - bottom) / TWO_32)
+}
+
+fn put_u64(mut w: Writer, n: u64) {
+    put_pad(mut w, 8)
+    put_raw(mut w, (n % 4294967296) as int)
+    put_raw(mut w, (n / 4294967296) as int)
+}
+
+fn put_flags(mut w: Writer, n: int, known: int) {
+    if n < 0 || n & !known != 0 {
+        w.bad = true
+        return
+    }
+    put_raw(mut w, n)
+}
+
+fn put_run(mut w: Writer, run: List[byte], most: int) {
+    if run.len > most {
+        w.bad = true
+        return
+    }
+    put_raw(mut w, run.len)
+    for b in run { (mut w.bytes).push(b) }
+    put_pad(mut w, 4)
+}
+
+fn put_string(mut w: Writer, s: str, most: int) {
+    for b in s.bytes() {
+        if b as int == 0 { w.bad = true }
+    }
+    put_run(mut w, s.bytes(), most)
+}
+
+fn put_memory(mut w: Writer, m: Memory) {
+    put_u32(mut w, m.kind, 0, 0)
+    put_string(mut w, m.path, 108)
+}
+
+fn put_count(mut w: Writer, n: int, most: int) {
+    put_u32(mut w, n, 0, most)
+}
+
+fn put_id(mut w: Writer, id: int, optional: bool) {
+    if id == 0 && !optional { w.bad = true }
+    put_u32(mut w, id, 0, 4294967295)
+}
+
+fn begin(mut w: Writer, object: int, number: int) {
+    w.start = w.bytes.len
+    w.bad = false
+    put_raw(mut w, 0)
+    put_raw(mut w, object)
+    put_raw(mut w, number)
+    put_raw(mut w, w.sequence)
+}
+
+fn drop_to(mut w: Writer, len: int) {
+    while w.bytes.len > len {
+        let _ = (mut w.bytes).pop() else return
+    }
+}
+
+/// Closes a message. One that would break a rule is taken back, and the answer is false.
+fn end_message(mut w: Writer, object: int, kind: int) -> bool {
+    put_pad(mut w, 8)
+    let size = w.bytes.len - w.start
+    if w.bad || size > LARGEST {
+        drop_to(mut w, w.start)
+        return false
+    }
+    var rest = size
+    for i in 0..4 {
+        w.bytes[w.start + i] = rest as byte
+        rest /= 256
+    }
+    w.sequence = (w.sequence + 1) % TWO_32
+    w.last_object = object
+    w.last_kind = kind
+    true
+}
+
+/// Takes back the last message if it is of this kind, on this object, and still whole here.
+fn take_back(mut w: Writer, object: int, kind: int) -> bool {
+    if w.last_kind != kind ||
+        w.last_object != object ||
+        w.start < w.taken ||
+        w.start >= w.bytes.len {
+        return false
+    }
+    drop_to(mut w, w.start)
+    w.sequence = (w.sequence + TWO_32 - 1) % TWO_32
+    true
+}
+
+/// Drops the first `n` bytes of a list, without making a new one.
+fn shift(mut b: List[byte], n: int) {
+    let left = b.len - n
+    (mut b).copy_within(n..b.len, 0)
+    while b.len > left {
+        let _ = (mut b).pop() else return
+    }
+}
+
+fn written(mut w: Writer, n: int) {
+    w.taken += n
+    if w.taken == w.bytes.len {
+        (mut w.bytes).reset()
+        w.taken = 0
+        w.start = 0
+        w.last_kind = 0
+    } else if w.taken > LARGEST {
+        shift(mut w.bytes, w.taken)
+        w.start -= w.taken
+        w.taken = 0
+    }
+}
+
+fn sentence(code: int) -> str {
+    match code {
+        1 => "the message is not well formed",
+        2 => "a value is not allowed",
+        3 => "there is no such object",
+        4 => "the object was ended",
+        5 => "the object is of another interface",
+        6 => "there is no such message",
+        7 => "the object's state does not allow this",
+        8 => "the new id is not higher than the last",
+        9 => "there are too many objects",
+        10 => "too much was left unread",
+        _ => "a rule of the interface was broken",
+    }
+}
