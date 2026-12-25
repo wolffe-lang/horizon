@@ -129,7 +129,7 @@ pub fn taken(mut s: Server, n: int) {
     written(mut s.out, n)
 }
 
-/// An event that broke a rule of its description, so that nothing was sent.
+/// An event that broke a rule of its description, or that its object's state did not allow, so that nothing was sent.
 pub struct Unwritten {
     /// Its name, such as "pool.ready", or "" for none.
     event: str,
@@ -147,12 +147,13 @@ fn reason(w: Writer) -> str {
     if rule == RULE_ZERO then return "a string with a zero byte"
     if rule == RULE_COUNT then return "a list of {w.lost_a}, at most {w.lost_b}"
     if rule == RULE_NO_OBJECT then return "no object where one is needed"
+    if rule == RULE_STATE then return "the object is in state {w.lost_a}"
     if rule == RULE_LARGE then return "a message of {w.lost_a} bytes, at most {w.lost_b}"
     ""
 }
 
-/// The first event that could not be written, since the start or since `clear_unwritten`. That is always a mistake of the
-/// server's, and the client waits for nothing. An event for an object that is gone, or that this client does not know,
+/// The first event that could not be sent, since the start or since `clear_unwritten`, though its object is there. That is
+/// always a mistake of the server's, and the client waits for nothing. An event for an object that is gone, or that this client does not know,
 /// is none of these.
 pub fn unwritten(s: Server) -> Unwritten {
     let kind = s.out.lost_kind
@@ -367,7 +368,18 @@ fn answer(mut s: Server, wishes: List[Wish]) {
     let _ = send_link_ready(mut s, 1, room)
 }
 
-/// Whether an event may go to this object now.
+/// The object's state does not allow this event. That is remembered, and the answer is false.
+fn not_now(mut s: Server, object: int, kind: int, state: int) -> bool {
+    if s.out.lost_kind == 0 {
+        s.out.lost_kind = kind
+        s.out.lost_object = object
+        s.out.lost_rule = RULE_STATE
+        s.out.lost_a = state
+    }
+    false
+}
+
+/// Whether an event may go to this object, whatever its state is.
 fn may_send(s: Server, object: int, interface: int, since: int) -> bool {
     !s.stopped &&
         (s.interfaces[object] else 0) == interface &&

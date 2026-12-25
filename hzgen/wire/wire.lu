@@ -448,7 +448,7 @@ fn message(mut t: text.Text, b: model.Book, home: int, u: Unit, d: model.Decl, m
 
 /// The names that the functions with a message's arguments use themselves. `hidden` finds one that is missing here.
 fn own_names() -> str {
-    "w s c object state fresh begin end_message may_send state_of take_back may_ask make forget"
+    "w s c object state fresh begin end_message may_send state_of take_back not_now may_ask make forget"
 }
 
 /// An argument's name in a function that has names of its own.
@@ -724,7 +724,10 @@ fn server(mut t: text.Text, b: model.Book, u: Unit) {
                 text.line(mut t, "    let state = state_of(s, object)")
             }
             if m.clauses.allowed.len > 0 {
-                text.line(mut t, "    if !({allowed(d, m)}) then return false")
+                text.line(
+                    mut t,
+                    "    if !({allowed(d, m)}) then return not_now(mut s, object, {n.upper()}, state)",
+                )
             }
             text.line(mut t, "    if !write_{n}(mut s.out, object{passed}) then return false")
             if to != "state" { text.line(mut t, "    s.states[object] = {to}") }
