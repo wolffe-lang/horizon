@@ -1,0 +1,27 @@
+#!/bin/sh
+# server-test: every row of the display server.
+#   tools/server-test [--release] [MODULE...]
+# Without a module: the layout, the source checks and every module's rows.
+# With modules (`region`, `input`): the rows of those directories only.
+set -eu
+HORIZON_ROOT=$(cd "$(dirname "$0")/.." && pwd)
+export HORIZON_ROOT
+cd "$HORIZON_ROOT"
+. tools/lib-toolchain.sh
+tier=--native
+if [ "${1:-}" = --release ]; then
+    tier=--release
+    shift
+fi
+if [ $# -gt 0 ]; then
+    for module; do
+        "$WOLF" test --deny-warnings "$tier" "server/$module"
+    done
+    exit 0
+fi
+"$WOLF" fmt --check server
+python3 -I tests/server/source.py --self-test
+python3 -I tests/server/source.py
+if [ -n "$(find server -name '*_test.lu' | head -1)" ]; then
+    "$WOLF" test --deny-warnings "$tier" server
+fi
