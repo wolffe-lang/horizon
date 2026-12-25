@@ -29,7 +29,56 @@
 //! Without it the focused window is meant. The scenario's end is the
 //! server's end, and so is a wait that takes too long.
 
+use desk
+use input
+use keymap
 use talk
+
+const MS: int = 1000000
+
+// What a step does.
+const KEYS: int = 1
+
+const BUTTONS: int = 2
+
+const POINT: int = 3
+
+const SCREEN: int = 4
+
+const MOVE: int = 5
+
+const WHEEL: int = 6
+
+const RESIZE: int = 7
+
+const CLOSE: int = 8
+
+const HIDE: int = 9
+
+const SHOW: int = 10
+
+const PLUG: int = 11
+
+const UNPLUG: int = 12
+
+const SAY: int = 13
+
+const LIMIT: int = 14
+
+const PAUSE: int = 20
+
+// From here on: what is waited for.
+const WINDOWS: int = 21
+
+const TITLE: int = 22
+
+const APP: int = 23
+
+const SIZE: int = 24
+
+const PICTURE: int = 25
+
+const EXIT: int = 26
 
 // One line. Keys and buttons are each twice their number, and one more
 // when they go down.
@@ -69,11 +118,207 @@ pub struct Told {
     wrong: str,
 }
 
+fn names() -> List[str] {
+    [
+        "enter 40",
+        "escape 41",
+        "backspace 42",
+        "tab 43",
+        "space 44",
+        "insert 73",
+        "home 74",
+        "pageup 75",
+        "delete 76",
+        "end 77",
+        "pagedown 78",
+        "right 79",
+        "left 80",
+        "down 81",
+        "up 82",
+        "ctrl 224",
+        "shift 225",
+        "alt 226",
+        "super 227",
+        "altgr 230",
+    ]
+}
+
+const SHIFT_KEY: int = 225
+
+const ENTER: int = 40
+
+const ESCAPE: int = 41
+
+const TAB: int = 43
+
+// The key that types a character, twice over and one more if it takes
+// Shift; or -1.
+fn key_for(map: keymap.Keymap, c: int) -> int {
+    for usage in 4..101 {
+        if keymap.typed(map, usage, 0) == c then return usage * 2
+        if keymap.typed(map, usage, keymap.SHIFT) == c then return usage * 2 + 1
+    }
+    -1
+}
+
+// The key of this name, or -1.
+fn key_named(map: keymap.Keymap, name: str) -> int {
+    for one in names() {
+        let w = one.split(" ")
+        if w[0] == name {
+            let usage = w[1].to_int() else -1
+            return usage
+        }
+    }
+    if name.len == 1 {
+        let k = key_for(map, name.bytes()[0] as int)
+        return if k >= 0 then k / 2 else -1
+    }
+    if name.starts_with("f") {
+        let n = name[1..name.len].to_int() else 0
+        if n >= 1 && n <= 12 then return 57 + n
+    }
+    -1
+}
+
+fn button_named(name: str) -> int {
+    let all = ["left", "right", "middle", "back", "forward"]
+    for i in 0..all.len {
+        if all[i] == name then return i
+    }
+    -1
+}
+
+// The key that a character after a backslash stands for, twice over, or -1.
+fn special(c: int) -> int {
+    if c == 'n' as int then return ENTER * 2
+    if c == 't' as int then return TAB * 2
+    if c == 'e' as int then return ESCAPE * 2
+    -1
+}
+
+const BACKSLASH: int = 92
+
+// The keys of a text, down and up. False when one is not on the keyboard.
+fn spell(map: keymap.Keymap, text: str, mut to: List[int]) -> bool {
+    let b = text.bytes()
+    var i: int = 0
+    while i < b.len {
+        var key: int = -1
+        if b[i] as int == BACKSLASH {
+            i += 1
+            if i == b.len then return false
+            key = if b[i] as int == BACKSLASH then key_for(map, BACKSLASH) else special(b[i] as int)
+        } else {
+            key = key_for(map, b[i] as int)
+        }
+        if key < 0 then return false
+        let shift = key % 2 == 1
+        if shift then (mut to).push(SHIFT_KEY * 2 + 1)
+        (mut to).push(key / 2 * 2 + 1)
+        (mut to).push(key / 2 * 2)
+        if shift then (mut to).push(SHIFT_KEY * 2)
+        i += 1
+    }
+    b.len > 0
+}
+
+// Numbers from words, from `least` to `most` of them, none below `low`.
+fn numbers(w: List[str], from: int, least: int, most: int, low: int, mut to: List[int]) -> bool {
+    if w.len - from < least || w.len - from > most then return false
+    for x in w[from..w.len] {
+        let n = x.to_int() else return false
+        if n < low || n > 1000000 then return false
+        (mut to).push(n)
+    }
+    true
+}
+
+// Pressed in this order and let go in the other.
+fn chord(map: keymap.Keymap, names: str, mut to: List[int]) -> bool {
+    for name in names.split("+") {
+        let k = key_named(map, name)
+        if k < 0 then return false
+        (mut to).push(k * 2 + 1)
+    }
+    let count = to.len
+    for i in 0..count { (mut to).push(to[count - 1 - i] - 1) }
+    true
+}
+
+// A key or a button, or -1, as one change or as both.
+fn change(n: int, down: bool, up: bool, mut to: List[int]) -> bool {
+    if down then (mut to).push(n * 2 + 1)
+    if up then (mut to).push(n * 2)
+    n >= 0
+}
+
+fn is_device(name: str) -> bool {
+    name == "keyboard" || name == "pointer"
+}
+
+// What a line does, or 0 when it is no step.
+fn kind(map: keymap.Keymap, w: List[str], rest: str, mut n: List[int]) -> int {
+    let first = copy w[0]
+    if first == "type" then return if spell(map, rest, mut n) then KEYS else 0
+    if first == "key" then return if chord(map, rest, mut n) then KEYS else 0
+    if first == "down" then return if change(key_named(map, rest), true, false, mut n) then KEYS else 0
+    if first == "up" then return if change(key_named(map, rest), false, true, mut n) then KEYS else 0
+    if first == "press" then return if change(button_named(rest), true, false, mut n) then BUTTONS else 0
+    if first == "release" then return if change(button_named(rest), false, true, mut n) then BUTTONS else 0
+    if first == "click" {
+        let button = if w.len == 1 then 0 else button_named(rest)
+        return if change(button, true, true, mut n) then BUTTONS else 0
+    }
+    if first == "point" then return if numbers(w, 1, 2, 3, -10000, mut n) then POINT else 0
+    if first == "screen" then return if numbers(w, 1, 2, 2, 0, mut n) then SCREEN else 0
+    if first == "move" then return if numbers(w, 1, 2, 2, -10000, mut n) then MOVE else 0
+    if first == "wheel" then return if numbers(w, 1, 1, 1, -1000, mut n) then WHEEL else 0
+    if first == "resize" then return if numbers(w, 1, 2, 3, 1, mut n) then RESIZE else 0
+    if first == "close" then return if numbers(w, 1, 0, 1, 1, mut n) then CLOSE else 0
+    if first == "hide" then return if numbers(w, 1, 1, 1, 1, mut n) then HIDE else 0
+    if first == "show" then return if numbers(w, 1, 1, 1, 1, mut n) then SHOW else 0
+    if first == "plug" then return if is_device(rest) then PLUG else 0
+    if first == "unplug" then return if is_device(rest) then UNPLUG else 0
+    if first == "pause" then return if numbers(w, 1, 1, 1, 0, mut n) then PAUSE else 0
+    if first == "limit" then return if numbers(w, 1, 1, 1, 1, mut n) then LIMIT else 0
+    if first == "say" then return SAY
+    if first != "wait" || w.len < 2 then return 0
+    let what = copy w[1]
+    if what == "title" then return TITLE
+    if what == "app" then return APP
+    if what == "windows" then return if numbers(w, 2, 1, 1, 0, mut n) then WINDOWS else 0
+    if what == "size" then return if numbers(w, 2, 2, 2, 1, mut n) then SIZE else 0
+    if what == "picture" then return if w.len == 2 then PICTURE else 0
+    if what == "exit" then return if numbers(w, 2, 1, 1, 0, mut n) then EXIT else 0
+    0
+}
+
+// What comes after so many bytes and a space.
+fn after(line: str, count: int) -> str {
+    if line.len > count then copy line[count + 1..line.len] else ""
+}
+
 /// Read a scenario for a server that has keyboard 1 and pointer 2.
 pub fn read(text: str) -> Run {
+    let map = keymap.us()
+    var steps = List[Step]()
+    var wrong = ""
+    let lines = text.split("\n")
+    for i in 0..lines.len {
+        let l = copy lines[i]
+        if l.trim() == "" || l.starts_with("#") { continue }
+        let w = l.split(" ")
+        let rest = after(l, w[0].len)
+        var n = List[int]()
+        let what = kind(map, w, rest, mut n)
+        if what == 0 && wrong == "" { wrong = "line {i + 1} is no step: {l}" }
+        let words = if what == TITLE || what == APP then after(rest, w[1].len) else rest
+        (mut steps).push(Step { line: i + 1, what: what, n: n, text: words })
+    }
     Run {
-        wrong: if text == "" then "empty" else "",
-        steps: List[Step](),
+        wrong: wrong,
+        steps: steps,
         at: 0,
         since: -1,
         limit: 5000,
@@ -85,15 +330,184 @@ pub fn read(text: str) -> Run {
     }
 }
 
+// The face that is meant: a window by its number, or with 0 the focused
+// one; -1 when there is none.
+fn target(t: talk.Talk, number: int) -> int {
+    if number == 0 then return t.desk.focused
+    for i in 0..t.desk.faces.len {
+        if t.desk.faces[i].used && t.desk.faces[i].opened && t.desk.faces[i].number == number {
+            return i
+        }
+    }
+    -1
+}
+
+fn no_target(number: int) -> str {
+    if number == 0 then "no window is focused" else "there is no window {number}"
+}
+
+fn has_text(b: List[byte], text: str) -> bool {
+    let want = text.bytes()
+    if b.len != want.len then return false
+    for i in 0..b.len {
+        if b[i] != want[i] then return false
+    }
+    true
+}
+
+// A keyboard or a pointer comes or goes.
+fn plug(mut r: Run, mut t: talk.Talk, keys: bool, comes: bool, now: int) -> str {
+    let old = if keys then r.keyboard else r.pointer
+    if comes && old >= 0 then return "there is one already"
+    if !comes && old < 0 then return "there is none"
+    let device = if comes then r.device else old
+    if comes { r.device += 1 }
+    let left = if comes then device else -1
+    if keys { r.keyboard = left } else { r.pointer = left }
+    var how = input.Input.KeyboardCame(device)
+    if keys && !comes { how = input.Input.KeyboardLeft(now, device) }
+    if !keys && comes { how = input.Input.PointerCame(device) }
+    if !keys && !comes { how = input.Input.PointerLeft(now, device) }
+    let _a = talk.feel(mut t, now, how)
+    ""
+}
+
+// Do a step that waits for nothing. Answers what is wrong, or "".
+fn act(mut r: Run, mut t: talk.Talk, s: Step, now: int) -> str {
+    let what = s.what
+    if what == KEYS {
+        if r.keyboard < 0 then return "there is no keyboard"
+        for k in s.n {
+            let _a = talk.feel(
+                mut t,
+                now,
+                input.Input.KeyChanged(now, r.keyboard, k / 2, k % 2 == 1),
+            )
+        }
+        return ""
+    }
+    if what == LIMIT {
+        r.limit = s.n[0]
+        return ""
+    }
+    if what == PLUG || what == UNPLUG {
+        return plug(mut r, mut t, s.text == "keyboard", what == PLUG, now)
+    }
+    if what == HIDE || what == SHOW || what == CLOSE || what == RESIZE {
+        let last = if what == RESIZE then 2 else 0
+        let number = if s.n.len > last then s.n[last] else 0
+        let at = target(t, number)
+        if at < 0 then return no_target(number)
+        if what == RESIZE then talk.resize(mut t, at, s.n[0], s.n[1])
+        if what == CLOSE then talk.close(mut t, at)
+        if what == HIDE || what == SHOW then talk.hide(mut t, at, what == HIDE)
+        return ""
+    }
+    // What is left needs the pointer.
+    if r.pointer < 0 {
+        return "there is no pointer"
+    }
+    if what == BUTTONS {
+        for b in s.n {
+            let _a = talk.feel(
+                mut t,
+                now,
+                input.Input.ButtonChanged(now, r.pointer, b / 2, b % 2 == 1),
+            )
+        }
+        return ""
+    }
+    if what == WHEEL {
+        let _a = talk.feel(mut t, now, input.Input.Wheeled(now, r.pointer, s.n[0]))
+        return ""
+    }
+    var x: int = s.n[0]
+    var y: int = s.n[1]
+    if what == POINT {
+        let number = if s.n.len > 2 then s.n[2] else 0
+        let at = target(t, number)
+        if at < 0 then return no_target(number)
+        let c = desk.content_of(t.desk, at)
+        x += c.x
+        y += c.y
+    }
+    if what != MOVE {
+        x -= t.desk.x
+        y -= t.desk.y
+    }
+    let _a = talk.feel(mut t, now, input.Input.Moved(now, r.pointer, x, y))
+    ""
+}
+
+// What is so instead of what a step waits for, or "" when that is so.
+fn missing(r: Run, t: talk.Talk, s: Step) -> str {
+    if s.what == WINDOWS {
+        var count: int = 0
+        for i in 0..t.desk.faces.len {
+            if desk.is_visible(t.desk, i) { count += 1 }
+        }
+        return if count == s.n[0] then "" else "there are {count}"
+    }
+    if s.what == EXIT {
+        if r.exited < 0 then return "it runs"
+        return if r.exited == s.n[0] then "" else "it was {r.exited}"
+    }
+    let at = t.desk.focused
+    if at < 0 then return no_target(0)
+    if s.what == SIZE {
+        let c = desk.content_of(t.desk, at)
+        return if c.w == s.n[0] && c.h == s.n[1] then "" else "it is {c.w} {c.h}"
+    }
+    if s.what == PICTURE {
+        let before = if at < r.marks.len then r.marks[at] else 0
+        return if t.desk.faces[at].pictures > before then "" else "there was none"
+    }
+    let b = if s.what == TITLE then copy t.desk.faces[at].title else copy t.desk.faces[at].app
+    if has_text(b, s.text) then return ""
+    let is = str_from_utf8(b) else "no text"
+    "it is {is}"
+}
+
 /// Do every step whose time has come.
 pub fn turn(mut r: Run, mut t: talk.Talk, now: int) -> Told {
-    r.since = now
-    talk.settle(mut t, now)
-    Told { lines: List[str](), over: true, wrong: "" }
+    var lines = List[str]()
+    while r.at < r.steps.len {
+        let s = copy r.steps[r.at]
+        if r.since < 0 { r.since = now }
+        var wrong = ""
+        if s.what == PAUSE {
+            if now < r.since + s.n[0] * MS then return Told { lines: lines, over: false, wrong: "" }
+        } else if s.what > PAUSE {
+            wrong = missing(r, t, s)
+            if wrong != "" {
+                // How the program ended does not change any more.
+                let final = s.what == EXIT && r.exited >= 0
+                if !final && now < r.since + r.limit * MS {
+                    return Told { lines: lines, over: false, wrong: "" }
+                }
+                if r.exited >= 0 && !final { wrong += ", and the program ended with {r.exited}" }
+            }
+        } else if s.what == SAY {
+            (mut lines).push(copy s.text)
+        } else {
+            (mut r.marks).reset()
+            for i in 0..t.desk.faces.len { (mut r.marks).push(t.desk.faces[i].pictures) }
+            wrong = act(mut r, mut t, s, now)
+            talk.settle(mut t, now)
+        }
+        if wrong != "" {
+            return Told { lines: lines, over: true, wrong: "line {s.line}: {wrong}" }
+        }
+        r.at += 1
+        r.since = -1
+    }
+    Told { lines: lines, over: true, wrong: "" }
 }
 
 /// When the step that waits must be looked at again though nothing else
 /// happens, or -1 when all are done.
 pub fn due(r: Run) -> int {
-    if r.at > r.steps.len then r.since else -1
+    if r.at >= r.steps.len || r.since < 0 then return -1
+    let ms = if r.steps[r.at].what == PAUSE then r.steps[r.at].n[0] else r.limit
+    r.since + ms * MS
 }

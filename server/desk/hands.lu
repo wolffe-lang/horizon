@@ -126,14 +126,14 @@ fn part(mut devices: List[int], device: int) {
     for x in kept { (mut devices).push(x) }
 }
 
+/// Ask a window's client to close it.
+pub fn close(d: Desk, mut o: effect.Out, at: int) {
+    effect.push(mut o, effect.Effect.CloseWanted(d.faces[at].s.client, d.faces[at].window))
+}
+
 fn act(mut d: Desk, mut o: effect.Out, action: int) {
     if action == START then effect.push(mut o, effect.Effect.StartProgram)
-    if action == CLOSE && d.focused >= 0 {
-        effect.push(
-            mut o,
-            effect.Effect.CloseWanted(d.faces[d.focused].s.client, d.faces[d.focused].window),
-        )
-    }
+    if action == CLOSE && d.focused >= 0 then close(d, mut o, d.focused)
     let window = d.layout.dragged
     if action == CANCEL && window > 0 {
         harm_window(mut d, window - 1)

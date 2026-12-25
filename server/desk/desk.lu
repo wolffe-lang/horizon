@@ -258,14 +258,30 @@ fn ask_size(mut d: Desk, mut o: effect.Out, at: int) {
     if spot < 0 then return
     let frame = copy d.layout.spots[spot].frame
     let active = if d.focused == at then ACTIVATED else 0
+    let wish_w = d.faces[at].wish_w
+    let wish_h = d.faces[at].wish_h
     let wanted = surface.Wanted {
-        w: frame.w - 2 * BORDER,
-        h: frame.h - 2 * BORDER,
+        w: if wish_w > 0 then wish_w else frame.w - 2 * BORDER,
+        h: if wish_h > 0 then wish_h else frame.h - 2 * BORDER,
         scale_num: d.scale_num,
         scale_den: d.scale_den,
         state: FLOATING | active,
     }
     surface.configure(mut d.faces[at].s, mut o, wanted)
+}
+
+fn within(n: int, low: int, high: int) -> int {
+    let most = if high > 0 && n > high then high else n
+    if most < low then low else most
+}
+
+/// Ask a window for a size, as near as the client's limits let it. The
+/// window changes when the client answers.
+pub fn resize(mut d: Desk, mut o: effect.Out, at: int, w: int, h: int) {
+    let l = copy d.faces[at].limits
+    d.faces[at].wish_w = within(w, l[0], l[2])
+    d.faces[at].wish_h = within(h, l[1], l[3])
+    ask_size(mut d, mut o, at)
 }
 
 /// A client's buffer, named by its slot in the book, is the next content.
@@ -294,7 +310,8 @@ fn images_of(d: Desk, client: int) -> int {
 pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
     let first = !surface.is_shown(d.faces[at].s)
     let old = copy d.faces[at].s.now
-    let next = if d.faces[at].s.next.slot >= 0 then copy d.faces[at].s.next else copy old
+    let has_picture = d.faces[at].s.next.slot >= 0
+    let next = if has_picture then copy d.faces[at].s.next else copy old
     // The server keeps a copy of what each surface shows. One buffer may be
     // on many surfaces, so the copies are counted and not the buffers.
     let client = d.faces[at].s.client
@@ -305,6 +322,17 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
     let_go(mut d, mut o, gone)
     if fault != 0 then return fault
     d.images[client] = images_of(d, client) + grows
+    // Whatever size the client made of it, this was the answer.
+    let asked = copy d.faces[at].s.accepted.wanted
+    if asked.w == d.faces[at].wish_w && asked.h == d.faces[at].wish_h {
+        d.faces[at].wish_w = 0
+        d.faces[at].wish_h = 0
+    }
+    if has_picture { d.faces[at].pictures += 1 }
+    if first {
+        d.windows += 1
+        d.faces[at].number = d.windows
+    }
     if d.faces[at].has_limits {
         for i in 0..4 { d.faces[at].limits[i] = d.faces[at].next_limits[i] }
         d.faces[at].has_limits = false

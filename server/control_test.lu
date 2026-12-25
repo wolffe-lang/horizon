@@ -69,7 +69,9 @@ fn hear(mut g: Stage) {
 // Show a picture of this size.
 fn show(mut g: Stage, w: int, h: int) {
     let b = app.pool_make_buffer(mut g.c, g.pool, 0, w, h, w * 4, 0)
-    let _x = app.surface_accept(mut g.c, g.s, g.serial)
+    // Each size is answered once.
+    if g.serial > 0 { let _x = app.surface_accept(mut g.c, g.s, g.serial) }
+    g.serial = 0
     let _y = app.surface_attach(mut g.c, g.s, b)
     let _z = app.surface_commit(mut g.c, g.s)
     hear(mut g)
@@ -185,6 +187,7 @@ fn test_a_window_is_resized() {
     // changes.
     expect(play(mut g, "resize 300 100 1"), "size 300 100\n")
     let _k = play(mut g, "hide 1")
+    show(mut g, 300, 100)
     show(mut g, 300, 100)
     expect(play(mut g, "show 1\nwait size 300 100"), "size 300 100\n")
     // Within the limits that the client gave.
