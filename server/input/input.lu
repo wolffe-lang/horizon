@@ -1,0 +1,29 @@
+//! What the input devices did, in words that name no device interface. A
+//! backend makes these; the core reads them. Times are in nanoseconds on
+//! the monotonic clock, a device is a number.
+
+/// One thing that happened.
+// The seam between the devices and the core, so it stands alone.
+#[allow(w0314)]
+pub enum Input {
+    /// time, keyboard, key (its USB HID usage), whether it went down
+    KeyChanged(int, int, int, bool),
+    /// keyboard: some of its changes were lost; ask what is down now
+    KeysLost(int),
+    /// keyboard
+    KeyboardCame(int),
+    /// time, keyboard
+    KeyboardLeft(int, int),
+    /// time, pointer, pixels right, pixels down
+    Moved(int, int, int, int),
+    /// time, pointer, across and down, each from 0 to 32767 over the screen
+    Placed(int, int, int, int),
+    /// time, pointer, button (0 is the primary one), whether it went down
+    ButtonChanged(int, int, int, bool),
+    /// time, pointer, notches away from the user
+    Wheeled(int, int, int),
+    /// pointer
+    PointerCame(int),
+    /// time, pointer
+    PointerLeft(int, int),
+}
