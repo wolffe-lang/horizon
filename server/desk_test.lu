@@ -456,3 +456,34 @@ fn test_an_idle_desk_wants_nothing() {
     desk.settle(mut d, mut o)
     assert(!d.pace.due && keys.due(d.keys) == -1 && zone.is_clear(d.damage))
 }
+
+fn covered(d: desk.Desk, r: zone.Rect) -> bool {
+    var rest = zone.empty()
+    zone.add(mut rest, r)
+    for piece in d.damage.rects { zone.cut(mut rest, piece) }
+    zone.is_clear(rest)
+}
+
+// Where a dragged window was must be drawn again, not only where it is,
+// and the same holds for the cursor.
+fn test_what_a_drag_leaves_behind_is_drawn_again() {
+    var o = effect.out()
+    var d = start(mut o)
+    let at = window(mut d, mut o, 1, 100, 80)
+    point(mut d, mut o, 10, 210, 160)
+    key(mut d, mut o, 11, SUPER, true)
+    button(mut d, mut o, 12, 0, true)
+    let _drawn = desk.draw(mut d, mut o, 100 * MS)
+    assert(zone.is_clear(d.damage))
+    let old = desk.frame_of(d, at)
+    let cursor = desk.cursor_at(d)
+    point(mut d, mut o, 20, 610, 560)
+    assert(covered(d, old) && covered(d, desk.frame_of(d, at)))
+    assert(covered(d, cursor) && covered(d, desk.cursor_at(d)))
+    assert(zone.total(d.damage) < 1200 * 900 / 4)
+    // Escape puts it back: again both places.
+    let far = desk.frame_of(d, at)
+    let _again = desk.draw(mut d, mut o, 200 * MS)
+    key(mut d, mut o, 30, ESCAPE, true)
+    assert(covered(d, far) && covered(d, old))
+}
