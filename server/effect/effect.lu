@@ -1,0 +1,64 @@
+//! What the core wants done. The core decides and answers with these
+//! values; the loop around it sends the messages, starts the programs and
+//! closes the connections. The names and arguments are the protocol's, but
+//! nothing here knows how a message looks on the wire.
+//!
+//! A client is named by its slot, a surface or window by its number.
+
+/// One thing to do.
+pub enum Effect {
+    /// client, surface, serial, held keys, modifiers
+    KeyboardEnter(int, int, int, List[int], int),
+    /// client, surface
+    KeyboardLeave(int, int),
+    /// client, serial, time, key, symbol, shifted, press, modifiers
+    Key(int, int, int, int, int, int, int, int),
+    /// client, serial of the key, character
+    Text(int, int, int),
+    /// client, modifiers
+    Modifiers(int, int),
+    /// client, surface, serial, x, y in 1/256 pixels
+    PointerEnter(int, int, int, int, int),
+    /// client, surface
+    PointerLeave(int, int),
+    /// client, time, x, y in 1/256 pixels
+    Motion(int, int, int, int),
+    /// client, serial, time, button, whether it went down, modifiers
+    Button(int, int, int, int, bool, int),
+    /// client, time, y in 1/256 pixels, notches
+    Wheel(int, int, int, int),
+    /// client, surface, serial, width, height, state
+    Configure(int, int, int, int, int, int),
+    /// client, surface, time, interval
+    Frame(int, int, int, int),
+    /// client, buffer
+    Release(int, int),
+    /// client, window
+    CloseWanted(int, int),
+    /// client, object, code: the client broke a rule and goes
+    Fault(int, int, int),
+    /// start the session's program once more
+    StartProgram,
+}
+
+/// The effects of one turn, and the serial numbers, which only rise.
+pub struct Out {
+    todo: List[Effect],
+    serial: int,
+}
+
+/// Nothing to do yet.
+pub fn out() -> Out {
+    Out { todo: List[Effect](), serial: 0 }
+}
+
+/// Add one thing to do.
+pub fn push(mut o: Out, e: Effect) {
+    (mut o.todo).push(copy e)
+}
+
+/// A serial number no event has had.
+pub fn next(mut o: Out) -> int {
+    o.serial += 1
+    o.serial
+}
