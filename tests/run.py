@@ -395,9 +395,10 @@ def _():
         before = files(tree)
         put(tree, "protocol/link.hzn", get(tree, "protocol/link.hzn").replace("Answers ping.", "Answers a ping."))
         put(tree, "protocol/core.hzn", get(tree, "protocol/core.hzn").replace("One monitor.", "A monitor."))
-        for sub in sorted(os.listdir(os.path.join(tree, "gen"))):
+        # gen/ itself holds only the manifest, which is written last: by then every other new file is ready.
+        for sub in [".", *sorted(os.listdir(os.path.join(tree, "gen")))]:
             closed = os.path.join(tree, "gen", sub)
-            if not os.path.isdir(closed) or sub == "client":
+            if not os.path.isdir(closed):
                 continue
             os.chmod(closed, 0o555)
             status, out, err = hzgen(tree, "write")
