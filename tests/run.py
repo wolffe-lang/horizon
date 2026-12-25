@@ -56,7 +56,7 @@ class Tree:
         self.path = tempfile.mkdtemp(prefix="hzgen-")
         if not empty:
             shutil.copytree(os.path.join(ROOT, "protocol"), os.path.join(self.path, "protocol"))
-            shutil.copytree(os.path.join(ROOT, "hzgen", "parts"), os.path.join(self.path, "hzgen", "parts"))
+        shutil.copytree(os.path.join(ROOT, "hzgen", "parts"), os.path.join(self.path, "hzgen", "parts"))
 
     def __enter__(self):
         return self.path
@@ -131,7 +131,7 @@ def _():
 
 @row("gen.refuse.meaning")
 def _():
-    return codes({f"G{n:02}" for n in range(7, 26)} - {"G22"})
+    return codes({f"G{n:02}" for n in range(7, 28)} - {"G22"})
 
 
 @row("gen.refuse.all")

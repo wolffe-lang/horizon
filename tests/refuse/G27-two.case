@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { request a = 1 (b: new s, @1c: new s) "A." }
+interface s made by client "S." { request end = 0 () ends "End." }
+== expect ==
+@1 G27: a message may create one object

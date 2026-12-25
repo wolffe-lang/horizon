@@ -1,0 +1,11 @@
+== protocol/link.hzn ==
+group link version 0 open "Link."
+interface link made by nobody "Link." { }
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { event go = 1 () "Go." }
+record top_go "A place." { x: bool }
+== protocol/bundles ==
+whole link @1demo
+== expect ==
+@1 G26: in the generated code two things are called TopGo
