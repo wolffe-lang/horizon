@@ -1,0 +1,170 @@
+//! Between the clients' bytes and the desk. Bytes that were read go in,
+//! every request in them is carried out in its order, and bytes to send come
+//! out. There is no socket here: whoever has the sockets moves the bytes.
+//!
+//! A client is a line, named by its slot. The generated code has checked
+//! each request before it comes here; what is checked again is what would
+//! otherwise be trusted with this server's own lists.
+
+use desk
+use input
+use pool
+use wire
+use zone
+
+/// How many clients there can be at once.
+pub const LINES: int = 100
+
+/// How many surfaces a client may have.
+pub const SURFACES: int = 256
+
+/// How many objects of all kinds.
+pub const OBJECTS: int = 4096
+
+/// A client that leaves more than this unread is put out.
+pub const UNREAD: int = 1048576
+
+// The protocol's general faults that are found here.
+const OVER_LIMIT: int = 9
+
+const NOT_READING: int = 10
+
+/// One client.
+pub struct Line {
+    used: bool,
+    wire: wire.Server,
+    /// Where each of its objects is: a pool or buffer in the book, a surface
+    /// or the surface of a window on the desk.
+    slots: Map[int, int],
+    surfaces: int,
+    seat: int,
+    pointer: int,
+    keyboard: int,
+    output: int,
+}
+
+/// What only the loop can do, as numbers: the pool slots whose file's name
+/// may go, those whose file may go, and how often to start the program.
+pub struct Chores {
+    unname: List[int],
+    drop: List[int],
+    starts: int,
+}
+
+/// All clients, and the desk.
+pub struct Talk {
+    desk: desk.Desk,
+    lines: List[Line],
+    serial: int,
+    /// The path of the file in each pool slot. A slot keeps its path.
+    paths: List[str],
+    chores: Chores,
+}
+
+/// Nobody connected, on a screen of this size.
+pub fn talk(w: int, h: int, interval: int) -> Talk {
+    Talk {
+        desk: desk.desk(w, h, interval),
+        lines: List[Line](),
+        serial: 0,
+        paths: List[str](),
+        chores: Chores { unname: List[int](), drop: List[int](), starts: 0 },
+    }
+}
+
+/// Somebody connected. Answers the slot, or -1 when all are taken.
+pub fn join(mut t: Talk) -> int {
+    t = copy t
+    -7
+}
+
+/// The client is gone, or put out. All it had goes in one step.
+pub fn part(mut t: Talk, slot: int) {
+    t = copy t
+}
+
+/// Bytes that were read from the client.
+pub fn hear(mut t: Talk, slot: int, bytes: List[byte]) {
+    t = copy t
+}
+
+/// Carry out at most `most` requests. Answers whether there may be more.
+pub fn serve(mut t: Talk, slot: int, most: int) -> bool {
+    t = copy t
+    false
+}
+
+/// The bytes the client should get.
+pub fn to_send(t: Talk, slot: int) -> List[byte] {
+    List[byte]()
+}
+
+/// How many bytes wait for the client.
+pub fn waiting(t: Talk, slot: int) -> int {
+    -7
+}
+
+/// That many of them were sent.
+pub fn sent(mut t: Talk, slot: int, n: int) {
+    t = copy t
+}
+
+/// Whether the client is to be put out once its last bytes were tried.
+pub fn is_over(t: Talk, slot: int) -> bool {
+    false
+}
+
+/// The desktop is ending: say so to the client, as the last thing.
+pub fn farewell(mut t: Talk, slot: int, reason: int) {
+    t = copy t
+}
+
+/// One thing an input device did. Answers the keyboard to ask which keys
+/// are down, or -1.
+pub fn feel(mut t: Talk, now: int, what: input.Input) -> int {
+    t = copy t
+    -7
+}
+
+/// Which keys that keyboard says are down.
+pub fn keys_down(mut t: Talk, now: int, device: int, held: List[int]) {
+    t = copy t
+}
+
+/// The end of a turn: repeat a held key if it is time, settle the desk, and
+/// put out who has left too much unread.
+pub fn settle(mut t: Talk, now: int) {
+    t = copy t
+}
+
+/// A frame starts now; the pixels it needs have been read. Answers what
+/// must be drawn.
+pub fn draw(mut t: Talk, now: int) -> zone.Zone {
+    t = copy t
+    zone.empty()
+}
+
+/// Hide a window or show it again.
+pub fn hide(mut t: Talk, at: int, hidden: bool) {
+    t = copy t
+}
+
+/// Zeros were written to a pool's file.
+pub fn wrote(mut t: Talk, p: pool.Piece) {
+    t = copy t
+}
+
+/// There is no room for a pool.
+pub fn failed(mut t: Talk, slot: int) {
+    t = copy t
+}
+
+/// The path of the file in a pool slot, told once for each slot.
+pub fn name_path(mut t: Talk, path: str) {
+    t = copy t
+}
+
+/// The loop has done its chores.
+pub fn chores_done(mut t: Talk) {
+    t = copy t
+}
