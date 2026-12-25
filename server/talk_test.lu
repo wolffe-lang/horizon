@@ -540,18 +540,27 @@ fn test_nothing_goes_before_hello() {
     assert(talk.is_over(t, p.slot))
 }
 
-// link.sync. A pool's memory is made ready over several turns, and its own
-// answer says when that is done; `synced` does not wait for it.
-fn test_the_answer_to_sync_comes_last() {
+// link.sync: what the requests before it cause at once comes first. What is
+// finished later has an event of its own and is not waited for.
+fn test_the_place_of_the_answer_to_sync() {
     var t = start()
+    // In one piece with the greeting, so that all of that is still to do.
     var p = peer(mut t, ["core"])
-    let _g = hear(mut t, mut p)
-    let d = app.root_desk(p.c)
-    let s = app.desk_make_surface(mut p.c, d)
-    let w = app.desk_make_window(mut p.c, d, s)
-    let _o = app.window_open(mut p.c, w)
-    let _q = app.link_sync(mut p.c, 9)
-    expect(names(mut t, mut p), "surface.configure\nlink.synced\n")
+    let _a = app.link_sync(mut p.c, 9)
+    let told = names(mut t, mut p)
+    if !told.ends_with("seat.keyboard\nlink.synced\n") { print(told) }
+    assert(told.starts_with("link.group\n") && told.ends_with("seat.keyboard\nlink.synced\n"))
+    // Zeroing 64 MiB takes 64 turns.
+    let _m = app.desk_make_pool(mut p.c, app.root_desk(p.c), 67108864)
+    let _b = app.link_sync(mut p.c, 10)
+    expect(names(mut t, mut p), "link.synced\npool.ready\n")
+    // After a fault there is no answer at all.
+    var q = shown(mut t)
+    let _w = app.window_limits(mut q.p.c, q.w, 10, 0, 9, 0)
+    let _c = app.link_sync(mut q.p.c, 11)
+    let last = names(mut t, mut q.p)
+    if !last.ends_with("link.fault\n") { print(last) }
+    assert(last.ends_with("link.fault\n") && !last.contains("link.synced"))
 }
 
 // id.rules
