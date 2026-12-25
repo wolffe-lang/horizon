@@ -1,9 +1,13 @@
 //! A client's socket. This file is not a program or a module of its own: put it beside a generated client file, such
 //! as gen/client/app.lu, in one directory, and import that directory.
 //!
-//! A program with nothing else to wait for calls `next_event`. A program that waits for other things too puts `socket`
-//! into its own `os_wait_ready`, with `socket_to_write` beside it while `wants_write`; then it calls `read_ready` or
-//! `write_ready`, and `next` until there is nothing. Only `connect` and `next_event` ever wait.
+//! A program with nothing else to wait for calls `next_event`. A program that waits for other things too adds `line` to
+//! its own `std.poll` waiter, for READ, and for WRITE as well while `wants_write`; then it calls `read_ready` or
+//! `write_ready`, and `next` until there is nothing. It must do that before each wait: an event that was read already
+//! wakes nobody. `socket` and `socket_to_write` are the same for `os_wait_ready`. Only `connect` and `next_event` wait.
+
+use std.net
+use std.net.unix
 
 /// Why there is no connection.
 pub error ConnectErrors = {
@@ -26,7 +30,8 @@ pub error ConnectErrors = {
 /// A client with its socket. Requests go to `client`; they are sent by `write_ready` or `next_event`.
 pub struct Connection {
     client: Client,
-    handle_: int,
+    /// The socket, for a waiter. Reading, writing and closing it are this file's business.
+    line: net.Socket,
     /// Whether the server may still say something.
     reading: bool,
     /// Whether the server still takes something.
@@ -55,14 +60,14 @@ pub fn connect(name: str, groups: List[str]) -> Connection ! ConnectErrors {
         return inherited
     }
     let at = place()?
-    let fd = net_connect_unix(at) else |e| match e {
+    let line = unix.connect(at) else |e| match e {
         not_found => { return no_server },
         refused => { return no_server },
         denied => { return denied },
         unsupported => { return unsupported },
         io => { return no_server },
     }
-    var k = Connection { client: open(name, groups), handle_: fd, reading: true, writing: true }
+    var k = Connection { client: open(name, groups), line: line, reading: true, writing: true }
     loop {
         let e = next_event(mut k) else |_| {
             let why = code_of(k.client)
@@ -84,12 +89,12 @@ pub fn connect(name: str, groups: List[str]) -> Connection ! ConnectErrors {
 
 /// The socket, for a wait of the program's own.
 pub fn socket(k: Connection) -> int {
-    k.handle_ + SOCKET
+    k.line.fd + SOCKET
 }
 
 /// The socket as a wait takes it to ask whether it can be written.
 pub fn socket_to_write(k: Connection) -> int {
-    k.handle_ + SOCKET + TO_WRITE
+    k.line.fd + SOCKET + TO_WRITE
 }
 
 /// Whether something waits to be sent. Only then is it worth waiting for room.
@@ -110,7 +115,7 @@ pub fn read_ready(mut k: Connection) {
         return
     }
     if there.len == 0 then return
-    let bytes = net_read_bytes(k.handle_, PIECE) else |_| {
+    let bytes = net_read_bytes(k.line.fd, PIECE) else |_| {
         k.reading = false
         return
     }
@@ -120,7 +125,7 @@ pub fn read_ready(mut k: Connection) {
 /// Sends what the socket takes now.
 pub fn write_ready(mut k: Connection) {
     while wants_write(k) {
-        let n = net_write_some(k.handle_, output(k.client)) else |e| {
+        let n = net_write_some(k.line.fd, output(k.client)) else |e| {
             match e {
                 busy => {},
                 // What the server said last, such as a fault, can still be read.
@@ -149,5 +154,5 @@ pub fn next_event(mut k: Connection) -> Event ! {closed} {
 
 /// Closes the socket. The server ends everything the client had.
 pub fn close(take k: Connection) {
-    net_close(k.handle_) else |_| {}
+    net.close(take k.line) else |_| {}
 }
