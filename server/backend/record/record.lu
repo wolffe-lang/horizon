@@ -47,11 +47,80 @@ pub fn reader() -> Reader {
     Reader { pointers: List[Pointer]() }
 }
 
+// A little-endian number without sign.
+fn number(b: List[byte], at: int, size: int) -> int {
+    var n: int = 0
+    for i in 0..size { n = n | b[at + i] as int << 8 * i }
+    n
+}
+
+fn signed(n: int, bits: int) -> int {
+    if n >= 1 << bits - 1 then n - (1 << bits) else n
+}
+
+// What the pointer's buttons were; `buttons` is what they are from now on.
+fn exchange(mut r: Reader, device: int, buttons: int) -> int {
+    for i in 0..r.pointers.len {
+        if r.pointers[i].device == device {
+            let before = r.pointers[i].buttons
+            r.pointers[i] = Pointer { device: device, buttons: buttons }
+            return before
+        }
+    }
+    (mut r.pointers).push(Pointer { device: device, buttons: buttons })
+    0
+}
+
+fn read_pointer(mut r: Reader, b: List[byte], at: int, mut to: List[input.Input]) {
+    let time = number(b, at, 8)
+    let device = number(b, at + 12, 2)
+    let flags = number(b, at + 15, 1)
+    let here = flags & (NEW | GONE) == 0
+    if flags & NEW != 0 then (mut to).push(input.Input.PointerCame(device))
+    let x = signed(number(b, at + 16, 4), 32)
+    let y = signed(number(b, at + 20, 4), 32)
+    if here && b[at + 14] as int == PLACED {
+        (mut to).push(input.Input.Placed(time, device, x, y))
+    } else if here && (x != 0 || y != 0) {
+        (mut to).push(input.Input.Moved(time, device, x, y))
+    }
+    let buttons = number(b, at + 24, 2) & 31
+    let before = exchange(mut r, device, buttons)
+    for i in 0..5 {
+        let bit = 1 << i
+        if before & bit != buttons & bit then (mut to).push(input.Input.ButtonChanged(time, device, i, buttons & bit != 0))
+    }
+    let wheel = signed(number(b, at + 26, 2), 16)
+    if here && wheel != 0 then (mut to).push(input.Input.Wheeled(time, device, wheel))
+    if flags & GONE != 0 then (mut to).push(input.Input.PointerLeft(time, device))
+}
+
+fn read_key(b: List[byte], at: int, mut to: List[input.Input]) {
+    let time = number(b, at, 8)
+    let device = number(b, at + 12, 2)
+    let flags = number(b, at + 15, 1)
+    if flags & LOST != 0 then (mut to).push(input.Input.KeysLost(device))
+    if flags & NEW != 0 then (mut to).push(input.Input.KeyboardCame(device))
+    if flags & (NEW | GONE) == 0 && number(b, at + 16, 2) == KEYBOARD_PAGE {
+        (mut to).push(
+            input.Input.KeyChanged(time, device, number(b, at + 18, 2), number(b, at + 20, 4) != 0),
+        )
+    }
+    if flags & GONE != 0 then (mut to).push(input.Input.KeyboardLeft(time, device))
+}
+
 /// The inputs in bytes, oldest first, added to `to`. `bad_record` when the
 /// bytes are not whole records of a known kind; then the device is not
 /// what we think it is, and nothing more should be read from it.
 pub fn read(mut r: Reader, bytes: List[byte], mut to: List[input.Input]) -> () ! {bad_record} {
-    (mut r.pointers).reset()
-    (mut to).push(input.Input.KeysLost(bytes.len))
-    if bytes.len < 0 then return bad_record
+    if bytes.len % SIZE != 0 then return bad_record
+    for i in 0..bytes.len / SIZE {
+        let at = i * SIZE
+        let kind = bytes[at + 14] as int
+        // A time past 2^63 is no time, and would not fit an int.
+        if kind < MOVED || kind > KEY || bytes[at + 7] as int > 127 {
+            return bad_record
+        }
+        if kind == KEY then read_key(bytes, at, mut to) else read_pointer(mut r, bytes, at, mut to)
+    }
 }
