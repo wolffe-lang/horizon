@@ -275,3 +275,16 @@ fn test_one_more_key_for_now() {
     assert(press(mut k, mut o, 5, A) == 0)
     assert(effect.drain(mut o).contains("key=4"))
 }
+
+// The new window must not go on typing what was held in the old one.
+fn test_the_focus_ends_a_repeat() {
+    var o = effect.out()
+    var k = listening(mut o)
+    let _a = press(mut k, mut o, 0, A)
+    assert(keys.due(k) == 400 * keys.MS)
+    keys.focus(mut k, mut o, 8, 5)
+    assert(keys.due(k) == -1)
+    let _t = effect.drain(mut o)
+    keys.tick(mut k, mut o, 500 * keys.MS, false)
+    expect(mut o, "")
+}
