@@ -19,11 +19,10 @@ if [ $# -gt 0 ]; then
     done
     exit 0
 fi
-"$WOLF" fmt --check server
+# The links in server/ lead to generated files, which are not ours to judge.
+find server -type f -name '*.lu' -exec "$WOLF" fmt --check {} +
 python3 -I tests/server/source.py --self-test
 python3 -I tests/server/source.py
 python3 -I tests/server/draw.py --self-test
 python3 -I tests/server/draw.py --check
-if [ -n "$(ls server/*_test.lu 2>/dev/null)" ]; then
-    "$WOLF" test --deny-warnings --error-limit=6 "$tier" server
-fi
+"$WOLF" test --deny-warnings --error-limit=6 "$tier" server/*_test.lu
