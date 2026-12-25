@@ -76,85 +76,73 @@ fn verdict(t: Tally) -> int {
 }
 
 fn golden_link_admit(mut t: Tally) {
-    let b0 = unhex("20000000 01000000 01000000 09000000 00000000*4")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_link_admit(b0, mut c0, 1)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("20000000 01000000 01000000 09000000 00000000*4"))
+    let got0 = read_link_admit(mut c0, 1)
+    finished(mut c0)
     let want0 = LinkAdmit { object: 1, ticket_high: 0, ticket_low: 0 }
     read_back(mut t, "link.admit smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("20000000 01000000 01000000 09000000 FFFFFFFF*4")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_link_admit(b1, mut c1, 1)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("20000000 01000000 01000000 09000000 FFFFFFFF*4"))
+    let got1 = read_link_admit(mut c1, 1)
+    finished(mut c1)
     let want1 = LinkAdmit { object: 1, ticket_high: 18446744073709551615, ticket_low: 18446744073709551615 }
     read_back(mut t, "link.admit largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("20000000 01000000 01000000 09000000 0710A5D4 E8000000 0710A5D4 E8000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_link_admit(b2, mut c2, 1)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("20000000 01000000 01000000 09000000 0710A5D4 E8000000 0710A5D4 E8000000"))
+    let got2 = read_link_admit(mut c2, 1)
+    finished(mut c2)
     let want2 = LinkAdmit { object: 1, ticket_high: 1000000000007, ticket_low: 1000000000007 }
     read_back(mut t, "link.admit ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_link_hello(mut t: Tally) {
-    let b0 = unhex("20000000 01000000 02000000 09000000 00000000*4")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_link_hello(b0, mut c0, 1)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("20000000 01000000 02000000 09000000 00000000*4"))
+    let got0 = read_link_hello(mut c0, 1)
+    finished(mut c0)
     let want0 = LinkHello { object: 1, name: "", takes_descriptors: false, wishes: [] }
     read_back(mut t, "link.hello smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("60060000 01000000 02000000 09000000 40000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61616161 01000000 20000000 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 00000000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_link_hello(b1, mut c1, 1)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("60060000 01000000 02000000 09000000 40000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61616161 01000000 20000000 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 00000000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFF0000 FFFFFFFF FFFFFFFF"))
+    let got1 = read_link_hello(mut c1, 1)
+    finished(mut c1)
     let want1 = LinkHello { object: 1, name: filled(64), takes_descriptors: true, wishes: [Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }, Wish { name: filled(32), version: 65535, digest: 18446744073709551615 }] }
     read_back(mut t, "link.hello largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("58000000 01000000 02000000 09000000 07000000 436166C3 A92F3100 01000000 02000000 07000000 436166C3 A92F3100 55550000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 55550000 0710A5D4 E8000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_link_hello(b2, mut c2, 1)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("58000000 01000000 02000000 09000000 07000000 436166C3 A92F3100 01000000 02000000 07000000 436166C3 A92F3100 55550000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 55550000 0710A5D4 E8000000"))
+    let got2 = read_link_hello(mut c2, 1)
+    finished(mut c2)
     let want2 = LinkHello { object: 1, name: "Café/1", takes_descriptors: true, wishes: [Wish { name: "Café/1", version: 21845, digest: 1000000000007 }, Wish { name: "Café/1", version: 21845, digest: 1000000000007 }] }
     read_back(mut t, "link.hello ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_link_sync(mut t: Tally) {
-    let b0 = unhex("18000000 01000000 03000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_link_sync(b0, mut c0, 1)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 01000000 03000000 09000000 00000000 00000000"))
+    let got0 = read_link_sync(mut c0, 1)
+    finished(mut c0)
     let want0 = LinkSync { object: 1, token: 0 }
     read_back(mut t, "link.sync smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 01000000 03000000 09000000 FFFFFFFF FFFFFFFF")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_link_sync(b1, mut c1, 1)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 01000000 03000000 09000000 FFFFFFFF FFFFFFFF"))
+    let got1 = read_link_sync(mut c1, 1)
+    finished(mut c1)
     let want1 = LinkSync { object: 1, token: 18446744073709551615 }
     read_back(mut t, "link.sync largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 01000000 03000000 09000000 0710A5D4 E8000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_link_sync(b2, mut c2, 1)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 01000000 03000000 09000000 0710A5D4 E8000000"))
+    let got2 = read_link_sync(mut c2, 1)
+    finished(mut c2)
     let want2 = LinkSync { object: 1, token: 1000000000007 }
     read_back(mut t, "link.sync ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_link_pong(mut t: Tally) {
-    let b0 = unhex("18000000 01000000 04000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_link_pong(b0, mut c0, 1)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 01000000 04000000 09000000 00000000 00000000"))
+    let got0 = read_link_pong(mut c0, 1)
+    finished(mut c0)
     let want0 = LinkPong { object: 1, token: 0 }
     read_back(mut t, "link.pong smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 01000000 04000000 09000000 FFFFFFFF FFFFFFFF")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_link_pong(b1, mut c1, 1)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 01000000 04000000 09000000 FFFFFFFF FFFFFFFF"))
+    let got1 = read_link_pong(mut c1, 1)
+    finished(mut c1)
     let want1 = LinkPong { object: 1, token: 18446744073709551615 }
     read_back(mut t, "link.pong largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 01000000 04000000 09000000 0710A5D4 E8000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_link_pong(b2, mut c2, 1)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 01000000 04000000 09000000 0710A5D4 E8000000"))
+    let got2 = read_link_pong(mut c2, 1)
+    finished(mut c2)
     let want2 = LinkPong { object: 1, token: 1000000000007 }
     read_back(mut t, "link.pong ordinary", c2.fault, "{got2}", "{want2}")
 }
@@ -244,64 +232,55 @@ fn golden_link_goodbye(mut t: Tally) {
 }
 
 fn golden_desk_make_surface(mut t: Tally) {
-    let b0 = unhex("18000000 05000080 01000000 09000000 05000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_desk_make_surface(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000080 01000000 09000000 05000000 00000000"))
+    let got0 = read_desk_make_surface(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = DeskMakeSurface { object: 2147483653, surface: 5 }
     read_back(mut t, "desk.make_surface smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 05000080 01000000 09000000 05000000 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_desk_make_surface(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 05000080 01000000 09000000 05000000 00000000"))
+    let got1 = read_desk_make_surface(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = DeskMakeSurface { object: 2147483653, surface: 5 }
     read_back(mut t, "desk.make_surface largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 05000080 01000000 09000000 05000000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_desk_make_surface(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 05000080 01000000 09000000 05000000 00000000"))
+    let got2 = read_desk_make_surface(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = DeskMakeSurface { object: 2147483653, surface: 5 }
     read_back(mut t, "desk.make_surface ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_desk_make_pool(mut t: Tally) {
-    let b0 = unhex("20000000 05000080 02000000 09000000 05000000 00000000 00100000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_desk_make_pool(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("20000000 05000080 02000000 09000000 05000000 00000000 00100000 00000000"))
+    let got0 = read_desk_make_pool(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = DeskMakePool { object: 2147483653, pool: 5, bytes: 4096 }
     read_back(mut t, "desk.make_pool smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("20000000 05000080 02000000 09000000 05000000 00000000 00000040 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_desk_make_pool(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("20000000 05000080 02000000 09000000 05000000 00000000 00000040 00000000"))
+    let got1 = read_desk_make_pool(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = DeskMakePool { object: 2147483653, pool: 5, bytes: 1073741824 }
     read_back(mut t, "desk.make_pool largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("20000000 05000080 02000000 09000000 05000000 00000000 00605515 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_desk_make_pool(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("20000000 05000080 02000000 09000000 05000000 00000000 00605515 00000000"))
+    let got2 = read_desk_make_pool(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = DeskMakePool { object: 2147483653, pool: 5, bytes: 357916672 }
     read_back(mut t, "desk.make_pool ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_desk_make_window(mut t: Tally) {
-    let b0 = unhex("18000000 05000080 03000000 09000000 05000000 05000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_desk_make_window(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000080 03000000 09000000 05000000 05000000"))
+    let got0 = read_desk_make_window(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = DeskMakeWindow { object: 2147483653, window: 5, surface: 5 }
     read_back(mut t, "desk.make_window smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 05000080 03000000 09000000 05000000 05000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_desk_make_window(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 05000080 03000000 09000000 05000000 05000000"))
+    let got1 = read_desk_make_window(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = DeskMakeWindow { object: 2147483653, window: 5, surface: 5 }
     read_back(mut t, "desk.make_window largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 05000080 03000000 09000000 05000000 05000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_desk_make_window(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 05000080 03000000 09000000 05000000 05000000"))
+    let got2 = read_desk_make_window(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = DeskMakeWindow { object: 2147483653, window: 5, surface: 5 }
     read_back(mut t, "desk.make_window ordinary", c2.fault, "{got2}", "{want2}")
 }
@@ -367,64 +346,55 @@ fn golden_output_info(mut t: Tally) {
 }
 
 fn golden_pool_end(mut t: Tally) {
-    let b0 = unhex("10000000 05000000 00000000 09000000")
-    var c0 = cursor(0, b0.len)
+    var c0 = cursor(take unhex("10000000 05000000 00000000 09000000"))
     let got0 = read_pool_end(5)
-    finished(b0, mut c0)
+    finished(mut c0)
     let want0 = PoolEnd { object: 5 }
     read_back(mut t, "pool.end smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("10000000 05000000 00000000 09000000")
-    var c1 = cursor(0, b1.len)
+    var c1 = cursor(take unhex("10000000 05000000 00000000 09000000"))
     let got1 = read_pool_end(5)
-    finished(b1, mut c1)
+    finished(mut c1)
     let want1 = PoolEnd { object: 5 }
     read_back(mut t, "pool.end largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("10000000 05000000 00000000 09000000")
-    var c2 = cursor(0, b2.len)
+    var c2 = cursor(take unhex("10000000 05000000 00000000 09000000"))
     let got2 = read_pool_end(5)
-    finished(b2, mut c2)
+    finished(mut c2)
     let want2 = PoolEnd { object: 5 }
     read_back(mut t, "pool.end ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_pool_opened(mut t: Tally) {
-    let b0 = unhex("10000000 05000000 01000000 09000000")
-    var c0 = cursor(0, b0.len)
+    var c0 = cursor(take unhex("10000000 05000000 01000000 09000000"))
     let got0 = read_pool_opened(5)
-    finished(b0, mut c0)
+    finished(mut c0)
     let want0 = PoolOpened { object: 5 }
     read_back(mut t, "pool.opened smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("10000000 05000000 01000000 09000000")
-    var c1 = cursor(0, b1.len)
+    var c1 = cursor(take unhex("10000000 05000000 01000000 09000000"))
     let got1 = read_pool_opened(5)
-    finished(b1, mut c1)
+    finished(mut c1)
     let want1 = PoolOpened { object: 5 }
     read_back(mut t, "pool.opened largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("10000000 05000000 01000000 09000000")
-    var c2 = cursor(0, b2.len)
+    var c2 = cursor(take unhex("10000000 05000000 01000000 09000000"))
     let got2 = read_pool_opened(5)
-    finished(b2, mut c2)
+    finished(mut c2)
     let want2 = PoolOpened { object: 5 }
     read_back(mut t, "pool.opened ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_pool_make_buffer(mut t: Tally) {
-    let b0 = unhex("30000000 05000000 02000000 09000000 05000000 00000000*3 01000000 01000000 04000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_pool_make_buffer(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("30000000 05000000 02000000 09000000 05000000 00000000*3 01000000 01000000 04000000 00000000"))
+    let got0 = read_pool_make_buffer(mut c0, 5)
+    finished(mut c0)
     let want0 = PoolMakeBuffer { object: 5, buffer: 5, offset: 0, width: 1, height: 1, stride: 4, format: 0 }
     read_back(mut t, "pool.make_buffer smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("30000000 05000000 02000000 09000000 05000000 00000000 00000040 00000000 00400000 00400000 00000100 01000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_pool_make_buffer(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("30000000 05000000 02000000 09000000 05000000 00000000 00000040 00000000 00400000 00400000 00000100 01000000"))
+    let got1 = read_pool_make_buffer(mut c1, 5)
+    finished(mut c1)
     let want1 = PoolMakeBuffer { object: 5, buffer: 5, offset: 1073741824, width: 16384, height: 16384, stride: 65536, format: 1 }
     read_back(mut t, "pool.make_buffer largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("30000000 05000000 02000000 09000000 05000000 00000000 55555515 00000000 56150000 56150000 58550000 01000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_pool_make_buffer(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("30000000 05000000 02000000 09000000 05000000 00000000 55555515 00000000 56150000 56150000 58550000 01000000"))
+    let got2 = read_pool_make_buffer(mut c2, 5)
+    finished(mut c2)
     let want2 = PoolMakeBuffer { object: 5, buffer: 5, offset: 357913941, width: 5462, height: 5462, stride: 21848, format: 1 }
     read_back(mut t, "pool.make_buffer ordinary", c2.fault, "{got2}", "{want2}")
 }
@@ -454,22 +424,19 @@ fn golden_pool_refused(mut t: Tally) {
 }
 
 fn golden_buffer_end(mut t: Tally) {
-    let b0 = unhex("10000000 05000000 00000000 09000000")
-    var c0 = cursor(0, b0.len)
+    var c0 = cursor(take unhex("10000000 05000000 00000000 09000000"))
     let got0 = read_buffer_end(5)
-    finished(b0, mut c0)
+    finished(mut c0)
     let want0 = BufferEnd { object: 5 }
     read_back(mut t, "buffer.end smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("10000000 05000000 00000000 09000000")
-    var c1 = cursor(0, b1.len)
+    var c1 = cursor(take unhex("10000000 05000000 00000000 09000000"))
     let got1 = read_buffer_end(5)
-    finished(b1, mut c1)
+    finished(mut c1)
     let want1 = BufferEnd { object: 5 }
     read_back(mut t, "buffer.end largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("10000000 05000000 00000000 09000000")
-    var c2 = cursor(0, b2.len)
+    var c2 = cursor(take unhex("10000000 05000000 00000000 09000000"))
     let got2 = read_buffer_end(5)
-    finished(b2, mut c2)
+    finished(mut c2)
     let want2 = BufferEnd { object: 5 }
     read_back(mut t, "buffer.end ordinary", c2.fault, "{got2}", "{want2}")
 }
@@ -487,169 +454,145 @@ fn golden_buffer_release(mut t: Tally) {
 }
 
 fn golden_surface_end(mut t: Tally) {
-    let b0 = unhex("10000000 05000000 00000000 09000000")
-    var c0 = cursor(0, b0.len)
+    var c0 = cursor(take unhex("10000000 05000000 00000000 09000000"))
     let got0 = read_surface_end(5)
-    finished(b0, mut c0)
+    finished(mut c0)
     let want0 = SurfaceEnd { object: 5 }
     read_back(mut t, "surface.end smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("10000000 05000000 00000000 09000000")
-    var c1 = cursor(0, b1.len)
+    var c1 = cursor(take unhex("10000000 05000000 00000000 09000000"))
     let got1 = read_surface_end(5)
-    finished(b1, mut c1)
+    finished(mut c1)
     let want1 = SurfaceEnd { object: 5 }
     read_back(mut t, "surface.end largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("10000000 05000000 00000000 09000000")
-    var c2 = cursor(0, b2.len)
+    var c2 = cursor(take unhex("10000000 05000000 00000000 09000000"))
     let got2 = read_surface_end(5)
-    finished(b2, mut c2)
+    finished(mut c2)
     let want2 = SurfaceEnd { object: 5 }
     read_back(mut t, "surface.end ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_surface_attach(mut t: Tally) {
-    let b0 = unhex("18000000 05000000 01000000 09000000 05000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_surface_attach(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000000 01000000 09000000 05000000 00000000"))
+    let got0 = read_surface_attach(mut c0, 5)
+    finished(mut c0)
     let want0 = SurfaceAttach { object: 5, buffer: 5 }
     read_back(mut t, "surface.attach smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 05000000 01000000 09000000 05000000 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_surface_attach(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 05000000 01000000 09000000 05000000 00000000"))
+    let got1 = read_surface_attach(mut c1, 5)
+    finished(mut c1)
     let want1 = SurfaceAttach { object: 5, buffer: 5 }
     read_back(mut t, "surface.attach largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 05000000 01000000 09000000 05000000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_surface_attach(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 05000000 01000000 09000000 05000000 00000000"))
+    let got2 = read_surface_attach(mut c2, 5)
+    finished(mut c2)
     let want2 = SurfaceAttach { object: 5, buffer: 5 }
     read_back(mut t, "surface.attach ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_surface_damage(mut t: Tally) {
-    let b0 = unhex("18000000 05000000 02000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_surface_damage(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000000 02000000 09000000 00000000 00000000"))
+    let got0 = read_surface_damage(mut c0, 5)
+    finished(mut c0)
     let want0 = SurfaceDamage { object: 5, rects: [] }
     read_back(mut t, "surface.damage smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18040000 05000000 02000000 09000000 40000000 00000100*256 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_surface_damage(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18040000 05000000 02000000 09000000 40000000 00000100*256 00000000"))
+    let got1 = read_surface_damage(mut c1, 5)
+    finished(mut c1)
     let want1 = SurfaceDamage { object: 5, rects: [Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }] }
     read_back(mut t, "surface.damage largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("38000000 05000000 02000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_surface_damage(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("38000000 05000000 02000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000"))
+    let got2 = read_surface_damage(mut c2, 5)
+    finished(mut c2)
     let want2 = SurfaceDamage { object: 5, rects: [Rect { x: -21846, y: -21846, width: 21845, height: 21845 }, Rect { x: -21846, y: -21846, width: 21845, height: 21845 }] }
     read_back(mut t, "surface.damage ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_surface_opaque(mut t: Tally) {
-    let b0 = unhex("18000000 05000000 03000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_surface_opaque(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000000 03000000 09000000 00000000 00000000"))
+    let got0 = read_surface_opaque(mut c0, 5)
+    finished(mut c0)
     let want0 = SurfaceOpaque { object: 5, rects: [] }
     read_back(mut t, "surface.opaque smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18040000 05000000 03000000 09000000 40000000 00000100*256 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_surface_opaque(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18040000 05000000 03000000 09000000 40000000 00000100*256 00000000"))
+    let got1 = read_surface_opaque(mut c1, 5)
+    finished(mut c1)
     let want1 = SurfaceOpaque { object: 5, rects: [Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }] }
     read_back(mut t, "surface.opaque largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("38000000 05000000 03000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_surface_opaque(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("38000000 05000000 03000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000"))
+    let got2 = read_surface_opaque(mut c2, 5)
+    finished(mut c2)
     let want2 = SurfaceOpaque { object: 5, rects: [Rect { x: -21846, y: -21846, width: 21845, height: 21845 }, Rect { x: -21846, y: -21846, width: 21845, height: 21845 }] }
     read_back(mut t, "surface.opaque ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_surface_input(mut t: Tally) {
-    let b0 = unhex("18000000 05000000 04000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_surface_input(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000000 04000000 09000000 00000000 00000000"))
+    let got0 = read_surface_input(mut c0, 5)
+    finished(mut c0)
     let want0 = SurfaceInput { object: 5, everywhere: false, rects: [] }
     read_back(mut t, "surface.input smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18040000 05000000 04000000 09000000 01000000 40000000 00000100*256")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_surface_input(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18040000 05000000 04000000 09000000 01000000 40000000 00000100*256"))
+    let got1 = read_surface_input(mut c1, 5)
+    finished(mut c1)
     let want1 = SurfaceInput { object: 5, everywhere: true, rects: [Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }, Rect { x: 65536, y: 65536, width: 65536, height: 65536 }] }
     read_back(mut t, "surface.input largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("38000000 05000000 04000000 09000000 01000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_surface_input(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("38000000 05000000 04000000 09000000 01000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000"))
+    let got2 = read_surface_input(mut c2, 5)
+    finished(mut c2)
     let want2 = SurfaceInput { object: 5, everywhere: true, rects: [Rect { x: -21846, y: -21846, width: 21845, height: 21845 }, Rect { x: -21846, y: -21846, width: 21845, height: 21845 }] }
     read_back(mut t, "surface.input ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_surface_accept(mut t: Tally) {
-    let b0 = unhex("18000000 05000000 05000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_surface_accept(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000000 05000000 09000000 00000000 00000000"))
+    let got0 = read_surface_accept(mut c0, 5)
+    finished(mut c0)
     let want0 = SurfaceAccept { object: 5, serial: 0 }
     read_back(mut t, "surface.accept smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 05000000 05000000 09000000 FFFFFFFF FFFFFFFF")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_surface_accept(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 05000000 05000000 09000000 FFFFFFFF FFFFFFFF"))
+    let got1 = read_surface_accept(mut c1, 5)
+    finished(mut c1)
     let want1 = SurfaceAccept { object: 5, serial: 18446744073709551615 }
     read_back(mut t, "surface.accept largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 05000000 05000000 09000000 0710A5D4 E8000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_surface_accept(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 05000000 05000000 09000000 0710A5D4 E8000000"))
+    let got2 = read_surface_accept(mut c2, 5)
+    finished(mut c2)
     let want2 = SurfaceAccept { object: 5, serial: 1000000000007 }
     read_back(mut t, "surface.accept ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_surface_want_frame(mut t: Tally) {
-    let b0 = unhex("10000000 05000000 06000000 09000000")
-    var c0 = cursor(0, b0.len)
+    var c0 = cursor(take unhex("10000000 05000000 06000000 09000000"))
     let got0 = read_surface_want_frame(5)
-    finished(b0, mut c0)
+    finished(mut c0)
     let want0 = SurfaceWantFrame { object: 5 }
     read_back(mut t, "surface.want_frame smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("10000000 05000000 06000000 09000000")
-    var c1 = cursor(0, b1.len)
+    var c1 = cursor(take unhex("10000000 05000000 06000000 09000000"))
     let got1 = read_surface_want_frame(5)
-    finished(b1, mut c1)
+    finished(mut c1)
     let want1 = SurfaceWantFrame { object: 5 }
     read_back(mut t, "surface.want_frame largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("10000000 05000000 06000000 09000000")
-    var c2 = cursor(0, b2.len)
+    var c2 = cursor(take unhex("10000000 05000000 06000000 09000000"))
     let got2 = read_surface_want_frame(5)
-    finished(b2, mut c2)
+    finished(mut c2)
     let want2 = SurfaceWantFrame { object: 5 }
     read_back(mut t, "surface.want_frame ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_surface_commit(mut t: Tally) {
-    let b0 = unhex("10000000 05000000 07000000 09000000")
-    var c0 = cursor(0, b0.len)
+    var c0 = cursor(take unhex("10000000 05000000 07000000 09000000"))
     let got0 = read_surface_commit(5)
-    finished(b0, mut c0)
+    finished(mut c0)
     let want0 = SurfaceCommit { object: 5 }
     read_back(mut t, "surface.commit smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("10000000 05000000 07000000 09000000")
-    var c1 = cursor(0, b1.len)
+    var c1 = cursor(take unhex("10000000 05000000 07000000 09000000"))
     let got1 = read_surface_commit(5)
-    finished(b1, mut c1)
+    finished(mut c1)
     let want1 = SurfaceCommit { object: 5 }
     read_back(mut t, "surface.commit largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("10000000 05000000 07000000 09000000")
-    var c2 = cursor(0, b2.len)
+    var c2 = cursor(take unhex("10000000 05000000 07000000 09000000"))
     let got2 = read_surface_commit(5)
-    finished(b2, mut c2)
+    finished(mut c2)
     let want2 = SurfaceCommit { object: 5 }
     read_back(mut t, "surface.commit ordinary", c2.fault, "{got2}", "{want2}")
 }
@@ -679,190 +622,163 @@ fn golden_surface_frame(mut t: Tally) {
 }
 
 fn golden_window_end(mut t: Tally) {
-    let b0 = unhex("10000000 05000000 00000000 09000000")
-    var c0 = cursor(0, b0.len)
+    var c0 = cursor(take unhex("10000000 05000000 00000000 09000000"))
     let got0 = read_window_end(5)
-    finished(b0, mut c0)
+    finished(mut c0)
     let want0 = WindowEnd { object: 5 }
     read_back(mut t, "window.end smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("10000000 05000000 00000000 09000000")
-    var c1 = cursor(0, b1.len)
+    var c1 = cursor(take unhex("10000000 05000000 00000000 09000000"))
     let got1 = read_window_end(5)
-    finished(b1, mut c1)
+    finished(mut c1)
     let want1 = WindowEnd { object: 5 }
     read_back(mut t, "window.end largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("10000000 05000000 00000000 09000000")
-    var c2 = cursor(0, b2.len)
+    var c2 = cursor(take unhex("10000000 05000000 00000000 09000000"))
     let got2 = read_window_end(5)
-    finished(b2, mut c2)
+    finished(mut c2)
     let want2 = WindowEnd { object: 5 }
     read_back(mut t, "window.end ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_window_title(mut t: Tally) {
-    let b0 = unhex("18000000 05000000 01000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_window_title(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000000 01000000 09000000 00000000 00000000"))
+    let got0 = read_window_title(mut c0, 5)
+    finished(mut c0)
     let want0 = WindowTitle { object: 5, text: "" }
     read_back(mut t, "window.title smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18040000 05000000 01000000 09000000 00040000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61616161 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_window_title(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18040000 05000000 01000000 09000000 00040000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61616161 00000000"))
+    let got1 = read_window_title(mut c1, 5)
+    finished(mut c1)
     let want1 = WindowTitle { object: 5, text: filled(1024) }
     read_back(mut t, "window.title largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("20000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_window_title(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("20000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000000"))
+    let got2 = read_window_title(mut c2, 5)
+    finished(mut c2)
     let want2 = WindowTitle { object: 5, text: "Café/1" }
     read_back(mut t, "window.title ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_window_app_id(mut t: Tally) {
-    let b0 = unhex("18000000 05000000 02000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_window_app_id(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000000 02000000 09000000 00000000 00000000"))
+    let got0 = read_window_app_id(mut c0, 5)
+    finished(mut c0)
     let want0 = WindowAppId { object: 5, id: "" }
     read_back(mut t, "window.app_id smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("98000000 05000000 02000000 09000000 80000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 80616161 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_window_app_id(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("98000000 05000000 02000000 09000000 80000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 80616161 00000000"))
+    let got1 = read_window_app_id(mut c1, 5)
+    finished(mut c1)
     let want1 = WindowAppId { object: 5, id: filled(128) }
     read_back(mut t, "window.app_id largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("20000000 05000000 02000000 09000000 07000000 436166C3 A92F3100 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_window_app_id(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("20000000 05000000 02000000 09000000 07000000 436166C3 A92F3100 00000000"))
+    let got2 = read_window_app_id(mut c2, 5)
+    finished(mut c2)
     let want2 = WindowAppId { object: 5, id: "Café/1" }
     read_back(mut t, "window.app_id ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_window_limits(mut t: Tally) {
-    let b0 = unhex("20000000 05000000 03000000 09000000 00000000*4")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_window_limits(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("20000000 05000000 03000000 09000000 00000000*4"))
+    let got0 = read_window_limits(mut c0, 5)
+    finished(mut c0)
     let want0 = WindowLimits { object: 5, min_width: 0, min_height: 0, max_width: 0, max_height: 0 }
     read_back(mut t, "window.limits smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("20000000 05000000 03000000 09000000 00400000*4")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_window_limits(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("20000000 05000000 03000000 09000000 00400000*4"))
+    let got1 = read_window_limits(mut c1, 5)
+    finished(mut c1)
     let want1 = WindowLimits { object: 5, min_width: 16384, min_height: 16384, max_width: 16384, max_height: 16384 }
     read_back(mut t, "window.limits largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("20000000 05000000 03000000 09000000 55150000*4")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_window_limits(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("20000000 05000000 03000000 09000000 55150000*4"))
+    let got2 = read_window_limits(mut c2, 5)
+    finished(mut c2)
     let want2 = WindowLimits { object: 5, min_width: 5461, min_height: 5461, max_width: 5461, max_height: 5461 }
     read_back(mut t, "window.limits ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_window_parent(mut t: Tally) {
-    let b0 = unhex("18000000 05000000 04000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_window_parent(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000000 04000000 09000000 00000000 00000000"))
+    let got0 = read_window_parent(mut c0, 5)
+    finished(mut c0)
     let want0 = WindowParent { object: 5, parent: 0 }
     read_back(mut t, "window.parent smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 05000000 04000000 09000000 05000000 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_window_parent(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 05000000 04000000 09000000 05000000 00000000"))
+    let got1 = read_window_parent(mut c1, 5)
+    finished(mut c1)
     let want1 = WindowParent { object: 5, parent: 5 }
     read_back(mut t, "window.parent largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 05000000 04000000 09000000 05000000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_window_parent(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 05000000 04000000 09000000 05000000 00000000"))
+    let got2 = read_window_parent(mut c2, 5)
+    finished(mut c2)
     let want2 = WindowParent { object: 5, parent: 5 }
     read_back(mut t, "window.parent ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_window_background(mut t: Tally) {
-    let b0 = unhex("18000000 05000000 05000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_window_background(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000000 05000000 09000000 00000000 00000000"))
+    let got0 = read_window_background(mut c0, 5)
+    finished(mut c0)
     let want0 = WindowBackground { object: 5, rgb: 0 }
     read_back(mut t, "window.background smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 05000000 05000000 09000000 FFFFFF00 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_window_background(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 05000000 05000000 09000000 FFFFFF00 00000000"))
+    let got1 = read_window_background(mut c1, 5)
+    finished(mut c1)
     let want1 = WindowBackground { object: 5, rgb: 16777215 }
     read_back(mut t, "window.background largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 05000000 05000000 09000000 55555500 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_window_background(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 05000000 05000000 09000000 55555500 00000000"))
+    let got2 = read_window_background(mut c2, 5)
+    finished(mut c2)
     let want2 = WindowBackground { object: 5, rgb: 5592405 }
     read_back(mut t, "window.background ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_window_open(mut t: Tally) {
-    let b0 = unhex("10000000 05000000 06000000 09000000")
-    var c0 = cursor(0, b0.len)
+    var c0 = cursor(take unhex("10000000 05000000 06000000 09000000"))
     let got0 = read_window_open(5)
-    finished(b0, mut c0)
+    finished(mut c0)
     let want0 = WindowOpen { object: 5 }
     read_back(mut t, "window.open smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("10000000 05000000 06000000 09000000")
-    var c1 = cursor(0, b1.len)
+    var c1 = cursor(take unhex("10000000 05000000 06000000 09000000"))
     let got1 = read_window_open(5)
-    finished(b1, mut c1)
+    finished(mut c1)
     let want1 = WindowOpen { object: 5 }
     read_back(mut t, "window.open largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("10000000 05000000 06000000 09000000")
-    var c2 = cursor(0, b2.len)
+    var c2 = cursor(take unhex("10000000 05000000 06000000 09000000"))
     let got2 = read_window_open(5)
-    finished(b2, mut c2)
+    finished(mut c2)
     let want2 = WindowOpen { object: 5 }
     read_back(mut t, "window.open ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_window_ask_state(mut t: Tally) {
-    let b0 = unhex("18000000 05000000 07000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_window_ask_state(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000000 07000000 09000000 00000000 00000000"))
+    let got0 = read_window_ask_state(mut c0, 5)
+    finished(mut c0)
     let want0 = WindowAskState { object: 5, state: 0 }
     read_back(mut t, "window.ask_state smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 05000000 07000000 09000000 01000000 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_window_ask_state(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 05000000 07000000 09000000 01000000 00000000"))
+    let got1 = read_window_ask_state(mut c1, 5)
+    finished(mut c1)
     let want1 = WindowAskState { object: 5, state: 1 }
     read_back(mut t, "window.ask_state largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 05000000 07000000 09000000 01000000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_window_ask_state(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 05000000 07000000 09000000 01000000 00000000"))
+    let got2 = read_window_ask_state(mut c2, 5)
+    finished(mut c2)
     let want2 = WindowAskState { object: 5, state: 1 }
     read_back(mut t, "window.ask_state ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_window_ask_attention(mut t: Tally) {
-    let b0 = unhex("10000000 05000000 08000000 09000000")
-    var c0 = cursor(0, b0.len)
+    var c0 = cursor(take unhex("10000000 05000000 08000000 09000000"))
     let got0 = read_window_ask_attention(5)
-    finished(b0, mut c0)
+    finished(mut c0)
     let want0 = WindowAskAttention { object: 5 }
     read_back(mut t, "window.ask_attention smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("10000000 05000000 08000000 09000000")
-    var c1 = cursor(0, b1.len)
+    var c1 = cursor(take unhex("10000000 05000000 08000000 09000000"))
     let got1 = read_window_ask_attention(5)
-    finished(b1, mut c1)
+    finished(mut c1)
     let want1 = WindowAskAttention { object: 5 }
     read_back(mut t, "window.ask_attention largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("10000000 05000000 08000000 09000000")
-    var c2 = cursor(0, b2.len)
+    var c2 = cursor(take unhex("10000000 05000000 08000000 09000000"))
     let got2 = read_window_ask_attention(5)
-    finished(b2, mut c2)
+    finished(mut c2)
     let want2 = WindowAskAttention { object: 5 }
     read_back(mut t, "window.ask_attention ordinary", c2.fault, "{got2}", "{want2}")
 }
@@ -928,22 +844,19 @@ fn golden_pointer_gone(mut t: Tally) {
 }
 
 fn golden_pointer_cursor_shape(mut t: Tally) {
-    let b0 = unhex("20000000 05000080 01000000 09000000 00000000*4")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_pointer_cursor_shape(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("20000000 05000080 01000000 09000000 00000000*4"))
+    let got0 = read_pointer_cursor_shape(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = PointerCursorShape { object: 2147483653, serial: 0, shape: 0 }
     read_back(mut t, "pointer.cursor_shape smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("20000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 0B000000 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_pointer_cursor_shape(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("20000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 0B000000 00000000"))
+    let got1 = read_pointer_cursor_shape(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = PointerCursorShape { object: 2147483653, serial: 18446744073709551615, shape: 11 }
     read_back(mut t, "pointer.cursor_shape largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("20000000 05000080 01000000 09000000 0710A5D4 E8000000 0B000000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_pointer_cursor_shape(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("20000000 05000080 01000000 09000000 0710A5D4 E8000000 0B000000 00000000"))
+    let got2 = read_pointer_cursor_shape(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = PointerCursorShape { object: 2147483653, serial: 1000000000007, shape: 11 }
     read_back(mut t, "pointer.cursor_shape ordinary", c2.fault, "{got2}", "{want2}")
 }

@@ -809,8 +809,8 @@ fn is_refusal(n: int) -> bool {
     }
 }
 
-fn pull_enum_refusal(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_refusal(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_refusal(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -820,11 +820,11 @@ fn put_enum_refusal(mut w: Writer, n: int) {
     put_u32(mut w, n, 0, 4294967295)
 }
 
-fn pull_record_wish(b: List[byte], mut c: Cursor) -> Wish {
+fn pull_record_wish(mut c: Cursor) -> Wish {
     Wish {
-        name: pull_string(b, mut c, 32),
-        version: pull_u32(b, mut c, 0, 65535),
-        digest: pull_u64(b, mut c),
+        name: pull_string(mut c, 32),
+        version: pull_u32(mut c, 0, 65535),
+        digest: pull_u64(mut c),
     }
 }
 
@@ -834,13 +834,13 @@ fn put_record_wish(mut w: Writer, r: Wish) {
     put_u64(mut w, r.digest)
 }
 
-fn pull_record_allowance(b: List[byte], mut c: Cursor) -> Allowance {
+fn pull_record_allowance(mut c: Cursor) -> Allowance {
     Allowance {
-        objects: pull_u32(b, mut c, 0, 4294967295),
-        pools: pull_u32(b, mut c, 0, 4294967295),
-        pool_bytes: pull_wide(b, mut c, false, 0, 1099511627776),
-        surfaces: pull_u32(b, mut c, 0, 4294967295),
-        unread_bytes: pull_u32(b, mut c, 0, 1073741824),
+        objects: pull_u32(mut c, 0, 4294967295),
+        pools: pull_u32(mut c, 0, 4294967295),
+        pool_bytes: pull_wide(mut c, false, 0, 1099511627776),
+        surfaces: pull_u32(mut c, 0, 4294967295),
+        unread_bytes: pull_u32(mut c, 0, 1073741824),
     }
 }
 
@@ -859,8 +859,8 @@ fn is_farewell(n: int) -> bool {
     }
 }
 
-fn pull_enum_farewell(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_farewell(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_farewell(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -877,8 +877,8 @@ fn is_pool_problem(n: int) -> bool {
     }
 }
 
-fn pull_enum_pool_problem(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_pool_problem(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_pool_problem(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -895,8 +895,8 @@ fn is_format(n: int) -> bool {
     }
 }
 
-fn pull_enum_format(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_format(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_format(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -906,12 +906,12 @@ fn put_enum_format(mut w: Writer, n: int) {
     put_u32(mut w, n, 0, 4294967295)
 }
 
-fn pull_record_rect(b: List[byte], mut c: Cursor) -> Rect {
+fn pull_record_rect(mut c: Cursor) -> Rect {
     Rect {
-        x: pull_i32(b, mut c, -65536, 65536),
-        y: pull_i32(b, mut c, -65536, 65536),
-        width: pull_u32(b, mut c, 0, 65536),
-        height: pull_u32(b, mut c, 0, 65536),
+        x: pull_i32(mut c, -65536, 65536),
+        y: pull_i32(mut c, -65536, 65536),
+        width: pull_u32(mut c, 0, 65536),
+        height: pull_u32(mut c, 0, 65536),
     }
 }
 
@@ -922,8 +922,8 @@ fn put_record_rect(mut w: Writer, r: Rect) {
     put_u32(mut w, r.height, 0, 65536)
 }
 
-fn pull_flags_state(b: List[byte], mut c: Cursor) -> int {
-    pull_flags(b, mut c, 511)
+fn pull_flags_state(mut c: Cursor) -> int {
+    pull_flags(mut c, 511)
 }
 
 fn put_flags_state(mut w: Writer, n: int) {
@@ -937,8 +937,8 @@ fn is_wanted_state(n: int) -> bool {
     }
 }
 
-fn pull_enum_wanted_state(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_wanted_state(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_wanted_state(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -948,8 +948,8 @@ fn put_enum_wanted_state(mut w: Writer, n: int) {
     put_u32(mut w, n, 0, 4294967295)
 }
 
-fn pull_flags_modifiers(b: List[byte], mut c: Cursor) -> int {
-    pull_flags(b, mut c, 127)
+fn pull_flags_modifiers(mut c: Cursor) -> int {
+    pull_flags(mut c, 127)
 }
 
 fn put_flags_modifiers(mut w: Writer, n: int) {
@@ -963,8 +963,8 @@ fn is_button(n: int) -> bool {
     }
 }
 
-fn pull_enum_button(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_button(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_button(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -981,8 +981,8 @@ fn is_press(n: int) -> bool {
     }
 }
 
-fn pull_enum_press(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_press(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_press(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -999,8 +999,8 @@ fn is_scroll_kind(n: int) -> bool {
     }
 }
 
-fn pull_enum_scroll_kind(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_scroll_kind(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_scroll_kind(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -1017,8 +1017,8 @@ fn is_shape(n: int) -> bool {
     }
 }
 
-fn pull_enum_shape(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_shape(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_shape(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -1028,12 +1028,12 @@ fn put_enum_shape(mut w: Writer, n: int) {
     put_u32(mut w, n, 0, 4294967295)
 }
 
-fn pull_list_32_link_wish_(b: List[byte], mut c: Cursor) -> List[Wish] {
+fn pull_list_32_link_wish_(mut c: Cursor) -> List[Wish] {
     var out = List[Wish]()
-    let n = pull_count(b, mut c, 32)
+    let n = pull_count(mut c, 32)
     for _ in 0..n {
         if c.fault != 0 { break }
-        (mut out).push(pull_record_wish(b, mut c))
+        (mut out).push(pull_record_wish(mut c))
     }
     out
 }
@@ -1043,12 +1043,12 @@ fn put_list_32_link_wish_(mut w: Writer, xs: List[Wish]) {
     for x in xs { put_record_wish(mut w, x) }
 }
 
-fn pull_list_64_core_rect_(b: List[byte], mut c: Cursor) -> List[Rect] {
+fn pull_list_64_core_rect_(mut c: Cursor) -> List[Rect] {
     var out = List[Rect]()
-    let n = pull_count(b, mut c, 64)
+    let n = pull_count(mut c, 64)
     for _ in 0..n {
         if c.fault != 0 { break }
-        (mut out).push(pull_record_rect(b, mut c))
+        (mut out).push(pull_record_rect(mut c))
     }
     out
 }
@@ -1058,12 +1058,12 @@ fn put_list_64_core_rect_(mut w: Writer, xs: List[Rect]) {
     for x in xs { put_record_rect(mut w, x) }
 }
 
-fn pull_list_32_u32_(b: List[byte], mut c: Cursor) -> List[int] {
+fn pull_list_32_u32_(mut c: Cursor) -> List[int] {
     var out = List[int]()
-    let n = pull_count(b, mut c, 32)
+    let n = pull_count(mut c, 32)
     for _ in 0..n {
         if c.fault != 0 { break }
-        (mut out).push(pull_u32(b, mut c, 0, 4294967295))
+        (mut out).push(pull_u32(mut c, 0, 4294967295))
     }
     out
 }
@@ -1073,34 +1073,34 @@ fn put_list_32_u32_(mut w: Writer, xs: List[int]) {
     for x in xs { put_u32(mut w, x, 0, 4294967295) }
 }
 
-fn read_link_admit(b: List[byte], mut c: Cursor, object: int) -> LinkAdmit {
+fn read_link_admit(mut c: Cursor, object: int) -> LinkAdmit {
     LinkAdmit {
         object: object,
-        ticket_high: pull_u64(b, mut c),
-        ticket_low: pull_u64(b, mut c),
+        ticket_high: pull_u64(mut c),
+        ticket_low: pull_u64(mut c),
     }
 }
 
-fn read_link_hello(b: List[byte], mut c: Cursor, object: int) -> LinkHello {
+fn read_link_hello(mut c: Cursor, object: int) -> LinkHello {
     LinkHello {
         object: object,
-        name: pull_string(b, mut c, 64),
-        takes_descriptors: pull_u32(b, mut c, 0, 1) == 1,
-        wishes: pull_list_32_link_wish_(b, mut c),
+        name: pull_string(mut c, 64),
+        takes_descriptors: pull_u32(mut c, 0, 1) == 1,
+        wishes: pull_list_32_link_wish_(mut c),
     }
 }
 
-fn read_link_sync(b: List[byte], mut c: Cursor, object: int) -> LinkSync {
+fn read_link_sync(mut c: Cursor, object: int) -> LinkSync {
     LinkSync {
         object: object,
-        token: pull_u64(b, mut c),
+        token: pull_u64(mut c),
     }
 }
 
-fn read_link_pong(b: List[byte], mut c: Cursor, object: int) -> LinkPong {
+fn read_link_pong(mut c: Cursor, object: int) -> LinkPong {
     LinkPong {
         object: object,
-        token: pull_u64(b, mut c),
+        token: pull_u64(mut c),
     }
 }
 
@@ -1152,26 +1152,26 @@ fn write_link_goodbye(mut w: Writer, object: int, reason: int) -> bool {
     end_message(mut w, object, LINK_GOODBYE)
 }
 
-fn read_desk_make_surface(b: List[byte], mut c: Cursor, object: int) -> DeskMakeSurface {
+fn read_desk_make_surface(mut c: Cursor, object: int) -> DeskMakeSurface {
     DeskMakeSurface {
         object: object,
-        surface: pull_new(b, mut c, SURFACE),
+        surface: pull_new(mut c, SURFACE),
     }
 }
 
-fn read_desk_make_pool(b: List[byte], mut c: Cursor, object: int) -> DeskMakePool {
+fn read_desk_make_pool(mut c: Cursor, object: int) -> DeskMakePool {
     DeskMakePool {
         object: object,
-        pool: pull_new(b, mut c, POOL),
-        bytes: pull_wide(b, mut c, false, 4096, 1073741824),
+        pool: pull_new(mut c, POOL),
+        bytes: pull_wide(mut c, false, 4096, 1073741824),
     }
 }
 
-fn read_desk_make_window(b: List[byte], mut c: Cursor, object: int) -> DeskMakeWindow {
+fn read_desk_make_window(mut c: Cursor, object: int) -> DeskMakeWindow {
     DeskMakeWindow {
         object: object,
-        window: pull_new(b, mut c, WINDOW),
-        surface: pull_ref(b, mut c, SURFACE, false),
+        window: pull_new(mut c, WINDOW),
+        surface: pull_ref(mut c, SURFACE, false),
     }
 }
 
@@ -1225,15 +1225,15 @@ fn read_pool_opened(object: int) -> PoolOpened {
     }
 }
 
-fn read_pool_make_buffer(b: List[byte], mut c: Cursor, object: int) -> PoolMakeBuffer {
+fn read_pool_make_buffer(mut c: Cursor, object: int) -> PoolMakeBuffer {
     PoolMakeBuffer {
         object: object,
-        buffer: pull_new(b, mut c, BUFFER),
-        offset: pull_wide(b, mut c, false, 0, 1073741824),
-        width: pull_u32(b, mut c, 1, 16384),
-        height: pull_u32(b, mut c, 1, 16384),
-        stride: pull_u32(b, mut c, 4, 65536),
-        format: pull_enum_format(b, mut c),
+        buffer: pull_new(mut c, BUFFER),
+        offset: pull_wide(mut c, false, 0, 1073741824),
+        width: pull_u32(mut c, 1, 16384),
+        height: pull_u32(mut c, 1, 16384),
+        stride: pull_u32(mut c, 4, 65536),
+        format: pull_enum_format(mut c),
     }
 }
 
@@ -1266,39 +1266,39 @@ fn read_surface_end(object: int) -> SurfaceEnd {
     }
 }
 
-fn read_surface_attach(b: List[byte], mut c: Cursor, object: int) -> SurfaceAttach {
+fn read_surface_attach(mut c: Cursor, object: int) -> SurfaceAttach {
     SurfaceAttach {
         object: object,
-        buffer: pull_ref(b, mut c, BUFFER, false),
+        buffer: pull_ref(mut c, BUFFER, false),
     }
 }
 
-fn read_surface_damage(b: List[byte], mut c: Cursor, object: int) -> SurfaceDamage {
+fn read_surface_damage(mut c: Cursor, object: int) -> SurfaceDamage {
     SurfaceDamage {
         object: object,
-        rects: pull_list_64_core_rect_(b, mut c),
+        rects: pull_list_64_core_rect_(mut c),
     }
 }
 
-fn read_surface_opaque(b: List[byte], mut c: Cursor, object: int) -> SurfaceOpaque {
+fn read_surface_opaque(mut c: Cursor, object: int) -> SurfaceOpaque {
     SurfaceOpaque {
         object: object,
-        rects: pull_list_64_core_rect_(b, mut c),
+        rects: pull_list_64_core_rect_(mut c),
     }
 }
 
-fn read_surface_input(b: List[byte], mut c: Cursor, object: int) -> SurfaceInput {
+fn read_surface_input(mut c: Cursor, object: int) -> SurfaceInput {
     SurfaceInput {
         object: object,
-        everywhere: pull_u32(b, mut c, 0, 1) == 1,
-        rects: pull_list_64_core_rect_(b, mut c),
+        everywhere: pull_u32(mut c, 0, 1) == 1,
+        rects: pull_list_64_core_rect_(mut c),
     }
 }
 
-fn read_surface_accept(b: List[byte], mut c: Cursor, object: int) -> SurfaceAccept {
+fn read_surface_accept(mut c: Cursor, object: int) -> SurfaceAccept {
     SurfaceAccept {
         object: object,
-        serial: pull_u64(b, mut c),
+        serial: pull_u64(mut c),
     }
 }
 
@@ -1339,41 +1339,41 @@ fn read_window_end(object: int) -> WindowEnd {
     }
 }
 
-fn read_window_title(b: List[byte], mut c: Cursor, object: int) -> WindowTitle {
+fn read_window_title(mut c: Cursor, object: int) -> WindowTitle {
     WindowTitle {
         object: object,
-        text: pull_string(b, mut c, 1024),
+        text: pull_string(mut c, 1024),
     }
 }
 
-fn read_window_app_id(b: List[byte], mut c: Cursor, object: int) -> WindowAppId {
+fn read_window_app_id(mut c: Cursor, object: int) -> WindowAppId {
     WindowAppId {
         object: object,
-        id: pull_string(b, mut c, 128),
+        id: pull_string(mut c, 128),
     }
 }
 
-fn read_window_limits(b: List[byte], mut c: Cursor, object: int) -> WindowLimits {
+fn read_window_limits(mut c: Cursor, object: int) -> WindowLimits {
     WindowLimits {
         object: object,
-        min_width: pull_u32(b, mut c, 0, 16384),
-        min_height: pull_u32(b, mut c, 0, 16384),
-        max_width: pull_u32(b, mut c, 0, 16384),
-        max_height: pull_u32(b, mut c, 0, 16384),
+        min_width: pull_u32(mut c, 0, 16384),
+        min_height: pull_u32(mut c, 0, 16384),
+        max_width: pull_u32(mut c, 0, 16384),
+        max_height: pull_u32(mut c, 0, 16384),
     }
 }
 
-fn read_window_parent(b: List[byte], mut c: Cursor, object: int) -> WindowParent {
+fn read_window_parent(mut c: Cursor, object: int) -> WindowParent {
     WindowParent {
         object: object,
-        parent: pull_ref(b, mut c, WINDOW, true),
+        parent: pull_ref(mut c, WINDOW, true),
     }
 }
 
-fn read_window_background(b: List[byte], mut c: Cursor, object: int) -> WindowBackground {
+fn read_window_background(mut c: Cursor, object: int) -> WindowBackground {
     WindowBackground {
         object: object,
-        rgb: pull_u32(b, mut c, 0, 16777215),
+        rgb: pull_u32(mut c, 0, 16777215),
     }
 }
 
@@ -1383,10 +1383,10 @@ fn read_window_open(object: int) -> WindowOpen {
     }
 }
 
-fn read_window_ask_state(b: List[byte], mut c: Cursor, object: int) -> WindowAskState {
+fn read_window_ask_state(mut c: Cursor, object: int) -> WindowAskState {
     WindowAskState {
         object: object,
-        state: pull_enum_wanted_state(b, mut c),
+        state: pull_enum_wanted_state(mut c),
     }
 }
 
@@ -1423,11 +1423,11 @@ fn write_pointer_gone(mut w: Writer, object: int) -> bool {
     end_message(mut w, object, POINTER_GONE)
 }
 
-fn read_pointer_cursor_shape(b: List[byte], mut c: Cursor, object: int) -> PointerCursorShape {
+fn read_pointer_cursor_shape(mut c: Cursor, object: int) -> PointerCursorShape {
     PointerCursorShape {
         object: object,
-        serial: pull_u64(b, mut c),
-        shape: pull_enum_shape(b, mut c),
+        serial: pull_u64(mut c),
+        shape: pull_enum_shape(mut c),
     }
 }
 
@@ -1555,37 +1555,37 @@ pub enum Request {
     PointerCursorShape(PointerCursorShape),
 }
 
-fn read_request(kind: int, b: List[byte], mut c: Cursor, object: int) -> Request {
+fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
     match kind {
-        1 => Request.LinkAdmit(read_link_admit(b, mut c, object)),
-        2 => Request.LinkHello(read_link_hello(b, mut c, object)),
-        3 => Request.LinkSync(read_link_sync(b, mut c, object)),
-        4 => Request.LinkPong(read_link_pong(b, mut c, object)),
-        12 => Request.DeskMakeSurface(read_desk_make_surface(b, mut c, object)),
-        13 => Request.DeskMakePool(read_desk_make_pool(b, mut c, object)),
-        14 => Request.DeskMakeWindow(read_desk_make_window(b, mut c, object)),
+        1 => Request.LinkAdmit(read_link_admit(mut c, object)),
+        2 => Request.LinkHello(read_link_hello(mut c, object)),
+        3 => Request.LinkSync(read_link_sync(mut c, object)),
+        4 => Request.LinkPong(read_link_pong(mut c, object)),
+        12 => Request.DeskMakeSurface(read_desk_make_surface(mut c, object)),
+        13 => Request.DeskMakePool(read_desk_make_pool(mut c, object)),
+        14 => Request.DeskMakeWindow(read_desk_make_window(mut c, object)),
         20 => Request.PoolEnd(read_pool_end(object)),
         21 => Request.PoolOpened(read_pool_opened(object)),
-        22 => Request.PoolMakeBuffer(read_pool_make_buffer(b, mut c, object)),
+        22 => Request.PoolMakeBuffer(read_pool_make_buffer(mut c, object)),
         25 => Request.BufferEnd(read_buffer_end(object)),
         27 => Request.SurfaceEnd(read_surface_end(object)),
-        28 => Request.SurfaceAttach(read_surface_attach(b, mut c, object)),
-        29 => Request.SurfaceDamage(read_surface_damage(b, mut c, object)),
-        30 => Request.SurfaceOpaque(read_surface_opaque(b, mut c, object)),
-        31 => Request.SurfaceInput(read_surface_input(b, mut c, object)),
-        32 => Request.SurfaceAccept(read_surface_accept(b, mut c, object)),
+        28 => Request.SurfaceAttach(read_surface_attach(mut c, object)),
+        29 => Request.SurfaceDamage(read_surface_damage(mut c, object)),
+        30 => Request.SurfaceOpaque(read_surface_opaque(mut c, object)),
+        31 => Request.SurfaceInput(read_surface_input(mut c, object)),
+        32 => Request.SurfaceAccept(read_surface_accept(mut c, object)),
         33 => Request.SurfaceWantFrame(read_surface_want_frame(object)),
         34 => Request.SurfaceCommit(read_surface_commit(object)),
         37 => Request.WindowEnd(read_window_end(object)),
-        38 => Request.WindowTitle(read_window_title(b, mut c, object)),
-        39 => Request.WindowAppId(read_window_app_id(b, mut c, object)),
-        40 => Request.WindowLimits(read_window_limits(b, mut c, object)),
-        41 => Request.WindowParent(read_window_parent(b, mut c, object)),
-        42 => Request.WindowBackground(read_window_background(b, mut c, object)),
+        38 => Request.WindowTitle(read_window_title(mut c, object)),
+        39 => Request.WindowAppId(read_window_app_id(mut c, object)),
+        40 => Request.WindowLimits(read_window_limits(mut c, object)),
+        41 => Request.WindowParent(read_window_parent(mut c, object)),
+        42 => Request.WindowBackground(read_window_background(mut c, object)),
         43 => Request.WindowOpen(read_window_open(object)),
-        44 => Request.WindowAskState(read_window_ask_state(b, mut c, object)),
+        44 => Request.WindowAskState(read_window_ask_state(mut c, object)),
         45 => Request.WindowAskAttention(read_window_ask_attention(object)),
-        51 => Request.PointerCursorShape(read_pointer_cursor_shape(b, mut c, object)),
+        51 => Request.PointerCursorShape(read_pointer_cursor_shape(mut c, object)),
         _ => Request.More,
     }
 }
@@ -1956,9 +1956,13 @@ struct Named {
     place: int,
 }
 
-/// A place in a message being read. The first fault stays, and nothing is read after it.
+/// A message being read, and the place in it. The first fault stays, and nothing is read after it.
 struct Cursor {
-    start: int,
+    bytes: List[byte],
+    /// The bytes from `from` on, a few at a time. Numbers are read here: in the interpreter, each look into a long
+    /// list costs time for all of it, and a slice does not.
+    near: List[byte],
+    from: int,
     at: int,
     end: int,
     fault: int,
@@ -1976,41 +1980,42 @@ struct Frame {
     status: int,
     object: int,
     number: int,
-    end: int,
+    size: int,
 }
 
 fn raw_u32(b: List[byte], at: int) -> int {
     b[at] as int + b[at + 1] as int * 256 + b[at + 2] as int * 65536 + b[at + 3] as int * 16777216
 }
 
-/// Looks at the message that starts at `start`.
-fn frame(b: List[byte], start: int, sequence: int) -> Frame {
-    var f = Frame { status: FRAME_SHORT, object: 0, number: 0, end: 0 }
-    if b.len - start < 4 then return f
-    let size = raw_u32(b, start)
-    if size < 16 || size > LARGEST || size % 8 != 0 {
+/// Looks at a message by its header: `head` is its first 16 bytes, or what there is of them, and `have` how many
+/// bytes there are in all. The buffer itself is not handed over: the interpreter copies a list that a function reads.
+fn frame(head: List[byte], have: int, sequence: int) -> Frame {
+    var f = Frame { status: FRAME_SHORT, object: 0, number: 0, size: 0 }
+    if have < 4 then return f
+    f.size = raw_u32(head, 0)
+    if f.size < 16 || f.size > LARGEST || f.size % 8 != 0 {
         f.status = FRAME_BAD
         return f
     }
-    if b.len - start < 16 then return f
-    f.object = raw_u32(b, start + 4)
-    f.number = b[start + 8] as int + b[start + 9] as int * 256
-    f.end = start + size
-    if b[start + 10] as int != 0 ||
-        b[start + 11] as int != 0 ||
-        raw_u32(b, start + 12) != sequence {
+    if have < 16 then return f
+    f.object = raw_u32(head, 4)
+    f.number = head[8] as int + head[9] as int * 256
+    if head[10] as int != 0 || head[11] as int != 0 || raw_u32(head, 12) != sequence {
         f.status = FRAME_BAD
         return f
     }
-    if b.len >= f.end { f.status = FRAME_WHOLE }
+    if have >= f.size { f.status = FRAME_WHOLE }
     f
 }
 
-/// Reading what follows the header.
-fn cursor(start: int, end: int) -> Cursor {
+/// Reading what follows the header of one whole message.
+fn cursor(take message: List[byte]) -> Cursor {
+    let end = message.len
     Cursor {
-        start: start,
-        at: start + 16,
+        bytes: message,
+        near: List[byte](),
+        from: 0,
+        at: 16,
         end: end,
         fault: 0,
         news: List[Made](),
@@ -2022,11 +2027,35 @@ fn wrong(mut c: Cursor, fault: int) {
     if c.fault == 0 { c.fault = fault }
 }
 
+const NEARBY: int = 64
+
+/// Where the next `n` bytes are in the window, after moving it there. They must be in the message.
+fn look(mut c: Cursor, n: int) -> int {
+    if c.at < c.from || c.at + n > c.from + c.near.len {
+        let end = if c.end - c.at < NEARBY then c.end else c.at + NEARBY
+        c.near = c.bytes[c.at..end]
+        c.from = c.at
+    }
+    c.at - c.from
+}
+
+/// The next four bytes as a number. `room` has made sure of them.
+fn four(mut c: Cursor) -> int {
+    let i = look(mut c, 4)
+    c.at += 4
+    raw_u32(c.near, i)
+}
+
 /// Steps over zeros to a multiple of `to`, and makes sure of `n` bytes after them.
-fn room(b: List[byte], mut c: Cursor, to: int, n: int) -> bool {
+fn room(mut c: Cursor, to: int, n: int) -> bool {
     if c.fault != 0 then return false
-    while (c.at - c.start) % to != 0 {
-        if c.at >= c.end || b[c.at] as int != 0 {
+    while c.at % to != 0 {
+        if c.at >= c.end {
+            c.fault = FAULT_BAD_FRAME
+            return false
+        }
+        let i = look(mut c, 1)
+        if c.near[i] as int != 0 {
             c.fault = FAULT_BAD_FRAME
             return false
         }
@@ -2040,14 +2069,13 @@ fn room(b: List[byte], mut c: Cursor, to: int, n: int) -> bool {
 }
 
 /// The end of a message: nothing may be left but zeros to a multiple of 8.
-fn finished(b: List[byte], mut c: Cursor) {
-    if room(b, mut c, 8, 0) && c.at != c.end { c.fault = FAULT_BAD_FRAME }
+fn finished(mut c: Cursor) {
+    if room(mut c, 8, 0) && c.at != c.end { c.fault = FAULT_BAD_FRAME }
 }
 
-fn pull_u32(b: List[byte], mut c: Cursor, low: int, high: int) -> int {
-    if !room(b, mut c, 4, 4) then return low
-    let n = raw_u32(b, c.at)
-    c.at += 4
+fn pull_u32(mut c: Cursor, low: int, high: int) -> int {
+    if !room(mut c, 4, 4) then return low
+    let n = four(mut c)
     if n < low || n > high {
         c.fault = FAULT_BAD_VALUE
         return low
@@ -2055,11 +2083,10 @@ fn pull_u32(b: List[byte], mut c: Cursor, low: int, high: int) -> int {
     n
 }
 
-fn pull_i32(b: List[byte], mut c: Cursor, low: int, high: int) -> int {
-    if !room(b, mut c, 4, 4) then return low
-    let raw = raw_u32(b, c.at)
+fn pull_i32(mut c: Cursor, low: int, high: int) -> int {
+    if !room(mut c, 4, 4) then return low
+    let raw = four(mut c)
     let n = if raw >= SERVER_HALF then raw - TWO_32 else raw
-    c.at += 4
     if n < low || n > high {
         c.fault = FAULT_BAD_VALUE
         return low
@@ -2068,11 +2095,10 @@ fn pull_i32(b: List[byte], mut c: Cursor, low: int, high: int) -> int {
 }
 
 /// A 64-bit number that fits an int: signed, or with a range below 2^63.
-fn pull_wide(b: List[byte], mut c: Cursor, signed: bool, low: int, high: int) -> int {
-    if !room(b, mut c, 8, 8) then return low
-    let bottom = raw_u32(b, c.at)
-    var top = raw_u32(b, c.at + 4)
-    c.at += 8
+fn pull_wide(mut c: Cursor, signed: bool, low: int, high: int) -> int {
+    if !room(mut c, 8, 8) then return low
+    let bottom = four(mut c)
+    var top = four(mut c)
     if top >= SERVER_HALF {
         if !signed {
             c.fault = FAULT_BAD_VALUE
@@ -2088,16 +2114,15 @@ fn pull_wide(b: List[byte], mut c: Cursor, signed: bool, low: int, high: int) ->
     n
 }
 
-fn pull_u64(b: List[byte], mut c: Cursor) -> u64 {
-    if !room(b, mut c, 8, 8) then return 0
-    let bottom = raw_u32(b, c.at) as u64
-    let top = raw_u32(b, c.at + 4) as u64
-    c.at += 8
+fn pull_u64(mut c: Cursor) -> u64 {
+    if !room(mut c, 8, 8) then return 0
+    let bottom = four(mut c) as u64
+    let top = four(mut c) as u64
     top * 4294967296 + bottom
 }
 
-fn pull_flags(b: List[byte], mut c: Cursor, known: int) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_flags(mut c: Cursor, known: int) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if n & !known != 0 {
         wrong(mut c, FAULT_BAD_VALUE)
         return 0
@@ -2106,22 +2131,22 @@ fn pull_flags(b: List[byte], mut c: Cursor, known: int) -> int {
 }
 
 /// The bytes of a string or bytes, whose length comes first.
-fn pull_run(b: List[byte], mut c: Cursor, most: int) -> List[byte] {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_run(mut c: Cursor, most: int) -> List[byte] {
+    let n = pull_u32(mut c, 0, 4294967295)
     if c.fault != 0 then return List[byte]()
     if n > most {
         c.fault = FAULT_BAD_VALUE
         return List[byte]()
     }
-    if !room(b, mut c, 4, n) then return List[byte]()
+    if !room(mut c, 4, n) then return List[byte]()
     c.at += n
-    b[c.at - n..c.at]
+    c.bytes[c.at - n..c.at]
 }
 
-fn pull_string(b: List[byte], mut c: Cursor, most: int) -> str {
-    let run = pull_run(b, mut c, most)
+fn pull_string(mut c: Cursor, most: int) -> str {
+    let run = pull_run(mut c, most)
     // The padding is part of the string, and is looked at before the text is.
-    if !room(b, mut c, 4, 0) {
+    if !room(mut c, 4, 0) {
         return ""
     }
     for x in run {
@@ -2136,23 +2161,23 @@ fn pull_string(b: List[byte], mut c: Cursor, most: int) -> str {
     }
 }
 
-fn pull_memory(b: List[byte], mut c: Cursor) -> Memory {
-    let kind = pull_u32(b, mut c, 0, 0)
-    Memory { kind: kind, path: pull_string(b, mut c, 108) }
+fn pull_memory(mut c: Cursor) -> Memory {
+    let kind = pull_u32(mut c, 0, 0)
+    Memory { kind: kind, path: pull_string(mut c, 108) }
 }
 
-fn pull_count(b: List[byte], mut c: Cursor, most: int) -> int {
-    pull_u32(b, mut c, 0, most)
+fn pull_count(mut c: Cursor, most: int) -> int {
+    pull_u32(mut c, 0, most)
 }
 
-fn pull_new(b: List[byte], mut c: Cursor, interface: int) -> int {
-    let id = pull_u32(b, mut c, 0, 4294967295)
+fn pull_new(mut c: Cursor, interface: int) -> int {
+    let id = pull_u32(mut c, 0, 4294967295)
     if c.fault == 0 then (mut c.news).push(Made { id: id, interface: interface })
     id
 }
 
-fn pull_ref(b: List[byte], mut c: Cursor, interface: int, optional: bool) -> int {
-    let id = pull_u32(b, mut c, 0, 4294967295)
+fn pull_ref(mut c: Cursor, interface: int, optional: bool) -> int {
+    let id = pull_u32(mut c, 0, 4294967295)
     if c.fault == 0 {
         (mut c.refs).push(Named {
             id: id,
@@ -2167,6 +2192,11 @@ fn pull_ref(b: List[byte], mut c: Cursor, interface: int, optional: bool) -> int
 /// Messages on their way out. `taken` of the bytes are already gone.
 struct Writer {
     bytes: List[byte],
+    /// The last few bytes, not yet in `bytes`. In the interpreter every call that touches a long list takes time for
+    /// all of it, so they are added many at a time.
+    tail: List[byte],
+    /// How long both are together.
+    size: int,
     taken: int,
     start: int,
     sequence: int,
@@ -2178,6 +2208,8 @@ struct Writer {
 fn writer() -> Writer {
     Writer {
         bytes: List[byte](),
+        tail: List[byte](),
+        size: 0,
         taken: 0,
         start: 0,
         sequence: 1,
@@ -2188,21 +2220,30 @@ fn writer() -> Writer {
 }
 
 fn put_byte(mut w: Writer, n: int) {
-    (mut w.bytes).push(n as byte)
+    (mut w.tail).push(n as byte)
+    w.size += 1
+    if w.tail.len >= NEARBY then flush(mut w)
+}
+
+fn flush(mut w: Writer) {
+    for b in w.tail { (mut w.bytes).push(b) }
+    (mut w.tail).reset()
 }
 
 fn put_pad(mut w: Writer, to: int) {
-    while (w.bytes.len - w.start) % to != 0 { put_byte(mut w, 0) }
+    while (w.size - w.start) % to != 0 { put_byte(mut w, 0) }
 }
 
 /// Four bytes of a number from -2^31 to 2^32 - 1.
 fn put_raw(mut w: Writer, n: int) {
-    put_pad(mut w, 4)
-    var rest = if n < 0 then n + TWO_32 else n
-    for _ in 0..4 {
-        put_byte(mut w, rest % 256)
-        rest /= 256
-    }
+    if (w.size - w.start) % 4 != 0 then put_pad(mut w, 4)
+    let m = if n < 0 then n + TWO_32 else n
+    (mut w.tail).push(m as byte)
+    (mut w.tail).push((m / 256) as byte)
+    (mut w.tail).push((m / 65536) as byte)
+    (mut w.tail).push((m / 16777216) as byte)
+    w.size += 4
+    if w.tail.len >= NEARBY then flush(mut w)
 }
 
 fn put_i32(mut w: Writer, n: int, low: int, high: int) {
@@ -2249,7 +2290,9 @@ fn put_run(mut w: Writer, run: List[byte], most: int) {
         return
     }
     put_raw(mut w, run.len)
+    flush(mut w)
     for b in run { (mut w.bytes).push(b) }
+    w.size += run.len
     put_pad(mut w, 4)
 }
 
@@ -2275,7 +2318,7 @@ fn put_id(mut w: Writer, id: int, optional: bool) {
 }
 
 fn begin(mut w: Writer, object: int, number: int) {
-    w.start = w.bytes.len
+    w.start = w.size
     w.bad = false
     put_raw(mut w, 0)
     put_raw(mut w, object)
@@ -2284,19 +2327,22 @@ fn begin(mut w: Writer, object: int, number: int) {
 }
 
 fn drop_to(mut w: Writer, len: int) {
-    while w.bytes.len > len {
+    flush(mut w)
+    while w.size > len {
         let _ = (mut w.bytes).pop() else return
+        w.size -= 1
     }
 }
 
 /// Closes a message. One that would break a rule is taken back, and the answer is false.
 fn end_message(mut w: Writer, object: int, kind: int) -> bool {
     put_pad(mut w, 8)
-    let size = w.bytes.len - w.start
+    let size = w.size - w.start
     if w.bad || size > LARGEST {
         drop_to(mut w, w.start)
         return false
     }
+    flush(mut w)
     var rest = size
     for i in 0..4 {
         w.bytes[w.start + i] = rest as byte
@@ -2310,10 +2356,7 @@ fn end_message(mut w: Writer, object: int, kind: int) -> bool {
 
 /// Takes back the last message if it is of this kind, on this object, and still whole here.
 fn take_back(mut w: Writer, object: int, kind: int) -> bool {
-    if w.last_kind != kind ||
-        w.last_object != object ||
-        w.start < w.taken ||
-        w.start >= w.bytes.len {
+    if w.last_kind != kind || w.last_object != object || w.start < w.taken || w.start >= w.size {
         return false
     }
     drop_to(mut w, w.start)
@@ -2332,13 +2375,15 @@ fn shift(mut b: List[byte], n: int) {
 
 fn written(mut w: Writer, n: int) {
     w.taken += n
-    if w.taken == w.bytes.len {
+    if w.taken == w.size {
         (mut w.bytes).reset()
+        w.size = 0
         w.taken = 0
         w.start = 0
         w.last_kind = 0
     } else if w.taken > LARGEST {
         shift(mut w.bytes, w.taken)
+        w.size -= w.taken
         w.start -= w.taken
         w.taken = 0
     }
@@ -2428,12 +2473,12 @@ pub fn feed(mut s: Server, bytes: List[byte]) {
 
 /// The bytes to send now.
 pub fn output(s: Server) -> List[byte] {
-    s.out.bytes[s.out.taken..s.out.bytes.len]
+    s.out.bytes[s.out.taken..s.out.size]
 }
 
 /// How many bytes wait to be sent.
 pub fn waiting(s: Server) -> int {
-    s.out.bytes.len - s.out.taken
+    s.out.size - s.out.taken
 }
 
 /// Says that the first `n` bytes of `output` were sent.
@@ -2493,7 +2538,9 @@ fn refuse(mut s: Server, object: int, code: int) -> Request {
 /// The next request that passed every check; `More` when there is none; `Broken` once, when a rule was broken.
 pub fn next(mut s: Server) -> Request {
     while !s.stopped {
-        let f = frame(s.inbox, s.start, s.sequence)
+        let have = s.inbox.len - s.start
+        let head = s.inbox[s.start..s.start + if have < 16 then have else 16]
+        let f = frame(head, have, s.sequence)
         if f.status == FRAME_BAD then return refuse(mut s, f.object, FAULT_BAD_FRAME)
         if f.status == FRAME_SHORT {
             if s.start > 0 {
@@ -2515,9 +2562,9 @@ pub fn next(mut s: Server) -> Request {
         if kind == 0 || request_since(kind) > (s.agreed[interface_group(interface)] else 0) {
             return refuse(mut s, f.object, FAULT_UNKNOWN_MESSAGE)
         }
-        var c = cursor(s.start, f.end)
-        var request = read_request(kind, s.inbox, mut c, f.object)
-        finished(s.inbox, mut c)
+        var c = cursor(take copy s.inbox[s.start..s.start + f.size])
+        var request = read_request(kind, mut c, f.object)
+        finished(mut c)
         if c.fault != 0 then return refuse(mut s, f.object, c.fault)
         var highest = s.highest
         for m in c.news {
@@ -2544,7 +2591,7 @@ pub fn next(mut s: Server) -> Request {
                 if s.gone[r.id] else false {
                     // They crossed on the way: the reference becomes none, or the request nothing.
                     if r.optional {
-                        for i in 0..4 { s.inbox[r.place + i] = 0 as byte }
+                        for i in 0..4 { c.bytes[r.place + i] = 0 as byte }
                         again = true
                     } else {
                         ignored = true
@@ -2553,8 +2600,8 @@ pub fn next(mut s: Server) -> Request {
             }
         }
         if again {
-            var second = cursor(s.start, f.end)
-            request = read_request(kind, s.inbox, mut second, f.object)
+            var second = cursor(take copy c.bytes)
+            request = read_request(kind, mut second, f.object)
         }
         if !ignored {
             let state = s.states[f.object] else 0
@@ -2576,8 +2623,7 @@ pub fn next(mut s: Server) -> Request {
             s.objects += 1
         }
         s.highest = highest
-        let from = s.start
-        s.start = f.end
+        s.start += f.size
         s.sequence = (s.sequence + 1) % TWO_32
         if request_ends(kind) {
             // Ending works on an object that ignores everything else.
@@ -2585,8 +2631,8 @@ pub fn next(mut s: Server) -> Request {
         }
         if ignored { continue }
         if kind == LINK_SYNC {
-            var token = cursor(from, f.end)
-            let n = pull_u64(s.inbox, mut token)
+            c.at = 16
+            let n = pull_u64(mut c)
             send_link_synced(mut s, 1, n)
             continue
         }

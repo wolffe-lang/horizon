@@ -15,7 +15,8 @@ pub struct Client {
     broken: int,
 }
 
-/// An event. Compare `kind` with the constants, then read it with the function `as_` and its name.
+/// An event. Compare `kind` with the constants, then read it with the function `as_` and its name, which answers
+/// `other` for an event of another kind or a damaged one.
 pub struct Event {
     kind: int,
     object: int,
@@ -61,12 +62,12 @@ pub fn feed(mut c: Client, bytes: List[byte]) {
 
 /// The bytes to send now.
 pub fn output(c: Client) -> List[byte] {
-    c.out.bytes[c.out.taken..c.out.bytes.len]
+    c.out.bytes[c.out.taken..c.out.size]
 }
 
 /// How many bytes wait to be sent.
 pub fn waiting(c: Client) -> int {
-    c.out.bytes.len - c.out.taken
+    c.out.size - c.out.taken
 }
 
 /// Says that the first `n` bytes of `output` were sent.
@@ -120,7 +121,9 @@ fn is_ended(c: Client, id: int) -> bool {
 /// has ended.
 pub fn next(mut c: Client) -> Event {
     while c.broken == 0 {
-        let f = frame(c.inbox, c.start, c.sequence)
+        let have = c.inbox.len - c.start
+        let head = c.inbox[c.start..c.start + if have < 16 then have else 16]
+        let f = frame(head, have, c.sequence)
         if f.status == FRAME_BAD then return stop(mut c, FAULT_BAD_FRAME)
         if f.status == FRAME_SHORT {
             if c.start > 0 {
@@ -130,7 +133,7 @@ pub fn next(mut c: Client) -> Event {
             return event(NOTHING, 0, List[byte]())
         }
         let from = c.start
-        c.start = f.end
+        c.start += f.size
         c.sequence = (c.sequence + 1) % TWO_32
         if is_ended(c, f.object) { continue }
         let interface = c.interfaces[f.object] else 0
@@ -139,9 +142,8 @@ pub fn next(mut c: Client) -> Event {
         if kind == 0 || event_since(kind) > (c.agreed[interface_group(interface)] else 0) {
             return stop(mut c, FAULT_UNKNOWN_MESSAGE)
         }
-        var at = cursor(from, f.end)
-        check_event(kind, c.inbox, mut at)
-        finished(c.inbox, mut at)
+        var at = cursor(take copy c.inbox[from..c.start])
+        if check_event(kind, mut at) then finished(mut at)
         if at.fault != 0 then return stop(mut c, at.fault)
         for m in at.news {
             if m.id <= c.highest then return stop(mut c, FAULT_BAD_ID)
@@ -153,7 +155,7 @@ pub fn next(mut c: Client) -> Event {
             if r.id == 0 && r.optional { continue }
             if is_ended(c, r.id) {
                 if r.optional {
-                    for i in 0..4 { c.inbox[r.place + i] = 0 as byte }
+                    for i in 0..4 { at.bytes[r.place + i] = 0 as byte }
                 } else {
                     dropped = true
                 }
@@ -167,11 +169,11 @@ pub fn next(mut c: Client) -> Event {
         if event_enters(kind) { c.muted[f.object] = dropped }
         if dropped || (c.muted[f.object] else false) { continue }
         if kind == LINK_PING {
-            var token = cursor(from, f.end)
-            write_link_pong(mut c.out, 1, pull_u64(c.inbox, mut token))
+            at.at = 16
+            write_link_pong(mut c.out, 1, pull_u64(mut at))
             continue
         }
-        let e = event(kind, f.object, c.inbox[from..f.end])
+        let e = Event { kind: kind, object: f.object, bytes: copy at.bytes }
         if kind == LINK_GROUP {
             let g = as_link_group(e) else return stop(mut c, FAULT_BAD_VALUE)
             let known = known_group(g.name)

@@ -124,148 +124,127 @@ fn golden_link_pong(mut t: Tally) {
 }
 
 fn golden_link_group(mut t: Tally) {
-    let b0 = unhex("20000000 01000000 01000000 09000000 00000000 00000000 05000080 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_link_group(b0, mut c0, 1)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("20000000 01000000 01000000 09000000 00000000 00000000 05000080 00000000"))
+    let got0 = read_link_group(mut c0, 1)
+    finished(mut c0)
     let want0 = LinkGroup { object: 1, name: "", version: 0, root: 2147483653 }
     read_back(mut t, "link.group smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("40000000 01000000 01000000 09000000 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFFFFFF 05000080 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_link_group(b1, mut c1, 1)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("40000000 01000000 01000000 09000000 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFFFFFF 05000080 00000000"))
+    let got1 = read_link_group(mut c1, 1)
+    finished(mut c1)
     let want1 = LinkGroup { object: 1, name: filled(32), version: 4294967295, root: 2147483653 }
     read_back(mut t, "link.group largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("28000000 01000000 01000000 09000000 07000000 436166C3 A92F3100 07000000 05000080 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_link_group(b2, mut c2, 1)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("28000000 01000000 01000000 09000000 07000000 436166C3 A92F3100 07000000 05000080 00000000"))
+    let got2 = read_link_group(mut c2, 1)
+    finished(mut c2)
     let want2 = LinkGroup { object: 1, name: "Café/1", version: 7, root: 2147483653 }
     read_back(mut t, "link.group ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_link_group_refused(mut t: Tally) {
-    let b0 = unhex("18000000 01000000 02000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_link_group_refused(b0, mut c0, 1)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 01000000 02000000 09000000 00000000 00000000"))
+    let got0 = read_link_group_refused(mut c0, 1)
+    finished(mut c0)
     let want0 = LinkGroupRefused { object: 1, name: "", reason: 0 }
     read_back(mut t, "link.group_refused smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("38000000 01000000 02000000 09000000 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 02000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_link_group_refused(b1, mut c1, 1)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("38000000 01000000 02000000 09000000 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 02000000"))
+    let got1 = read_link_group_refused(mut c1, 1)
+    finished(mut c1)
     let want1 = LinkGroupRefused { object: 1, name: filled(32), reason: 2 }
     read_back(mut t, "link.group_refused largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("20000000 01000000 02000000 09000000 07000000 436166C3 A92F3100 02000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_link_group_refused(b2, mut c2, 1)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("20000000 01000000 02000000 09000000 07000000 436166C3 A92F3100 02000000"))
+    let got2 = read_link_group_refused(mut c2, 1)
+    finished(mut c2)
     let want2 = LinkGroupRefused { object: 1, name: "Café/1", reason: 2 }
     read_back(mut t, "link.group_refused ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_link_ready(mut t: Tally) {
-    let b0 = unhex("28000000 01000000 03000000 09000000 00000000*6")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_link_ready(b0, mut c0, 1)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("28000000 01000000 03000000 09000000 00000000*6"))
+    let got0 = read_link_ready(mut c0, 1)
+    finished(mut c0)
     let want0 = LinkReady { object: 1, allowance: Allowance { objects: 0, pools: 0, pool_bytes: 0, surfaces: 0, unread_bytes: 0 } }
     read_back(mut t, "link.ready smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("28000000 01000000 03000000 09000000 FFFFFFFF FFFFFFFF 00000000 00010000 FFFFFFFF 00000040")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_link_ready(b1, mut c1, 1)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("28000000 01000000 03000000 09000000 FFFFFFFF FFFFFFFF 00000000 00010000 FFFFFFFF 00000040"))
+    let got1 = read_link_ready(mut c1, 1)
+    finished(mut c1)
     let want1 = LinkReady { object: 1, allowance: Allowance { objects: 4294967295, pools: 4294967295, pool_bytes: 1099511627776, surfaces: 4294967295, unread_bytes: 1073741824 } }
     read_back(mut t, "link.ready largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("28000000 01000000 03000000 09000000 07000000 07000000 55555555 55000000 07000000 55555515")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_link_ready(b2, mut c2, 1)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("28000000 01000000 03000000 09000000 07000000 07000000 55555555 55000000 07000000 55555515"))
+    let got2 = read_link_ready(mut c2, 1)
+    finished(mut c2)
     let want2 = LinkReady { object: 1, allowance: Allowance { objects: 7, pools: 7, pool_bytes: 366503875925, surfaces: 7, unread_bytes: 357913941 } }
     read_back(mut t, "link.ready ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_link_synced(mut t: Tally) {
-    let b0 = unhex("18000000 01000000 04000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_link_synced(b0, mut c0, 1)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 01000000 04000000 09000000 00000000 00000000"))
+    let got0 = read_link_synced(mut c0, 1)
+    finished(mut c0)
     let want0 = LinkSynced { object: 1, token: 0 }
     read_back(mut t, "link.synced smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 01000000 04000000 09000000 FFFFFFFF FFFFFFFF")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_link_synced(b1, mut c1, 1)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 01000000 04000000 09000000 FFFFFFFF FFFFFFFF"))
+    let got1 = read_link_synced(mut c1, 1)
+    finished(mut c1)
     let want1 = LinkSynced { object: 1, token: 18446744073709551615 }
     read_back(mut t, "link.synced largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 01000000 04000000 09000000 0710A5D4 E8000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_link_synced(b2, mut c2, 1)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 01000000 04000000 09000000 0710A5D4 E8000000"))
+    let got2 = read_link_synced(mut c2, 1)
+    finished(mut c2)
     let want2 = LinkSynced { object: 1, token: 1000000000007 }
     read_back(mut t, "link.synced ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_link_ping(mut t: Tally) {
-    let b0 = unhex("18000000 01000000 05000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_link_ping(b0, mut c0, 1)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 01000000 05000000 09000000 00000000 00000000"))
+    let got0 = read_link_ping(mut c0, 1)
+    finished(mut c0)
     let want0 = LinkPing { object: 1, token: 0 }
     read_back(mut t, "link.ping smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 01000000 05000000 09000000 FFFFFFFF FFFFFFFF")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_link_ping(b1, mut c1, 1)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 01000000 05000000 09000000 FFFFFFFF FFFFFFFF"))
+    let got1 = read_link_ping(mut c1, 1)
+    finished(mut c1)
     let want1 = LinkPing { object: 1, token: 18446744073709551615 }
     read_back(mut t, "link.ping largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 01000000 05000000 09000000 0710A5D4 E8000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_link_ping(b2, mut c2, 1)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 01000000 05000000 09000000 0710A5D4 E8000000"))
+    let got2 = read_link_ping(mut c2, 1)
+    finished(mut c2)
     let want2 = LinkPing { object: 1, token: 1000000000007 }
     read_back(mut t, "link.ping ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_link_fault(mut t: Tally) {
-    let b0 = unhex("20000000 01000000 06000000 09000000 00000000*4")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_link_fault(b0, mut c0, 1)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("20000000 01000000 06000000 09000000 00000000*4"))
+    let got0 = read_link_fault(mut c0, 1)
+    finished(mut c0)
     let want0 = LinkFault { object: 1, sequence: 0, object_: 0, code: 0, text: "" }
     read_back(mut t, "link.fault smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("20020000 01000000 06000000 09000000 FFFFFFFF*3 00020000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_link_fault(b1, mut c1, 1)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("20020000 01000000 06000000 09000000 FFFFFFFF*3 00020000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161"))
+    let got1 = read_link_fault(mut c1, 1)
+    finished(mut c1)
     let want1 = LinkFault { object: 1, sequence: 4294967295, object_: 4294967295, code: 4294967295, text: filled(512) }
     read_back(mut t, "link.fault largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("28000000 01000000 06000000 09000000 07000000*4 436166C3 A92F3100")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_link_fault(b2, mut c2, 1)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("28000000 01000000 06000000 09000000 07000000*4 436166C3 A92F3100"))
+    let got2 = read_link_fault(mut c2, 1)
+    finished(mut c2)
     let want2 = LinkFault { object: 1, sequence: 7, object_: 7, code: 7, text: "Café/1" }
     read_back(mut t, "link.fault ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_link_goodbye(mut t: Tally) {
-    let b0 = unhex("18000000 01000000 07000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_link_goodbye(b0, mut c0, 1)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 01000000 07000000 09000000 00000000 00000000"))
+    let got0 = read_link_goodbye(mut c0, 1)
+    finished(mut c0)
     let want0 = LinkGoodbye { object: 1, reason: 0 }
     read_back(mut t, "link.goodbye smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 01000000 07000000 09000000 01000000 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_link_goodbye(b1, mut c1, 1)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 01000000 07000000 09000000 01000000 00000000"))
+    let got1 = read_link_goodbye(mut c1, 1)
+    finished(mut c1)
     let want1 = LinkGoodbye { object: 1, reason: 1 }
     read_back(mut t, "link.goodbye largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 01000000 07000000 09000000 01000000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_link_goodbye(b2, mut c2, 1)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 01000000 07000000 09000000 01000000 00000000"))
+    let got2 = read_link_goodbye(mut c2, 1)
+    finished(mut c2)
     let want2 = LinkGoodbye { object: 1, reason: 1 }
     read_back(mut t, "link.goodbye ordinary", c2.fault, "{got2}", "{want2}")
 }
@@ -307,106 +286,91 @@ fn golden_desk_make_window(mut t: Tally) {
 }
 
 fn golden_desk_output(mut t: Tally) {
-    let b0 = unhex("18000000 05000080 01000000 09000000 05000080 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_desk_output(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000080 01000000 09000000 05000080 00000000"))
+    let got0 = read_desk_output(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = DeskOutput { object: 2147483653, output: OutputId { id: 2147483653 } }
     read_back(mut t, "desk.output smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 05000080 01000000 09000000 05000080 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_desk_output(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 05000080 01000000 09000000 05000080 00000000"))
+    let got1 = read_desk_output(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = DeskOutput { object: 2147483653, output: OutputId { id: 2147483653 } }
     read_back(mut t, "desk.output largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 05000080 01000000 09000000 05000080 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_desk_output(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 05000080 01000000 09000000 05000080 00000000"))
+    let got2 = read_desk_output(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = DeskOutput { object: 2147483653, output: OutputId { id: 2147483653 } }
     read_back(mut t, "desk.output ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_desk_seat(mut t: Tally) {
-    let b0 = unhex("18000000 05000080 02000000 09000000 05000080 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_desk_seat(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000080 02000000 09000000 05000080 00000000"))
+    let got0 = read_desk_seat(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = DeskSeat { object: 2147483653, seat: SeatId { id: 2147483653 } }
     read_back(mut t, "desk.seat smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 05000080 02000000 09000000 05000080 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_desk_seat(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 05000080 02000000 09000000 05000080 00000000"))
+    let got1 = read_desk_seat(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = DeskSeat { object: 2147483653, seat: SeatId { id: 2147483653 } }
     read_back(mut t, "desk.seat largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 05000080 02000000 09000000 05000080 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_desk_seat(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 05000080 02000000 09000000 05000080 00000000"))
+    let got2 = read_desk_seat(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = DeskSeat { object: 2147483653, seat: SeatId { id: 2147483653 } }
     read_back(mut t, "desk.seat ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_desk_limits(mut t: Tally) {
-    let b0 = unhex("20000000 05000080 03000000 09000000 00000000*4")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_desk_limits(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("20000000 05000080 03000000 09000000 00000000*4"))
+    let got0 = read_desk_limits(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = DeskLimits { object: 2147483653, image_bytes: 0, server_pool_bytes: 0 }
     read_back(mut t, "desk.limits smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("20000000 05000080 03000000 09000000 00000000 00010000 00000000 00010000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_desk_limits(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("20000000 05000080 03000000 09000000 00000000 00010000 00000000 00010000"))
+    let got1 = read_desk_limits(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = DeskLimits { object: 2147483653, image_bytes: 1099511627776, server_pool_bytes: 1099511627776 }
     read_back(mut t, "desk.limits largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("20000000 05000080 03000000 09000000 55555555 55000000 55555555 55000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_desk_limits(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("20000000 05000080 03000000 09000000 55555555 55000000 55555555 55000000"))
+    let got2 = read_desk_limits(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = DeskLimits { object: 2147483653, image_bytes: 366503875925, server_pool_bytes: 366503875925 }
     read_back(mut t, "desk.limits ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_output_gone(mut t: Tally) {
-    let b0 = unhex("10000000 05000080 00000000 09000000")
-    var c0 = cursor(0, b0.len)
+    var c0 = cursor(take unhex("10000000 05000080 00000000 09000000"))
     let got0 = read_output_gone(2147483653)
-    finished(b0, mut c0)
+    finished(mut c0)
     let want0 = OutputGone { object: 2147483653 }
     read_back(mut t, "output.gone smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("10000000 05000080 00000000 09000000")
-    var c1 = cursor(0, b1.len)
+    var c1 = cursor(take unhex("10000000 05000080 00000000 09000000"))
     let got1 = read_output_gone(2147483653)
-    finished(b1, mut c1)
+    finished(mut c1)
     let want1 = OutputGone { object: 2147483653 }
     read_back(mut t, "output.gone largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("10000000 05000080 00000000 09000000")
-    var c2 = cursor(0, b2.len)
+    var c2 = cursor(take unhex("10000000 05000080 00000000 09000000"))
     let got2 = read_output_gone(2147483653)
-    finished(b2, mut c2)
+    finished(mut c2)
     let want2 = OutputGone { object: 2147483653 }
     read_back(mut t, "output.gone ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_output_info(mut t: Tally) {
-    let b0 = unhex("38000000 05000080 01000000 09000000 00000000 00000000 01000000*4 00000000*4")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_output_info(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("38000000 05000080 01000000 09000000 00000000 00000000 01000000*4 00000000*4"))
+    let got0 = read_output_info(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = OutputInfo { object: 2147483653, name: "", model: "", width: 1, height: 1, scale_num: 1, scale_den: 1, refresh_mhz: 0, width_mm: 0, height_mm: 0 }
     read_back(mut t, "output.info smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("F8000000 05000080 01000000 09000000 40000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61616161 80000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 80616161 00400000 00400000 00040000 00040000 FFFFFFFF*3 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_output_info(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("F8000000 05000080 01000000 09000000 40000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61616161 80000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 80616161 00400000 00400000 00040000 00040000 FFFFFFFF*3 00000000"))
+    let got1 = read_output_info(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = OutputInfo { object: 2147483653, name: filled(64), model: filled(128), width: 16384, height: 16384, scale_num: 1024, scale_den: 1024, refresh_mhz: 4294967295, width_mm: 4294967295, height_mm: 4294967295 }
     read_back(mut t, "output.info largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("48000000 05000080 01000000 09000000 07000000 436166C3 A92F3100 07000000 436166C3 A92F3100 56150000 56150000 56010000 56010000 07000000*3 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_output_info(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("48000000 05000080 01000000 09000000 07000000 436166C3 A92F3100 07000000 436166C3 A92F3100 56150000 56150000 56010000 56010000 07000000*3 00000000"))
+    let got2 = read_output_info(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = OutputInfo { object: 2147483653, name: "Café/1", model: "Café/1", width: 5462, height: 5462, scale_num: 342, scale_den: 342, refresh_mhz: 7, width_mm: 7, height_mm: 7 }
     read_back(mut t, "output.info ordinary", c2.fault, "{got2}", "{want2}")
 }
@@ -448,43 +412,37 @@ fn golden_pool_make_buffer(mut t: Tally) {
 }
 
 fn golden_pool_ready(mut t: Tally) {
-    let b0 = unhex("18000000 05000000 01000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_pool_ready(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000000 01000000 09000000 00000000 00000000"))
+    let got0 = read_pool_ready(mut c0, 5)
+    finished(mut c0)
     let want0 = PoolReady { object: 5, memory: Memory { kind: 0, path: "" } }
     read_back(mut t, "pool.ready smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("88000000 05000000 01000000 09000000 00000000 6C000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 80616161 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_pool_ready(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("88000000 05000000 01000000 09000000 00000000 6C000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 80616161 00000000"))
+    let got1 = read_pool_ready(mut c1, 5)
+    finished(mut c1)
     let want1 = PoolReady { object: 5, memory: Memory { kind: 0, path: filled(108) } }
     read_back(mut t, "pool.ready largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("20000000 05000000 01000000 09000000 00000000 07000000 436166C3 A92F3100")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_pool_ready(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("20000000 05000000 01000000 09000000 00000000 07000000 436166C3 A92F3100"))
+    let got2 = read_pool_ready(mut c2, 5)
+    finished(mut c2)
     let want2 = PoolReady { object: 5, memory: Memory { kind: 0, path: "Café/1" } }
     read_back(mut t, "pool.ready ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_pool_refused(mut t: Tally) {
-    let b0 = unhex("18000000 05000000 02000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_pool_refused(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000000 02000000 09000000 00000000 00000000"))
+    let got0 = read_pool_refused(mut c0, 5)
+    finished(mut c0)
     let want0 = PoolRefused { object: 5, reason: 0 }
     read_back(mut t, "pool.refused smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 05000000 02000000 09000000 01000000 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_pool_refused(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 05000000 02000000 09000000 01000000 00000000"))
+    let got1 = read_pool_refused(mut c1, 5)
+    finished(mut c1)
     let want1 = PoolRefused { object: 5, reason: 1 }
     read_back(mut t, "pool.refused largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 05000000 02000000 09000000 01000000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_pool_refused(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 05000000 02000000 09000000 01000000 00000000"))
+    let got2 = read_pool_refused(mut c2, 5)
+    finished(mut c2)
     let want2 = PoolRefused { object: 5, reason: 1 }
     read_back(mut t, "pool.refused ordinary", c2.fault, "{got2}", "{want2}")
 }
@@ -502,22 +460,19 @@ fn golden_buffer_end(mut t: Tally) {
 }
 
 fn golden_buffer_release(mut t: Tally) {
-    let b0 = unhex("10000000 05000000 01000000 09000000")
-    var c0 = cursor(0, b0.len)
+    var c0 = cursor(take unhex("10000000 05000000 01000000 09000000"))
     let got0 = read_buffer_release(5)
-    finished(b0, mut c0)
+    finished(mut c0)
     let want0 = BufferRelease { object: 5 }
     read_back(mut t, "buffer.release smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("10000000 05000000 01000000 09000000")
-    var c1 = cursor(0, b1.len)
+    var c1 = cursor(take unhex("10000000 05000000 01000000 09000000"))
     let got1 = read_buffer_release(5)
-    finished(b1, mut c1)
+    finished(mut c1)
     let want1 = BufferRelease { object: 5 }
     read_back(mut t, "buffer.release largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("10000000 05000000 01000000 09000000")
-    var c2 = cursor(0, b2.len)
+    var c2 = cursor(take unhex("10000000 05000000 01000000 09000000"))
     let got2 = read_buffer_release(5)
-    finished(b2, mut c2)
+    finished(mut c2)
     let want2 = BufferRelease { object: 5 }
     read_back(mut t, "buffer.release ordinary", c2.fault, "{got2}", "{want2}")
 }
@@ -619,43 +574,37 @@ fn golden_surface_commit(mut t: Tally) {
 }
 
 fn golden_surface_configure(mut t: Tally) {
-    let b0 = unhex("30000000 05000000 01000000 09000000 00000000*4 01000000 01000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_surface_configure(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("30000000 05000000 01000000 09000000 00000000*4 01000000 01000000 00000000 00000000"))
+    let got0 = read_surface_configure(mut c0, 5)
+    finished(mut c0)
     let want0 = SurfaceConfigure { object: 5, serial: 0, width: 0, height: 0, scale_num: 1, scale_den: 1, state: 0, output: OutputId { id: 0 } }
     read_back(mut t, "surface.configure smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("30000000 05000000 01000000 09000000 FFFFFFFF FFFFFFFF 00400000 00400000 00040000 00040000 FF010000 05000080")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_surface_configure(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("30000000 05000000 01000000 09000000 FFFFFFFF FFFFFFFF 00400000 00400000 00040000 00040000 FF010000 05000080"))
+    let got1 = read_surface_configure(mut c1, 5)
+    finished(mut c1)
     let want1 = SurfaceConfigure { object: 5, serial: 18446744073709551615, width: 16384, height: 16384, scale_num: 1024, scale_den: 1024, state: 511, output: OutputId { id: 2147483653 } }
     read_back(mut t, "surface.configure largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 05000080")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_surface_configure(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 05000080"))
+    let got2 = read_surface_configure(mut c2, 5)
+    finished(mut c2)
     let want2 = SurfaceConfigure { object: 5, serial: 1000000000007, width: 5461, height: 5461, scale_num: 342, scale_den: 342, state: 341, output: OutputId { id: 2147483653 } }
     read_back(mut t, "surface.configure ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_surface_frame(mut t: Tally) {
-    let b0 = unhex("20000000 05000000 02000000 09000000 00000000*4")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_surface_frame(b0, mut c0, 5)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("20000000 05000000 02000000 09000000 00000000*4"))
+    let got0 = read_surface_frame(mut c0, 5)
+    finished(mut c0)
     let want0 = SurfaceFrame { object: 5, time: 0, interval: 0 }
     read_back(mut t, "surface.frame smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("20000000 05000000 02000000 09000000 FFFFFFFF*4")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_surface_frame(b1, mut c1, 5)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("20000000 05000000 02000000 09000000 FFFFFFFF*4"))
+    let got1 = read_surface_frame(mut c1, 5)
+    finished(mut c1)
     let want1 = SurfaceFrame { object: 5, time: 18446744073709551615, interval: 18446744073709551615 }
     read_back(mut t, "surface.frame largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("20000000 05000000 02000000 09000000 0710A5D4 E8000000 0710A5D4 E8000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_surface_frame(b2, mut c2, 5)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("20000000 05000000 02000000 09000000 0710A5D4 E8000000 0710A5D4 E8000000"))
+    let got2 = read_surface_frame(mut c2, 5)
+    finished(mut c2)
     let want2 = SurfaceFrame { object: 5, time: 1000000000007, interval: 1000000000007 }
     read_back(mut t, "surface.frame ordinary", c2.fault, "{got2}", "{want2}")
 }
@@ -769,106 +718,91 @@ fn golden_window_ask_attention(mut t: Tally) {
 }
 
 fn golden_window_close_wanted(mut t: Tally) {
-    let b0 = unhex("10000000 05000000 01000000 09000000")
-    var c0 = cursor(0, b0.len)
+    var c0 = cursor(take unhex("10000000 05000000 01000000 09000000"))
     let got0 = read_window_close_wanted(5)
-    finished(b0, mut c0)
+    finished(mut c0)
     let want0 = WindowCloseWanted { object: 5 }
     read_back(mut t, "window.close_wanted smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("10000000 05000000 01000000 09000000")
-    var c1 = cursor(0, b1.len)
+    var c1 = cursor(take unhex("10000000 05000000 01000000 09000000"))
     let got1 = read_window_close_wanted(5)
-    finished(b1, mut c1)
+    finished(mut c1)
     let want1 = WindowCloseWanted { object: 5 }
     read_back(mut t, "window.close_wanted largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("10000000 05000000 01000000 09000000")
-    var c2 = cursor(0, b2.len)
+    var c2 = cursor(take unhex("10000000 05000000 01000000 09000000"))
     let got2 = read_window_close_wanted(5)
-    finished(b2, mut c2)
+    finished(mut c2)
     let want2 = WindowCloseWanted { object: 5 }
     read_back(mut t, "window.close_wanted ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_seat_gone(mut t: Tally) {
-    let b0 = unhex("10000000 05000080 00000000 09000000")
-    var c0 = cursor(0, b0.len)
+    var c0 = cursor(take unhex("10000000 05000080 00000000 09000000"))
     let got0 = read_seat_gone(2147483653)
-    finished(b0, mut c0)
+    finished(mut c0)
     let want0 = SeatGone { object: 2147483653 }
     read_back(mut t, "seat.gone smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("10000000 05000080 00000000 09000000")
-    var c1 = cursor(0, b1.len)
+    var c1 = cursor(take unhex("10000000 05000080 00000000 09000000"))
     let got1 = read_seat_gone(2147483653)
-    finished(b1, mut c1)
+    finished(mut c1)
     let want1 = SeatGone { object: 2147483653 }
     read_back(mut t, "seat.gone largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("10000000 05000080 00000000 09000000")
-    var c2 = cursor(0, b2.len)
+    var c2 = cursor(take unhex("10000000 05000080 00000000 09000000"))
     let got2 = read_seat_gone(2147483653)
-    finished(b2, mut c2)
+    finished(mut c2)
     let want2 = SeatGone { object: 2147483653 }
     read_back(mut t, "seat.gone ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_seat_pointer(mut t: Tally) {
-    let b0 = unhex("18000000 05000080 01000000 09000000 05000080 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_seat_pointer(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000080 01000000 09000000 05000080 00000000"))
+    let got0 = read_seat_pointer(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = SeatPointer { object: 2147483653, pointer: PointerId { id: 2147483653 } }
     read_back(mut t, "seat.pointer smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 05000080 01000000 09000000 05000080 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_seat_pointer(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 05000080 01000000 09000000 05000080 00000000"))
+    let got1 = read_seat_pointer(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = SeatPointer { object: 2147483653, pointer: PointerId { id: 2147483653 } }
     read_back(mut t, "seat.pointer largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 05000080 01000000 09000000 05000080 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_seat_pointer(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 05000080 01000000 09000000 05000080 00000000"))
+    let got2 = read_seat_pointer(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = SeatPointer { object: 2147483653, pointer: PointerId { id: 2147483653 } }
     read_back(mut t, "seat.pointer ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_seat_keyboard(mut t: Tally) {
-    let b0 = unhex("18000000 05000080 02000000 09000000 05000080 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_seat_keyboard(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000080 02000000 09000000 05000080 00000000"))
+    let got0 = read_seat_keyboard(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = SeatKeyboard { object: 2147483653, keyboard: KeyboardId { id: 2147483653 } }
     read_back(mut t, "seat.keyboard smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 05000080 02000000 09000000 05000080 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_seat_keyboard(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 05000080 02000000 09000000 05000080 00000000"))
+    let got1 = read_seat_keyboard(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = SeatKeyboard { object: 2147483653, keyboard: KeyboardId { id: 2147483653 } }
     read_back(mut t, "seat.keyboard largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 05000080 02000000 09000000 05000080 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_seat_keyboard(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 05000080 02000000 09000000 05000080 00000000"))
+    let got2 = read_seat_keyboard(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = SeatKeyboard { object: 2147483653, keyboard: KeyboardId { id: 2147483653 } }
     read_back(mut t, "seat.keyboard ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_pointer_gone(mut t: Tally) {
-    let b0 = unhex("10000000 05000080 00000000 09000000")
-    var c0 = cursor(0, b0.len)
+    var c0 = cursor(take unhex("10000000 05000080 00000000 09000000"))
     let got0 = read_pointer_gone(2147483653)
-    finished(b0, mut c0)
+    finished(mut c0)
     let want0 = PointerGone { object: 2147483653 }
     read_back(mut t, "pointer.gone smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("10000000 05000080 00000000 09000000")
-    var c1 = cursor(0, b1.len)
+    var c1 = cursor(take unhex("10000000 05000080 00000000 09000000"))
     let got1 = read_pointer_gone(2147483653)
-    finished(b1, mut c1)
+    finished(mut c1)
     let want1 = PointerGone { object: 2147483653 }
     read_back(mut t, "pointer.gone largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("10000000 05000080 00000000 09000000")
-    var c2 = cursor(0, b2.len)
+    var c2 = cursor(take unhex("10000000 05000080 00000000 09000000"))
     let got2 = read_pointer_gone(2147483653)
-    finished(b2, mut c2)
+    finished(mut c2)
     let want2 = PointerGone { object: 2147483653 }
     read_back(mut t, "pointer.gone ordinary", c2.fault, "{got2}", "{want2}")
 }
@@ -886,232 +820,199 @@ fn golden_pointer_cursor_shape(mut t: Tally) {
 }
 
 fn golden_pointer_enter(mut t: Tally) {
-    let b0 = unhex("28000000 05000080 01000000 09000000 00000000 00000000 05000000 00000080 00000080 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_pointer_enter(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("28000000 05000080 01000000 09000000 00000000 00000000 05000000 00000080 00000080 00000000"))
+    let got0 = read_pointer_enter(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = PointerEnter { object: 2147483653, serial: 0, surface: SurfaceId { id: 5 }, x: -2147483648, y: -2147483648 }
     read_back(mut t, "pointer.enter smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("28000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 05000000 FFFFFF7F FFFFFF7F 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_pointer_enter(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("28000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 05000000 FFFFFF7F FFFFFF7F 00000000"))
+    let got1 = read_pointer_enter(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = PointerEnter { object: 2147483653, serial: 18446744073709551615, surface: SurfaceId { id: 5 }, x: 2147483647, y: 2147483647 }
     read_back(mut t, "pointer.enter largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("28000000 05000080 01000000 09000000 0710A5D4 E8000000 05000000 800A0000 800A0000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_pointer_enter(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("28000000 05000080 01000000 09000000 0710A5D4 E8000000 05000000 800A0000 800A0000 00000000"))
+    let got2 = read_pointer_enter(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = PointerEnter { object: 2147483653, serial: 1000000000007, surface: SurfaceId { id: 5 }, x: 2688, y: 2688 }
     read_back(mut t, "pointer.enter ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_pointer_leave(mut t: Tally) {
-    let b0 = unhex("18000000 05000080 02000000 09000000 05000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_pointer_leave(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000080 02000000 09000000 05000000 00000000"))
+    let got0 = read_pointer_leave(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = PointerLeave { object: 2147483653, surface: SurfaceId { id: 5 } }
     read_back(mut t, "pointer.leave smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 05000080 02000000 09000000 05000000 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_pointer_leave(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 05000080 02000000 09000000 05000000 00000000"))
+    let got1 = read_pointer_leave(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = PointerLeave { object: 2147483653, surface: SurfaceId { id: 5 } }
     read_back(mut t, "pointer.leave largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 05000080 02000000 09000000 05000000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_pointer_leave(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 05000080 02000000 09000000 05000000 00000000"))
+    let got2 = read_pointer_leave(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = PointerLeave { object: 2147483653, surface: SurfaceId { id: 5 } }
     read_back(mut t, "pointer.leave ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_pointer_motion(mut t: Tally) {
-    let b0 = unhex("20000000 05000080 03000000 09000000 00000000 00000000 00000080 00000080")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_pointer_motion(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("20000000 05000080 03000000 09000000 00000000 00000000 00000080 00000080"))
+    let got0 = read_pointer_motion(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = PointerMotion { object: 2147483653, time: 0, x: -2147483648, y: -2147483648 }
     read_back(mut t, "pointer.motion smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("20000000 05000080 03000000 09000000 FFFFFFFF FFFFFFFF FFFFFF7F FFFFFF7F")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_pointer_motion(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("20000000 05000080 03000000 09000000 FFFFFFFF FFFFFFFF FFFFFF7F FFFFFF7F"))
+    let got1 = read_pointer_motion(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = PointerMotion { object: 2147483653, time: 18446744073709551615, x: 2147483647, y: 2147483647 }
     read_back(mut t, "pointer.motion largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("20000000 05000080 03000000 09000000 0710A5D4 E8000000 800A0000 800A0000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_pointer_motion(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("20000000 05000080 03000000 09000000 0710A5D4 E8000000 800A0000 800A0000"))
+    let got2 = read_pointer_motion(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = PointerMotion { object: 2147483653, time: 1000000000007, x: 2688, y: 2688 }
     read_back(mut t, "pointer.motion ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_pointer_button(mut t: Tally) {
-    let b0 = unhex("30000000 05000080 04000000 09000000 00000000*8")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_pointer_button(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("30000000 05000080 04000000 09000000 00000000*8"))
+    let got0 = read_pointer_button(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = PointerButton { object: 2147483653, serial: 0, time: 0, button: 0, down: false, modifiers: 0 }
     read_back(mut t, "pointer.button smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("30000000 05000080 04000000 09000000 FFFFFFFF*4 04000000 01000000 7F000000 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_pointer_button(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("30000000 05000080 04000000 09000000 FFFFFFFF*4 04000000 01000000 7F000000 00000000"))
+    let got1 = read_pointer_button(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = PointerButton { object: 2147483653, serial: 18446744073709551615, time: 18446744073709551615, button: 4, down: true, modifiers: 127 }
     read_back(mut t, "pointer.button largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("30000000 05000080 04000000 09000000 0710A5D4 E8000000 0710A5D4 E8000000 04000000 01000000 55000000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_pointer_button(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("30000000 05000080 04000000 09000000 0710A5D4 E8000000 0710A5D4 E8000000 04000000 01000000 55000000 00000000"))
+    let got2 = read_pointer_button(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = PointerButton { object: 2147483653, serial: 1000000000007, time: 1000000000007, button: 4, down: true, modifiers: 85 }
     read_back(mut t, "pointer.button ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_pointer_scroll(mut t: Tally) {
-    let b0 = unhex("30000000 05000080 05000000 09000000 00000000*3 00000080 00000080 00FCFFFF 00FCFFFF 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_pointer_scroll(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("30000000 05000080 05000000 09000000 00000000*3 00000080 00000080 00FCFFFF 00FCFFFF 00000000"))
+    let got0 = read_pointer_scroll(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = PointerScroll { object: 2147483653, time: 0, kind: 0, x: -2147483648, y: -2147483648, notches_x: -1024, notches_y: -1024 }
     read_back(mut t, "pointer.scroll smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("30000000 05000080 05000000 09000000 FFFFFFFF FFFFFFFF 01000000 FFFFFF7F FFFFFF7F 00040000 00040000 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_pointer_scroll(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("30000000 05000080 05000000 09000000 FFFFFFFF FFFFFFFF 01000000 FFFFFF7F FFFFFF7F 00040000 00040000 00000000"))
+    let got1 = read_pointer_scroll(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = PointerScroll { object: 2147483653, time: 18446744073709551615, kind: 1, x: 2147483647, y: 2147483647, notches_x: 1024, notches_y: 1024 }
     read_back(mut t, "pointer.scroll largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("30000000 05000080 05000000 09000000 0710A5D4 E8000000 01000000 800A0000 800A0000 AAFEFFFF AAFEFFFF 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_pointer_scroll(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("30000000 05000080 05000000 09000000 0710A5D4 E8000000 01000000 800A0000 800A0000 AAFEFFFF AAFEFFFF 00000000"))
+    let got2 = read_pointer_scroll(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = PointerScroll { object: 2147483653, time: 1000000000007, kind: 1, x: 2688, y: 2688, notches_x: -342, notches_y: -342 }
     read_back(mut t, "pointer.scroll ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_keyboard_gone(mut t: Tally) {
-    let b0 = unhex("10000000 05000080 00000000 09000000")
-    var c0 = cursor(0, b0.len)
+    var c0 = cursor(take unhex("10000000 05000080 00000000 09000000"))
     let got0 = read_keyboard_gone(2147483653)
-    finished(b0, mut c0)
+    finished(mut c0)
     let want0 = KeyboardGone { object: 2147483653 }
     read_back(mut t, "keyboard.gone smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("10000000 05000080 00000000 09000000")
-    var c1 = cursor(0, b1.len)
+    var c1 = cursor(take unhex("10000000 05000080 00000000 09000000"))
     let got1 = read_keyboard_gone(2147483653)
-    finished(b1, mut c1)
+    finished(mut c1)
     let want1 = KeyboardGone { object: 2147483653 }
     read_back(mut t, "keyboard.gone largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("10000000 05000080 00000000 09000000")
-    var c2 = cursor(0, b2.len)
+    var c2 = cursor(take unhex("10000000 05000080 00000000 09000000"))
     let got2 = read_keyboard_gone(2147483653)
-    finished(b2, mut c2)
+    finished(mut c2)
     let want2 = KeyboardGone { object: 2147483653 }
     read_back(mut t, "keyboard.gone ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_keyboard_enter(mut t: Tally) {
-    let b0 = unhex("28000000 05000080 01000000 09000000 00000000 00000000 05000000 00000000*3")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_keyboard_enter(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("28000000 05000080 01000000 09000000 00000000 00000000 05000000 00000000*3"))
+    let got0 = read_keyboard_enter(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = KeyboardEnter { object: 2147483653, serial: 0, surface: SurfaceId { id: 5 }, held: [], modifiers: 0 }
     read_back(mut t, "keyboard.enter smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("A8000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 05000000 20000000 FFFFFFFF*32 7F000000 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_keyboard_enter(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("A8000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 05000000 20000000 FFFFFFFF*32 7F000000 00000000"))
+    let got1 = read_keyboard_enter(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = KeyboardEnter { object: 2147483653, serial: 18446744073709551615, surface: SurfaceId { id: 5 }, held: [4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295], modifiers: 127 }
     read_back(mut t, "keyboard.enter largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("30000000 05000080 01000000 09000000 0710A5D4 E8000000 05000000 02000000 07000000 07000000 55000000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_keyboard_enter(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("30000000 05000080 01000000 09000000 0710A5D4 E8000000 05000000 02000000 07000000 07000000 55000000 00000000"))
+    let got2 = read_keyboard_enter(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = KeyboardEnter { object: 2147483653, serial: 1000000000007, surface: SurfaceId { id: 5 }, held: [7, 7], modifiers: 85 }
     read_back(mut t, "keyboard.enter ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_keyboard_leave(mut t: Tally) {
-    let b0 = unhex("18000000 05000080 02000000 09000000 05000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_keyboard_leave(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000080 02000000 09000000 05000000 00000000"))
+    let got0 = read_keyboard_leave(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = KeyboardLeave { object: 2147483653, surface: SurfaceId { id: 5 } }
     read_back(mut t, "keyboard.leave smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 05000080 02000000 09000000 05000000 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_keyboard_leave(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 05000080 02000000 09000000 05000000 00000000"))
+    let got1 = read_keyboard_leave(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = KeyboardLeave { object: 2147483653, surface: SurfaceId { id: 5 } }
     read_back(mut t, "keyboard.leave largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 05000080 02000000 09000000 05000000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_keyboard_leave(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 05000080 02000000 09000000 05000000 00000000"))
+    let got2 = read_keyboard_leave(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = KeyboardLeave { object: 2147483653, surface: SurfaceId { id: 5 } }
     read_back(mut t, "keyboard.leave ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_keyboard_key(mut t: Tally) {
-    let b0 = unhex("38000000 05000080 03000000 09000000 00000000*10")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_keyboard_key(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("38000000 05000080 03000000 09000000 00000000*10"))
+    let got0 = read_keyboard_key(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = KeyboardKey { object: 2147483653, serial: 0, time: 0, key: 0, symbol: 0, shifted: 0, press: 0, modifiers: 0 }
     read_back(mut t, "keyboard.key smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("38000000 05000080 03000000 09000000 FFFFFFFF*7 02000000 7F000000 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_keyboard_key(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("38000000 05000080 03000000 09000000 FFFFFFFF*7 02000000 7F000000 00000000"))
+    let got1 = read_keyboard_key(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = KeyboardKey { object: 2147483653, serial: 18446744073709551615, time: 18446744073709551615, key: 4294967295, symbol: 4294967295, shifted: 4294967295, press: 2, modifiers: 127 }
     read_back(mut t, "keyboard.key largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("38000000 05000080 03000000 09000000 0710A5D4 E8000000 0710A5D4 E8000000 07000000*3 02000000 55000000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_keyboard_key(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("38000000 05000080 03000000 09000000 0710A5D4 E8000000 0710A5D4 E8000000 07000000*3 02000000 55000000 00000000"))
+    let got2 = read_keyboard_key(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = KeyboardKey { object: 2147483653, serial: 1000000000007, time: 1000000000007, key: 7, symbol: 7, shifted: 7, press: 2, modifiers: 85 }
     read_back(mut t, "keyboard.key ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_keyboard_text(mut t: Tally) {
-    let b0 = unhex("20000000 05000080 04000000 09000000 00000000*4")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_keyboard_text(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("20000000 05000080 04000000 09000000 00000000*4"))
+    let got0 = read_keyboard_text(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = KeyboardText { object: 2147483653, cause: 0, text: "" }
     read_back(mut t, "keyboard.text smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("20010000 05000080 04000000 09000000 FFFFFFFF FFFFFFFF 00010000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_keyboard_text(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("20010000 05000080 04000000 09000000 FFFFFFFF FFFFFFFF 00010000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 00000000"))
+    let got1 = read_keyboard_text(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = KeyboardText { object: 2147483653, cause: 18446744073709551615, text: filled(256) }
     read_back(mut t, "keyboard.text largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("28000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_keyboard_text(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("28000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000"))
+    let got2 = read_keyboard_text(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = KeyboardText { object: 2147483653, cause: 1000000000007, text: "Café/1" }
     read_back(mut t, "keyboard.text ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_keyboard_modifiers(mut t: Tally) {
-    let b0 = unhex("18000000 05000080 05000000 09000000 00000000 00000000")
-    var c0 = cursor(0, b0.len)
-    let got0 = read_keyboard_modifiers(b0, mut c0, 2147483653)
-    finished(b0, mut c0)
+    var c0 = cursor(take unhex("18000000 05000080 05000000 09000000 00000000 00000000"))
+    let got0 = read_keyboard_modifiers(mut c0, 2147483653)
+    finished(mut c0)
     let want0 = KeyboardModifiers { object: 2147483653, modifiers: 0 }
     read_back(mut t, "keyboard.modifiers smallest", c0.fault, "{got0}", "{want0}")
-    let b1 = unhex("18000000 05000080 05000000 09000000 7F000000 00000000")
-    var c1 = cursor(0, b1.len)
-    let got1 = read_keyboard_modifiers(b1, mut c1, 2147483653)
-    finished(b1, mut c1)
+    var c1 = cursor(take unhex("18000000 05000080 05000000 09000000 7F000000 00000000"))
+    let got1 = read_keyboard_modifiers(mut c1, 2147483653)
+    finished(mut c1)
     let want1 = KeyboardModifiers { object: 2147483653, modifiers: 127 }
     read_back(mut t, "keyboard.modifiers largest", c1.fault, "{got1}", "{want1}")
-    let b2 = unhex("18000000 05000080 05000000 09000000 55000000 00000000")
-    var c2 = cursor(0, b2.len)
-    let got2 = read_keyboard_modifiers(b2, mut c2, 2147483653)
-    finished(b2, mut c2)
+    var c2 = cursor(take unhex("18000000 05000080 05000000 09000000 55000000 00000000"))
+    let got2 = read_keyboard_modifiers(mut c2, 2147483653)
+    finished(mut c2)
     let want2 = KeyboardModifiers { object: 2147483653, modifiers: 85 }
     read_back(mut t, "keyboard.modifiers ordinary", c2.fault, "{got2}", "{want2}")
 }

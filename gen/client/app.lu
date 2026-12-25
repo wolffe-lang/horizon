@@ -883,8 +883,8 @@ fn is_refusal(n: int) -> bool {
     }
 }
 
-fn pull_enum_refusal(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_refusal(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_refusal(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -894,11 +894,11 @@ fn put_enum_refusal(mut w: Writer, n: int) {
     put_u32(mut w, n, 0, 4294967295)
 }
 
-fn pull_record_wish(b: List[byte], mut c: Cursor) -> Wish {
+fn pull_record_wish(mut c: Cursor) -> Wish {
     Wish {
-        name: pull_string(b, mut c, 32),
-        version: pull_u32(b, mut c, 0, 65535),
-        digest: pull_u64(b, mut c),
+        name: pull_string(mut c, 32),
+        version: pull_u32(mut c, 0, 65535),
+        digest: pull_u64(mut c),
     }
 }
 
@@ -908,13 +908,13 @@ fn put_record_wish(mut w: Writer, r: Wish) {
     put_u64(mut w, r.digest)
 }
 
-fn pull_record_allowance(b: List[byte], mut c: Cursor) -> Allowance {
+fn pull_record_allowance(mut c: Cursor) -> Allowance {
     Allowance {
-        objects: pull_u32(b, mut c, 0, 4294967295),
-        pools: pull_u32(b, mut c, 0, 4294967295),
-        pool_bytes: pull_wide(b, mut c, false, 0, 1099511627776),
-        surfaces: pull_u32(b, mut c, 0, 4294967295),
-        unread_bytes: pull_u32(b, mut c, 0, 1073741824),
+        objects: pull_u32(mut c, 0, 4294967295),
+        pools: pull_u32(mut c, 0, 4294967295),
+        pool_bytes: pull_wide(mut c, false, 0, 1099511627776),
+        surfaces: pull_u32(mut c, 0, 4294967295),
+        unread_bytes: pull_u32(mut c, 0, 1073741824),
     }
 }
 
@@ -933,8 +933,8 @@ fn is_farewell(n: int) -> bool {
     }
 }
 
-fn pull_enum_farewell(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_farewell(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_farewell(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -951,8 +951,8 @@ fn is_pool_problem(n: int) -> bool {
     }
 }
 
-fn pull_enum_pool_problem(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_pool_problem(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_pool_problem(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -969,8 +969,8 @@ fn is_format(n: int) -> bool {
     }
 }
 
-fn pull_enum_format(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_format(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_format(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -980,12 +980,12 @@ fn put_enum_format(mut w: Writer, n: int) {
     put_u32(mut w, n, 0, 4294967295)
 }
 
-fn pull_record_rect(b: List[byte], mut c: Cursor) -> Rect {
+fn pull_record_rect(mut c: Cursor) -> Rect {
     Rect {
-        x: pull_i32(b, mut c, -65536, 65536),
-        y: pull_i32(b, mut c, -65536, 65536),
-        width: pull_u32(b, mut c, 0, 65536),
-        height: pull_u32(b, mut c, 0, 65536),
+        x: pull_i32(mut c, -65536, 65536),
+        y: pull_i32(mut c, -65536, 65536),
+        width: pull_u32(mut c, 0, 65536),
+        height: pull_u32(mut c, 0, 65536),
     }
 }
 
@@ -996,8 +996,8 @@ fn put_record_rect(mut w: Writer, r: Rect) {
     put_u32(mut w, r.height, 0, 65536)
 }
 
-fn pull_flags_state(b: List[byte], mut c: Cursor) -> int {
-    pull_flags(b, mut c, 511)
+fn pull_flags_state(mut c: Cursor) -> int {
+    pull_flags(mut c, 511)
 }
 
 fn put_flags_state(mut w: Writer, n: int) {
@@ -1011,8 +1011,8 @@ fn is_wanted_state(n: int) -> bool {
     }
 }
 
-fn pull_enum_wanted_state(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_wanted_state(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_wanted_state(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -1022,8 +1022,8 @@ fn put_enum_wanted_state(mut w: Writer, n: int) {
     put_u32(mut w, n, 0, 4294967295)
 }
 
-fn pull_flags_modifiers(b: List[byte], mut c: Cursor) -> int {
-    pull_flags(b, mut c, 127)
+fn pull_flags_modifiers(mut c: Cursor) -> int {
+    pull_flags(mut c, 127)
 }
 
 fn put_flags_modifiers(mut w: Writer, n: int) {
@@ -1037,8 +1037,8 @@ fn is_button(n: int) -> bool {
     }
 }
 
-fn pull_enum_button(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_button(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_button(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -1055,8 +1055,8 @@ fn is_press(n: int) -> bool {
     }
 }
 
-fn pull_enum_press(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_press(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_press(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -1073,8 +1073,8 @@ fn is_scroll_kind(n: int) -> bool {
     }
 }
 
-fn pull_enum_scroll_kind(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_scroll_kind(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_scroll_kind(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -1091,8 +1091,8 @@ fn is_shape(n: int) -> bool {
     }
 }
 
-fn pull_enum_shape(b: List[byte], mut c: Cursor) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_enum_shape(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if !is_shape(n) then wrong(mut c, FAULT_BAD_VALUE)
     n
 }
@@ -1102,12 +1102,12 @@ fn put_enum_shape(mut w: Writer, n: int) {
     put_u32(mut w, n, 0, 4294967295)
 }
 
-fn pull_list_32_link_wish_(b: List[byte], mut c: Cursor) -> List[Wish] {
+fn pull_list_32_link_wish_(mut c: Cursor) -> List[Wish] {
     var out = List[Wish]()
-    let n = pull_count(b, mut c, 32)
+    let n = pull_count(mut c, 32)
     for _ in 0..n {
         if c.fault != 0 { break }
-        (mut out).push(pull_record_wish(b, mut c))
+        (mut out).push(pull_record_wish(mut c))
     }
     out
 }
@@ -1117,12 +1117,12 @@ fn put_list_32_link_wish_(mut w: Writer, xs: List[Wish]) {
     for x in xs { put_record_wish(mut w, x) }
 }
 
-fn pull_list_64_core_rect_(b: List[byte], mut c: Cursor) -> List[Rect] {
+fn pull_list_64_core_rect_(mut c: Cursor) -> List[Rect] {
     var out = List[Rect]()
-    let n = pull_count(b, mut c, 64)
+    let n = pull_count(mut c, 64)
     for _ in 0..n {
         if c.fault != 0 { break }
-        (mut out).push(pull_record_rect(b, mut c))
+        (mut out).push(pull_record_rect(mut c))
     }
     out
 }
@@ -1132,12 +1132,12 @@ fn put_list_64_core_rect_(mut w: Writer, xs: List[Rect]) {
     for x in xs { put_record_rect(mut w, x) }
 }
 
-fn pull_list_32_u32_(b: List[byte], mut c: Cursor) -> List[int] {
+fn pull_list_32_u32_(mut c: Cursor) -> List[int] {
     var out = List[int]()
-    let n = pull_count(b, mut c, 32)
+    let n = pull_count(mut c, 32)
     for _ in 0..n {
         if c.fault != 0 { break }
-        (mut out).push(pull_u32(b, mut c, 0, 4294967295))
+        (mut out).push(pull_u32(mut c, 0, 4294967295))
     }
     out
 }
@@ -1174,58 +1174,58 @@ fn write_link_pong(mut w: Writer, object: int, token: u64) -> bool {
     end_message(mut w, object, LINK_PONG)
 }
 
-fn read_link_group(b: List[byte], mut c: Cursor, object: int) -> LinkGroup {
+fn read_link_group(mut c: Cursor, object: int) -> LinkGroup {
     LinkGroup {
         object: object,
-        name: pull_string(b, mut c, 32),
-        version: pull_u32(b, mut c, 0, 4294967295),
-        root: pull_new(b, mut c, 0),
+        name: pull_string(mut c, 32),
+        version: pull_u32(mut c, 0, 4294967295),
+        root: pull_new(mut c, 0),
     }
 }
 
-fn read_link_group_refused(b: List[byte], mut c: Cursor, object: int) -> LinkGroupRefused {
+fn read_link_group_refused(mut c: Cursor, object: int) -> LinkGroupRefused {
     LinkGroupRefused {
         object: object,
-        name: pull_string(b, mut c, 32),
-        reason: pull_enum_refusal(b, mut c),
+        name: pull_string(mut c, 32),
+        reason: pull_enum_refusal(mut c),
     }
 }
 
-fn read_link_ready(b: List[byte], mut c: Cursor, object: int) -> LinkReady {
+fn read_link_ready(mut c: Cursor, object: int) -> LinkReady {
     LinkReady {
         object: object,
-        allowance: pull_record_allowance(b, mut c),
+        allowance: pull_record_allowance(mut c),
     }
 }
 
-fn read_link_synced(b: List[byte], mut c: Cursor, object: int) -> LinkSynced {
+fn read_link_synced(mut c: Cursor, object: int) -> LinkSynced {
     LinkSynced {
         object: object,
-        token: pull_u64(b, mut c),
+        token: pull_u64(mut c),
     }
 }
 
-fn read_link_ping(b: List[byte], mut c: Cursor, object: int) -> LinkPing {
+fn read_link_ping(mut c: Cursor, object: int) -> LinkPing {
     LinkPing {
         object: object,
-        token: pull_u64(b, mut c),
+        token: pull_u64(mut c),
     }
 }
 
-fn read_link_fault(b: List[byte], mut c: Cursor, object: int) -> LinkFault {
+fn read_link_fault(mut c: Cursor, object: int) -> LinkFault {
     LinkFault {
         object: object,
-        sequence: pull_u32(b, mut c, 0, 4294967295),
-        object_: pull_u32(b, mut c, 0, 4294967295),
-        code: pull_u32(b, mut c, 0, 4294967295),
-        text: pull_string(b, mut c, 512),
+        sequence: pull_u32(mut c, 0, 4294967295),
+        object_: pull_u32(mut c, 0, 4294967295),
+        code: pull_u32(mut c, 0, 4294967295),
+        text: pull_string(mut c, 512),
     }
 }
 
-fn read_link_goodbye(b: List[byte], mut c: Cursor, object: int) -> LinkGoodbye {
+fn read_link_goodbye(mut c: Cursor, object: int) -> LinkGoodbye {
     LinkGoodbye {
         object: object,
-        reason: pull_enum_farewell(b, mut c),
+        reason: pull_enum_farewell(mut c),
     }
 }
 
@@ -1249,25 +1249,25 @@ fn write_desk_make_window(mut w: Writer, object: int, window: WindowId, surface:
     end_message(mut w, object, DESK_MAKE_WINDOW)
 }
 
-fn read_desk_output(b: List[byte], mut c: Cursor, object: int) -> DeskOutput {
+fn read_desk_output(mut c: Cursor, object: int) -> DeskOutput {
     DeskOutput {
         object: object,
-        output: OutputId { id: pull_new(b, mut c, OUTPUT) },
+        output: OutputId { id: pull_new(mut c, OUTPUT) },
     }
 }
 
-fn read_desk_seat(b: List[byte], mut c: Cursor, object: int) -> DeskSeat {
+fn read_desk_seat(mut c: Cursor, object: int) -> DeskSeat {
     DeskSeat {
         object: object,
-        seat: SeatId { id: pull_new(b, mut c, SEAT) },
+        seat: SeatId { id: pull_new(mut c, SEAT) },
     }
 }
 
-fn read_desk_limits(b: List[byte], mut c: Cursor, object: int) -> DeskLimits {
+fn read_desk_limits(mut c: Cursor, object: int) -> DeskLimits {
     DeskLimits {
         object: object,
-        image_bytes: pull_wide(b, mut c, false, 0, 1099511627776),
-        server_pool_bytes: pull_wide(b, mut c, false, 0, 1099511627776),
+        image_bytes: pull_wide(mut c, false, 0, 1099511627776),
+        server_pool_bytes: pull_wide(mut c, false, 0, 1099511627776),
     }
 }
 
@@ -1277,18 +1277,18 @@ fn read_output_gone(object: int) -> OutputGone {
     }
 }
 
-fn read_output_info(b: List[byte], mut c: Cursor, object: int) -> OutputInfo {
+fn read_output_info(mut c: Cursor, object: int) -> OutputInfo {
     OutputInfo {
         object: object,
-        name: pull_string(b, mut c, 64),
-        model: pull_string(b, mut c, 128),
-        width: pull_u32(b, mut c, 1, 16384),
-        height: pull_u32(b, mut c, 1, 16384),
-        scale_num: pull_u32(b, mut c, 1, 1024),
-        scale_den: pull_u32(b, mut c, 1, 1024),
-        refresh_mhz: pull_u32(b, mut c, 0, 4294967295),
-        width_mm: pull_u32(b, mut c, 0, 4294967295),
-        height_mm: pull_u32(b, mut c, 0, 4294967295),
+        name: pull_string(mut c, 64),
+        model: pull_string(mut c, 128),
+        width: pull_u32(mut c, 1, 16384),
+        height: pull_u32(mut c, 1, 16384),
+        scale_num: pull_u32(mut c, 1, 1024),
+        scale_den: pull_u32(mut c, 1, 1024),
+        refresh_mhz: pull_u32(mut c, 0, 4294967295),
+        width_mm: pull_u32(mut c, 0, 4294967295),
+        height_mm: pull_u32(mut c, 0, 4294967295),
     }
 }
 
@@ -1313,17 +1313,17 @@ fn write_pool_make_buffer(mut w: Writer, object: int, buffer: BufferId, offset: 
     end_message(mut w, object, POOL_MAKE_BUFFER)
 }
 
-fn read_pool_ready(b: List[byte], mut c: Cursor, object: int) -> PoolReady {
+fn read_pool_ready(mut c: Cursor, object: int) -> PoolReady {
     PoolReady {
         object: object,
-        memory: pull_memory(b, mut c),
+        memory: pull_memory(mut c),
     }
 }
 
-fn read_pool_refused(b: List[byte], mut c: Cursor, object: int) -> PoolRefused {
+fn read_pool_refused(mut c: Cursor, object: int) -> PoolRefused {
     PoolRefused {
         object: object,
-        reason: pull_enum_pool_problem(b, mut c),
+        reason: pull_enum_pool_problem(mut c),
     }
 }
 
@@ -1384,24 +1384,24 @@ fn write_surface_commit(mut w: Writer, object: int) -> bool {
     end_message(mut w, object, SURFACE_COMMIT)
 }
 
-fn read_surface_configure(b: List[byte], mut c: Cursor, object: int) -> SurfaceConfigure {
+fn read_surface_configure(mut c: Cursor, object: int) -> SurfaceConfigure {
     SurfaceConfigure {
         object: object,
-        serial: pull_u64(b, mut c),
-        width: pull_u32(b, mut c, 0, 16384),
-        height: pull_u32(b, mut c, 0, 16384),
-        scale_num: pull_u32(b, mut c, 1, 1024),
-        scale_den: pull_u32(b, mut c, 1, 1024),
-        state: pull_flags_state(b, mut c),
-        output: OutputId { id: pull_ref(b, mut c, OUTPUT, true) },
+        serial: pull_u64(mut c),
+        width: pull_u32(mut c, 0, 16384),
+        height: pull_u32(mut c, 0, 16384),
+        scale_num: pull_u32(mut c, 1, 1024),
+        scale_den: pull_u32(mut c, 1, 1024),
+        state: pull_flags_state(mut c),
+        output: OutputId { id: pull_ref(mut c, OUTPUT, true) },
     }
 }
 
-fn read_surface_frame(b: List[byte], mut c: Cursor, object: int) -> SurfaceFrame {
+fn read_surface_frame(mut c: Cursor, object: int) -> SurfaceFrame {
     SurfaceFrame {
         object: object,
-        time: pull_u64(b, mut c),
-        interval: pull_u64(b, mut c),
+        time: pull_u64(mut c),
+        interval: pull_u64(mut c),
     }
 }
 
@@ -1471,17 +1471,17 @@ fn read_seat_gone(object: int) -> SeatGone {
     }
 }
 
-fn read_seat_pointer(b: List[byte], mut c: Cursor, object: int) -> SeatPointer {
+fn read_seat_pointer(mut c: Cursor, object: int) -> SeatPointer {
     SeatPointer {
         object: object,
-        pointer: PointerId { id: pull_new(b, mut c, POINTER) },
+        pointer: PointerId { id: pull_new(mut c, POINTER) },
     }
 }
 
-fn read_seat_keyboard(b: List[byte], mut c: Cursor, object: int) -> SeatKeyboard {
+fn read_seat_keyboard(mut c: Cursor, object: int) -> SeatKeyboard {
     SeatKeyboard {
         object: object,
-        keyboard: KeyboardId { id: pull_new(b, mut c, KEYBOARD) },
+        keyboard: KeyboardId { id: pull_new(mut c, KEYBOARD) },
     }
 }
 
@@ -1498,52 +1498,52 @@ fn write_pointer_cursor_shape(mut w: Writer, object: int, serial: u64, shape: in
     end_message(mut w, object, POINTER_CURSOR_SHAPE)
 }
 
-fn read_pointer_enter(b: List[byte], mut c: Cursor, object: int) -> PointerEnter {
+fn read_pointer_enter(mut c: Cursor, object: int) -> PointerEnter {
     PointerEnter {
         object: object,
-        serial: pull_u64(b, mut c),
-        surface: SurfaceId { id: pull_ref(b, mut c, SURFACE, false) },
-        x: pull_i32(b, mut c, -2147483648, 2147483647),
-        y: pull_i32(b, mut c, -2147483648, 2147483647),
+        serial: pull_u64(mut c),
+        surface: SurfaceId { id: pull_ref(mut c, SURFACE, false) },
+        x: pull_i32(mut c, -2147483648, 2147483647),
+        y: pull_i32(mut c, -2147483648, 2147483647),
     }
 }
 
-fn read_pointer_leave(b: List[byte], mut c: Cursor, object: int) -> PointerLeave {
+fn read_pointer_leave(mut c: Cursor, object: int) -> PointerLeave {
     PointerLeave {
         object: object,
-        surface: SurfaceId { id: pull_ref(b, mut c, SURFACE, false) },
+        surface: SurfaceId { id: pull_ref(mut c, SURFACE, false) },
     }
 }
 
-fn read_pointer_motion(b: List[byte], mut c: Cursor, object: int) -> PointerMotion {
+fn read_pointer_motion(mut c: Cursor, object: int) -> PointerMotion {
     PointerMotion {
         object: object,
-        time: pull_u64(b, mut c),
-        x: pull_i32(b, mut c, -2147483648, 2147483647),
-        y: pull_i32(b, mut c, -2147483648, 2147483647),
+        time: pull_u64(mut c),
+        x: pull_i32(mut c, -2147483648, 2147483647),
+        y: pull_i32(mut c, -2147483648, 2147483647),
     }
 }
 
-fn read_pointer_button(b: List[byte], mut c: Cursor, object: int) -> PointerButton {
+fn read_pointer_button(mut c: Cursor, object: int) -> PointerButton {
     PointerButton {
         object: object,
-        serial: pull_u64(b, mut c),
-        time: pull_u64(b, mut c),
-        button: pull_enum_button(b, mut c),
-        down: pull_u32(b, mut c, 0, 1) == 1,
-        modifiers: pull_flags_modifiers(b, mut c),
+        serial: pull_u64(mut c),
+        time: pull_u64(mut c),
+        button: pull_enum_button(mut c),
+        down: pull_u32(mut c, 0, 1) == 1,
+        modifiers: pull_flags_modifiers(mut c),
     }
 }
 
-fn read_pointer_scroll(b: List[byte], mut c: Cursor, object: int) -> PointerScroll {
+fn read_pointer_scroll(mut c: Cursor, object: int) -> PointerScroll {
     PointerScroll {
         object: object,
-        time: pull_u64(b, mut c),
-        kind: pull_enum_scroll_kind(b, mut c),
-        x: pull_i32(b, mut c, -2147483648, 2147483647),
-        y: pull_i32(b, mut c, -2147483648, 2147483647),
-        notches_x: pull_i32(b, mut c, -1024, 1024),
-        notches_y: pull_i32(b, mut c, -1024, 1024),
+        time: pull_u64(mut c),
+        kind: pull_enum_scroll_kind(mut c),
+        x: pull_i32(mut c, -2147483648, 2147483647),
+        y: pull_i32(mut c, -2147483648, 2147483647),
+        notches_x: pull_i32(mut c, -1024, 1024),
+        notches_y: pull_i32(mut c, -1024, 1024),
     }
 }
 
@@ -1553,88 +1553,102 @@ fn read_keyboard_gone(object: int) -> KeyboardGone {
     }
 }
 
-fn read_keyboard_enter(b: List[byte], mut c: Cursor, object: int) -> KeyboardEnter {
+fn read_keyboard_enter(mut c: Cursor, object: int) -> KeyboardEnter {
     KeyboardEnter {
         object: object,
-        serial: pull_u64(b, mut c),
-        surface: SurfaceId { id: pull_ref(b, mut c, SURFACE, false) },
-        held: pull_list_32_u32_(b, mut c),
-        modifiers: pull_flags_modifiers(b, mut c),
+        serial: pull_u64(mut c),
+        surface: SurfaceId { id: pull_ref(mut c, SURFACE, false) },
+        held: pull_list_32_u32_(mut c),
+        modifiers: pull_flags_modifiers(mut c),
     }
 }
 
-fn read_keyboard_leave(b: List[byte], mut c: Cursor, object: int) -> KeyboardLeave {
+fn read_keyboard_leave(mut c: Cursor, object: int) -> KeyboardLeave {
     KeyboardLeave {
         object: object,
-        surface: SurfaceId { id: pull_ref(b, mut c, SURFACE, false) },
+        surface: SurfaceId { id: pull_ref(mut c, SURFACE, false) },
     }
 }
 
-fn read_keyboard_key(b: List[byte], mut c: Cursor, object: int) -> KeyboardKey {
+fn read_keyboard_key(mut c: Cursor, object: int) -> KeyboardKey {
     KeyboardKey {
         object: object,
-        serial: pull_u64(b, mut c),
-        time: pull_u64(b, mut c),
-        key: pull_u32(b, mut c, 0, 4294967295),
-        symbol: pull_u32(b, mut c, 0, 4294967295),
-        shifted: pull_u32(b, mut c, 0, 4294967295),
-        press: pull_enum_press(b, mut c),
-        modifiers: pull_flags_modifiers(b, mut c),
+        serial: pull_u64(mut c),
+        time: pull_u64(mut c),
+        key: pull_u32(mut c, 0, 4294967295),
+        symbol: pull_u32(mut c, 0, 4294967295),
+        shifted: pull_u32(mut c, 0, 4294967295),
+        press: pull_enum_press(mut c),
+        modifiers: pull_flags_modifiers(mut c),
     }
 }
 
-fn read_keyboard_text(b: List[byte], mut c: Cursor, object: int) -> KeyboardText {
+fn read_keyboard_text(mut c: Cursor, object: int) -> KeyboardText {
     KeyboardText {
         object: object,
-        cause: pull_u64(b, mut c),
-        text: pull_string(b, mut c, 256),
+        cause: pull_u64(mut c),
+        text: pull_string(mut c, 256),
     }
 }
 
-fn read_keyboard_modifiers(b: List[byte], mut c: Cursor, object: int) -> KeyboardModifiers {
+fn read_keyboard_modifiers(mut c: Cursor, object: int) -> KeyboardModifiers {
     KeyboardModifiers {
         object: object,
-        modifiers: pull_flags_modifiers(b, mut c),
+        modifiers: pull_flags_modifiers(mut c),
     }
 }
 
-/// Reads an event only to see whether it is well formed.
-fn check_event(kind: int, b: List[byte], mut c: Cursor) {
+/// Reads an event that names objects, and says whether it did. The others are checked when the program reads them,
+/// so that nothing is read twice.
+fn check_event(kind: int, mut c: Cursor) -> bool {
     match kind {
-        5 => { let _ = read_link_group(b, mut c, 0) },
-        6 => { let _ = read_link_group_refused(b, mut c, 0) },
-        7 => { let _ = read_link_ready(b, mut c, 0) },
-        8 => { let _ = read_link_synced(b, mut c, 0) },
-        9 => { let _ = read_link_ping(b, mut c, 0) },
-        10 => { let _ = read_link_fault(b, mut c, 0) },
-        11 => { let _ = read_link_goodbye(b, mut c, 0) },
-        15 => { let _ = read_desk_output(b, mut c, 0) },
-        16 => { let _ = read_desk_seat(b, mut c, 0) },
-        17 => { let _ = read_desk_limits(b, mut c, 0) },
-        18 => { let _ = read_output_gone(0) },
-        19 => { let _ = read_output_info(b, mut c, 0) },
-        23 => { let _ = read_pool_ready(b, mut c, 0) },
-        24 => { let _ = read_pool_refused(b, mut c, 0) },
-        26 => { let _ = read_buffer_release(0) },
-        35 => { let _ = read_surface_configure(b, mut c, 0) },
-        36 => { let _ = read_surface_frame(b, mut c, 0) },
-        46 => { let _ = read_window_close_wanted(0) },
-        47 => { let _ = read_seat_gone(0) },
-        48 => { let _ = read_seat_pointer(b, mut c, 0) },
-        49 => { let _ = read_seat_keyboard(b, mut c, 0) },
-        50 => { let _ = read_pointer_gone(0) },
-        52 => { let _ = read_pointer_enter(b, mut c, 0) },
-        53 => { let _ = read_pointer_leave(b, mut c, 0) },
-        54 => { let _ = read_pointer_motion(b, mut c, 0) },
-        55 => { let _ = read_pointer_button(b, mut c, 0) },
-        56 => { let _ = read_pointer_scroll(b, mut c, 0) },
-        57 => { let _ = read_keyboard_gone(0) },
-        58 => { let _ = read_keyboard_enter(b, mut c, 0) },
-        59 => { let _ = read_keyboard_leave(b, mut c, 0) },
-        60 => { let _ = read_keyboard_key(b, mut c, 0) },
-        61 => { let _ = read_keyboard_text(b, mut c, 0) },
-        62 => { let _ = read_keyboard_modifiers(b, mut c, 0) },
-        _ => {},
+        5 => {
+            let _ = read_link_group(mut c, 0)
+            true
+        },
+        15 => {
+            let _ = read_desk_output(mut c, 0)
+            true
+        },
+        16 => {
+            let _ = read_desk_seat(mut c, 0)
+            true
+        },
+        18 => true,
+        26 => true,
+        35 => {
+            let _ = read_surface_configure(mut c, 0)
+            true
+        },
+        46 => true,
+        47 => true,
+        48 => {
+            let _ = read_seat_pointer(mut c, 0)
+            true
+        },
+        49 => {
+            let _ = read_seat_keyboard(mut c, 0)
+            true
+        },
+        50 => true,
+        52 => {
+            let _ = read_pointer_enter(mut c, 0)
+            true
+        },
+        53 => {
+            let _ = read_pointer_leave(mut c, 0)
+            true
+        },
+        57 => true,
+        58 => {
+            let _ = read_keyboard_enter(mut c, 0)
+            true
+        },
+        59 => {
+            let _ = read_keyboard_leave(mut c, 0)
+            true
+        },
+        _ => false,
     }
 }
 
@@ -1686,50 +1700,71 @@ pub fn name_of(kind: int) -> str {
 /// A group was given; root is its first object.
 pub fn as_link_group(e: Event) -> LinkGroup ! {other} {
     if e.kind != LINK_GROUP then return other
-    var c = cursor(0, e.bytes.len)
-    read_link_group(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_link_group(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// A group was not given.
 pub fn as_link_group_refused(e: Event) -> LinkGroupRefused ! {other} {
     if e.kind != LINK_GROUP_REFUSED then return other
-    var c = cursor(0, e.bytes.len)
-    read_link_group_refused(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_link_group_refused(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// All wishes are answered.
 pub fn as_link_ready(e: Event) -> LinkReady ! {other} {
     if e.kind != LINK_READY then return other
-    var c = cursor(0, e.bytes.len)
-    read_link_ready(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_link_ready(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// Answers sync.
 pub fn as_link_synced(e: Event) -> LinkSynced ! {other} {
     if e.kind != LINK_SYNCED then return other
-    var c = cursor(0, e.bytes.len)
-    read_link_synced(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_link_synced(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// Asks whether the client is alive.
 pub fn as_link_ping(e: Event) -> LinkPing ! {other} {
     if e.kind != LINK_PING then return other
-    var c = cursor(0, e.bytes.len)
-    read_link_ping(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_link_ping(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// The client broke a rule. The connection closes after this.
 pub fn as_link_fault(e: Event) -> LinkFault ! {other} {
     if e.kind != LINK_FAULT then return other
-    var c = cursor(0, e.bytes.len)
-    read_link_fault(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_link_fault(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// The connection closes after this, through no fault of the client.
 pub fn as_link_goodbye(e: Event) -> LinkGoodbye ! {other} {
     if e.kind != LINK_GOODBYE then return other
-    var c = cursor(0, e.bytes.len)
-    read_link_goodbye(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_link_goodbye(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// The root of core. Its id is 0 if the group was not given.
@@ -1767,22 +1802,31 @@ pub fn desk_make_window(mut c: Client, desk_: DeskId, surface: SurfaceId) -> Win
 /// A monitor exists.
 pub fn as_desk_output(e: Event) -> DeskOutput ! {other} {
     if e.kind != DESK_OUTPUT then return other
-    var c = cursor(0, e.bytes.len)
-    read_desk_output(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_desk_output(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// The user's input devices.
 pub fn as_desk_seat(e: Event) -> DeskSeat ! {other} {
     if e.kind != DESK_SEAT then return other
-    var c = cursor(0, e.bytes.len)
-    read_desk_seat(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_desk_seat(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// What all the client's buffers may add up to, counted as stride times height, and what the pools of all clients together may. Sent before anything else in core.
 pub fn as_desk_limits(e: Event) -> DeskLimits ! {other} {
     if e.kind != DESK_LIMITS then return other
-    var c = cursor(0, e.bytes.len)
-    read_desk_limits(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_desk_limits(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// The monitor was removed.
@@ -1794,8 +1838,11 @@ pub fn as_output_gone(e: Event) -> OutputGone ! {other} {
 /// The whole description, sent at creation and whole again after any change.
 pub fn as_output_info(e: Event) -> OutputInfo ! {other} {
     if e.kind != OUTPUT_INFO then return other
-    var c = cursor(0, e.bytes.len)
-    read_output_info(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_output_info(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// Memory stays until the last buffer in it is ended. The answer is false if nothing was sent.
@@ -1823,15 +1870,21 @@ pub fn pool_make_buffer(mut c: Client, pool_: PoolId, offset: int, width: int, h
 /// Here is the memory. It is zeroed.
 pub fn as_pool_ready(e: Event) -> PoolReady ! {other} {
     if e.kind != POOL_READY then return other
-    var c = cursor(0, e.bytes.len)
-    read_pool_ready(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_pool_ready(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// No memory. End the object.
 pub fn as_pool_refused(e: Event) -> PoolRefused ! {other} {
     if e.kind != POOL_REFUSED then return other
-    var c = cursor(0, e.bytes.len)
-    read_pool_refused(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_pool_refused(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// If it is being shown, the server keeps the pixels until it is not. The answer is false if nothing was sent.
@@ -1899,15 +1952,21 @@ pub fn surface_commit(mut c: Client, surface_: SurfaceId) -> bool {
 /// Draw at this size, scale and state.
 pub fn as_surface_configure(e: Event) -> SurfaceConfigure ! {other} {
     if e.kind != SURFACE_CONFIGURE then return other
-    var c = cursor(0, e.bytes.len)
-    read_surface_configure(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_surface_configure(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// Draw now for the next refresh.
 pub fn as_surface_frame(e: Event) -> SurfaceFrame ! {other} {
     if e.kind != SURFACE_FRAME then return other
-    var c = cursor(0, e.bytes.len)
-    read_surface_frame(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_surface_frame(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// Hides the window at once. The answer is false if nothing was sent.
@@ -1980,15 +2039,21 @@ pub fn as_seat_gone(e: Event) -> SeatGone ! {other} {
 /// There is a pointer.
 pub fn as_seat_pointer(e: Event) -> SeatPointer ! {other} {
     if e.kind != SEAT_POINTER then return other
-    var c = cursor(0, e.bytes.len)
-    read_seat_pointer(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_seat_pointer(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// There is a keyboard.
 pub fn as_seat_keyboard(e: Event) -> SeatKeyboard ! {other} {
     if e.kind != SEAT_KEYBOARD then return other
-    var c = cursor(0, e.bytes.len)
-    read_seat_keyboard(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_seat_keyboard(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// The last mouse was removed.
@@ -2006,36 +2071,51 @@ pub fn pointer_cursor_shape(mut c: Client, pointer_: PointerId, serial: u64, sha
 /// The pointer is now over this surface.
 pub fn as_pointer_enter(e: Event) -> PointerEnter ! {other} {
     if e.kind != POINTER_ENTER then return other
-    var c = cursor(0, e.bytes.len)
-    read_pointer_enter(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_pointer_enter(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// It no longer is.
 pub fn as_pointer_leave(e: Event) -> PointerLeave ! {other} {
     if e.kind != POINTER_LEAVE then return other
-    var c = cursor(0, e.bytes.len)
-    read_pointer_leave(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_pointer_leave(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// It moved.
 pub fn as_pointer_motion(e: Event) -> PointerMotion ! {other} {
     if e.kind != POINTER_MOTION then return other
-    var c = cursor(0, e.bytes.len)
-    read_pointer_motion(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_pointer_motion(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// A button changed.
 pub fn as_pointer_button(e: Event) -> PointerButton ! {other} {
     if e.kind != POINTER_BUTTON then return other
-    var c = cursor(0, e.bytes.len)
-    read_pointer_button(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_pointer_button(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// Both axes at once, in pixels; positive is right and down.
 pub fn as_pointer_scroll(e: Event) -> PointerScroll ! {other} {
     if e.kind != POINTER_SCROLL then return other
-    var c = cursor(0, e.bytes.len)
-    read_pointer_scroll(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_pointer_scroll(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// The last keyboard was removed.
@@ -2047,36 +2127,51 @@ pub fn as_keyboard_gone(e: Event) -> KeyboardGone ! {other} {
 /// This surface has the keyboard now.
 pub fn as_keyboard_enter(e: Event) -> KeyboardEnter ! {other} {
     if e.kind != KEYBOARD_ENTER then return other
-    var c = cursor(0, e.bytes.len)
-    read_keyboard_enter(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_keyboard_enter(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// It no longer has. Treat every key as up.
 pub fn as_keyboard_leave(e: Event) -> KeyboardLeave ! {other} {
     if e.kind != KEYBOARD_LEAVE then return other
-    var c = cursor(0, e.bytes.len)
-    read_keyboard_leave(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_keyboard_leave(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// A key changed or repeats.
 pub fn as_keyboard_key(e: Event) -> KeyboardKey ! {other} {
     if e.kind != KEYBOARD_KEY then return other
-    var c = cursor(0, e.bytes.len)
-    read_keyboard_key(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_keyboard_key(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// Text to insert.
 pub fn as_keyboard_text(e: Event) -> KeyboardText ! {other} {
     if e.kind != KEYBOARD_TEXT then return other
-    var c = cursor(0, e.bytes.len)
-    read_keyboard_text(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_keyboard_text(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 /// The modifiers changed.
 pub fn as_keyboard_modifiers(e: Event) -> KeyboardModifiers ! {other} {
     if e.kind != KEYBOARD_MODIFIERS then return other
-    var c = cursor(0, e.bytes.len)
-    read_keyboard_modifiers(e.bytes, mut c, e.object)
+    var c = cursor(take copy e.bytes)
+    let m = read_keyboard_modifiers(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 // ---- Reading and writing bytes. The same text stands in every generated file.
@@ -2136,9 +2231,13 @@ struct Named {
     place: int,
 }
 
-/// A place in a message being read. The first fault stays, and nothing is read after it.
+/// A message being read, and the place in it. The first fault stays, and nothing is read after it.
 struct Cursor {
-    start: int,
+    bytes: List[byte],
+    /// The bytes from `from` on, a few at a time. Numbers are read here: in the interpreter, each look into a long
+    /// list costs time for all of it, and a slice does not.
+    near: List[byte],
+    from: int,
     at: int,
     end: int,
     fault: int,
@@ -2156,41 +2255,42 @@ struct Frame {
     status: int,
     object: int,
     number: int,
-    end: int,
+    size: int,
 }
 
 fn raw_u32(b: List[byte], at: int) -> int {
     b[at] as int + b[at + 1] as int * 256 + b[at + 2] as int * 65536 + b[at + 3] as int * 16777216
 }
 
-/// Looks at the message that starts at `start`.
-fn frame(b: List[byte], start: int, sequence: int) -> Frame {
-    var f = Frame { status: FRAME_SHORT, object: 0, number: 0, end: 0 }
-    if b.len - start < 4 then return f
-    let size = raw_u32(b, start)
-    if size < 16 || size > LARGEST || size % 8 != 0 {
+/// Looks at a message by its header: `head` is its first 16 bytes, or what there is of them, and `have` how many
+/// bytes there are in all. The buffer itself is not handed over: the interpreter copies a list that a function reads.
+fn frame(head: List[byte], have: int, sequence: int) -> Frame {
+    var f = Frame { status: FRAME_SHORT, object: 0, number: 0, size: 0 }
+    if have < 4 then return f
+    f.size = raw_u32(head, 0)
+    if f.size < 16 || f.size > LARGEST || f.size % 8 != 0 {
         f.status = FRAME_BAD
         return f
     }
-    if b.len - start < 16 then return f
-    f.object = raw_u32(b, start + 4)
-    f.number = b[start + 8] as int + b[start + 9] as int * 256
-    f.end = start + size
-    if b[start + 10] as int != 0 ||
-        b[start + 11] as int != 0 ||
-        raw_u32(b, start + 12) != sequence {
+    if have < 16 then return f
+    f.object = raw_u32(head, 4)
+    f.number = head[8] as int + head[9] as int * 256
+    if head[10] as int != 0 || head[11] as int != 0 || raw_u32(head, 12) != sequence {
         f.status = FRAME_BAD
         return f
     }
-    if b.len >= f.end { f.status = FRAME_WHOLE }
+    if have >= f.size { f.status = FRAME_WHOLE }
     f
 }
 
-/// Reading what follows the header.
-fn cursor(start: int, end: int) -> Cursor {
+/// Reading what follows the header of one whole message.
+fn cursor(take message: List[byte]) -> Cursor {
+    let end = message.len
     Cursor {
-        start: start,
-        at: start + 16,
+        bytes: message,
+        near: List[byte](),
+        from: 0,
+        at: 16,
         end: end,
         fault: 0,
         news: List[Made](),
@@ -2202,11 +2302,35 @@ fn wrong(mut c: Cursor, fault: int) {
     if c.fault == 0 { c.fault = fault }
 }
 
+const NEARBY: int = 64
+
+/// Where the next `n` bytes are in the window, after moving it there. They must be in the message.
+fn look(mut c: Cursor, n: int) -> int {
+    if c.at < c.from || c.at + n > c.from + c.near.len {
+        let end = if c.end - c.at < NEARBY then c.end else c.at + NEARBY
+        c.near = c.bytes[c.at..end]
+        c.from = c.at
+    }
+    c.at - c.from
+}
+
+/// The next four bytes as a number. `room` has made sure of them.
+fn four(mut c: Cursor) -> int {
+    let i = look(mut c, 4)
+    c.at += 4
+    raw_u32(c.near, i)
+}
+
 /// Steps over zeros to a multiple of `to`, and makes sure of `n` bytes after them.
-fn room(b: List[byte], mut c: Cursor, to: int, n: int) -> bool {
+fn room(mut c: Cursor, to: int, n: int) -> bool {
     if c.fault != 0 then return false
-    while (c.at - c.start) % to != 0 {
-        if c.at >= c.end || b[c.at] as int != 0 {
+    while c.at % to != 0 {
+        if c.at >= c.end {
+            c.fault = FAULT_BAD_FRAME
+            return false
+        }
+        let i = look(mut c, 1)
+        if c.near[i] as int != 0 {
             c.fault = FAULT_BAD_FRAME
             return false
         }
@@ -2220,14 +2344,13 @@ fn room(b: List[byte], mut c: Cursor, to: int, n: int) -> bool {
 }
 
 /// The end of a message: nothing may be left but zeros to a multiple of 8.
-fn finished(b: List[byte], mut c: Cursor) {
-    if room(b, mut c, 8, 0) && c.at != c.end { c.fault = FAULT_BAD_FRAME }
+fn finished(mut c: Cursor) {
+    if room(mut c, 8, 0) && c.at != c.end { c.fault = FAULT_BAD_FRAME }
 }
 
-fn pull_u32(b: List[byte], mut c: Cursor, low: int, high: int) -> int {
-    if !room(b, mut c, 4, 4) then return low
-    let n = raw_u32(b, c.at)
-    c.at += 4
+fn pull_u32(mut c: Cursor, low: int, high: int) -> int {
+    if !room(mut c, 4, 4) then return low
+    let n = four(mut c)
     if n < low || n > high {
         c.fault = FAULT_BAD_VALUE
         return low
@@ -2235,11 +2358,10 @@ fn pull_u32(b: List[byte], mut c: Cursor, low: int, high: int) -> int {
     n
 }
 
-fn pull_i32(b: List[byte], mut c: Cursor, low: int, high: int) -> int {
-    if !room(b, mut c, 4, 4) then return low
-    let raw = raw_u32(b, c.at)
+fn pull_i32(mut c: Cursor, low: int, high: int) -> int {
+    if !room(mut c, 4, 4) then return low
+    let raw = four(mut c)
     let n = if raw >= SERVER_HALF then raw - TWO_32 else raw
-    c.at += 4
     if n < low || n > high {
         c.fault = FAULT_BAD_VALUE
         return low
@@ -2248,11 +2370,10 @@ fn pull_i32(b: List[byte], mut c: Cursor, low: int, high: int) -> int {
 }
 
 /// A 64-bit number that fits an int: signed, or with a range below 2^63.
-fn pull_wide(b: List[byte], mut c: Cursor, signed: bool, low: int, high: int) -> int {
-    if !room(b, mut c, 8, 8) then return low
-    let bottom = raw_u32(b, c.at)
-    var top = raw_u32(b, c.at + 4)
-    c.at += 8
+fn pull_wide(mut c: Cursor, signed: bool, low: int, high: int) -> int {
+    if !room(mut c, 8, 8) then return low
+    let bottom = four(mut c)
+    var top = four(mut c)
     if top >= SERVER_HALF {
         if !signed {
             c.fault = FAULT_BAD_VALUE
@@ -2268,16 +2389,15 @@ fn pull_wide(b: List[byte], mut c: Cursor, signed: bool, low: int, high: int) ->
     n
 }
 
-fn pull_u64(b: List[byte], mut c: Cursor) -> u64 {
-    if !room(b, mut c, 8, 8) then return 0
-    let bottom = raw_u32(b, c.at) as u64
-    let top = raw_u32(b, c.at + 4) as u64
-    c.at += 8
+fn pull_u64(mut c: Cursor) -> u64 {
+    if !room(mut c, 8, 8) then return 0
+    let bottom = four(mut c) as u64
+    let top = four(mut c) as u64
     top * 4294967296 + bottom
 }
 
-fn pull_flags(b: List[byte], mut c: Cursor, known: int) -> int {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_flags(mut c: Cursor, known: int) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
     if n & !known != 0 {
         wrong(mut c, FAULT_BAD_VALUE)
         return 0
@@ -2286,22 +2406,22 @@ fn pull_flags(b: List[byte], mut c: Cursor, known: int) -> int {
 }
 
 /// The bytes of a string or bytes, whose length comes first.
-fn pull_run(b: List[byte], mut c: Cursor, most: int) -> List[byte] {
-    let n = pull_u32(b, mut c, 0, 4294967295)
+fn pull_run(mut c: Cursor, most: int) -> List[byte] {
+    let n = pull_u32(mut c, 0, 4294967295)
     if c.fault != 0 then return List[byte]()
     if n > most {
         c.fault = FAULT_BAD_VALUE
         return List[byte]()
     }
-    if !room(b, mut c, 4, n) then return List[byte]()
+    if !room(mut c, 4, n) then return List[byte]()
     c.at += n
-    b[c.at - n..c.at]
+    c.bytes[c.at - n..c.at]
 }
 
-fn pull_string(b: List[byte], mut c: Cursor, most: int) -> str {
-    let run = pull_run(b, mut c, most)
+fn pull_string(mut c: Cursor, most: int) -> str {
+    let run = pull_run(mut c, most)
     // The padding is part of the string, and is looked at before the text is.
-    if !room(b, mut c, 4, 0) {
+    if !room(mut c, 4, 0) {
         return ""
     }
     for x in run {
@@ -2316,23 +2436,23 @@ fn pull_string(b: List[byte], mut c: Cursor, most: int) -> str {
     }
 }
 
-fn pull_memory(b: List[byte], mut c: Cursor) -> Memory {
-    let kind = pull_u32(b, mut c, 0, 0)
-    Memory { kind: kind, path: pull_string(b, mut c, 108) }
+fn pull_memory(mut c: Cursor) -> Memory {
+    let kind = pull_u32(mut c, 0, 0)
+    Memory { kind: kind, path: pull_string(mut c, 108) }
 }
 
-fn pull_count(b: List[byte], mut c: Cursor, most: int) -> int {
-    pull_u32(b, mut c, 0, most)
+fn pull_count(mut c: Cursor, most: int) -> int {
+    pull_u32(mut c, 0, most)
 }
 
-fn pull_new(b: List[byte], mut c: Cursor, interface: int) -> int {
-    let id = pull_u32(b, mut c, 0, 4294967295)
+fn pull_new(mut c: Cursor, interface: int) -> int {
+    let id = pull_u32(mut c, 0, 4294967295)
     if c.fault == 0 then (mut c.news).push(Made { id: id, interface: interface })
     id
 }
 
-fn pull_ref(b: List[byte], mut c: Cursor, interface: int, optional: bool) -> int {
-    let id = pull_u32(b, mut c, 0, 4294967295)
+fn pull_ref(mut c: Cursor, interface: int, optional: bool) -> int {
+    let id = pull_u32(mut c, 0, 4294967295)
     if c.fault == 0 {
         (mut c.refs).push(Named {
             id: id,
@@ -2347,6 +2467,11 @@ fn pull_ref(b: List[byte], mut c: Cursor, interface: int, optional: bool) -> int
 /// Messages on their way out. `taken` of the bytes are already gone.
 struct Writer {
     bytes: List[byte],
+    /// The last few bytes, not yet in `bytes`. In the interpreter every call that touches a long list takes time for
+    /// all of it, so they are added many at a time.
+    tail: List[byte],
+    /// How long both are together.
+    size: int,
     taken: int,
     start: int,
     sequence: int,
@@ -2358,6 +2483,8 @@ struct Writer {
 fn writer() -> Writer {
     Writer {
         bytes: List[byte](),
+        tail: List[byte](),
+        size: 0,
         taken: 0,
         start: 0,
         sequence: 1,
@@ -2368,21 +2495,30 @@ fn writer() -> Writer {
 }
 
 fn put_byte(mut w: Writer, n: int) {
-    (mut w.bytes).push(n as byte)
+    (mut w.tail).push(n as byte)
+    w.size += 1
+    if w.tail.len >= NEARBY then flush(mut w)
+}
+
+fn flush(mut w: Writer) {
+    for b in w.tail { (mut w.bytes).push(b) }
+    (mut w.tail).reset()
 }
 
 fn put_pad(mut w: Writer, to: int) {
-    while (w.bytes.len - w.start) % to != 0 { put_byte(mut w, 0) }
+    while (w.size - w.start) % to != 0 { put_byte(mut w, 0) }
 }
 
 /// Four bytes of a number from -2^31 to 2^32 - 1.
 fn put_raw(mut w: Writer, n: int) {
-    put_pad(mut w, 4)
-    var rest = if n < 0 then n + TWO_32 else n
-    for _ in 0..4 {
-        put_byte(mut w, rest % 256)
-        rest /= 256
-    }
+    if (w.size - w.start) % 4 != 0 then put_pad(mut w, 4)
+    let m = if n < 0 then n + TWO_32 else n
+    (mut w.tail).push(m as byte)
+    (mut w.tail).push((m / 256) as byte)
+    (mut w.tail).push((m / 65536) as byte)
+    (mut w.tail).push((m / 16777216) as byte)
+    w.size += 4
+    if w.tail.len >= NEARBY then flush(mut w)
 }
 
 fn put_i32(mut w: Writer, n: int, low: int, high: int) {
@@ -2429,7 +2565,9 @@ fn put_run(mut w: Writer, run: List[byte], most: int) {
         return
     }
     put_raw(mut w, run.len)
+    flush(mut w)
     for b in run { (mut w.bytes).push(b) }
+    w.size += run.len
     put_pad(mut w, 4)
 }
 
@@ -2455,7 +2593,7 @@ fn put_id(mut w: Writer, id: int, optional: bool) {
 }
 
 fn begin(mut w: Writer, object: int, number: int) {
-    w.start = w.bytes.len
+    w.start = w.size
     w.bad = false
     put_raw(mut w, 0)
     put_raw(mut w, object)
@@ -2464,19 +2602,22 @@ fn begin(mut w: Writer, object: int, number: int) {
 }
 
 fn drop_to(mut w: Writer, len: int) {
-    while w.bytes.len > len {
+    flush(mut w)
+    while w.size > len {
         let _ = (mut w.bytes).pop() else return
+        w.size -= 1
     }
 }
 
 /// Closes a message. One that would break a rule is taken back, and the answer is false.
 fn end_message(mut w: Writer, object: int, kind: int) -> bool {
     put_pad(mut w, 8)
-    let size = w.bytes.len - w.start
+    let size = w.size - w.start
     if w.bad || size > LARGEST {
         drop_to(mut w, w.start)
         return false
     }
+    flush(mut w)
     var rest = size
     for i in 0..4 {
         w.bytes[w.start + i] = rest as byte
@@ -2490,10 +2631,7 @@ fn end_message(mut w: Writer, object: int, kind: int) -> bool {
 
 /// Takes back the last message if it is of this kind, on this object, and still whole here.
 fn take_back(mut w: Writer, object: int, kind: int) -> bool {
-    if w.last_kind != kind ||
-        w.last_object != object ||
-        w.start < w.taken ||
-        w.start >= w.bytes.len {
+    if w.last_kind != kind || w.last_object != object || w.start < w.taken || w.start >= w.size {
         return false
     }
     drop_to(mut w, w.start)
@@ -2512,13 +2650,15 @@ fn shift(mut b: List[byte], n: int) {
 
 fn written(mut w: Writer, n: int) {
     w.taken += n
-    if w.taken == w.bytes.len {
+    if w.taken == w.size {
         (mut w.bytes).reset()
+        w.size = 0
         w.taken = 0
         w.start = 0
         w.last_kind = 0
     } else if w.taken > LARGEST {
         shift(mut w.bytes, w.taken)
+        w.size -= w.taken
         w.start -= w.taken
         w.taken = 0
     }
@@ -2557,7 +2697,8 @@ pub struct Client {
     broken: int,
 }
 
-/// An event. Compare `kind` with the constants, then read it with the function `as_` and its name.
+/// An event. Compare `kind` with the constants, then read it with the function `as_` and its name, which answers
+/// `other` for an event of another kind or a damaged one.
 pub struct Event {
     kind: int,
     object: int,
@@ -2603,12 +2744,12 @@ pub fn feed(mut c: Client, bytes: List[byte]) {
 
 /// The bytes to send now.
 pub fn output(c: Client) -> List[byte] {
-    c.out.bytes[c.out.taken..c.out.bytes.len]
+    c.out.bytes[c.out.taken..c.out.size]
 }
 
 /// How many bytes wait to be sent.
 pub fn waiting(c: Client) -> int {
-    c.out.bytes.len - c.out.taken
+    c.out.size - c.out.taken
 }
 
 /// Says that the first `n` bytes of `output` were sent.
@@ -2662,7 +2803,9 @@ fn is_ended(c: Client, id: int) -> bool {
 /// has ended.
 pub fn next(mut c: Client) -> Event {
     while c.broken == 0 {
-        let f = frame(c.inbox, c.start, c.sequence)
+        let have = c.inbox.len - c.start
+        let head = c.inbox[c.start..c.start + if have < 16 then have else 16]
+        let f = frame(head, have, c.sequence)
         if f.status == FRAME_BAD then return stop(mut c, FAULT_BAD_FRAME)
         if f.status == FRAME_SHORT {
             if c.start > 0 {
@@ -2672,7 +2815,7 @@ pub fn next(mut c: Client) -> Event {
             return event(NOTHING, 0, List[byte]())
         }
         let from = c.start
-        c.start = f.end
+        c.start += f.size
         c.sequence = (c.sequence + 1) % TWO_32
         if is_ended(c, f.object) { continue }
         let interface = c.interfaces[f.object] else 0
@@ -2681,9 +2824,8 @@ pub fn next(mut c: Client) -> Event {
         if kind == 0 || event_since(kind) > (c.agreed[interface_group(interface)] else 0) {
             return stop(mut c, FAULT_UNKNOWN_MESSAGE)
         }
-        var at = cursor(from, f.end)
-        check_event(kind, c.inbox, mut at)
-        finished(c.inbox, mut at)
+        var at = cursor(take copy c.inbox[from..c.start])
+        if check_event(kind, mut at) then finished(mut at)
         if at.fault != 0 then return stop(mut c, at.fault)
         for m in at.news {
             if m.id <= c.highest then return stop(mut c, FAULT_BAD_ID)
@@ -2695,7 +2837,7 @@ pub fn next(mut c: Client) -> Event {
             if r.id == 0 && r.optional { continue }
             if is_ended(c, r.id) {
                 if r.optional {
-                    for i in 0..4 { c.inbox[r.place + i] = 0 as byte }
+                    for i in 0..4 { at.bytes[r.place + i] = 0 as byte }
                 } else {
                     dropped = true
                 }
@@ -2709,11 +2851,11 @@ pub fn next(mut c: Client) -> Event {
         if event_enters(kind) { c.muted[f.object] = dropped }
         if dropped || (c.muted[f.object] else false) { continue }
         if kind == LINK_PING {
-            var token = cursor(from, f.end)
-            write_link_pong(mut c.out, 1, pull_u64(c.inbox, mut token))
+            at.at = 16
+            write_link_pong(mut c.out, 1, pull_u64(mut at))
             continue
         }
-        let e = event(kind, f.object, c.inbox[from..f.end])
+        let e = Event { kind: kind, object: f.object, bytes: copy at.bytes }
         if kind == LINK_GROUP {
             let g = as_link_group(e) else return stop(mut c, FAULT_BAD_VALUE)
             let known = known_group(g.name)

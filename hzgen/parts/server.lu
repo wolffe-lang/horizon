@@ -66,12 +66,12 @@ pub fn feed(mut s: Server, bytes: List[byte]) {
 
 /// The bytes to send now.
 pub fn output(s: Server) -> List[byte] {
-    s.out.bytes[s.out.taken..s.out.bytes.len]
+    s.out.bytes[s.out.taken..s.out.size]
 }
 
 /// How many bytes wait to be sent.
 pub fn waiting(s: Server) -> int {
-    s.out.bytes.len - s.out.taken
+    s.out.size - s.out.taken
 }
 
 /// Says that the first `n` bytes of `output` were sent.
@@ -131,7 +131,9 @@ fn refuse(mut s: Server, object: int, code: int) -> Request {
 /// The next request that passed every check; `More` when there is none; `Broken` once, when a rule was broken.
 pub fn next(mut s: Server) -> Request {
     while !s.stopped {
-        let f = frame(s.inbox, s.start, s.sequence)
+        let have = s.inbox.len - s.start
+        let head = s.inbox[s.start..s.start + if have < 16 then have else 16]
+        let f = frame(head, have, s.sequence)
         if f.status == FRAME_BAD then return refuse(mut s, f.object, FAULT_BAD_FRAME)
         if f.status == FRAME_SHORT {
             if s.start > 0 {
@@ -153,9 +155,9 @@ pub fn next(mut s: Server) -> Request {
         if kind == 0 || request_since(kind) > (s.agreed[interface_group(interface)] else 0) {
             return refuse(mut s, f.object, FAULT_UNKNOWN_MESSAGE)
         }
-        var c = cursor(s.start, f.end)
-        var request = read_request(kind, s.inbox, mut c, f.object)
-        finished(s.inbox, mut c)
+        var c = cursor(take copy s.inbox[s.start..s.start + f.size])
+        var request = read_request(kind, mut c, f.object)
+        finished(mut c)
         if c.fault != 0 then return refuse(mut s, f.object, c.fault)
         var highest = s.highest
         for m in c.news {
@@ -182,7 +184,7 @@ pub fn next(mut s: Server) -> Request {
                 if s.gone[r.id] else false {
                     // They crossed on the way: the reference becomes none, or the request nothing.
                     if r.optional {
-                        for i in 0..4 { s.inbox[r.place + i] = 0 as byte }
+                        for i in 0..4 { c.bytes[r.place + i] = 0 as byte }
                         again = true
                     } else {
                         ignored = true
@@ -191,8 +193,8 @@ pub fn next(mut s: Server) -> Request {
             }
         }
         if again {
-            var second = cursor(s.start, f.end)
-            request = read_request(kind, s.inbox, mut second, f.object)
+            var second = cursor(take copy c.bytes)
+            request = read_request(kind, mut second, f.object)
         }
         if !ignored {
             let state = s.states[f.object] else 0
@@ -214,8 +216,7 @@ pub fn next(mut s: Server) -> Request {
             s.objects += 1
         }
         s.highest = highest
-        let from = s.start
-        s.start = f.end
+        s.start += f.size
         s.sequence = (s.sequence + 1) % TWO_32
         if request_ends(kind) {
             // Ending works on an object that ignores everything else.
@@ -223,8 +224,8 @@ pub fn next(mut s: Server) -> Request {
         }
         if ignored { continue }
         if kind == LINK_SYNC {
-            var token = cursor(from, f.end)
-            let n = pull_u64(s.inbox, mut token)
+            c.at = 16
+            let n = pull_u64(mut c)
             send_link_synced(mut s, 1, n)
             continue
         }

@@ -360,13 +360,12 @@ pub fn program(b: model.Book, u: wire.Unit, parts: wire.Parts) -> List[byte] {
                         let a = if u.server then made.args[i].server else made.args[i].client
                         fields += ", {wire.member(m.args[i].name.text)}: {a}"
                     }
-                    text.line(mut t, "    let b{v} = unhex(\"{made.hex}\")")
-                    text.line(mut t, "    var c{v} = cursor(0, b{v}.len)")
+                    text.line(mut t, "    var c{v} = cursor(take unhex(\"{made.hex}\"))")
                     text.line(
                         mut t,
-                        "    let got{v} = {wire.read_call(n, m, "b{v}", "c{v}", "{made.object}")}",
+                        "    let got{v} = {wire.read_call(n, m, "c{v}", "{made.object}")}",
                     )
-                    text.line(mut t, "    finished(b{v}, mut c{v})")
+                    text.line(mut t, "    finished(mut c{v})")
                     text.line(mut t, "    let want{v} = {text.camel(n)} {{ {fields} }}")
                     text.line(
                         mut t,
