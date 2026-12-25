@@ -60,7 +60,7 @@ new, in one commit too. It is chosen only if the window and the item are there, 
 revision that has not been given yet chooses nothing.
 
 ## focus: when a crossed window gets the focus
-**This rule is proposed and not decided.** The table is here so that it can be tried.
+It holds where focus follows the pointer.
 
 `focused WINDOW` comes first. Then, with times in milliseconds: `over T WINDOW` (the pointer moves onto it; 0 is a panel or nothing), `move T` (it
 moves on the same one), `press T` and `key T`. `until T` ends the case. Answers: `focus T WINDOW` for each change.
