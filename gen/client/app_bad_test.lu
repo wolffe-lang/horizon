@@ -7,7 +7,7 @@ fn staged() -> Client {
     c.fresh = 100
     c.highest = 2147483748
     c.sequence = 9
-    for i in 1..=10 { c.agreed[interface_group(i)] = 65535 }
+    for i in 1..=15 { c.agreed[interface_group(i)] = 65535 }
     c
 }
 
@@ -524,28 +524,30 @@ fn again_surface_configure(e: Event) -> int {
 }
 
 fn bad_surface_configure(mut t: Tally) {
-    judge(mut t, "surface.configure whole", take stage_surface_configure(), "30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080", 0)
-    judge(mut t, "surface.configure size", take stage_surface_configure(), "00000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080", 1)
-    judge(mut t, "surface.configure size", take stage_surface_configure(), "08000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080", 1)
-    judge(mut t, "surface.configure size", take stage_surface_configure(), "11000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080", 1)
-    judge(mut t, "surface.configure size", take stage_surface_configure(), "08000100 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080", 1)
-    judge(mut t, "surface.configure short", take stage_surface_configure(), "28000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000", 1)
-    judge(mut t, "surface.configure long", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 00000000 00000000", 1)
-    judge(mut t, "surface.configure zero", take stage_surface_configure(), "30000000 05000000 01000001 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080", 1)
-    judge(mut t, "surface.configure descriptors", take stage_surface_configure(), "30000000 05000000 01000100 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080", 1)
-    judge(mut t, "surface.configure sequence", take stage_surface_configure(), "30000000 05000000 01000000 08000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080", 1)
-    judge(mut t, "surface.configure sequence", take stage_surface_configure(), "30000000 05000000 01000000 0A000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080", 1)
-    judge(mut t, "surface.configure object", take stage_surface_configure(), "30000000 C0C62D00 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080", 3)
-    judge(mut t, "surface.configure number", take stage_surface_configure(), "30000000 05000000 60EA0000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080", 6)
-    judge(mut t, "surface.configure above", take stage_surface_configure(), "30000000 05000000 01000000 09000000 0710A5D4 E8000000 01400000 55150000 56010000 56010000 55010000 06000080", 2)
-    judge(mut t, "surface.configure above", take stage_surface_configure(), "30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 01400000 56010000 56010000 55010000 06000080", 2)
-    judge(mut t, "surface.configure below", take stage_surface_configure(), "30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 00000000 56010000 55010000 06000080", 2)
-    judge(mut t, "surface.configure above", take stage_surface_configure(), "30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 01040000 56010000 55010000 06000080", 2)
-    judge(mut t, "surface.configure below", take stage_surface_configure(), "30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 00000000 55010000 06000080", 2)
-    judge(mut t, "surface.configure above", take stage_surface_configure(), "30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 01040000 55010000 06000080", 2)
-    judge(mut t, "surface.configure flag", take stage_surface_configure(), "30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55030000 06000080", 2)
-    judge(mut t, "surface.configure ref", take stage_surface_configure(), "30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 C0C62D80", 3)
-    judge(mut t, "surface.configure ref", take stage_surface_configure(), "30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 01000000", 5)
+    judge(mut t, "surface.configure whole", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 0)
+    judge(mut t, "surface.configure size", take stage_surface_configure(), "00000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
+    judge(mut t, "surface.configure size", take stage_surface_configure(), "08000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
+    judge(mut t, "surface.configure size", take stage_surface_configure(), "11000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
+    judge(mut t, "surface.configure size", take stage_surface_configure(), "08000100 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
+    judge(mut t, "surface.configure short", take stage_surface_configure(), "30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080", 1)
+    judge(mut t, "surface.configure long", take stage_surface_configure(), "40000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000 00000000 00000000", 1)
+    judge(mut t, "surface.configure zero", take stage_surface_configure(), "38000000 05000000 01000001 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
+    judge(mut t, "surface.configure descriptors", take stage_surface_configure(), "38000000 05000000 01000100 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
+    judge(mut t, "surface.configure sequence", take stage_surface_configure(), "38000000 05000000 01000000 08000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
+    judge(mut t, "surface.configure sequence", take stage_surface_configure(), "38000000 05000000 01000000 0A000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
+    judge(mut t, "surface.configure object", take stage_surface_configure(), "38000000 C0C62D00 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 3)
+    judge(mut t, "surface.configure number", take stage_surface_configure(), "38000000 05000000 60EA0000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 6)
+    judge(mut t, "surface.configure above", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 01400000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 2)
+    judge(mut t, "surface.configure above", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 01400000 56010000 56010000 55010000 06000080 55010000 55010000", 2)
+    judge(mut t, "surface.configure below", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 00000000 56010000 55010000 06000080 55010000 55010000", 2)
+    judge(mut t, "surface.configure above", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 01040000 56010000 55010000 06000080 55010000 55010000", 2)
+    judge(mut t, "surface.configure below", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 00000000 55010000 06000080 55010000 55010000", 2)
+    judge(mut t, "surface.configure above", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 01040000 55010000 06000080 55010000 55010000", 2)
+    judge(mut t, "surface.configure flag", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55030000 06000080 55010000 55010000", 2)
+    judge(mut t, "surface.configure ref", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 C0C62D80 55010000 55010000", 3)
+    judge(mut t, "surface.configure ref", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 01000000 55010000 55010000", 5)
+    judge(mut t, "surface.configure above", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 01040000 55010000", 2)
+    judge(mut t, "surface.configure above", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 01040000", 2)
 }
 
 fn stage_surface_frame() -> Client {
@@ -601,6 +603,70 @@ fn bad_window_close_wanted(mut t: Tally) {
     judge(mut t, "window.close_wanted sequence", take stage_window_close_wanted(), "10000000 05000000 01000000 0A000000", 1)
     judge(mut t, "window.close_wanted object", take stage_window_close_wanted(), "10000000 C0C62D00 01000000 09000000", 3)
     judge(mut t, "window.close_wanted number", take stage_window_close_wanted(), "10000000 05000000 60EA0000 09000000", 6)
+}
+
+fn stage_popup_placed() -> Client {
+    var c = staged()
+    c.interfaces[5] = POPUP
+    c
+}
+
+fn again_popup_placed(e: Event) -> int {
+    var c = cursor(take copy e.bytes)
+    let _ = read_popup_placed(mut c, 0)
+    finished(mut c)
+    c.fault
+}
+
+fn bad_popup_placed(mut t: Tally) {
+    judge(mut t, "popup.placed whole", take stage_popup_placed(), "20000000 05000000 01000000 09000000 AAAAFFFF AAAAFFFF 03000000 00000000", 0)
+    judge(mut t, "popup.placed size", take stage_popup_placed(), "00000000 05000000 01000000 09000000 AAAAFFFF AAAAFFFF 03000000 00000000", 1)
+    judge(mut t, "popup.placed size", take stage_popup_placed(), "08000000 05000000 01000000 09000000 AAAAFFFF AAAAFFFF 03000000 00000000", 1)
+    judge(mut t, "popup.placed size", take stage_popup_placed(), "11000000 05000000 01000000 09000000 AAAAFFFF AAAAFFFF 03000000 00000000", 1)
+    judge(mut t, "popup.placed size", take stage_popup_placed(), "08000100 05000000 01000000 09000000 AAAAFFFF AAAAFFFF 03000000 00000000", 1)
+    judge(mut t, "popup.placed short", take stage_popup_placed(), "18000000 05000000 01000000 09000000 AAAAFFFF AAAAFFFF", 1)
+    judge(mut t, "popup.placed long", take stage_popup_placed(), "28000000 05000000 01000000 09000000 AAAAFFFF AAAAFFFF 03000000 00000000*3", 1)
+    judge(mut t, "popup.placed zero", take stage_popup_placed(), "20000000 05000000 01000001 09000000 AAAAFFFF AAAAFFFF 03000000 00000000", 1)
+    judge(mut t, "popup.placed descriptors", take stage_popup_placed(), "20000000 05000000 01000100 09000000 AAAAFFFF AAAAFFFF 03000000 00000000", 1)
+    judge(mut t, "popup.placed sequence", take stage_popup_placed(), "20000000 05000000 01000000 08000000 AAAAFFFF AAAAFFFF 03000000 00000000", 1)
+    judge(mut t, "popup.placed sequence", take stage_popup_placed(), "20000000 05000000 01000000 0A000000 AAAAFFFF AAAAFFFF 03000000 00000000", 1)
+    judge(mut t, "popup.placed object", take stage_popup_placed(), "20000000 C0C62D00 01000000 09000000 AAAAFFFF AAAAFFFF 03000000 00000000", 3)
+    judge(mut t, "popup.placed number", take stage_popup_placed(), "20000000 05000000 60EA0000 09000000 AAAAFFFF AAAAFFFF 03000000 00000000", 6)
+    judge(mut t, "popup.placed below", take stage_popup_placed(), "20000000 05000000 01000000 09000000 FFFFFEFF AAAAFFFF 03000000 00000000", 2)
+    judge(mut t, "popup.placed above", take stage_popup_placed(), "20000000 05000000 01000000 09000000 01000100 AAAAFFFF 03000000 00000000", 2)
+    judge(mut t, "popup.placed below", take stage_popup_placed(), "20000000 05000000 01000000 09000000 AAAAFFFF FFFFFEFF 03000000 00000000", 2)
+    judge(mut t, "popup.placed above", take stage_popup_placed(), "20000000 05000000 01000000 09000000 AAAAFFFF 01000100 03000000 00000000", 2)
+    judge(mut t, "popup.placed enum", take stage_popup_placed(), "20000000 05000000 01000000 09000000 AAAAFFFF AAAAFFFF 04000000 00000000", 2)
+    judge(mut t, "popup.placed padding", take stage_popup_placed(), "20000000 05000000 01000000 09000000 AAAAFFFF AAAAFFFF 03000000 01000000", 1)
+    judge(mut t, "popup.placed padding", take stage_popup_placed(), "20000000 05000000 01000000 09000000 AAAAFFFF AAAAFFFF 03000000 00010000", 1)
+    judge(mut t, "popup.placed padding", take stage_popup_placed(), "20000000 05000000 01000000 09000000 AAAAFFFF AAAAFFFF 03000000 00000100", 1)
+    judge(mut t, "popup.placed padding", take stage_popup_placed(), "20000000 05000000 01000000 09000000 AAAAFFFF AAAAFFFF 03000000 00000001", 1)
+}
+
+fn stage_popup_dismissed() -> Client {
+    var c = staged()
+    c.interfaces[5] = POPUP
+    c
+}
+
+fn again_popup_dismissed(e: Event) -> int {
+    let _ = e
+    0
+}
+
+fn bad_popup_dismissed(mut t: Tally) {
+    judge(mut t, "popup.dismissed whole", take stage_popup_dismissed(), "10000000 05000000 02000000 09000000", 0)
+    judge(mut t, "popup.dismissed size", take stage_popup_dismissed(), "00000000 05000000 02000000 09000000", 1)
+    judge(mut t, "popup.dismissed size", take stage_popup_dismissed(), "08000000 05000000 02000000 09000000", 1)
+    judge(mut t, "popup.dismissed size", take stage_popup_dismissed(), "11000000 05000000 02000000 09000000", 1)
+    judge(mut t, "popup.dismissed size", take stage_popup_dismissed(), "08000100 05000000 02000000 09000000", 1)
+    judge(mut t, "popup.dismissed long", take stage_popup_dismissed(), "18000000 05000000 02000000 09000000 00000000 00000000", 1)
+    judge(mut t, "popup.dismissed zero", take stage_popup_dismissed(), "10000000 05000000 02000001 09000000", 1)
+    judge(mut t, "popup.dismissed descriptors", take stage_popup_dismissed(), "10000000 05000000 02000100 09000000", 1)
+    judge(mut t, "popup.dismissed sequence", take stage_popup_dismissed(), "10000000 05000000 02000000 08000000", 1)
+    judge(mut t, "popup.dismissed sequence", take stage_popup_dismissed(), "10000000 05000000 02000000 0A000000", 1)
+    judge(mut t, "popup.dismissed object", take stage_popup_dismissed(), "10000000 C0C62D00 02000000 09000000", 3)
+    judge(mut t, "popup.dismissed number", take stage_popup_dismissed(), "10000000 05000000 60EA0000 09000000", 6)
 }
 
 fn stage_seat_gone() -> Client {
@@ -1111,6 +1177,139 @@ fn bad_keyboard_modifiers(mut t: Tally) {
     judge(mut t, "keyboard.modifiers padding", take stage_keyboard_modifiers(), "18000000 05000080 05000000 09000000 55000000 00000001", 1)
 }
 
+fn stage_menu_chosen() -> Client {
+    var c = staged()
+    c.interfaces[5] = MENU
+    c
+}
+
+fn again_menu_chosen(e: Event) -> int {
+    var c = cursor(take copy e.bytes)
+    let _ = read_menu_chosen(mut c, 0)
+    finished(mut c)
+    c.fault
+}
+
+fn bad_menu_chosen(mut t: Tally) {
+    judge(mut t, "menu.chosen whole", take stage_menu_chosen(), "20000000 05000000 01000000 09000000 07000000 00000000 0710A5D4 E8000000", 0)
+    judge(mut t, "menu.chosen size", take stage_menu_chosen(), "00000000 05000000 01000000 09000000 07000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "menu.chosen size", take stage_menu_chosen(), "08000000 05000000 01000000 09000000 07000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "menu.chosen size", take stage_menu_chosen(), "11000000 05000000 01000000 09000000 07000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "menu.chosen size", take stage_menu_chosen(), "08000100 05000000 01000000 09000000 07000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "menu.chosen short", take stage_menu_chosen(), "18000000 05000000 01000000 09000000 07000000 00000000", 1)
+    judge(mut t, "menu.chosen long", take stage_menu_chosen(), "28000000 05000000 01000000 09000000 07000000 00000000 0710A5D4 E8000000 00000000 00000000", 1)
+    judge(mut t, "menu.chosen zero", take stage_menu_chosen(), "20000000 05000000 01000001 09000000 07000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "menu.chosen descriptors", take stage_menu_chosen(), "20000000 05000000 01000100 09000000 07000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "menu.chosen sequence", take stage_menu_chosen(), "20000000 05000000 01000000 08000000 07000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "menu.chosen sequence", take stage_menu_chosen(), "20000000 05000000 01000000 0A000000 07000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "menu.chosen object", take stage_menu_chosen(), "20000000 C0C62D00 01000000 09000000 07000000 00000000 0710A5D4 E8000000", 3)
+    judge(mut t, "menu.chosen number", take stage_menu_chosen(), "20000000 05000000 60EA0000 09000000 07000000 00000000 0710A5D4 E8000000", 6)
+    judge(mut t, "menu.chosen padding", take stage_menu_chosen(), "20000000 05000000 01000000 09000000 07000000 01000000 0710A5D4 E8000000", 1)
+    judge(mut t, "menu.chosen padding", take stage_menu_chosen(), "20000000 05000000 01000000 09000000 07000000 00010000 0710A5D4 E8000000", 1)
+    judge(mut t, "menu.chosen padding", take stage_menu_chosen(), "20000000 05000000 01000000 09000000 07000000 00000100 0710A5D4 E8000000", 1)
+    judge(mut t, "menu.chosen padding", take stage_menu_chosen(), "20000000 05000000 01000000 09000000 07000000 00000001 0710A5D4 E8000000", 1)
+}
+
+fn stage_menu_opening() -> Client {
+    var c = staged()
+    c.interfaces[5] = MENU
+    c
+}
+
+fn again_menu_opening(e: Event) -> int {
+    var c = cursor(take copy e.bytes)
+    let _ = read_menu_opening(mut c, 0)
+    finished(mut c)
+    c.fault
+}
+
+fn bad_menu_opening(mut t: Tally) {
+    judge(mut t, "menu.opening whole", take stage_menu_opening(), "18000000 05000000 02000000 09000000 07000000 00000000", 0)
+    judge(mut t, "menu.opening size", take stage_menu_opening(), "00000000 05000000 02000000 09000000 07000000 00000000", 1)
+    judge(mut t, "menu.opening size", take stage_menu_opening(), "08000000 05000000 02000000 09000000 07000000 00000000", 1)
+    judge(mut t, "menu.opening size", take stage_menu_opening(), "11000000 05000000 02000000 09000000 07000000 00000000", 1)
+    judge(mut t, "menu.opening size", take stage_menu_opening(), "08000100 05000000 02000000 09000000 07000000 00000000", 1)
+    judge(mut t, "menu.opening short", take stage_menu_opening(), "10000000 05000000 02000000 09000000", 1)
+    judge(mut t, "menu.opening long", take stage_menu_opening(), "20000000 05000000 02000000 09000000 07000000 00000000*3", 1)
+    judge(mut t, "menu.opening zero", take stage_menu_opening(), "18000000 05000000 02000001 09000000 07000000 00000000", 1)
+    judge(mut t, "menu.opening descriptors", take stage_menu_opening(), "18000000 05000000 02000100 09000000 07000000 00000000", 1)
+    judge(mut t, "menu.opening sequence", take stage_menu_opening(), "18000000 05000000 02000000 08000000 07000000 00000000", 1)
+    judge(mut t, "menu.opening sequence", take stage_menu_opening(), "18000000 05000000 02000000 0A000000 07000000 00000000", 1)
+    judge(mut t, "menu.opening object", take stage_menu_opening(), "18000000 C0C62D00 02000000 09000000 07000000 00000000", 3)
+    judge(mut t, "menu.opening number", take stage_menu_opening(), "18000000 05000000 60EA0000 09000000 07000000 00000000", 6)
+    judge(mut t, "menu.opening padding", take stage_menu_opening(), "18000000 05000000 02000000 09000000 07000000 01000000", 1)
+    judge(mut t, "menu.opening padding", take stage_menu_opening(), "18000000 05000000 02000000 09000000 07000000 00010000", 1)
+    judge(mut t, "menu.opening padding", take stage_menu_opening(), "18000000 05000000 02000000 09000000 07000000 00000100", 1)
+    judge(mut t, "menu.opening padding", take stage_menu_opening(), "18000000 05000000 02000000 09000000 07000000 00000001", 1)
+}
+
+fn stage_notice_acted() -> Client {
+    var c = staged()
+    c.interfaces[5] = NOTICE
+    c
+}
+
+fn again_notice_acted(e: Event) -> int {
+    var c = cursor(take copy e.bytes)
+    let _ = read_notice_acted(mut c, 0)
+    finished(mut c)
+    c.fault
+}
+
+fn bad_notice_acted(mut t: Tally) {
+    judge(mut t, "notice.acted whole", take stage_notice_acted(), "18000000 05000000 01000000 09000000 07000000 00000000", 0)
+    judge(mut t, "notice.acted size", take stage_notice_acted(), "00000000 05000000 01000000 09000000 07000000 00000000", 1)
+    judge(mut t, "notice.acted size", take stage_notice_acted(), "08000000 05000000 01000000 09000000 07000000 00000000", 1)
+    judge(mut t, "notice.acted size", take stage_notice_acted(), "11000000 05000000 01000000 09000000 07000000 00000000", 1)
+    judge(mut t, "notice.acted size", take stage_notice_acted(), "08000100 05000000 01000000 09000000 07000000 00000000", 1)
+    judge(mut t, "notice.acted short", take stage_notice_acted(), "10000000 05000000 01000000 09000000", 1)
+    judge(mut t, "notice.acted long", take stage_notice_acted(), "20000000 05000000 01000000 09000000 07000000 00000000*3", 1)
+    judge(mut t, "notice.acted zero", take stage_notice_acted(), "18000000 05000000 01000001 09000000 07000000 00000000", 1)
+    judge(mut t, "notice.acted descriptors", take stage_notice_acted(), "18000000 05000000 01000100 09000000 07000000 00000000", 1)
+    judge(mut t, "notice.acted sequence", take stage_notice_acted(), "18000000 05000000 01000000 08000000 07000000 00000000", 1)
+    judge(mut t, "notice.acted sequence", take stage_notice_acted(), "18000000 05000000 01000000 0A000000 07000000 00000000", 1)
+    judge(mut t, "notice.acted object", take stage_notice_acted(), "18000000 C0C62D00 01000000 09000000 07000000 00000000", 3)
+    judge(mut t, "notice.acted number", take stage_notice_acted(), "18000000 05000000 60EA0000 09000000 07000000 00000000", 6)
+    judge(mut t, "notice.acted padding", take stage_notice_acted(), "18000000 05000000 01000000 09000000 07000000 01000000", 1)
+    judge(mut t, "notice.acted padding", take stage_notice_acted(), "18000000 05000000 01000000 09000000 07000000 00010000", 1)
+    judge(mut t, "notice.acted padding", take stage_notice_acted(), "18000000 05000000 01000000 09000000 07000000 00000100", 1)
+    judge(mut t, "notice.acted padding", take stage_notice_acted(), "18000000 05000000 01000000 09000000 07000000 00000001", 1)
+}
+
+fn stage_notice_closed() -> Client {
+    var c = staged()
+    c.interfaces[5] = NOTICE
+    c
+}
+
+fn again_notice_closed(e: Event) -> int {
+    var c = cursor(take copy e.bytes)
+    let _ = read_notice_closed(mut c, 0)
+    finished(mut c)
+    c.fault
+}
+
+fn bad_notice_closed(mut t: Tally) {
+    judge(mut t, "notice.closed whole", take stage_notice_closed(), "18000000 05000000 02000000 09000000 01000000 00000000", 0)
+    judge(mut t, "notice.closed size", take stage_notice_closed(), "00000000 05000000 02000000 09000000 01000000 00000000", 1)
+    judge(mut t, "notice.closed size", take stage_notice_closed(), "08000000 05000000 02000000 09000000 01000000 00000000", 1)
+    judge(mut t, "notice.closed size", take stage_notice_closed(), "11000000 05000000 02000000 09000000 01000000 00000000", 1)
+    judge(mut t, "notice.closed size", take stage_notice_closed(), "08000100 05000000 02000000 09000000 01000000 00000000", 1)
+    judge(mut t, "notice.closed short", take stage_notice_closed(), "10000000 05000000 02000000 09000000", 1)
+    judge(mut t, "notice.closed long", take stage_notice_closed(), "20000000 05000000 02000000 09000000 01000000 00000000*3", 1)
+    judge(mut t, "notice.closed zero", take stage_notice_closed(), "18000000 05000000 02000001 09000000 01000000 00000000", 1)
+    judge(mut t, "notice.closed descriptors", take stage_notice_closed(), "18000000 05000000 02000100 09000000 01000000 00000000", 1)
+    judge(mut t, "notice.closed sequence", take stage_notice_closed(), "18000000 05000000 02000000 08000000 01000000 00000000", 1)
+    judge(mut t, "notice.closed sequence", take stage_notice_closed(), "18000000 05000000 02000000 0A000000 01000000 00000000", 1)
+    judge(mut t, "notice.closed object", take stage_notice_closed(), "18000000 C0C62D00 02000000 09000000 01000000 00000000", 3)
+    judge(mut t, "notice.closed number", take stage_notice_closed(), "18000000 05000000 60EA0000 09000000 01000000 00000000", 6)
+    judge(mut t, "notice.closed enum", take stage_notice_closed(), "18000000 05000000 02000000 09000000 02000000 00000000", 2)
+    judge(mut t, "notice.closed padding", take stage_notice_closed(), "18000000 05000000 02000000 09000000 01000000 01000000", 1)
+    judge(mut t, "notice.closed padding", take stage_notice_closed(), "18000000 05000000 02000000 09000000 01000000 00010000", 1)
+    judge(mut t, "notice.closed padding", take stage_notice_closed(), "18000000 05000000 02000000 09000000 01000000 00000100", 1)
+    judge(mut t, "notice.closed padding", take stage_notice_closed(), "18000000 05000000 02000000 09000000 01000000 00000001", 1)
+}
+
 /// Reads an event that `next` gave, and says what was wrong with it.
 fn again(e: Event) -> int {
     if e.kind == LINK_GROUP then return again_link_group(e)
@@ -1131,6 +1330,8 @@ fn again(e: Event) -> int {
     if e.kind == SURFACE_CONFIGURE then return again_surface_configure(e)
     if e.kind == SURFACE_FRAME then return again_surface_frame(e)
     if e.kind == WINDOW_CLOSE_WANTED then return again_window_close_wanted(e)
+    if e.kind == POPUP_PLACED then return again_popup_placed(e)
+    if e.kind == POPUP_DISMISSED then return again_popup_dismissed(e)
     if e.kind == SEAT_GONE then return again_seat_gone(e)
     if e.kind == SEAT_POINTER then return again_seat_pointer(e)
     if e.kind == SEAT_KEYBOARD then return again_seat_keyboard(e)
@@ -1146,6 +1347,10 @@ fn again(e: Event) -> int {
     if e.kind == KEYBOARD_KEY then return again_keyboard_key(e)
     if e.kind == KEYBOARD_TEXT then return again_keyboard_text(e)
     if e.kind == KEYBOARD_MODIFIERS then return again_keyboard_modifiers(e)
+    if e.kind == MENU_CHOSEN then return again_menu_chosen(e)
+    if e.kind == MENU_OPENING then return again_menu_opening(e)
+    if e.kind == NOTICE_ACTED then return again_notice_acted(e)
+    if e.kind == NOTICE_CLOSED then return again_notice_closed(e)
     0
 }
 
@@ -1167,9 +1372,11 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("20000000 05000000 01000000 09000000 00000000 07000000 436166C3 A92F3100"))
     (mut out).push(unhex("18000000 05000000 02000000 09000000 01000000 00000000"))
     (mut out).push(unhex("10000000 05000000 01000000 09000000"))
-    (mut out).push(unhex("30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080"))
+    (mut out).push(unhex("38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000"))
     (mut out).push(unhex("20000000 05000000 02000000 09000000 0710A5D4 E8000000 0710A5D4 E8000000"))
     (mut out).push(unhex("10000000 05000000 01000000 09000000"))
+    (mut out).push(unhex("20000000 05000000 01000000 09000000 AAAAFFFF AAAAFFFF 03000000 00000000"))
+    (mut out).push(unhex("10000000 05000000 02000000 09000000"))
     (mut out).push(unhex("10000000 05000080 00000000 09000000"))
     (mut out).push(unhex("18000000 05000080 01000000 09000000 65000080 00000000"))
     (mut out).push(unhex("18000000 05000080 02000000 09000000 65000080 00000000"))
@@ -1185,6 +1392,10 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("38000000 05000080 03000000 09000000 0710A5D4 E8000000 0710A5D4 E8000000 07000000*3 02000000 55000000 00000000"))
     (mut out).push(unhex("28000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000"))
     (mut out).push(unhex("18000000 05000080 05000000 09000000 55000000 00000000"))
+    (mut out).push(unhex("20000000 05000000 01000000 09000000 07000000 00000000 0710A5D4 E8000000"))
+    (mut out).push(unhex("18000000 05000000 02000000 09000000 07000000 00000000"))
+    (mut out).push(unhex("18000000 05000000 01000000 09000000 07000000 00000000"))
+    (mut out).push(unhex("18000000 05000000 02000000 09000000 01000000 00000000"))
     out
 }
 
@@ -1209,21 +1420,27 @@ fn stage(i: int) -> Client {
         15 => stage_surface_configure(),
         16 => stage_surface_frame(),
         17 => stage_window_close_wanted(),
-        18 => stage_seat_gone(),
-        19 => stage_seat_pointer(),
-        20 => stage_seat_keyboard(),
-        21 => stage_pointer_gone(),
-        22 => stage_pointer_enter(),
-        23 => stage_pointer_leave(),
-        24 => stage_pointer_motion(),
-        25 => stage_pointer_button(),
-        26 => stage_pointer_scroll(),
-        27 => stage_keyboard_gone(),
-        28 => stage_keyboard_enter(),
-        29 => stage_keyboard_leave(),
-        30 => stage_keyboard_key(),
-        31 => stage_keyboard_text(),
-        32 => stage_keyboard_modifiers(),
+        18 => stage_popup_placed(),
+        19 => stage_popup_dismissed(),
+        20 => stage_seat_gone(),
+        21 => stage_seat_pointer(),
+        22 => stage_seat_keyboard(),
+        23 => stage_pointer_gone(),
+        24 => stage_pointer_enter(),
+        25 => stage_pointer_leave(),
+        26 => stage_pointer_motion(),
+        27 => stage_pointer_button(),
+        28 => stage_pointer_scroll(),
+        29 => stage_keyboard_gone(),
+        30 => stage_keyboard_enter(),
+        31 => stage_keyboard_leave(),
+        32 => stage_keyboard_key(),
+        33 => stage_keyboard_text(),
+        34 => stage_keyboard_modifiers(),
+        35 => stage_menu_chosen(),
+        36 => stage_menu_opening(),
+        37 => stage_notice_acted(),
+        38 => stage_notice_closed(),
         _ => staged(),
     }
 }
@@ -1247,6 +1464,8 @@ fn all_bad(mut t: Tally) {
     bad_surface_configure(mut t)
     bad_surface_frame(mut t)
     bad_window_close_wanted(mut t)
+    bad_popup_placed(mut t)
+    bad_popup_dismissed(mut t)
     bad_seat_gone(mut t)
     bad_seat_pointer(mut t)
     bad_seat_keyboard(mut t)
@@ -1262,6 +1481,10 @@ fn all_bad(mut t: Tally) {
     bad_keyboard_key(mut t)
     bad_keyboard_text(mut t)
     bad_keyboard_modifiers(mut t)
+    bad_menu_chosen(mut t)
+    bad_menu_opening(mut t)
+    bad_notice_acted(mut t)
+    bad_notice_closed(mut t)
 }
 
 /// What became of the bytes that were fed: the fault, 0 for a message that was taken, or -1 if it waits for more.

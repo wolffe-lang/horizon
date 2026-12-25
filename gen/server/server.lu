@@ -62,41 +62,47 @@ pub const DESK_MAKE_POOL: int = 13
 /// The request desk.make_window.
 pub const DESK_MAKE_WINDOW: int = 14
 
+/// The request desk.make_popup.
+pub const DESK_MAKE_POPUP: int = 15
+
 /// The event desk.output.
-pub const DESK_OUTPUT: int = 15
+pub const DESK_OUTPUT: int = 16
 
 /// The event desk.seat.
-pub const DESK_SEAT: int = 16
+pub const DESK_SEAT: int = 17
 
 /// The event desk.limits.
-pub const DESK_LIMITS: int = 17
+pub const DESK_LIMITS: int = 18
+
+/// The parent is not shown, or is not the topmost popup.
+pub const DESK_FAULT_BAD_PARENT: int = 100
 
 /// The interface output: One monitor.
 pub const OUTPUT: int = 3
 
 /// The event output.gone.
-pub const OUTPUT_GONE: int = 18
+pub const OUTPUT_GONE: int = 19
 
 /// The event output.info.
-pub const OUTPUT_INFO: int = 19
+pub const OUTPUT_INFO: int = 20
 
 /// The interface pool: A block of shared memory.
 pub const POOL: int = 4
 
 /// The request pool.end.
-pub const POOL_END: int = 20
+pub const POOL_END: int = 21
 
 /// The request pool.opened.
-pub const POOL_OPENED: int = 21
+pub const POOL_OPENED: int = 22
 
 /// The request pool.make_buffer.
-pub const POOL_MAKE_BUFFER: int = 22
+pub const POOL_MAKE_BUFFER: int = 23
 
 /// The event pool.ready.
-pub const POOL_READY: int = 23
+pub const POOL_READY: int = 24
 
 /// The event pool.refused.
-pub const POOL_REFUSED: int = 24
+pub const POOL_REFUSED: int = 25
 
 /// A state of pool.
 pub const POOL_STATE_ASKED: int = 0
@@ -120,43 +126,43 @@ pub const POOL_FAULT_SHRUNK: int = 101
 pub const BUFFER: int = 5
 
 /// The request buffer.end.
-pub const BUFFER_END: int = 25
+pub const BUFFER_END: int = 26
 
 /// The event buffer.release.
-pub const BUFFER_RELEASE: int = 26
+pub const BUFFER_RELEASE: int = 27
 
 /// The interface surface: A rectangle of pixels.
 pub const SURFACE: int = 6
 
 /// The request surface.end.
-pub const SURFACE_END: int = 27
+pub const SURFACE_END: int = 28
 
 /// The request surface.attach.
-pub const SURFACE_ATTACH: int = 28
+pub const SURFACE_ATTACH: int = 29
 
 /// The request surface.damage.
-pub const SURFACE_DAMAGE: int = 29
+pub const SURFACE_DAMAGE: int = 30
 
 /// The request surface.opaque.
-pub const SURFACE_OPAQUE: int = 30
+pub const SURFACE_OPAQUE: int = 31
 
 /// The request surface.input.
-pub const SURFACE_INPUT: int = 31
+pub const SURFACE_INPUT: int = 32
 
 /// The request surface.accept.
-pub const SURFACE_ACCEPT: int = 32
+pub const SURFACE_ACCEPT: int = 33
 
 /// The request surface.want_frame.
-pub const SURFACE_WANT_FRAME: int = 33
+pub const SURFACE_WANT_FRAME: int = 34
 
 /// The request surface.commit.
-pub const SURFACE_COMMIT: int = 34
+pub const SURFACE_COMMIT: int = 35
 
 /// The event surface.configure.
-pub const SURFACE_CONFIGURE: int = 35
+pub const SURFACE_CONFIGURE: int = 36
 
 /// The event surface.frame.
-pub const SURFACE_FRAME: int = 36
+pub const SURFACE_FRAME: int = 37
 
 /// A state of surface.
 pub const SURFACE_STATE_BARE: int = 0
@@ -189,34 +195,34 @@ pub const SURFACE_FAULT_TOO_MUCH: int = 103
 pub const WINDOW: int = 7
 
 /// The request window.end.
-pub const WINDOW_END: int = 37
+pub const WINDOW_END: int = 38
 
 /// The request window.title.
-pub const WINDOW_TITLE: int = 38
+pub const WINDOW_TITLE: int = 39
 
 /// The request window.app_id.
-pub const WINDOW_APP_ID: int = 39
+pub const WINDOW_APP_ID: int = 40
 
 /// The request window.limits.
-pub const WINDOW_LIMITS: int = 40
+pub const WINDOW_LIMITS: int = 41
 
 /// The request window.parent.
-pub const WINDOW_PARENT: int = 41
+pub const WINDOW_PARENT: int = 42
 
 /// The request window.background.
-pub const WINDOW_BACKGROUND: int = 42
+pub const WINDOW_BACKGROUND: int = 43
 
 /// The request window.open.
-pub const WINDOW_OPEN: int = 43
+pub const WINDOW_OPEN: int = 44
 
 /// The request window.ask_state.
-pub const WINDOW_ASK_STATE: int = 44
+pub const WINDOW_ASK_STATE: int = 45
 
 /// The request window.ask_attention.
-pub const WINDOW_ASK_ATTENTION: int = 45
+pub const WINDOW_ASK_ATTENTION: int = 46
 
 /// The event window.close_wanted.
-pub const WINDOW_CLOSE_WANTED: int = 46
+pub const WINDOW_CLOSE_WANTED: int = 47
 
 /// A state of window.
 pub const WINDOW_STATE_FRESH: int = 0
@@ -227,62 +233,377 @@ pub const WINDOW_STATE_OPENED: int = 1
 /// A minimum exceeds its maximum.
 pub const WINDOW_FAULT_BAD_LIMITS: int = 100
 
+/// The interface popup: A menu, list or hint attached to a parent surface.
+pub const POPUP: int = 8
+
+/// The request popup.end.
+pub const POPUP_END: int = 48
+
+/// The request popup.place.
+pub const POPUP_PLACE: int = 49
+
+/// The event popup.placed.
+pub const POPUP_PLACED: int = 50
+
+/// The event popup.dismissed.
+pub const POPUP_DISMISSED: int = 51
+
+/// A state of popup.
+pub const POPUP_STATE_LIVE: int = 0
+
+/// A state of popup.
+pub const POPUP_STATE_DISMISSED: int = 1
+
+/// A popup of this popup still exists.
+pub const POPUP_FAULT_NOT_TOPMOST: int = 100
+
 /// The interface seat: The user's input devices.
-pub const SEAT: int = 8
+pub const SEAT: int = 9
 
 /// The event seat.gone.
-pub const SEAT_GONE: int = 47
+pub const SEAT_GONE: int = 52
 
 /// The event seat.pointer.
-pub const SEAT_POINTER: int = 48
+pub const SEAT_POINTER: int = 53
 
 /// The event seat.keyboard.
-pub const SEAT_KEYBOARD: int = 49
+pub const SEAT_KEYBOARD: int = 54
 
 /// The interface pointer: All mice together.
-pub const POINTER: int = 9
+pub const POINTER: int = 10
 
 /// The event pointer.gone.
-pub const POINTER_GONE: int = 50
+pub const POINTER_GONE: int = 55
 
 /// The request pointer.cursor_shape.
-pub const POINTER_CURSOR_SHAPE: int = 51
+pub const POINTER_CURSOR_SHAPE: int = 56
+
+/// The request pointer.cursor_image.
+pub const POINTER_CURSOR_IMAGE: int = 57
 
 /// The event pointer.enter.
-pub const POINTER_ENTER: int = 52
+pub const POINTER_ENTER: int = 58
 
 /// The event pointer.leave.
-pub const POINTER_LEAVE: int = 53
+pub const POINTER_LEAVE: int = 59
 
 /// The event pointer.motion.
-pub const POINTER_MOTION: int = 54
+pub const POINTER_MOTION: int = 60
 
 /// The event pointer.button.
-pub const POINTER_BUTTON: int = 55
+pub const POINTER_BUTTON: int = 61
 
 /// The event pointer.scroll.
-pub const POINTER_SCROLL: int = 56
+pub const POINTER_SCROLL: int = 62
+
+/// The image is too large, or the hot spot is outside it.
+pub const POINTER_FAULT_BAD_CURSOR: int = 100
 
 /// The interface keyboard: All keyboards together.
-pub const KEYBOARD: int = 10
+pub const KEYBOARD: int = 11
 
 /// The event keyboard.gone.
-pub const KEYBOARD_GONE: int = 57
+pub const KEYBOARD_GONE: int = 63
 
 /// The event keyboard.enter.
-pub const KEYBOARD_ENTER: int = 58
+pub const KEYBOARD_ENTER: int = 64
 
 /// The event keyboard.leave.
-pub const KEYBOARD_LEAVE: int = 59
+pub const KEYBOARD_LEAVE: int = 65
 
 /// The event keyboard.key.
-pub const KEYBOARD_KEY: int = 60
+pub const KEYBOARD_KEY: int = 66
 
 /// The event keyboard.text.
-pub const KEYBOARD_TEXT: int = 61
+pub const KEYBOARD_TEXT: int = 67
 
 /// The event keyboard.modifiers.
-pub const KEYBOARD_MODIFIERS: int = 62
+pub const KEYBOARD_MODIFIERS: int = 68
+
+/// The interface menus: The root of menus.
+pub const MENUS: int = 12
+
+/// The request menus.make_menu.
+pub const MENUS_MAKE_MENU: int = 69
+
+/// The window already has a menu.
+pub const MENUS_FAULT_HAS_MENU: int = 100
+
+/// The interface menu: One window's tree of menus.
+pub const MENU: int = 13
+
+/// The request menu.end.
+pub const MENU_END: int = 70
+
+/// The request menu.put.
+pub const MENU_PUT: int = 71
+
+/// The request menu.remove.
+pub const MENU_REMOVE: int = 72
+
+/// The request menu.commit.
+pub const MENU_COMMIT: int = 73
+
+/// The event menu.chosen.
+pub const MENU_CHOSEN: int = 74
+
+/// The event menu.opening.
+pub const MENU_OPENING: int = 75
+
+/// A parent is missing or not a submenu, before names an item that is not there, there is a loop, or there are too many items.
+pub const MENU_FAULT_BAD_TREE: int = 100
+
+/// The interface notices: The root of notices.
+pub const NOTICES: int = 14
+
+/// The request notices.post.
+pub const NOTICES_POST: int = 76
+
+/// The interface notice: One thing told.
+pub const NOTICE: int = 15
+
+/// The request notice.end.
+pub const NOTICE_END: int = 77
+
+/// The request notice.change.
+pub const NOTICE_CHANGE: int = 78
+
+/// The event notice.acted.
+pub const NOTICE_ACTED: int = 79
+
+/// The event notice.closed.
+pub const NOTICE_CLOSED: int = 80
+
+/// A state of notice.
+pub const NOTICE_STATE_LIVE: int = 0
+
+/// A state of notice.
+pub const NOTICE_STATE_OVER: int = 1
+
+/// The interface control: The root of commands.
+pub const CONTROL: int = 16
+
+/// The request control.make_steps.
+pub const CONTROL_MAKE_STEPS: int = 81
+
+/// The request control.watch.
+pub const CONTROL_WATCH: int = 82
+
+/// The request control.run.
+pub const CONTROL_RUN: int = 83
+
+/// The event control.ran.
+pub const CONTROL_RAN: int = 84
+
+/// The event control.watching.
+pub const CONTROL_WATCHING: int = 85
+
+/// The event control.window.
+pub const CONTROL_WINDOW: int = 86
+
+/// The event control.window_closed.
+pub const CONTROL_WINDOW_CLOSED: int = 87
+
+/// The event control.titled.
+pub const CONTROL_TITLED: int = 88
+
+/// The event control.focused.
+pub const CONTROL_FOCUSED: int = 89
+
+/// The event control.workspace.
+pub const CONTROL_WORKSPACE: int = 90
+
+/// The event control.output.
+pub const CONTROL_OUTPUT: int = 91
+
+/// The event control.output_gone.
+pub const CONTROL_OUTPUT_GONE: int = 92
+
+/// The interface steps: A list of commands. Each request adds one.
+pub const STEPS: int = 17
+
+/// The request steps.end.
+pub const STEPS_END: int = 93
+
+/// The request steps.on.
+pub const STEPS_ON: int = 94
+
+/// The request steps.focus.
+pub const STEPS_FOCUS: int = 95
+
+/// The request steps.focus_window.
+pub const STEPS_FOCUS_WINDOW: int = 96
+
+/// The request steps.focus_last.
+pub const STEPS_FOCUS_LAST: int = 97
+
+/// The request steps.move.
+pub const STEPS_MOVE: int = 98
+
+/// The request steps.swap.
+pub const STEPS_SWAP: int = 99
+
+/// The request steps.resize.
+pub const STEPS_RESIZE: int = 100
+
+/// The request steps.equalise.
+pub const STEPS_EQUALISE: int = 101
+
+/// The request steps.split_next.
+pub const STEPS_SPLIT_NEXT: int = 102
+
+/// The request steps.flip_split.
+pub const STEPS_FLIP_SPLIT: int = 103
+
+/// The request steps.promote.
+pub const STEPS_PROMOTE: int = 104
+
+/// The request steps.stack.
+pub const STEPS_STACK: int = 105
+
+/// The request steps.float.
+pub const STEPS_FLOAT: int = 106
+
+/// The request steps.fullscreen.
+pub const STEPS_FULLSCREEN: int = 107
+
+/// The request steps.close.
+pub const STEPS_CLOSE: int = 108
+
+/// The request steps.workspace.
+pub const STEPS_WORKSPACE: int = 109
+
+/// The request steps.workspace_near.
+pub const STEPS_WORKSPACE_NEAR: int = 110
+
+/// The request steps.send_to.
+pub const STEPS_SEND_TO: int = 111
+
+/// The request steps.workspace_to.
+pub const STEPS_WORKSPACE_TO: int = 112
+
+/// The request steps.mode.
+pub const STEPS_MODE: int = 113
+
+/// The request steps.layout.
+pub const STEPS_LAYOUT: int = 114
+
+/// The request steps.scratchpad.
+pub const STEPS_SCRATCHPAD: int = 115
+
+/// The request steps.send_to_scratchpad.
+pub const STEPS_SEND_TO_SCRATCHPAD: int = 116
+
+/// The request steps.keys.
+pub const STEPS_KEYS: int = 117
+
+/// The request steps.start.
+pub const STEPS_START: int = 118
+
+/// The request steps.reload.
+pub const STEPS_RELOAD: int = 119
+
+/// The request steps.show.
+pub const STEPS_SHOW: int = 120
+
+/// The request steps.end_session.
+pub const STEPS_END_SESSION: int = 121
+
+/// The interface shell: The root of shell.
+pub const SHELL: int = 18
+
+/// The request shell.make_panel.
+pub const SHELL_MAKE_PANEL: int = 122
+
+/// The request shell.shown.
+pub const SHELL_SHOWN: int = 123
+
+/// The request shell.menu_taken.
+pub const SHELL_MENU_TAKEN: int = 124
+
+/// The request shell.opening.
+pub const SHELL_OPENING: int = 125
+
+/// The request shell.choose.
+pub const SHELL_CHOOSE: int = 126
+
+/// The request shell.notice_act.
+pub const SHELL_NOTICE_ACT: int = 127
+
+/// The request shell.notice_close.
+pub const SHELL_NOTICE_CLOSE: int = 128
+
+/// The request shell.answer.
+pub const SHELL_ANSWER: int = 129
+
+/// The request shell.end_program.
+pub const SHELL_END_PROGRAM: int = 130
+
+/// The event shell.show_wanted.
+pub const SHELL_SHOW_WANTED: int = 131
+
+/// The event shell.menu.
+pub const SHELL_MENU: int = 132
+
+/// The event shell.menu_items.
+pub const SHELL_MENU_ITEMS: int = 133
+
+/// The event shell.menu_removed.
+pub const SHELL_MENU_REMOVED: int = 134
+
+/// The event shell.menu_ready.
+pub const SHELL_MENU_READY: int = 135
+
+/// The event shell.notice.
+pub const SHELL_NOTICE: int = 136
+
+/// The event shell.notice_gone.
+pub const SHELL_NOTICE_GONE: int = 137
+
+/// The event shell.approval_wanted.
+pub const SHELL_APPROVAL_WANTED: int = 138
+
+/// The event shell.approval_over.
+pub const SHELL_APPROVAL_OVER: int = 139
+
+/// The event shell.replaced.
+pub const SHELL_REPLACED: int = 140
+
+/// The interface panel: A surface that is part of the desktop and not a window.
+pub const PANEL: int = 19
+
+/// The request panel.end.
+pub const PANEL_END: int = 141
+
+/// The request panel.place.
+pub const PANEL_PLACE: int = 142
+
+/// The request panel.keyboard.
+pub const PANEL_KEYBOARD: int = 143
+
+/// The request panel.open.
+pub const PANEL_OPEN: int = 144
+
+/// The event panel.close_wanted.
+pub const PANEL_CLOSE_WANTED: int = 145
+
+/// The event panel.closed.
+pub const PANEL_CLOSED: int = 146
+
+/// A state of panel.
+pub const PANEL_STATE_FRESH: int = 0
+
+/// A state of panel.
+pub const PANEL_STATE_OPENED: int = 1
+
+/// A state of panel.
+pub const PANEL_STATE_OVER: int = 2
+
+/// The edge, the lengths and keep do not go together.
+pub const PANEL_FAULT_BAD_SPOT: int = 100
+
+/// place was never sent.
+pub const PANEL_FAULT_NO_SPOT: int = 101
 
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
@@ -343,6 +664,33 @@ pub const WANTED_STATE_NORMAL: int = 0
 
 /// Cover the output.
 pub const WANTED_STATE_FULLSCREEN: int = 1
+
+/// Takes keyboard and pointer until closed.
+pub const POPUP_KIND_MENU: int = 0
+
+/// Takes no input at all.
+pub const POPUP_KIND_HINT: int = 1
+
+/// Under the anchor.
+pub const SIDE_BELOW: int = 0
+
+/// Over the anchor.
+pub const SIDE_ABOVE: int = 1
+
+/// To its right.
+pub const SIDE_RIGHT: int = 2
+
+/// To its left.
+pub const SIDE_LEFT: int = 3
+
+/// Left edges, or top edges, meet.
+pub const ALIGN_START: int = 0
+
+/// Centres meet.
+pub const ALIGN_CENTRE: int = 1
+
+/// Right edges, or bottom edges, meet.
+pub const ALIGN_END_EDGE: int = 2
 
 /// Shift.
 pub const MODIFIERS_SHIFT: int = 1
@@ -431,6 +779,210 @@ pub const SHAPE_RESIZE_FALLING: int = 10
 /// Bottom left to top right.
 pub const SHAPE_RESIZE_RISING: int = 11
 
+/// Does something.
+pub const ITEM_KIND_ACTION: int = 0
+
+/// Contains items.
+pub const ITEM_KIND_SUBMENU: int = 1
+
+/// A line.
+pub const ITEM_KIND_SEPARATOR: int = 2
+
+/// On or off.
+pub const ITEM_KIND_CHECK: int = 3
+
+/// One of its neighbouring choices.
+pub const ITEM_KIND_CHOICE: int = 4
+
+/// Can be chosen.
+pub const ITEM_STATE_ENABLED: int = 1
+
+/// Has a mark.
+pub const ITEM_STATE_CHECKED: int = 2
+
+/// Destroys something.
+pub const ITEM_STATE_DANGEROUS: int = 4
+
+/// Nothing special.
+pub const ITEM_ROLE_NONE: int = 0
+
+/// About this application.
+pub const ITEM_ROLE_ABOUT: int = 1
+
+/// Its settings.
+pub const ITEM_ROLE_SETTINGS: int = 2
+
+/// Quit.
+pub const ITEM_ROLE_QUIT: int = 3
+
+/// The help menu.
+pub const ITEM_ROLE_HELP: int = 4
+
+/// The window menu.
+pub const ITEM_ROLE_WINDOWS: int = 5
+
+/// Goes to the list without being shown first.
+pub const WEIGHT_QUIET: int = 0
+
+/// Shown for a while, then in the list.
+pub const WEIGHT_USUAL: int = 1
+
+/// Shown until the user deals with it.
+pub const WEIGHT_URGENT: int = 2
+
+/// The user closed it.
+pub const CLOSING_DEALT_WITH: int = 0
+
+/// The program has too many, or this was the oldest of too many in all.
+pub const CLOSING_TOO_MANY: int = 1
+
+/// Left.
+pub const DIRECTION_LEFT: int = 0
+
+/// Right.
+pub const DIRECTION_RIGHT: int = 1
+
+/// Up.
+pub const DIRECTION_UP: int = 2
+
+/// Down.
+pub const DIRECTION_DOWN: int = 3
+
+/// Off.
+pub const SWITCH_OFF: int = 0
+
+/// On.
+pub const SWITCH_ON: int = 1
+
+/// The other of the two.
+pub const SWITCH_TOGGLE: int = 2
+
+/// In tiles.
+pub const MODE_TILED: int = 0
+
+/// Freely.
+pub const MODE_FLOATING: int = 1
+
+/// Whichever it is not.
+pub const MODE_OTHER: int = 2
+
+/// Make the tile and its neighbour one stack.
+pub const STACKING_GATHER: int = 0
+
+/// Turn the stack back into tiles.
+pub const STACKING_SPREAD: int = 1
+
+/// Show the next window of the stack.
+pub const STACKING_NEXT: int = 2
+
+/// Show the previous one.
+pub const STACKING_PREVIOUS: int = 3
+
+/// Every step was carried out.
+pub const OUTCOME_DONE: int = 0
+
+/// A step had nothing to act on, such as no window in that direction. Later steps were still carried out.
+pub const OUTCOME_NOTHING: int = 1
+
+/// The window or layout named does not exist. Nothing was changed.
+pub const OUTCOME_GONE: int = 2
+
+/// A newer script of this unit has taken over. Nothing was changed.
+pub const OUTCOME_SUPERSEDED: int = 3
+
+/// Scripts are giving commands too fast. Nothing was changed.
+pub const OUTCOME_TOO_MANY: int = 4
+
+/// The unit may not start programs. Nothing was changed.
+pub const OUTCOME_NOT_PERMITTED: int = 5
+
+/// Keys, pointer, or a binding of the user.
+pub const CAUSE_USER: int = 0
+
+/// A run of this connection.
+pub const CAUSE_YOU: int = 1
+
+/// Another script.
+pub const CAUSE_SCRIPT: int = 2
+
+/// The window's own program, by opening or closing.
+pub const CAUSE_PROGRAM: int = 3
+
+/// Windows opening, closing, changing place or state.
+pub const KINDS_WINDOWS: int = 1
+
+/// Window titles. Separate, because some change many times a second.
+pub const KINDS_TITLES: int = 2
+
+/// Which window is focused.
+pub const KINDS_FOCUS: int = 4
+
+/// Which workspaces exist, are shown, and how they are arranged.
+pub const KINDS_WORKSPACES: int = 8
+
+/// Monitors.
+pub const KINDS_OUTPUTS: int = 16
+
+/// It asked for the user, and has not been in focus since.
+pub const CONDITION_ATTENTION: int = 1
+
+/// Its program has not answered for three seconds.
+pub const CONDITION_NOT_RESPONDING: int = 2
+
+/// It belongs to another window.
+pub const CONDITION_DIALOG: int = 4
+
+/// Under everything: the wallpaper.
+pub const LAYER_BACKGROUND: int = 0
+
+/// Over the background and under all windows.
+pub const LAYER_BELOW: int = 1
+
+/// Over all windows but those in fullscreen: bar and dock.
+pub const LAYER_ABOVE: int = 3
+
+/// Over everything: search, notices, questions.
+pub const LAYER_OVERLAY: int = 4
+
+/// In the middle of the room.
+pub const EDGE_MIDDLE: int = 0
+
+/// At the top.
+pub const EDGE_TOP: int = 1
+
+/// At the bottom.
+pub const EDGE_BOTTOM: int = 2
+
+/// At the left.
+pub const EDGE_LEFT: int = 3
+
+/// At the right.
+pub const EDGE_RIGHT: int = 4
+
+/// Over the whole output, whatever others keep.
+pub const EDGE_EVERYWHERE: int = 5
+
+/// Clicking it changes nothing for the window in focus.
+pub const KEYBOARD_USE_NEVER: int = 0
+
+/// From a press on it until a press elsewhere.
+pub const KEYBOARD_USE_WHEN_CLICKED: int = 1
+
+/// From its first content, or from shown, until it ends or the user presses elsewhere.
+pub const KEYBOARD_USE_WHILE_SHOWN: int = 2
+
+/// The desktop itself.
+pub const SOURCE_SERVER: int = 0
+
+/// The service manager.
+pub const SOURCE_MANAGER: int = 1
+
+/// The unit named.
+pub const SOURCE_UNIT: int = 2
+
+/// Some program of the user.
+pub const SOURCE_PROGRAM: int = 3
+
 /// One group the client wants.
 pub struct Wish {
     name: str,
@@ -453,6 +1005,69 @@ pub struct Rect {
     y: int,
     width: int,
     height: int,
+}
+
+/// Where a popup goes.
+pub struct Placement {
+    anchor: Rect,
+    side: int,
+    align: int,
+    gap: int,
+    width: int,
+    height: int,
+}
+
+/// One menu item.
+pub struct Item {
+    id: int,
+    inside: int,
+    before: int,
+    kind: int,
+    role: int,
+    state: int,
+    label: str,
+    shortcut_symbol: int,
+    shortcut_modifiers: int,
+}
+
+/// One button of a notice.
+pub struct Action {
+    id: int,
+    label: str,
+}
+
+/// A rectangle on the whole desktop, in device pixels.
+pub struct Area {
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+}
+
+/// Everything about a window but its title.
+pub struct Facts {
+    window: u64,
+    app_id: str,
+    unit: str,
+    workspace: int,
+    scratchpad: str,
+    output: str,
+    place: Area,
+    state: int,
+    condition: int,
+    shown: bool,
+}
+
+/// Where a panel is and how large, in pixels of its output.
+pub struct Spot {
+    layer: int,
+    edge: int,
+    align: int,
+    gap: int,
+    inset: int,
+    width: int,
+    height: int,
+    keep: int,
 }
 
 /// Sent by the starter of a program.
@@ -507,6 +1122,18 @@ pub struct DeskMakeWindow {
     object: int,
     window: int,
     surface: int,
+}
+
+/// Makes the surface a popup of parent.
+pub struct DeskMakePopup {
+    /// The id of the desk it is for.
+    object: int,
+    popup: int,
+    surface: int,
+    parent: int,
+    kind: int,
+    place: Placement,
+    serial: u64,
 }
 
 /// Memory stays until the last buffer in it is ended.
@@ -656,12 +1283,410 @@ pub struct WindowAskAttention {
     object: int,
 }
 
+/// Newest first.
+pub struct PopupEnd {
+    /// The id of the popup it is for.
+    object: int,
+}
+
+/// Asks for a new position; answered by placed and configure.
+pub struct PopupPlace {
+    /// The id of the popup it is for.
+    object: int,
+    place: Placement,
+}
+
 /// Sets the cursor while the pointer is over this client.
 pub struct PointerCursorShape {
     /// The id of the pointer it is for.
     object: int,
     serial: u64,
     shape: int,
+}
+
+/// As cursor_shape, from a buffer of at most 256 by 256.
+pub struct PointerCursorImage {
+    /// The id of the pointer it is for.
+    object: int,
+    serial: u64,
+    buffer: int,
+    hot_x: int,
+    hot_y: int,
+}
+
+/// The menu bar shown while the window or its dialogs are focused.
+pub struct MenusMakeMenu {
+    /// The id of the menus it is for.
+    object: int,
+    menu: int,
+    window: int,
+}
+
+/// The window has no menus.
+pub struct MenuEnd {
+    /// The id of the menu it is for.
+    object: int,
+}
+
+/// Adds, replaces or moves items by id.
+pub struct MenuPut {
+    /// The id of the menu it is for.
+    object: int,
+    items: List[Item],
+}
+
+/// Removes items and everything inside them.
+pub struct MenuRemove {
+    /// The id of the menu it is for.
+    object: int,
+    ids: List[int],
+}
+
+/// Makes the pending changes visible together.
+pub struct MenuCommit {
+    /// The id of the menu it is for.
+    object: int,
+}
+
+/// Tells the user. With about, dealing with it shows that window.
+pub struct NoticesPost {
+    /// The id of the notices it is for.
+    object: int,
+    notice: int,
+    title: str,
+    text: str,
+    weight: int,
+    about: int,
+    actions: List[Action],
+}
+
+/// Takes it back. It leaves the list too.
+pub struct NoticeEnd {
+    /// The id of the notice it is for.
+    object: int,
+}
+
+/// New words in the same place. Does not show it again.
+pub struct NoticeChange {
+    /// The id of the notice it is for.
+    object: int,
+    title: str,
+    text: str,
+}
+
+/// Starts a list of commands.
+pub struct ControlMakeSteps {
+    /// The id of the control it is for.
+    object: int,
+    steps: int,
+}
+
+/// What to be told about from now on. Replaces the earlier choice.
+pub struct ControlWatch {
+    /// The id of the control it is for.
+    object: int,
+    kinds: int,
+}
+
+/// Carries the steps out as one change. Answered by ran if tag is not 0.
+pub struct ControlRun {
+    /// The id of the control it is for.
+    object: int,
+    steps: int,
+    tag: int,
+}
+
+/// Whoever was given the steps keeps a copy.
+pub struct StepsEnd {
+    /// The id of the steps it is for.
+    object: int,
+}
+
+/// Later steps act on this window and not on the focused one.
+pub struct StepsOn {
+    /// The id of the steps it is for.
+    object: int,
+    window: u64,
+}
+
+/// Focuses the window on that side; past the edge, the next monitor's.
+pub struct StepsFocus {
+    /// The id of the steps it is for.
+    object: int,
+    direction: int,
+}
+
+/// Focuses this window, showing its workspace.
+pub struct StepsFocusWindow {
+    /// The id of the steps it is for.
+    object: int,
+    window: u64,
+}
+
+/// Focuses the window that was focused before.
+pub struct StepsFocusLast {
+    /// The id of the steps it is for.
+    object: int,
+}
+
+/// Takes the window out and puts it in again past that edge; the layout reshapes. At the screen's edge it goes to the next monitor.
+pub struct StepsMove {
+    /// The id of the steps it is for.
+    object: int,
+    direction: int,
+}
+
+/// Exchanges it with its neighbour; the layout keeps its shape.
+pub struct StepsSwap {
+    /// The id of the steps it is for.
+    object: int,
+    direction: int,
+}
+
+/// Moves the nearest split that way.
+pub struct StepsResize {
+    /// The id of the steps it is for.
+    object: int,
+    direction: int,
+    points: int,
+}
+
+/// Makes all splits of the workspace even.
+pub struct StepsEqualise {
+    /// The id of the steps it is for.
+    object: int,
+}
+
+/// The next window opens on that side of this one.
+pub struct StepsSplitNext {
+    /// The id of the steps it is for.
+    object: int,
+    direction: int,
+}
+
+/// Turns the split at this tile the other way.
+pub struct StepsFlipSplit {
+    /// The id of the steps it is for.
+    object: int,
+}
+
+/// Moves the window up to the first split.
+pub struct StepsPromote {
+    /// The id of the steps it is for.
+    object: int,
+}
+
+/// Works on the stack at this tile.
+pub struct StepsStack {
+    /// The id of the steps it is for.
+    object: int,
+    what: int,
+}
+
+/// Floats the window, or tiles it where the pointer is.
+pub struct StepsFloat {
+    /// The id of the steps it is for.
+    object: int,
+    to: int,
+}
+
+/// Covers the monitor, or stops.
+pub struct StepsFullscreen {
+    /// The id of the steps it is for.
+    object: int,
+    to: int,
+}
+
+/// Asks the window to close.
+pub struct StepsClose {
+    /// The id of the steps it is for.
+    object: int,
+}
+
+/// Shows this workspace.
+pub struct StepsWorkspace {
+    /// The id of the steps it is for.
+    object: int,
+    number: int,
+}
+
+/// Shows the workspace so many further on that has windows, going round.
+pub struct StepsWorkspaceNear {
+    /// The id of the steps it is for.
+    object: int,
+    step: int,
+}
+
+/// Moves the window to this workspace without showing it.
+pub struct StepsSendTo {
+    /// The id of the steps it is for.
+    object: int,
+    number: int,
+}
+
+/// Moves the shown workspace to the next monitor.
+pub struct StepsWorkspaceTo {
+    /// The id of the steps it is for.
+    object: int,
+    direction: int,
+}
+
+/// Tiled or floating, for the shown workspace.
+pub struct StepsMode {
+    /// The id of the steps it is for.
+    object: int,
+    mode: int,
+}
+
+/// Arranges the shown workspace by this layout. Empty is the built-in tree.
+pub struct StepsLayout {
+    /// The id of the steps it is for.
+    object: int,
+    name: str,
+}
+
+/// Shows or hides this scratchpad over the workspace.
+pub struct StepsScratchpad {
+    /// The id of the steps it is for.
+    object: int,
+    name: str,
+}
+
+/// Moves the window into it.
+pub struct StepsSendToScratchpad {
+    /// The id of the steps it is for.
+    object: int,
+    name: str,
+}
+
+/// Switches to another set of bindings. Empty is the usual one.
+pub struct StepsKeys {
+    /// The id of the steps it is for.
+    object: int,
+    mode: str,
+}
+
+/// Starts this unit, through alpha. Needs permission.
+pub struct StepsStart {
+    /// The id of the steps it is for.
+    object: int,
+    unit: str,
+}
+
+/// Asks alpha to start changed scripts again.
+pub struct StepsReload {
+    /// The id of the steps it is for.
+    object: int,
+}
+
+/// Asks the shell to open or close this part of itself.
+pub struct StepsShow {
+    /// The id of the steps it is for.
+    object: int,
+    name: str,
+}
+
+/// Closes the desktop.
+pub struct StepsEndSession {
+    /// The id of the steps it is for.
+    object: int,
+}
+
+/// Makes the surface a panel on this output.
+pub struct ShellMakePanel {
+    /// The id of the shell it is for.
+    object: int,
+    panel: int,
+    surface: int,
+    output: int,
+}
+
+/// Answers show_wanted. The keyboard is this panel's from now on, or with none stays where it was.
+pub struct ShellShown {
+    /// The id of the shell it is for.
+    object: int,
+    serial: u64,
+    panel: int,
+}
+
+/// The menu up to this revision has been read; send what came since.
+pub struct ShellMenuTaken {
+    /// The id of the shell it is for.
+    object: int,
+    revision: u64,
+}
+
+/// A submenu is about to be shown. Passed on to the program.
+pub struct ShellOpening {
+    /// The id of the shell it is for.
+    object: int,
+    window: u64,
+    id: int,
+}
+
+/// The user chose this item of the menu as it was at this revision.
+pub struct ShellChoose {
+    /// The id of the shell it is for.
+    object: int,
+    window: u64,
+    id: int,
+    revision: u64,
+}
+
+/// The user chose this action of a notice; 0 is the notice itself.
+pub struct ShellNoticeAct {
+    /// The id of the shell it is for.
+    object: int,
+    notice: u64,
+    action: int,
+}
+
+/// The user closed it.
+pub struct ShellNoticeClose {
+    /// The id of the shell it is for.
+    object: int,
+    notice: u64,
+}
+
+/// The user's answer to approval_wanted.
+pub struct ShellAnswer {
+    /// The id of the shell it is for.
+    object: int,
+    question: u64,
+    yes: bool,
+}
+
+/// Ends the program of a window that is not responding.
+pub struct ShellEndProgram {
+    /// The id of the shell it is for.
+    object: int,
+    window: u64,
+}
+
+/// Hides the panel at once and gives back what it kept.
+pub struct PanelEnd {
+    /// The id of the panel it is for.
+    object: int,
+}
+
+/// Where it is, how large, and what it keeps free of windows. Before open, applies at open.
+pub struct PanelPlace {
+    /// The id of the panel it is for.
+    object: int,
+    spot: Spot,
+}
+
+/// When it has the keyboard. At first never. Before open, applies at open.
+pub struct PanelKeyboard {
+    /// The id of the panel it is for.
+    object: int,
+    when_: int,
+}
+
+/// Everything is set; send the first configure.
+pub struct PanelOpen {
+    /// The id of the panel it is for.
+    object: int,
 }
 
 struct Known {
@@ -677,8 +1702,32 @@ fn known_group(name: str) -> Known {
         "core" => Known {
             interface: 2,
             version: 0,
-            digest: 2908119889450572845,
+            digest: 9078077389327671934,
             granted: false,
+        },
+        "menus" => Known {
+            interface: 12,
+            version: 0,
+            digest: 16605002442729929736,
+            granted: false,
+        },
+        "notices" => Known {
+            interface: 14,
+            version: 0,
+            digest: 9265708774880548700,
+            granted: false,
+        },
+        "commands" => Known {
+            interface: 16,
+            version: 0,
+            digest: 11308795440432613381,
+            granted: true,
+        },
+        "shell" => Known {
+            interface: 18,
+            version: 0,
+            digest: 14191014418075414021,
+            granted: true,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
     }
@@ -697,6 +1746,15 @@ fn interface_group(interface: int) -> int {
         8 => 2,
         9 => 2,
         10 => 2,
+        11 => 2,
+        12 => 12,
+        13 => 12,
+        14 => 14,
+        15 => 14,
+        16 => 16,
+        17 => 16,
+        18 => 18,
+        19 => 18,
         _ => 0,
     }
 }
@@ -711,28 +1769,85 @@ fn request_kind(interface: int, number: int) -> int {
         131073 => 12,
         131074 => 13,
         131075 => 14,
-        262144 => 20,
-        262145 => 21,
-        262146 => 22,
-        327680 => 25,
-        393216 => 27,
-        393217 => 28,
-        393218 => 29,
-        393219 => 30,
-        393220 => 31,
-        393221 => 32,
-        393222 => 33,
-        393223 => 34,
-        458752 => 37,
-        458753 => 38,
-        458754 => 39,
-        458755 => 40,
-        458756 => 41,
-        458757 => 42,
-        458758 => 43,
-        458759 => 44,
-        458760 => 45,
-        589825 => 51,
+        131076 => 15,
+        262144 => 21,
+        262145 => 22,
+        262146 => 23,
+        327680 => 26,
+        393216 => 28,
+        393217 => 29,
+        393218 => 30,
+        393219 => 31,
+        393220 => 32,
+        393221 => 33,
+        393222 => 34,
+        393223 => 35,
+        458752 => 38,
+        458753 => 39,
+        458754 => 40,
+        458755 => 41,
+        458756 => 42,
+        458757 => 43,
+        458758 => 44,
+        458759 => 45,
+        458760 => 46,
+        524288 => 48,
+        524289 => 49,
+        655361 => 56,
+        655362 => 57,
+        786433 => 69,
+        851968 => 70,
+        851969 => 71,
+        851970 => 72,
+        851971 => 73,
+        917505 => 76,
+        983040 => 77,
+        983041 => 78,
+        1048577 => 81,
+        1048579 => 82,
+        1048580 => 83,
+        1114112 => 93,
+        1114113 => 94,
+        1114114 => 95,
+        1114115 => 96,
+        1114116 => 97,
+        1114117 => 98,
+        1114118 => 99,
+        1114119 => 100,
+        1114120 => 101,
+        1114121 => 102,
+        1114122 => 103,
+        1114123 => 104,
+        1114124 => 105,
+        1114125 => 106,
+        1114126 => 107,
+        1114127 => 108,
+        1114128 => 109,
+        1114129 => 110,
+        1114130 => 111,
+        1114131 => 112,
+        1114132 => 113,
+        1114133 => 114,
+        1114134 => 115,
+        1114135 => 116,
+        1114136 => 117,
+        1114137 => 118,
+        1114138 => 119,
+        1114140 => 120,
+        1114139 => 121,
+        1179649 => 122,
+        1179650 => 123,
+        1179651 => 124,
+        1179652 => 125,
+        1179653 => 126,
+        1179654 => 127,
+        1179655 => 128,
+        1179656 => 129,
+        1179657 => 130,
+        1245184 => 141,
+        1245185 => 142,
+        1245186 => 143,
+        1245187 => 144,
         _ => 0,
     }
 }
@@ -744,10 +1859,15 @@ fn request_since(kind: int) -> int {
 
 fn request_ends(kind: int) -> bool {
     match kind {
-        20 => true,
-        25 => true,
-        27 => true,
-        37 => true,
+        21 => true,
+        26 => true,
+        28 => true,
+        38 => true,
+        48 => true,
+        70 => true,
+        77 => true,
+        93 => true,
+        141 => true,
         _ => false,
     }
 }
@@ -758,21 +1878,22 @@ fn request_allows(kind: int, state: int) -> bool {
         2 => state == 0 || state == 1,
         3 => state == 2,
         4 => state == 2,
-        21 => state == 1,
-        22 => state == 2,
-        27 => state == 0 || state == 4,
-        28 => state == 2 || state == 3,
+        22 => state == 1,
+        23 => state == 2,
+        28 => state == 0 || state == 4,
         29 => state == 2 || state == 3,
-        30 => state == 1 || state == 2 || state == 3,
+        30 => state == 2 || state == 3,
         31 => state == 1 || state == 2 || state == 3,
-        32 => state == 2 || state == 3,
+        32 => state == 1 || state == 2 || state == 3,
         33 => state == 2 || state == 3,
         34 => state == 2 || state == 3,
-        39 => state == 0,
-        41 => state == 0,
-        43 => state == 0,
-        44 => state == 1,
+        35 => state == 2 || state == 3,
+        40 => state == 0,
+        42 => state == 0,
+        44 => state == 0,
         45 => state == 1,
+        46 => state == 1,
+        144 => state == 0,
         _ => true,
     }
 }
@@ -781,9 +1902,10 @@ fn request_leads(kind: int, state: int) -> int {
     match kind {
         1 => 1,
         2 => 2,
-        21 => 2,
-        34 => 3,
-        43 => 1,
+        22 => 2,
+        35 => 3,
+        44 => 1,
+        144 => 1,
         _ => state,
     }
 }
@@ -798,6 +1920,8 @@ struct Move {
 fn request_moves(kind: int) -> Move {
     match kind {
         14 => Move { place: 0, from: 0, to: 1 },
+        15 => Move { place: 0, from: 0, to: 1 },
+        122 => Move { place: 0, from: 0, to: 1 },
         _ => Move { place: -1, from: 0, to: 0 },
     }
 }
@@ -948,6 +2072,80 @@ fn put_enum_wanted_state(mut w: Writer, n: int) {
     put_u32(mut w, n, 0, 4294967295)
 }
 
+fn is_popup_kind(n: int) -> bool {
+    match n {
+        0 | 1 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_popup_kind(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_popup_kind(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_popup_kind(mut w: Writer, n: int) {
+    if !is_popup_kind(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_side(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_side(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_side(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_side(mut w: Writer, n: int) {
+    if !is_side(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_align(n: int) -> bool {
+    match n {
+        0 | 1 | 2 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_align(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_align(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_align(mut w: Writer, n: int) {
+    if !is_align(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn pull_record_placement(mut c: Cursor) -> Placement {
+    Placement {
+        anchor: pull_record_rect(mut c),
+        side: pull_enum_side(mut c),
+        align: pull_enum_align(mut c),
+        gap: pull_i32(mut c, -1024, 1024),
+        width: pull_u32(mut c, 1, 16384),
+        height: pull_u32(mut c, 1, 16384),
+    }
+}
+
+fn put_record_placement(mut w: Writer, r: Placement) {
+    put_record_rect(mut w, r.anchor)
+    put_enum_side(mut w, r.side)
+    put_enum_align(mut w, r.align)
+    put_i32(mut w, r.gap, -1024, 1024)
+    put_u32(mut w, r.width, 1, 16384)
+    put_u32(mut w, r.height, 1, 16384)
+}
+
 fn pull_flags_modifiers(mut c: Cursor) -> int {
     pull_flags(mut c, 127)
 }
@@ -1028,6 +2226,388 @@ fn put_enum_shape(mut w: Writer, n: int) {
     put_u32(mut w, n, 0, 4294967295)
 }
 
+fn is_item_kind(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 | 4 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_item_kind(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_item_kind(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_item_kind(mut w: Writer, n: int) {
+    if !is_item_kind(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn pull_flags_item_state(mut c: Cursor) -> int {
+    pull_flags(mut c, 7)
+}
+
+fn put_flags_item_state(mut w: Writer, n: int) {
+    put_flags(mut w, n, 7)
+}
+
+fn is_item_role(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 | 4 | 5 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_item_role(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_item_role(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_item_role(mut w: Writer, n: int) {
+    if !is_item_role(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn pull_record_item(mut c: Cursor) -> Item {
+    Item {
+        id: pull_u32(mut c, 1, 2147483647),
+        inside: pull_u32(mut c, 0, 2147483647),
+        before: pull_u32(mut c, 0, 2147483647),
+        kind: pull_enum_item_kind(mut c),
+        role: pull_enum_item_role(mut c),
+        state: pull_flags_item_state(mut c),
+        label: pull_string(mut c, 256),
+        shortcut_symbol: pull_u32(mut c, 0, 1114367),
+        shortcut_modifiers: pull_flags_modifiers(mut c),
+    }
+}
+
+fn put_record_item(mut w: Writer, r: Item) {
+    put_u32(mut w, r.id, 1, 2147483647)
+    put_u32(mut w, r.inside, 0, 2147483647)
+    put_u32(mut w, r.before, 0, 2147483647)
+    put_enum_item_kind(mut w, r.kind)
+    put_enum_item_role(mut w, r.role)
+    put_flags_item_state(mut w, r.state)
+    put_string(mut w, r.label, 256)
+    put_u32(mut w, r.shortcut_symbol, 0, 1114367)
+    put_flags_modifiers(mut w, r.shortcut_modifiers)
+}
+
+fn is_weight(n: int) -> bool {
+    match n {
+        0 | 1 | 2 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_weight(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_weight(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_weight(mut w: Writer, n: int) {
+    if !is_weight(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn pull_record_action(mut c: Cursor) -> Action {
+    Action {
+        id: pull_u32(mut c, 1, 2147483647),
+        label: pull_string(mut c, 64),
+    }
+}
+
+fn put_record_action(mut w: Writer, r: Action) {
+    put_u32(mut w, r.id, 1, 2147483647)
+    put_string(mut w, r.label, 64)
+}
+
+fn is_closing(n: int) -> bool {
+    match n {
+        0 | 1 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_closing(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_closing(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_closing(mut w: Writer, n: int) {
+    if !is_closing(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_direction(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_direction(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_direction(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_direction(mut w: Writer, n: int) {
+    if !is_direction(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_switch(n: int) -> bool {
+    match n {
+        0 | 1 | 2 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_switch(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_switch(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_switch(mut w: Writer, n: int) {
+    if !is_switch(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_mode(n: int) -> bool {
+    match n {
+        0 | 1 | 2 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_mode(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_mode(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_mode(mut w: Writer, n: int) {
+    if !is_mode(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_stacking(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_stacking(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_stacking(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_stacking(mut w: Writer, n: int) {
+    if !is_stacking(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_outcome(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 | 4 | 5 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_outcome(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_outcome(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_outcome(mut w: Writer, n: int) {
+    if !is_outcome(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_cause(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_cause(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_cause(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_cause(mut w: Writer, n: int) {
+    if !is_cause(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn pull_flags_kinds(mut c: Cursor) -> int {
+    pull_flags(mut c, 31)
+}
+
+fn put_flags_kinds(mut w: Writer, n: int) {
+    put_flags(mut w, n, 31)
+}
+
+fn pull_record_area(mut c: Cursor) -> Area {
+    Area {
+        x: pull_i32(mut c, -1048576, 1048576),
+        y: pull_i32(mut c, -1048576, 1048576),
+        width: pull_u32(mut c, 0, 65536),
+        height: pull_u32(mut c, 0, 65536),
+    }
+}
+
+fn put_record_area(mut w: Writer, r: Area) {
+    put_i32(mut w, r.x, -1048576, 1048576)
+    put_i32(mut w, r.y, -1048576, 1048576)
+    put_u32(mut w, r.width, 0, 65536)
+    put_u32(mut w, r.height, 0, 65536)
+}
+
+fn pull_flags_condition(mut c: Cursor) -> int {
+    pull_flags(mut c, 7)
+}
+
+fn put_flags_condition(mut w: Writer, n: int) {
+    put_flags(mut w, n, 7)
+}
+
+fn pull_record_facts(mut c: Cursor) -> Facts {
+    Facts {
+        window: pull_u64(mut c),
+        app_id: pull_string(mut c, 128),
+        unit: pull_string(mut c, 128),
+        workspace: pull_u32(mut c, 0, 10),
+        scratchpad: pull_string(mut c, 32),
+        output: pull_string(mut c, 64),
+        place: pull_record_area(mut c),
+        state: pull_flags_state(mut c),
+        condition: pull_flags_condition(mut c),
+        shown: pull_u32(mut c, 0, 1) == 1,
+    }
+}
+
+fn put_record_facts(mut w: Writer, r: Facts) {
+    put_u64(mut w, r.window)
+    put_string(mut w, r.app_id, 128)
+    put_string(mut w, r.unit, 128)
+    put_u32(mut w, r.workspace, 0, 10)
+    put_string(mut w, r.scratchpad, 32)
+    put_string(mut w, r.output, 64)
+    put_record_area(mut w, r.place)
+    put_flags_state(mut w, r.state)
+    put_flags_condition(mut w, r.condition)
+    put_raw(mut w, if r.shown then 1 else 0)
+}
+
+fn is_layer(n: int) -> bool {
+    match n {
+        0 | 1 | 3 | 4 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_layer(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_layer(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_layer(mut w: Writer, n: int) {
+    if !is_layer(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_edge(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 | 4 | 5 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_edge(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_edge(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_edge(mut w: Writer, n: int) {
+    if !is_edge(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_keyboard_use(n: int) -> bool {
+    match n {
+        0 | 1 | 2 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_keyboard_use(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_keyboard_use(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_keyboard_use(mut w: Writer, n: int) {
+    if !is_keyboard_use(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn pull_record_spot(mut c: Cursor) -> Spot {
+    Spot {
+        layer: pull_enum_layer(mut c),
+        edge: pull_enum_edge(mut c),
+        align: pull_enum_align(mut c),
+        gap: pull_i32(mut c, -1024, 1024),
+        inset: pull_i32(mut c, -1024, 1024),
+        width: pull_u32(mut c, 0, 16384),
+        height: pull_u32(mut c, 0, 16384),
+        keep: pull_u32(mut c, 0, 4096),
+    }
+}
+
+fn put_record_spot(mut w: Writer, r: Spot) {
+    put_enum_layer(mut w, r.layer)
+    put_enum_edge(mut w, r.edge)
+    put_enum_align(mut w, r.align)
+    put_i32(mut w, r.gap, -1024, 1024)
+    put_i32(mut w, r.inset, -1024, 1024)
+    put_u32(mut w, r.width, 0, 16384)
+    put_u32(mut w, r.height, 0, 16384)
+    put_u32(mut w, r.keep, 0, 4096)
+}
+
+fn is_source(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_source(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_source(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_source(mut w: Writer, n: int) {
+    if !is_source(n) { w.bad = true }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
 fn pull_list_32_link_wish_(mut c: Cursor) -> List[Wish] {
     var out = List[Wish]()
     let n = pull_count(mut c, 32)
@@ -1071,6 +2651,51 @@ fn pull_list_32_u32_(mut c: Cursor) -> List[int] {
 fn put_list_32_u32_(mut w: Writer, xs: List[int]) {
     put_count(mut w, xs.len, 32)
     for x in xs { put_u32(mut w, x, 0, 4294967295) }
+}
+
+fn pull_list_256_menus_item_(mut c: Cursor) -> List[Item] {
+    var out = List[Item]()
+    let n = pull_count(mut c, 256)
+    for _ in 0..n {
+        if c.fault != 0 { break }
+        (mut out).push(pull_record_item(mut c))
+    }
+    out
+}
+
+fn put_list_256_menus_item_(mut w: Writer, xs: List[Item]) {
+    put_count(mut w, xs.len, 256)
+    for x in xs { put_record_item(mut w, x) }
+}
+
+fn pull_list_1024_u32_(mut c: Cursor) -> List[int] {
+    var out = List[int]()
+    let n = pull_count(mut c, 1024)
+    for _ in 0..n {
+        if c.fault != 0 { break }
+        (mut out).push(pull_u32(mut c, 0, 4294967295))
+    }
+    out
+}
+
+fn put_list_1024_u32_(mut w: Writer, xs: List[int]) {
+    put_count(mut w, xs.len, 1024)
+    for x in xs { put_u32(mut w, x, 0, 4294967295) }
+}
+
+fn pull_list_4_notices_action_(mut c: Cursor) -> List[Action] {
+    var out = List[Action]()
+    let n = pull_count(mut c, 4)
+    for _ in 0..n {
+        if c.fault != 0 { break }
+        (mut out).push(pull_record_action(mut c))
+    }
+    out
+}
+
+fn put_list_4_notices_action_(mut w: Writer, xs: List[Action]) {
+    put_count(mut w, xs.len, 4)
+    for x in xs { put_record_action(mut w, x) }
 }
 
 fn read_link_admit(mut c: Cursor, object: int) -> LinkAdmit {
@@ -1172,6 +2797,18 @@ fn read_desk_make_window(mut c: Cursor, object: int) -> DeskMakeWindow {
         object: object,
         window: pull_new(mut c, WINDOW),
         surface: pull_ref(mut c, SURFACE, false),
+    }
+}
+
+fn read_desk_make_popup(mut c: Cursor, object: int) -> DeskMakePopup {
+    DeskMakePopup {
+        object: object,
+        popup: pull_new(mut c, POPUP),
+        surface: pull_ref(mut c, SURFACE, false),
+        parent: pull_ref(mut c, SURFACE, false),
+        kind: pull_enum_popup_kind(mut c),
+        place: pull_record_placement(mut c),
+        serial: pull_u64(mut c),
     }
 }
 
@@ -1314,7 +2951,7 @@ fn read_surface_commit(object: int) -> SurfaceCommit {
     }
 }
 
-fn write_surface_configure(mut w: Writer, object: int, serial: u64, width: int, height: int, scale_num: int, scale_den: int, state_: int, output: int) -> bool {
+fn write_surface_configure(mut w: Writer, object: int, serial: u64, width: int, height: int, scale_num: int, scale_den: int, state_: int, output: int, round_top: int, round_bottom: int) -> bool {
     begin(mut w, object, 1)
     put_u64(mut w, serial)
     put_u32(mut w, width, 0, 16384)
@@ -1323,6 +2960,8 @@ fn write_surface_configure(mut w: Writer, object: int, serial: u64, width: int, 
     put_u32(mut w, scale_den, 1, 1024)
     put_flags_state(mut w, state_)
     put_id(mut w, output, true)
+    put_u32(mut w, round_top, 0, 1024)
+    put_u32(mut w, round_bottom, 0, 1024)
     end_message(mut w, object, SURFACE_CONFIGURE)
 }
 
@@ -1401,6 +3040,32 @@ fn write_window_close_wanted(mut w: Writer, object: int) -> bool {
     end_message(mut w, object, WINDOW_CLOSE_WANTED)
 }
 
+fn read_popup_end(object: int) -> PopupEnd {
+    PopupEnd {
+        object: object,
+    }
+}
+
+fn read_popup_place(mut c: Cursor, object: int) -> PopupPlace {
+    PopupPlace {
+        object: object,
+        place: pull_record_placement(mut c),
+    }
+}
+
+fn write_popup_placed(mut w: Writer, object: int, x: int, y: int, side: int) -> bool {
+    begin(mut w, object, 1)
+    put_i32(mut w, x, -65536, 65536)
+    put_i32(mut w, y, -65536, 65536)
+    put_enum_side(mut w, side)
+    end_message(mut w, object, POPUP_PLACED)
+}
+
+fn write_popup_dismissed(mut w: Writer, object: int) -> bool {
+    begin(mut w, object, 2)
+    end_message(mut w, object, POPUP_DISMISSED)
+}
+
 fn write_seat_gone(mut w: Writer, object: int) -> bool {
     begin(mut w, object, 0)
     end_message(mut w, object, SEAT_GONE)
@@ -1428,6 +3093,16 @@ fn read_pointer_cursor_shape(mut c: Cursor, object: int) -> PointerCursorShape {
         object: object,
         serial: pull_u64(mut c),
         shape: pull_enum_shape(mut c),
+    }
+}
+
+fn read_pointer_cursor_image(mut c: Cursor, object: int) -> PointerCursorImage {
+    PointerCursorImage {
+        object: object,
+        serial: pull_u64(mut c),
+        buffer: pull_ref(mut c, BUFFER, false),
+        hot_x: pull_u32(mut c, 0, 255),
+        hot_y: pull_u32(mut c, 0, 255),
     }
 }
 
@@ -1520,6 +3195,554 @@ fn write_keyboard_modifiers(mut w: Writer, object: int, modifiers: int) -> bool 
     end_message(mut w, object, KEYBOARD_MODIFIERS)
 }
 
+fn read_menus_make_menu(mut c: Cursor, object: int) -> MenusMakeMenu {
+    MenusMakeMenu {
+        object: object,
+        menu: pull_new(mut c, MENU),
+        window: pull_ref(mut c, WINDOW, false),
+    }
+}
+
+fn read_menu_end(object: int) -> MenuEnd {
+    MenuEnd {
+        object: object,
+    }
+}
+
+fn read_menu_put(mut c: Cursor, object: int) -> MenuPut {
+    MenuPut {
+        object: object,
+        items: pull_list_256_menus_item_(mut c),
+    }
+}
+
+fn read_menu_remove(mut c: Cursor, object: int) -> MenuRemove {
+    MenuRemove {
+        object: object,
+        ids: pull_list_1024_u32_(mut c),
+    }
+}
+
+fn read_menu_commit(object: int) -> MenuCommit {
+    MenuCommit {
+        object: object,
+    }
+}
+
+fn write_menu_chosen(mut w: Writer, object: int, id: int, serial: u64) -> bool {
+    begin(mut w, object, 1)
+    put_u32(mut w, id, 0, 4294967295)
+    put_u64(mut w, serial)
+    end_message(mut w, object, MENU_CHOSEN)
+}
+
+fn write_menu_opening(mut w: Writer, object: int, id: int) -> bool {
+    begin(mut w, object, 2)
+    put_u32(mut w, id, 0, 4294967295)
+    end_message(mut w, object, MENU_OPENING)
+}
+
+fn read_notices_post(mut c: Cursor, object: int) -> NoticesPost {
+    NoticesPost {
+        object: object,
+        notice: pull_new(mut c, NOTICE),
+        title: pull_string(mut c, 256),
+        text: pull_string(mut c, 2048),
+        weight: pull_enum_weight(mut c),
+        about: pull_ref(mut c, WINDOW, true),
+        actions: pull_list_4_notices_action_(mut c),
+    }
+}
+
+fn read_notice_end(object: int) -> NoticeEnd {
+    NoticeEnd {
+        object: object,
+    }
+}
+
+fn read_notice_change(mut c: Cursor, object: int) -> NoticeChange {
+    NoticeChange {
+        object: object,
+        title: pull_string(mut c, 256),
+        text: pull_string(mut c, 2048),
+    }
+}
+
+fn write_notice_acted(mut w: Writer, object: int, action: int) -> bool {
+    begin(mut w, object, 1)
+    put_u32(mut w, action, 0, 4294967295)
+    end_message(mut w, object, NOTICE_ACTED)
+}
+
+fn write_notice_closed(mut w: Writer, object: int, reason: int) -> bool {
+    begin(mut w, object, 2)
+    put_enum_closing(mut w, reason)
+    end_message(mut w, object, NOTICE_CLOSED)
+}
+
+fn read_control_make_steps(mut c: Cursor, object: int) -> ControlMakeSteps {
+    ControlMakeSteps {
+        object: object,
+        steps: pull_new(mut c, STEPS),
+    }
+}
+
+fn read_control_watch(mut c: Cursor, object: int) -> ControlWatch {
+    ControlWatch {
+        object: object,
+        kinds: pull_flags_kinds(mut c),
+    }
+}
+
+fn read_control_run(mut c: Cursor, object: int) -> ControlRun {
+    ControlRun {
+        object: object,
+        steps: pull_ref(mut c, STEPS, false),
+        tag: pull_u32(mut c, 0, 4294967295),
+    }
+}
+
+fn write_control_ran(mut w: Writer, object: int, tag: int, outcome: int, step: int) -> bool {
+    begin(mut w, object, 1)
+    put_u32(mut w, tag, 0, 4294967295)
+    put_enum_outcome(mut w, outcome)
+    put_u32(mut w, step, 0, 4294967295)
+    end_message(mut w, object, CONTROL_RAN)
+}
+
+fn write_control_watching(mut w: Writer, object: int, kinds: int) -> bool {
+    begin(mut w, object, 2)
+    put_flags_kinds(mut w, kinds)
+    end_message(mut w, object, CONTROL_WATCHING)
+}
+
+fn write_control_window(mut w: Writer, object: int, facts: Facts) -> bool {
+    begin(mut w, object, 3)
+    put_record_facts(mut w, facts)
+    end_message(mut w, object, CONTROL_WINDOW)
+}
+
+fn write_control_window_closed(mut w: Writer, object: int, window: u64) -> bool {
+    begin(mut w, object, 4)
+    put_u64(mut w, window)
+    end_message(mut w, object, CONTROL_WINDOW_CLOSED)
+}
+
+fn write_control_titled(mut w: Writer, object: int, window: u64, title: str) -> bool {
+    begin(mut w, object, 5)
+    put_u64(mut w, window)
+    put_string(mut w, title, 1024)
+    end_message(mut w, object, CONTROL_TITLED)
+}
+
+fn write_control_focused(mut w: Writer, object: int, window: u64, cause: int) -> bool {
+    begin(mut w, object, 6)
+    put_u64(mut w, window)
+    put_enum_cause(mut w, cause)
+    end_message(mut w, object, CONTROL_FOCUSED)
+}
+
+fn write_control_workspace(mut w: Writer, object: int, number: int, output: str, shown: bool, mode: int, layout: str, windows: int, cause: int) -> bool {
+    begin(mut w, object, 7)
+    put_u32(mut w, number, 1, 10)
+    put_string(mut w, output, 64)
+    put_raw(mut w, if shown then 1 else 0)
+    put_enum_mode(mut w, mode)
+    put_string(mut w, layout, 32)
+    put_u32(mut w, windows, 0, 4294967295)
+    put_enum_cause(mut w, cause)
+    end_message(mut w, object, CONTROL_WORKSPACE)
+}
+
+fn write_control_output(mut w: Writer, object: int, name: str, place: Area, scale_num: int, scale_den: int) -> bool {
+    begin(mut w, object, 8)
+    put_string(mut w, name, 64)
+    put_record_area(mut w, place)
+    put_u32(mut w, scale_num, 1, 1024)
+    put_u32(mut w, scale_den, 1, 1024)
+    end_message(mut w, object, CONTROL_OUTPUT)
+}
+
+fn write_control_output_gone(mut w: Writer, object: int, name: str) -> bool {
+    begin(mut w, object, 9)
+    put_string(mut w, name, 64)
+    end_message(mut w, object, CONTROL_OUTPUT_GONE)
+}
+
+fn read_steps_end(object: int) -> StepsEnd {
+    StepsEnd {
+        object: object,
+    }
+}
+
+fn read_steps_on(mut c: Cursor, object: int) -> StepsOn {
+    StepsOn {
+        object: object,
+        window: pull_u64(mut c),
+    }
+}
+
+fn read_steps_focus(mut c: Cursor, object: int) -> StepsFocus {
+    StepsFocus {
+        object: object,
+        direction: pull_enum_direction(mut c),
+    }
+}
+
+fn read_steps_focus_window(mut c: Cursor, object: int) -> StepsFocusWindow {
+    StepsFocusWindow {
+        object: object,
+        window: pull_u64(mut c),
+    }
+}
+
+fn read_steps_focus_last(object: int) -> StepsFocusLast {
+    StepsFocusLast {
+        object: object,
+    }
+}
+
+fn read_steps_move(mut c: Cursor, object: int) -> StepsMove {
+    StepsMove {
+        object: object,
+        direction: pull_enum_direction(mut c),
+    }
+}
+
+fn read_steps_swap(mut c: Cursor, object: int) -> StepsSwap {
+    StepsSwap {
+        object: object,
+        direction: pull_enum_direction(mut c),
+    }
+}
+
+fn read_steps_resize(mut c: Cursor, object: int) -> StepsResize {
+    StepsResize {
+        object: object,
+        direction: pull_enum_direction(mut c),
+        points: pull_u32(mut c, 1, 4096),
+    }
+}
+
+fn read_steps_equalise(object: int) -> StepsEqualise {
+    StepsEqualise {
+        object: object,
+    }
+}
+
+fn read_steps_split_next(mut c: Cursor, object: int) -> StepsSplitNext {
+    StepsSplitNext {
+        object: object,
+        direction: pull_enum_direction(mut c),
+    }
+}
+
+fn read_steps_flip_split(object: int) -> StepsFlipSplit {
+    StepsFlipSplit {
+        object: object,
+    }
+}
+
+fn read_steps_promote(object: int) -> StepsPromote {
+    StepsPromote {
+        object: object,
+    }
+}
+
+fn read_steps_stack(mut c: Cursor, object: int) -> StepsStack {
+    StepsStack {
+        object: object,
+        what: pull_enum_stacking(mut c),
+    }
+}
+
+fn read_steps_float(mut c: Cursor, object: int) -> StepsFloat {
+    StepsFloat {
+        object: object,
+        to: pull_enum_switch(mut c),
+    }
+}
+
+fn read_steps_fullscreen(mut c: Cursor, object: int) -> StepsFullscreen {
+    StepsFullscreen {
+        object: object,
+        to: pull_enum_switch(mut c),
+    }
+}
+
+fn read_steps_close(object: int) -> StepsClose {
+    StepsClose {
+        object: object,
+    }
+}
+
+fn read_steps_workspace(mut c: Cursor, object: int) -> StepsWorkspace {
+    StepsWorkspace {
+        object: object,
+        number: pull_u32(mut c, 1, 10),
+    }
+}
+
+fn read_steps_workspace_near(mut c: Cursor, object: int) -> StepsWorkspaceNear {
+    StepsWorkspaceNear {
+        object: object,
+        step: pull_i32(mut c, -9, 9),
+    }
+}
+
+fn read_steps_send_to(mut c: Cursor, object: int) -> StepsSendTo {
+    StepsSendTo {
+        object: object,
+        number: pull_u32(mut c, 1, 10),
+    }
+}
+
+fn read_steps_workspace_to(mut c: Cursor, object: int) -> StepsWorkspaceTo {
+    StepsWorkspaceTo {
+        object: object,
+        direction: pull_enum_direction(mut c),
+    }
+}
+
+fn read_steps_mode(mut c: Cursor, object: int) -> StepsMode {
+    StepsMode {
+        object: object,
+        mode: pull_enum_mode(mut c),
+    }
+}
+
+fn read_steps_layout(mut c: Cursor, object: int) -> StepsLayout {
+    StepsLayout {
+        object: object,
+        name: pull_string(mut c, 32),
+    }
+}
+
+fn read_steps_scratchpad(mut c: Cursor, object: int) -> StepsScratchpad {
+    StepsScratchpad {
+        object: object,
+        name: pull_string(mut c, 32),
+    }
+}
+
+fn read_steps_send_to_scratchpad(mut c: Cursor, object: int) -> StepsSendToScratchpad {
+    StepsSendToScratchpad {
+        object: object,
+        name: pull_string(mut c, 32),
+    }
+}
+
+fn read_steps_keys(mut c: Cursor, object: int) -> StepsKeys {
+    StepsKeys {
+        object: object,
+        mode: pull_string(mut c, 32),
+    }
+}
+
+fn read_steps_start(mut c: Cursor, object: int) -> StepsStart {
+    StepsStart {
+        object: object,
+        unit: pull_string(mut c, 128),
+    }
+}
+
+fn read_steps_reload(object: int) -> StepsReload {
+    StepsReload {
+        object: object,
+    }
+}
+
+fn read_steps_show(mut c: Cursor, object: int) -> StepsShow {
+    StepsShow {
+        object: object,
+        name: pull_string(mut c, 32),
+    }
+}
+
+fn read_steps_end_session(object: int) -> StepsEndSession {
+    StepsEndSession {
+        object: object,
+    }
+}
+
+fn read_shell_make_panel(mut c: Cursor, object: int) -> ShellMakePanel {
+    ShellMakePanel {
+        object: object,
+        panel: pull_new(mut c, PANEL),
+        surface: pull_ref(mut c, SURFACE, false),
+        output: pull_ref(mut c, OUTPUT, false),
+    }
+}
+
+fn read_shell_shown(mut c: Cursor, object: int) -> ShellShown {
+    ShellShown {
+        object: object,
+        serial: pull_u64(mut c),
+        panel: pull_ref(mut c, PANEL, true),
+    }
+}
+
+fn read_shell_menu_taken(mut c: Cursor, object: int) -> ShellMenuTaken {
+    ShellMenuTaken {
+        object: object,
+        revision: pull_u64(mut c),
+    }
+}
+
+fn read_shell_opening(mut c: Cursor, object: int) -> ShellOpening {
+    ShellOpening {
+        object: object,
+        window: pull_u64(mut c),
+        id: pull_u32(mut c, 1, 2147483647),
+    }
+}
+
+fn read_shell_choose(mut c: Cursor, object: int) -> ShellChoose {
+    ShellChoose {
+        object: object,
+        window: pull_u64(mut c),
+        id: pull_u32(mut c, 1, 2147483647),
+        revision: pull_u64(mut c),
+    }
+}
+
+fn read_shell_notice_act(mut c: Cursor, object: int) -> ShellNoticeAct {
+    ShellNoticeAct {
+        object: object,
+        notice: pull_u64(mut c),
+        action: pull_u32(mut c, 0, 4294967295),
+    }
+}
+
+fn read_shell_notice_close(mut c: Cursor, object: int) -> ShellNoticeClose {
+    ShellNoticeClose {
+        object: object,
+        notice: pull_u64(mut c),
+    }
+}
+
+fn read_shell_answer(mut c: Cursor, object: int) -> ShellAnswer {
+    ShellAnswer {
+        object: object,
+        question: pull_u64(mut c),
+        yes: pull_u32(mut c, 0, 1) == 1,
+    }
+}
+
+fn read_shell_end_program(mut c: Cursor, object: int) -> ShellEndProgram {
+    ShellEndProgram {
+        object: object,
+        window: pull_u64(mut c),
+    }
+}
+
+fn write_shell_show_wanted(mut w: Writer, object: int, serial: u64, name: str) -> bool {
+    begin(mut w, object, 1)
+    put_u64(mut w, serial)
+    put_string(mut w, name, 32)
+    end_message(mut w, object, SHELL_SHOW_WANTED)
+}
+
+fn write_shell_menu(mut w: Writer, object: int, window: u64) -> bool {
+    begin(mut w, object, 2)
+    put_u64(mut w, window)
+    end_message(mut w, object, SHELL_MENU)
+}
+
+fn write_shell_menu_items(mut w: Writer, object: int, items: List[Item]) -> bool {
+    begin(mut w, object, 3)
+    put_list_256_menus_item_(mut w, items)
+    end_message(mut w, object, SHELL_MENU_ITEMS)
+}
+
+fn write_shell_menu_removed(mut w: Writer, object: int, ids: List[int]) -> bool {
+    begin(mut w, object, 4)
+    put_list_1024_u32_(mut w, ids)
+    end_message(mut w, object, SHELL_MENU_REMOVED)
+}
+
+fn write_shell_menu_ready(mut w: Writer, object: int, window: u64, revision: u64) -> bool {
+    begin(mut w, object, 5)
+    put_u64(mut w, window)
+    put_u64(mut w, revision)
+    end_message(mut w, object, SHELL_MENU_READY)
+}
+
+fn write_shell_notice(mut w: Writer, object: int, notice: u64, source: int, unit: str, time: u64, title: str, text: str, weight: int, window: u64, actions: List[Action]) -> bool {
+    begin(mut w, object, 6)
+    put_u64(mut w, notice)
+    put_enum_source(mut w, source)
+    put_string(mut w, unit, 128)
+    put_u64(mut w, time)
+    put_string(mut w, title, 256)
+    put_string(mut w, text, 2048)
+    put_enum_weight(mut w, weight)
+    put_u64(mut w, window)
+    put_list_4_notices_action_(mut w, actions)
+    end_message(mut w, object, SHELL_NOTICE)
+}
+
+fn write_shell_notice_gone(mut w: Writer, object: int, notice: u64) -> bool {
+    begin(mut w, object, 7)
+    put_u64(mut w, notice)
+    end_message(mut w, object, SHELL_NOTICE_GONE)
+}
+
+fn write_shell_approval_wanted(mut w: Writer, object: int, question: u64, unit: str, starts_programs: bool) -> bool {
+    begin(mut w, object, 8)
+    put_u64(mut w, question)
+    put_string(mut w, unit, 128)
+    put_raw(mut w, if starts_programs then 1 else 0)
+    end_message(mut w, object, SHELL_APPROVAL_WANTED)
+}
+
+fn write_shell_approval_over(mut w: Writer, object: int, question: u64) -> bool {
+    begin(mut w, object, 9)
+    put_u64(mut w, question)
+    end_message(mut w, object, SHELL_APPROVAL_OVER)
+}
+
+fn write_shell_replaced(mut w: Writer, object: int) -> bool {
+    begin(mut w, object, 10)
+    end_message(mut w, object, SHELL_REPLACED)
+}
+
+fn read_panel_end(object: int) -> PanelEnd {
+    PanelEnd {
+        object: object,
+    }
+}
+
+fn read_panel_place(mut c: Cursor, object: int) -> PanelPlace {
+    PanelPlace {
+        object: object,
+        spot: pull_record_spot(mut c),
+    }
+}
+
+fn read_panel_keyboard(mut c: Cursor, object: int) -> PanelKeyboard {
+    PanelKeyboard {
+        object: object,
+        when_: pull_enum_keyboard_use(mut c),
+    }
+}
+
+fn read_panel_open(object: int) -> PanelOpen {
+    PanelOpen {
+        object: object,
+    }
+}
+
+fn write_panel_close_wanted(mut w: Writer, object: int) -> bool {
+    begin(mut w, object, 1)
+    end_message(mut w, object, PANEL_CLOSE_WANTED)
+}
+
+fn write_panel_closed(mut w: Writer, object: int) -> bool {
+    begin(mut w, object, 2)
+    end_message(mut w, object, PANEL_CLOSED)
+}
+
 /// A request that passed every check.
 pub enum Request {
     More,
@@ -1531,6 +3754,7 @@ pub enum Request {
     DeskMakeSurface(DeskMakeSurface),
     DeskMakePool(DeskMakePool),
     DeskMakeWindow(DeskMakeWindow),
+    DeskMakePopup(DeskMakePopup),
     PoolEnd(PoolEnd),
     PoolOpened(PoolOpened),
     PoolMakeBuffer(PoolMakeBuffer),
@@ -1552,7 +3776,63 @@ pub enum Request {
     WindowOpen(WindowOpen),
     WindowAskState(WindowAskState),
     WindowAskAttention(WindowAskAttention),
+    PopupEnd(PopupEnd),
+    PopupPlace(PopupPlace),
     PointerCursorShape(PointerCursorShape),
+    PointerCursorImage(PointerCursorImage),
+    MenusMakeMenu(MenusMakeMenu),
+    MenuEnd(MenuEnd),
+    MenuPut(MenuPut),
+    MenuRemove(MenuRemove),
+    MenuCommit(MenuCommit),
+    NoticesPost(NoticesPost),
+    NoticeEnd(NoticeEnd),
+    NoticeChange(NoticeChange),
+    ControlMakeSteps(ControlMakeSteps),
+    ControlWatch(ControlWatch),
+    ControlRun(ControlRun),
+    StepsEnd(StepsEnd),
+    StepsOn(StepsOn),
+    StepsFocus(StepsFocus),
+    StepsFocusWindow(StepsFocusWindow),
+    StepsFocusLast(StepsFocusLast),
+    StepsMove(StepsMove),
+    StepsSwap(StepsSwap),
+    StepsResize(StepsResize),
+    StepsEqualise(StepsEqualise),
+    StepsSplitNext(StepsSplitNext),
+    StepsFlipSplit(StepsFlipSplit),
+    StepsPromote(StepsPromote),
+    StepsStack(StepsStack),
+    StepsFloat(StepsFloat),
+    StepsFullscreen(StepsFullscreen),
+    StepsClose(StepsClose),
+    StepsWorkspace(StepsWorkspace),
+    StepsWorkspaceNear(StepsWorkspaceNear),
+    StepsSendTo(StepsSendTo),
+    StepsWorkspaceTo(StepsWorkspaceTo),
+    StepsMode(StepsMode),
+    StepsLayout(StepsLayout),
+    StepsScratchpad(StepsScratchpad),
+    StepsSendToScratchpad(StepsSendToScratchpad),
+    StepsKeys(StepsKeys),
+    StepsStart(StepsStart),
+    StepsReload(StepsReload),
+    StepsShow(StepsShow),
+    StepsEndSession(StepsEndSession),
+    ShellMakePanel(ShellMakePanel),
+    ShellShown(ShellShown),
+    ShellMenuTaken(ShellMenuTaken),
+    ShellOpening(ShellOpening),
+    ShellChoose(ShellChoose),
+    ShellNoticeAct(ShellNoticeAct),
+    ShellNoticeClose(ShellNoticeClose),
+    ShellAnswer(ShellAnswer),
+    ShellEndProgram(ShellEndProgram),
+    PanelEnd(PanelEnd),
+    PanelPlace(PanelPlace),
+    PanelKeyboard(PanelKeyboard),
+    PanelOpen(PanelOpen),
 }
 
 fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
@@ -1564,28 +3844,85 @@ fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
         12 => Request.DeskMakeSurface(read_desk_make_surface(mut c, object)),
         13 => Request.DeskMakePool(read_desk_make_pool(mut c, object)),
         14 => Request.DeskMakeWindow(read_desk_make_window(mut c, object)),
-        20 => Request.PoolEnd(read_pool_end(object)),
-        21 => Request.PoolOpened(read_pool_opened(object)),
-        22 => Request.PoolMakeBuffer(read_pool_make_buffer(mut c, object)),
-        25 => Request.BufferEnd(read_buffer_end(object)),
-        27 => Request.SurfaceEnd(read_surface_end(object)),
-        28 => Request.SurfaceAttach(read_surface_attach(mut c, object)),
-        29 => Request.SurfaceDamage(read_surface_damage(mut c, object)),
-        30 => Request.SurfaceOpaque(read_surface_opaque(mut c, object)),
-        31 => Request.SurfaceInput(read_surface_input(mut c, object)),
-        32 => Request.SurfaceAccept(read_surface_accept(mut c, object)),
-        33 => Request.SurfaceWantFrame(read_surface_want_frame(object)),
-        34 => Request.SurfaceCommit(read_surface_commit(object)),
-        37 => Request.WindowEnd(read_window_end(object)),
-        38 => Request.WindowTitle(read_window_title(mut c, object)),
-        39 => Request.WindowAppId(read_window_app_id(mut c, object)),
-        40 => Request.WindowLimits(read_window_limits(mut c, object)),
-        41 => Request.WindowParent(read_window_parent(mut c, object)),
-        42 => Request.WindowBackground(read_window_background(mut c, object)),
-        43 => Request.WindowOpen(read_window_open(object)),
-        44 => Request.WindowAskState(read_window_ask_state(mut c, object)),
-        45 => Request.WindowAskAttention(read_window_ask_attention(object)),
-        51 => Request.PointerCursorShape(read_pointer_cursor_shape(mut c, object)),
+        15 => Request.DeskMakePopup(read_desk_make_popup(mut c, object)),
+        21 => Request.PoolEnd(read_pool_end(object)),
+        22 => Request.PoolOpened(read_pool_opened(object)),
+        23 => Request.PoolMakeBuffer(read_pool_make_buffer(mut c, object)),
+        26 => Request.BufferEnd(read_buffer_end(object)),
+        28 => Request.SurfaceEnd(read_surface_end(object)),
+        29 => Request.SurfaceAttach(read_surface_attach(mut c, object)),
+        30 => Request.SurfaceDamage(read_surface_damage(mut c, object)),
+        31 => Request.SurfaceOpaque(read_surface_opaque(mut c, object)),
+        32 => Request.SurfaceInput(read_surface_input(mut c, object)),
+        33 => Request.SurfaceAccept(read_surface_accept(mut c, object)),
+        34 => Request.SurfaceWantFrame(read_surface_want_frame(object)),
+        35 => Request.SurfaceCommit(read_surface_commit(object)),
+        38 => Request.WindowEnd(read_window_end(object)),
+        39 => Request.WindowTitle(read_window_title(mut c, object)),
+        40 => Request.WindowAppId(read_window_app_id(mut c, object)),
+        41 => Request.WindowLimits(read_window_limits(mut c, object)),
+        42 => Request.WindowParent(read_window_parent(mut c, object)),
+        43 => Request.WindowBackground(read_window_background(mut c, object)),
+        44 => Request.WindowOpen(read_window_open(object)),
+        45 => Request.WindowAskState(read_window_ask_state(mut c, object)),
+        46 => Request.WindowAskAttention(read_window_ask_attention(object)),
+        48 => Request.PopupEnd(read_popup_end(object)),
+        49 => Request.PopupPlace(read_popup_place(mut c, object)),
+        56 => Request.PointerCursorShape(read_pointer_cursor_shape(mut c, object)),
+        57 => Request.PointerCursorImage(read_pointer_cursor_image(mut c, object)),
+        69 => Request.MenusMakeMenu(read_menus_make_menu(mut c, object)),
+        70 => Request.MenuEnd(read_menu_end(object)),
+        71 => Request.MenuPut(read_menu_put(mut c, object)),
+        72 => Request.MenuRemove(read_menu_remove(mut c, object)),
+        73 => Request.MenuCommit(read_menu_commit(object)),
+        76 => Request.NoticesPost(read_notices_post(mut c, object)),
+        77 => Request.NoticeEnd(read_notice_end(object)),
+        78 => Request.NoticeChange(read_notice_change(mut c, object)),
+        81 => Request.ControlMakeSteps(read_control_make_steps(mut c, object)),
+        82 => Request.ControlWatch(read_control_watch(mut c, object)),
+        83 => Request.ControlRun(read_control_run(mut c, object)),
+        93 => Request.StepsEnd(read_steps_end(object)),
+        94 => Request.StepsOn(read_steps_on(mut c, object)),
+        95 => Request.StepsFocus(read_steps_focus(mut c, object)),
+        96 => Request.StepsFocusWindow(read_steps_focus_window(mut c, object)),
+        97 => Request.StepsFocusLast(read_steps_focus_last(object)),
+        98 => Request.StepsMove(read_steps_move(mut c, object)),
+        99 => Request.StepsSwap(read_steps_swap(mut c, object)),
+        100 => Request.StepsResize(read_steps_resize(mut c, object)),
+        101 => Request.StepsEqualise(read_steps_equalise(object)),
+        102 => Request.StepsSplitNext(read_steps_split_next(mut c, object)),
+        103 => Request.StepsFlipSplit(read_steps_flip_split(object)),
+        104 => Request.StepsPromote(read_steps_promote(object)),
+        105 => Request.StepsStack(read_steps_stack(mut c, object)),
+        106 => Request.StepsFloat(read_steps_float(mut c, object)),
+        107 => Request.StepsFullscreen(read_steps_fullscreen(mut c, object)),
+        108 => Request.StepsClose(read_steps_close(object)),
+        109 => Request.StepsWorkspace(read_steps_workspace(mut c, object)),
+        110 => Request.StepsWorkspaceNear(read_steps_workspace_near(mut c, object)),
+        111 => Request.StepsSendTo(read_steps_send_to(mut c, object)),
+        112 => Request.StepsWorkspaceTo(read_steps_workspace_to(mut c, object)),
+        113 => Request.StepsMode(read_steps_mode(mut c, object)),
+        114 => Request.StepsLayout(read_steps_layout(mut c, object)),
+        115 => Request.StepsScratchpad(read_steps_scratchpad(mut c, object)),
+        116 => Request.StepsSendToScratchpad(read_steps_send_to_scratchpad(mut c, object)),
+        117 => Request.StepsKeys(read_steps_keys(mut c, object)),
+        118 => Request.StepsStart(read_steps_start(mut c, object)),
+        119 => Request.StepsReload(read_steps_reload(object)),
+        120 => Request.StepsShow(read_steps_show(mut c, object)),
+        121 => Request.StepsEndSession(read_steps_end_session(object)),
+        122 => Request.ShellMakePanel(read_shell_make_panel(mut c, object)),
+        123 => Request.ShellShown(read_shell_shown(mut c, object)),
+        124 => Request.ShellMenuTaken(read_shell_menu_taken(mut c, object)),
+        125 => Request.ShellOpening(read_shell_opening(mut c, object)),
+        126 => Request.ShellChoose(read_shell_choose(mut c, object)),
+        127 => Request.ShellNoticeAct(read_shell_notice_act(mut c, object)),
+        128 => Request.ShellNoticeClose(read_shell_notice_close(mut c, object)),
+        129 => Request.ShellAnswer(read_shell_answer(mut c, object)),
+        130 => Request.ShellEndProgram(read_shell_end_program(mut c, object)),
+        141 => Request.PanelEnd(read_panel_end(object)),
+        142 => Request.PanelPlace(read_panel_place(mut c, object)),
+        143 => Request.PanelKeyboard(read_panel_keyboard(mut c, object)),
+        144 => Request.PanelOpen(read_panel_open(object)),
         _ => Request.More,
     }
 }
@@ -1737,12 +4074,12 @@ pub fn send_buffer_release(mut s: Server, object: int) -> bool {
     true
 }
 
-/// Draw at this size, scale and state. The answer is false if it could not be sent.
-pub fn send_surface_configure(mut s: Server, object: int, serial: u64, width: int, height: int, scale_num: int, scale_den: int, state_: int, output: int) -> bool {
+/// Draw at this size, scale and state. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut. The answer is false if it could not be sent.
+pub fn send_surface_configure(mut s: Server, object: int, serial: u64, width: int, height: int, scale_num: int, scale_den: int, state_: int, output: int, round_top: int, round_bottom: int) -> bool {
     if !may_send(s, object, SURFACE, 0) then return false
     let state = state_of(s, object)
     if !(state == 1 || state == 2 || state == 3) then return false
-    if !write_surface_configure(mut s.out, object, serial, width, height, scale_num, scale_den, state_, output) then return false
+    if !write_surface_configure(mut s.out, object, serial, width, height, scale_num, scale_den, state_, output, round_top, round_bottom) then return false
     s.states[object] = if state == 1 then 2 else state
     true
 }
@@ -1767,6 +4104,32 @@ pub fn send_window_close_wanted(mut s: Server, object: int) -> bool {
     let state = state_of(s, object)
     if !(state == 1) then return false
     if !write_window_close_wanted(mut s.out, object) then return false
+    true
+}
+
+/// Position relative to the parent. Belongs to the configure that follows. The answer is false if it could not be sent.
+pub fn send_popup_placed(mut s: Server, object: int, x: int, y: int, side: int) -> bool {
+    if !may_send(s, object, POPUP, 0) then return false
+    let state = state_of(s, object)
+    if !(state == 0) then return false
+    if !write_popup_placed(mut s.out, object, x, y, side) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_popup_placed(mut s: Server, object: int, x: int, y: int, side: int) -> bool {
+    if !take_back(mut s.out, object, POPUP_PLACED) then return false
+    write_popup_placed(mut s.out, object, x, y, side)
+}
+
+/// It is no longer shown. End it. The answer is false if it could not be sent.
+pub fn send_popup_dismissed(mut s: Server, object: int) -> bool {
+    if !may_send(s, object, POPUP, 0) then return false
+    let state = state_of(s, object)
+    if !(state == 0) then return false
+    if !write_popup_dismissed(mut s.out, object) then return false
+    s.states[object] = 1
     true
 }
 
@@ -1897,6 +4260,269 @@ pub fn send_keyboard_modifiers(mut s: Server, object: int, modifiers: int) -> bo
 pub fn replace_keyboard_modifiers(mut s: Server, object: int, modifiers: int) -> bool {
     if !take_back(mut s.out, object, KEYBOARD_MODIFIERS) then return false
     write_keyboard_modifiers(mut s.out, object, modifiers)
+}
+
+/// The user chose this item. The answer is false if it could not be sent.
+pub fn send_menu_chosen(mut s: Server, object: int, id: int, serial: u64) -> bool {
+    if !may_send(s, object, MENU, 0) then return false
+    if !write_menu_chosen(mut s.out, object, id, serial) then return false
+    true
+}
+
+/// A submenu is about to be shown; a chance to refresh it. The answer is false if it could not be sent.
+pub fn send_menu_opening(mut s: Server, object: int, id: int) -> bool {
+    if !may_send(s, object, MENU, 0) then return false
+    if !write_menu_opening(mut s.out, object, id) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_menu_opening(mut s: Server, object: int, id: int) -> bool {
+    if !take_back(mut s.out, object, MENU_OPENING) then return false
+    write_menu_opening(mut s.out, object, id)
+}
+
+/// The user chose this action; 0 is the notice itself. The answer is false if it could not be sent.
+pub fn send_notice_acted(mut s: Server, object: int, action: int) -> bool {
+    if !may_send(s, object, NOTICE, 0) then return false
+    let state = state_of(s, object)
+    if !(state == 0) then return false
+    if !write_notice_acted(mut s.out, object, action) then return false
+    s.states[object] = 1
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_notice_acted(mut s: Server, object: int, action: int) -> bool {
+    if !take_back(mut s.out, object, NOTICE_ACTED) then return false
+    write_notice_acted(mut s.out, object, action)
+}
+
+/// The user will do nothing more with it. The answer is false if it could not be sent.
+pub fn send_notice_closed(mut s: Server, object: int, reason: int) -> bool {
+    if !may_send(s, object, NOTICE, 0) then return false
+    let state = state_of(s, object)
+    if !(state == 0) then return false
+    if !write_notice_closed(mut s.out, object, reason) then return false
+    s.states[object] = 1
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_notice_closed(mut s: Server, object: int, reason: int) -> bool {
+    if !take_back(mut s.out, object, NOTICE_CLOSED) then return false
+    write_notice_closed(mut s.out, object, reason)
+}
+
+/// Answers run; step is the first that was not carried out, counted from 1, or 0. The answer is false if it could not be sent.
+pub fn send_control_ran(mut s: Server, object: int, tag: int, outcome: int, step: int) -> bool {
+    if !may_send(s, object, CONTROL, 0) then return false
+    if !write_control_ran(mut s.out, object, tag, outcome, step) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_control_ran(mut s: Server, object: int, tag: int, outcome: int, step: int) -> bool {
+    if !take_back(mut s.out, object, CONTROL_RAN) then return false
+    write_control_ran(mut s.out, object, tag, outcome, step)
+}
+
+/// The present state of these kinds has been sent; from here on come changes. The answer is false if it could not be sent.
+pub fn send_control_watching(mut s: Server, object: int, kinds: int) -> bool {
+    if !may_send(s, object, CONTROL, 0) then return false
+    if !write_control_watching(mut s.out, object, kinds) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_control_watching(mut s: Server, object: int, kinds: int) -> bool {
+    if !take_back(mut s.out, object, CONTROL_WATCHING) then return false
+    write_control_watching(mut s.out, object, kinds)
+}
+
+/// A window as it is now: a new one, or one that changed. The answer is false if it could not be sent.
+pub fn send_control_window(mut s: Server, object: int, facts: Facts) -> bool {
+    if !may_send(s, object, CONTROL, 0) then return false
+    if !write_control_window(mut s.out, object, facts) then return false
+    true
+}
+
+/// It is gone. The answer is false if it could not be sent.
+pub fn send_control_window_closed(mut s: Server, object: int, window: u64) -> bool {
+    if !may_send(s, object, CONTROL, 0) then return false
+    if !write_control_window_closed(mut s.out, object, window) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_control_window_closed(mut s: Server, object: int, window: u64) -> bool {
+    if !take_back(mut s.out, object, CONTROL_WINDOW_CLOSED) then return false
+    write_control_window_closed(mut s.out, object, window)
+}
+
+/// Its title now. The answer is false if it could not be sent.
+pub fn send_control_titled(mut s: Server, object: int, window: u64, title: str) -> bool {
+    if !may_send(s, object, CONTROL, 0) then return false
+    if !write_control_titled(mut s.out, object, window, title) then return false
+    true
+}
+
+/// The focused window now; 0 is none. The answer is false if it could not be sent.
+pub fn send_control_focused(mut s: Server, object: int, window: u64, cause: int) -> bool {
+    if !may_send(s, object, CONTROL, 0) then return false
+    if !write_control_focused(mut s.out, object, window, cause) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_control_focused(mut s: Server, object: int, window: u64, cause: int) -> bool {
+    if !take_back(mut s.out, object, CONTROL_FOCUSED) then return false
+    write_control_focused(mut s.out, object, window, cause)
+}
+
+/// A workspace as it is now. The answer is false if it could not be sent.
+pub fn send_control_workspace(mut s: Server, object: int, number: int, output: str, shown: bool, mode: int, layout: str, windows: int, cause: int) -> bool {
+    if !may_send(s, object, CONTROL, 0) then return false
+    if !write_control_workspace(mut s.out, object, number, output, shown, mode, layout, windows, cause) then return false
+    true
+}
+
+/// A monitor as it is now. The answer is false if it could not be sent.
+pub fn send_control_output(mut s: Server, object: int, name: str, place: Area, scale_num: int, scale_den: int) -> bool {
+    if !may_send(s, object, CONTROL, 0) then return false
+    if !write_control_output(mut s.out, object, name, place, scale_num, scale_den) then return false
+    true
+}
+
+/// It was removed. The answer is false if it could not be sent.
+pub fn send_control_output_gone(mut s: Server, object: int, name: str) -> bool {
+    if !may_send(s, object, CONTROL, 0) then return false
+    if !write_control_output_gone(mut s.out, object, name) then return false
+    true
+}
+
+/// The user asked for this part of the shell. Answer at once with shown. The answer is false if it could not be sent.
+pub fn send_shell_show_wanted(mut s: Server, object: int, serial: u64, name: str) -> bool {
+    if !may_send(s, object, SHELL, 0) then return false
+    if !write_shell_show_wanted(mut s.out, object, serial, name) then return false
+    true
+}
+
+/// Forget the last menu. What follows is the whole menu of this window; 0 is none. The answer is false if it could not be sent.
+pub fn send_shell_menu(mut s: Server, object: int, window: u64) -> bool {
+    if !may_send(s, object, SHELL, 0) then return false
+    if !write_shell_menu(mut s.out, object, window) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_shell_menu(mut s: Server, object: int, window: u64) -> bool {
+    if !take_back(mut s.out, object, SHELL_MENU) then return false
+    write_shell_menu(mut s.out, object, window)
+}
+
+/// Adds, replaces or moves items by id. The answer is false if it could not be sent.
+pub fn send_shell_menu_items(mut s: Server, object: int, items: List[Item]) -> bool {
+    if !may_send(s, object, SHELL, 0) then return false
+    if !write_shell_menu_items(mut s.out, object, items) then return false
+    true
+}
+
+/// Removes items and everything inside them. The answer is false if it could not be sent.
+pub fn send_shell_menu_removed(mut s: Server, object: int, ids: List[int]) -> bool {
+    if !may_send(s, object, SHELL, 0) then return false
+    if !write_shell_menu_removed(mut s.out, object, ids) then return false
+    true
+}
+
+/// The menu is whole again at this revision. Draw it, and answer menu_taken. The answer is false if it could not be sent.
+pub fn send_shell_menu_ready(mut s: Server, object: int, window: u64, revision: u64) -> bool {
+    if !may_send(s, object, SHELL, 0) then return false
+    if !write_shell_menu_ready(mut s.out, object, window, revision) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_shell_menu_ready(mut s: Server, object: int, window: u64, revision: u64) -> bool {
+    if !take_back(mut s.out, object, SHELL_MENU_READY) then return false
+    write_shell_menu_ready(mut s.out, object, window, revision)
+}
+
+/// A notice as it is now: a new one, or one whose words changed. The answer is false if it could not be sent.
+pub fn send_shell_notice(mut s: Server, object: int, notice: u64, source: int, unit: str, time: u64, title: str, text: str, weight: int, window: u64, actions: List[Action]) -> bool {
+    if !may_send(s, object, SHELL, 0) then return false
+    if !write_shell_notice(mut s.out, object, notice, source, unit, time, title, text, weight, window, actions) then return false
+    true
+}
+
+/// It was taken back, or was the oldest of too many. The answer is false if it could not be sent.
+pub fn send_shell_notice_gone(mut s: Server, object: int, notice: u64) -> bool {
+    if !may_send(s, object, SHELL, 0) then return false
+    if !write_shell_notice_gone(mut s.out, object, notice) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_shell_notice_gone(mut s: Server, object: int, notice: u64) -> bool {
+    if !take_back(mut s.out, object, SHELL_NOTICE_GONE) then return false
+    write_shell_notice_gone(mut s.out, object, notice)
+}
+
+/// May this new script of the user control the desktop? The answer is false if it could not be sent.
+pub fn send_shell_approval_wanted(mut s: Server, object: int, question: u64, unit: str, starts_programs: bool) -> bool {
+    if !may_send(s, object, SHELL, 0) then return false
+    if !write_shell_approval_wanted(mut s.out, object, question, unit, starts_programs) then return false
+    true
+}
+
+/// The question no longer matters. The answer is false if it could not be sent.
+pub fn send_shell_approval_over(mut s: Server, object: int, question: u64) -> bool {
+    if !may_send(s, object, SHELL, 0) then return false
+    if !write_shell_approval_over(mut s.out, object, question) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_shell_approval_over(mut s: Server, object: int, question: u64) -> bool {
+    if !take_back(mut s.out, object, SHELL_APPROVAL_OVER) then return false
+    write_shell_approval_over(mut s.out, object, question)
+}
+
+/// Another program has become the shell. Exit. The answer is false if it could not be sent.
+pub fn send_shell_replaced(mut s: Server, object: int) -> bool {
+    if !may_send(s, object, SHELL, 0) then return false
+    if !write_shell_replaced(mut s.out, object) then return false
+    true
+}
+
+/// The user pressed the key that closes windows while this panel had the keyboard. The answer is false if it could not be sent.
+pub fn send_panel_close_wanted(mut s: Server, object: int) -> bool {
+    if !may_send(s, object, PANEL, 0) then return false
+    let state = state_of(s, object)
+    if !(state == 1) then return false
+    if !write_panel_close_wanted(mut s.out, object) then return false
+    true
+}
+
+/// Its output is gone. End it. The answer is false if it could not be sent.
+pub fn send_panel_closed(mut s: Server, object: int) -> bool {
+    if !may_send(s, object, PANEL, 0) then return false
+    let state = state_of(s, object)
+    if !(state == 1) then return false
+    if !write_panel_closed(mut s.out, object) then return false
+    s.states[object] = 2
+    true
 }
 
 // ---- Reading and writing bytes. The same text stands in every generated file.
@@ -2420,6 +5046,7 @@ pub struct Server {
     highest: int,
     fresh: int,
     objects: int,
+    serves: Map[str, bool],
     may: Map[str, bool],
     agreed: Map[int, int],
     roots: Map[str, int],
@@ -2433,8 +5060,9 @@ pub struct Broken {
     code: int,
 }
 
-/// A new connection. `may` names the granted groups it may have.
-pub fn open(allowance: Allowance, may: List[str]) -> Server {
+/// A new connection. `serves` names the groups that the program answers for, beside `link`: any other is refused as
+/// unknown, though this file knows it. `may` names the granted groups that this connection may have.
+pub fn open(allowance: Allowance, serves: List[str], may: List[str]) -> Server {
     var s = Server {
         inbox: List[byte](),
         start: 0,
@@ -2447,6 +5075,7 @@ pub fn open(allowance: Allowance, may: List[str]) -> Server {
         highest: 1,
         fresh: SERVER_HALF,
         objects: 0,
+        serves: Map[str, bool](),
         may: Map[str, bool](),
         agreed: Map[int, int](),
         roots: Map[str, int](),
@@ -2456,6 +5085,7 @@ pub fn open(allowance: Allowance, may: List[str]) -> Server {
     s.interfaces[1] = LINK
     s.states[1] = 0
     s.agreed[LINK] = 1
+    for g in serves { s.serves[copy g] = true }
     for g in may { permit(mut s, g) }
     s
 }
@@ -2659,7 +5289,7 @@ fn answer(mut s: Server, wishes: List[Wish]) {
     for w in wishes {
         let g = known_group(w.name)
         var why = -1
-        if g.interface == 0 {
+        if g.interface == 0 || !(s.serves[w.name] else false) {
             why = REFUSAL_UNKNOWN
         } else if g.granted && !(s.may[w.name] else false) {
             why = REFUSAL_NOT_PERMITTED

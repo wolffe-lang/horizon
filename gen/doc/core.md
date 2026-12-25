@@ -37,6 +37,20 @@ Moves `surface` from state `bare` to `waiting`.
 | `window` | new window |
 | `surface` | surface |
 
+#### Request 4: `make_popup`
+
+Makes the surface a popup of parent.
+Moves `surface` from state `bare` to `waiting`. Faults: `bad_parent`.
+
+| Argument | Type |
+|---|---|
+| `popup` | new popup |
+| `surface` | surface |
+| `parent` | surface |
+| `kind` | popup_kind |
+| `place` | placement |
+| `serial` | u64 |
+
 #### Event 1: `output`
 
 A monitor exists.
@@ -61,6 +75,10 @@ What the images on all the client's surfaces may add up to, each counted as stri
 |---|---|
 | `image_bytes` | u64, 0 to 1099511627776 |
 | `server_pool_bytes` | u64, 0 to 1099511627776 |
+
+| Fault | Name | Meaning |
+|---|---|---|
+| 100 | `bad_parent` | The parent is not shown, or is not the topmost popup. |
 
 ## Interface `output`
 
@@ -224,7 +242,7 @@ Allowed in state `sized`, `shown`. Leads to state `shown`. Applies everything pe
 
 #### Event 1: `configure`
 
-Draw at this size, scale and state.
+Draw at this size, scale and state. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut.
 Allowed in state `waiting`, `sized`, `shown`. Leads from state `waiting` to `sized`.
 
 | Argument | Type |
@@ -236,6 +254,8 @@ Allowed in state `waiting`, `sized`, `shown`. Leads from state `waiting` to `siz
 | `scale_den` | u32, 1 to 1024 |
 | `state` | state |
 | `output` | output or none |
+| `round_top` | u32, 0 to 1024 |
+| `round_bottom` | u32, 0 to 1024 |
 
 #### Event 2: `frame`
 
@@ -338,6 +358,45 @@ Allowed in state `opened`.
 |---|---|---|
 | 100 | `bad_limits` | A minimum exceeds its maximum. |
 
+## Interface `popup`
+
+A menu, list or hint attached to a parent surface.
+Made by the client.
+States: `live`, `dismissed`; it starts in the first.
+
+#### Request 0: `end`
+
+Newest first.
+Ends the object. Faults: `not_topmost`.
+
+#### Request 1: `place`
+
+Asks for a new position; answered by placed and configure.
+
+| Argument | Type |
+|---|---|
+| `place` | placement |
+
+#### Event 1: `placed`
+
+Position relative to the parent. Belongs to the configure that follows.
+Allowed in state `live`.
+
+| Argument | Type |
+|---|---|
+| `x` | i32, -65536 to 65536 |
+| `y` | i32, -65536 to 65536 |
+| `side` | side |
+
+#### Event 2: `dismissed`
+
+It is no longer shown. End it.
+Allowed in state `live`. Leads to state `dismissed`.
+
+| Fault | Name | Meaning |
+|---|---|---|
+| 100 | `not_topmost` | A popup of this popup still exists. |
+
 ## Interface `seat`
 
 The user's input devices.
@@ -382,6 +441,18 @@ Sets the cursor while the pointer is over this client.
 |---|---|
 | `serial` | u64 |
 | `shape` | shape |
+
+#### Request 2: `cursor_image`
+
+As cursor_shape, from a buffer of at most 256 by 256.
+Faults: `bad_cursor`.
+
+| Argument | Type |
+|---|---|
+| `serial` | u64 |
+| `buffer` | buffer |
+| `hot_x` | u32, 0 to 255 |
+| `hot_y` | u32, 0 to 255 |
 
 #### Event 1: `enter`
 
@@ -436,6 +507,10 @@ Both axes at once, in pixels; positive is right and down.
 | `y` | fixed |
 | `notches_x` | i32, -1024 to 1024 |
 | `notches_y` | i32, -1024 to 1024 |
+
+| Fault | Name | Meaning |
+|---|---|---|
+| 100 | `bad_cursor` | The image is too large, or the hot spot is outside it. |
 
 ## Interface `keyboard`
 
@@ -508,6 +583,19 @@ A rectangle in surface pixels.
 | `width` | u32, 0 to 65536 |
 | `height` | u32, 0 to 65536 |
 
+## Record `placement`
+
+Where a popup goes.
+
+| Field | Type |
+|---|---|
+| `anchor` | rect |
+| `side` | side |
+| `align` | align |
+| `gap` | i32, -1024 to 1024 |
+| `width` | u32, 1 to 16384 |
+| `height` | u32, 1 to 16384 |
+
 ## Enum `pool_problem`
 
 Why no memory was given.
@@ -534,6 +622,36 @@ What a window may ask to be.
 |---|---|---|
 | 0 | `normal` | Neither of the below; the server chooses tiled or floating. |
 | 1 | `fullscreen` | Cover the output. |
+
+## Enum `popup_kind`
+
+How a popup treats input.
+
+| Value | Name | Meaning |
+|---|---|---|
+| 0 | `menu` | Takes keyboard and pointer until closed. |
+| 1 | `hint` | Takes no input at all. |
+
+## Enum `side`
+
+Which side of the anchor the popup is on.
+
+| Value | Name | Meaning |
+|---|---|---|
+| 0 | `below` | Under the anchor. |
+| 1 | `above` | Over the anchor. |
+| 2 | `right` | To its right. |
+| 3 | `left` | To its left. |
+
+## Enum `align`
+
+How the popup lines up along that side.
+
+| Value | Name | Meaning |
+|---|---|---|
+| 0 | `start` | Left edges, or top edges, meet. |
+| 1 | `centre` | Centres meet. |
+| 2 | `end_edge` | Right edges, or bottom edges, meet. |
 
 ## Enum `button`
 
