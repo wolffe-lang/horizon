@@ -1,0 +1,97 @@
+//! member: false
+
+// What a terminal does, without its window: one std.poll wait over the display, a pseudo-terminal and the end of the
+// program that runs in it. For the row conn.poll.
+use app
+use std.fs
+use std.poll
+use std.process
+use std.signal
+use std.term
+
+struct Ran {
+    text: List[byte],
+    /// How the program ended, or -1.
+    status: int,
+}
+
+/// Everything the display has said. True if the token of a `synced` was among it.
+fn hear(mut k: app.Connection) -> bool {
+    var synced = false
+    loop {
+        let e = app.next(mut k.client)
+        if e.kind == app.NOTHING || e.kind == app.BROKEN then return synced
+        if e.kind == app.LINK_SYNCED { synced = true }
+    }
+}
+
+fn main() -> int {
+    var k = app.connect("waits", ["core"]) else return 3
+    signal.listen(signal.child()) else return 4
+    let pair = term.open_pty() else return 5
+    var command = process.from_argv(["/bin/sh", "-c", "read x; echo got $x; exit 3"])
+    process.set_stdin(mut command, pair.slave)
+    process.set_stdout(mut command, pair.slave)
+    process.set_stderr(mut command, pair.slave)
+    let child = process.start_session(command, 0) else return 6
+    var master = pair.master
+    fs.close(take pair.slave) else |_| {}
+    var w = poll.open() else return 7
+    let display = poll.add_socket(mut w, k.line, poll.READ) else return 8
+    let program = poll.add_file(mut w, master, poll.READ) else return 9
+    var ran = Ran { text: List[byte](), status: -1 }
+    var talks = true
+    print("waiting")
+    while talks || ran.status == -1 {
+        let came = poll.wait(mut w, signal.child(), -1) else return 10
+        for r in came.ready {
+            if r.key == display {
+                app.read_ready(mut k)
+                if hear(mut k) { fs.write(mut master, "hello\n") else return 11 }
+                if !app.is_open(k) then return 12
+            } else {
+                let bytes = fs.read_chunk(mut master, 4096) else |_| List[byte]()
+                for b in bytes { (mut ran.text).push(b) }
+                if bytes.len == 0 && talks {
+                    poll.remove(mut w, program) else return 13
+                    talks = false
+                }
+            }
+        }
+        if came.meaning == signal.child() {
+            loop {
+                let one = process.poll() else |_| { break }
+                if !one.changed { break }
+                if one.child.slot == child.slot {
+                    ran.status = process.exit_code(one.status) else -2
+                }
+            }
+        }
+    }
+    let text = str_from_utf8(ran.text) else "?"
+    print("the program said got hello: {text.contains("got hello")}, and ended with {ran.status}")
+
+    // More than the socket takes: room is one more thing that the same wait tells of.
+    let desk = app.root_desk(k.client)
+    let surface = app.desk_make_surface(mut k.client, desk)
+    let window = app.desk_make_window(mut k.client, desk, surface)
+    let title = "x".repeat(1000)
+    for _ in 0..2000 { let _ = app.window_title(mut k.client, window, title) }
+    app.write_ready(mut k)
+    print("full: {app.wants_write(k)}")
+    poll.modify(mut w, display, poll.READ + poll.WRITE) else return 14
+    while app.wants_write(k) {
+        let _ = poll.wait(mut w, 0, -1) else return 15
+        app.write_ready(mut k)
+    }
+    poll.modify(mut w, display, poll.READ) else return 16
+    print("all written")
+    while app.is_open(k) {
+        let _ = poll.wait(mut w, 0, -1) else return 17
+        app.read_ready(mut k)
+    }
+    print("closed")
+    poll.remove(mut w, display) else |_| {}
+    app.close(take k)
+    0
+}

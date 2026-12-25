@@ -828,6 +828,39 @@ def _():
         need(got == (0, "all written\n") and total == 2 * 24 + 2000 * 1024, f"{got}, {total} bytes")
 
 
+@row("conn.poll")
+def _():
+    """std.poll waits for the display, a pseudo-terminal and the end of a program at once, and sleeps while nothing comes."""
+    with Served() as s:
+        program = subprocess.Popen([built(s.path, "waits")], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                   env={"HORIZON_SOCKET": s.at}, text=True)
+        watch = threading.Timer(40, program.kill)
+        watch.start()
+        peer, welcome = s.greet()
+        peer.sendall(welcome)
+        need(program.stdout.readline() == "waiting\n", f"it waits; exit {program.poll()}")
+        def used():
+            return subprocess.run(["ps", "-o", "time=", "-p", str(program.pid)], capture_output=True, text=True).stdout.strip()
+        time.sleep(0.5)
+        before = used()
+        time.sleep(2)
+        need(used() == before != "", f"two idle seconds took processor time: {before} to {used()}")
+        peer.sendall(s.message(4, struct.pack("<Q", 1)))
+        said = program.stdout.readline()
+        need(said == "the program said got hello: true, and ended with 3\n", said)
+        need(program.stdout.readline() == "full: true\n", "more is written than the socket takes")
+        total = 0
+        while total < 2 * 24 + 2000 * 1024:
+            piece = peer.recv(65536)
+            need(piece, f"it closed after {total} bytes")
+            total += len(piece)
+        need(program.stdout.readline() == "all written\n", "all is written")
+        peer.close()
+        got = finish(program)
+        watch.cancel()
+        need(got == (0, "closed\n"), str(got))
+
+
 @row("conn.idle")
 def _():
     with Served() as s:
