@@ -138,9 +138,11 @@ pub fn wait(mut d: Door, signals: int, most: int, mut others: List[int]) -> int 
         let slot = slot_of(d, r.key)
         if slot < 0 {
             (mut others).push(r.key)
-        } else if r.facts & (poll.READ | poll.HANGUP | poll.ERROR) != 0 {
-            read(mut d, slot)
+            continue
         }
+        // There is room again for what waits.
+        if r.facts & poll.WRITE != 0 { mind(mut d, slot, false) }
+        if r.facts & (poll.READ | poll.HANGUP | poll.ERROR) != 0 { read(mut d, slot) }
     }
     got.meaning
 }
@@ -256,10 +258,20 @@ pub fn draw(mut d: Door) -> zone.Zone {
     what
 }
 
+// Wait for room in this client's socket as well, or no longer.
+fn mind(mut d: Door, slot: int, room: bool) {
+    let interest = if room then poll.READ | poll.WRITE else poll.READ
+    poll.modify(mut d.waiter, d.plugs[slot].key, interest) else |_| {}
+    d.plugs[slot].writing = room
+}
+
 /// Send each client what its socket takes, and put out those who are over.
 pub fn send(mut d: Door) {
     for slot in 0..d.plugs.len {
         if !d.plugs[slot].open { continue }
+        // A full socket is left alone until it says that it has room: what
+        // waits is copied to be offered, and that can be a mebibyte.
+        if d.plugs[slot].writing && !talk.is_over(d.talk, slot) { continue }
         var gone = false
         var full = false
         var s = net.Socket { fd: d.plugs[slot].fd }
@@ -279,11 +291,7 @@ pub fn send(mut d: Door) {
             chores(mut d)
             continue
         }
-        if full != d.plugs[slot].writing {
-            let interest = if full then poll.READ | poll.WRITE else poll.READ
-            poll.modify(mut d.waiter, d.plugs[slot].key, interest) else |_| {}
-            d.plugs[slot].writing = full
-        }
+        if full != d.plugs[slot].writing { mind(mut d, slot, full) }
     }
 }
 
