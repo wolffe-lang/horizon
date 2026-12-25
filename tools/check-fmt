@@ -5,4 +5,4 @@ HORIZON_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export HORIZON_ROOT
 cd "$HORIZON_ROOT"
 . tools/lib-toolchain.sh
-"$WOLF" fmt --check hzgen
+"$WOLF" fmt --check hzgen client tests/wire
