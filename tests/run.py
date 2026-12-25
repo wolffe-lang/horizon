@@ -649,6 +649,13 @@ def _():
         run("lupin", tree, "app/app_crossed_test.lu")
 
 
+@row("wire.unwritten")
+def _():
+    """The server remembers the first event that it could not write and why, and none that merely had nowhere to go."""
+    with Wired() as tree:
+        run("wolf", tree, "server/server_unwritten_test.lu")
+
+
 @row("wire.replace")
 def _():
     with Wired() as tree:

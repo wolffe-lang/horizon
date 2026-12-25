@@ -1,0 +1,128 @@
+//! member: false
+
+// An event that cannot be written is a mistake of the server's, and is remembered. One for an object that is gone, or
+// that the client does not know, is not: that happens in every orderly conversation.
+fn ready() -> Server {
+    let room = Allowance { objects: 9, pools: 9, pool_bytes: 9, surfaces: 9, unread_bytes: 9 }
+    var s = open(room, List[str](), List[str]())
+    for i in 1..32 { s.agreed[interface_group(i)] = 65535 }
+    s.interfaces[5] = POOL
+    s.interfaces[6] = SURFACE
+    s.states[6] = 1
+    s.interfaces[2147483653] = DESK
+    s.interfaces[2147483654] = POINTER
+    s.interfaces[2147483655] = OUTPUT
+    s.interfaces[2147483656] = SHELL
+    s
+}
+
+fn check(name: str, got: str, want: str) -> int {
+    if got == want then return 0
+    print("{name}: {got}, not {want}")
+    1
+}
+
+fn told(s: Server) -> str {
+    let u = unwritten(s)
+    if u.event == "" then "nothing" else "{u.event} on {u.object}: {u.why}"
+}
+
+fn path(n: int) -> Memory {
+    Memory { kind: 0, path: "p".repeat(n) }
+}
+
+fn main() -> int {
+    var bad = 0
+    var s = ready()
+    bad += check("at the start", told(s), "nothing")
+    let _ = send_pool_ready(mut s, 5, path(108))
+    bad += check("the longest path there is", told(s), "nothing")
+
+    // What is normal.
+    s = ready()
+    s.gone[2147483654] = true
+    s.inert[6] = true
+    let _ = send_pointer_motion(mut s, 2147483654, 1, 0, 0)
+    let _ = send_surface_frame(mut s, 6, 1, 1)
+    let _ = send_pool_refused(mut s, 77, 0)
+    s.agreed[interface_group(DESK)] = -1
+    let _ = send_desk_output(mut s, 2147483653, 2147483655)
+    s.stopped = true
+    let _ = send_pool_ready(mut s, 5, path(200))
+    bad += check("gone, inert, never made, not agreed, stopped", told(s), "nothing")
+
+    // What is not.
+    s = ready()
+    let sent = send_pool_ready(mut s, 5, path(110))
+    let why = "pool.ready on 5: a string of 110 bytes, at most 108"
+    bad += check("a path that is too long is sent", "{sent}", "false")
+    bad += check("a path that is too long", told(s), why)
+    bad += check("nothing of it is among the bytes", "{waiting(s)}", "0")
+    bad += check("and the pool is where it was", "{state_of(s, 5)}", "0")
+    let _ = send_pool_refused(mut s, 5, 9)
+    bad += check("the first one stays", told(s), why)
+    let _ = send_pool_refused(mut s, 5, POOL_PROBLEM_NO_MEMORY)
+    bad += check("also when something else is written", told(s), why)
+    clear_unwritten(mut s)
+    bad += check("until it is cleared", told(s), "nothing")
+
+    s = ready()
+    let _ = send_pool_refused(mut s, 5, 9)
+    bad += check("no such value", told(s), "pool.refused on 5: 9 is not a declared value")
+    s = ready()
+    let _ = send_surface_configure(mut s, 6, 1, -1, 0, 1, 1, 0, 0, 0, 0)
+    bad += check("a number", told(s), "surface.configure on 6: -1 is not in 0 to 16384")
+    s = ready()
+    let _ = send_surface_configure(mut s, 6, 1, 0, 0, 1, 1, 1024, 0, 0, 0)
+    bad += check("a flag", told(s), "surface.configure on 6: 1024 has unknown flags")
+    s = ready()
+    let _ = send_desk_output(mut s, 2147483653, 0)
+    bad += check("no object", told(s), "desk.output on 2147483653: no object where one is needed")
+    s = ready()
+    let _ = send_output_info(mut s, 2147483655, "a\0b", "", 1, 1, 1, 1, 0, 0, 0)
+    bad += check("a zero byte", told(s), "output.info on 2147483655: a string with a zero byte")
+    s = ready()
+    var ids = List[int]()
+    for i in 0..1025 { (mut ids).push(i) }
+    let _ = send_shell_menu_removed(mut s, 2147483656, ids)
+    bad += check(
+        "a list",
+        told(s),
+        "shell.menu_removed on 2147483656: a list of 1025, at most 1024",
+    )
+    s = ready()
+    let long = Item {
+        id: 1,
+        inside: 0,
+        before: 0,
+        kind: 0,
+        role: 0,
+        state: 0,
+        label: "x".repeat(256),
+        shortcut_symbol: 0,
+        shortcut_modifiers: 0,
+    }
+    var items = List[Item]()
+    for _ in 0..256 { (mut items).push(copy long) }
+    let _ = send_shell_menu_items(mut s, 2147483656, items)
+    bad += check(
+        "a message",
+        told(s),
+        "shell.menu_items on 2147483656: a message of 74776 bytes, at most 65536",
+    )
+
+    // Replacing takes the old one away first, so a mistake there loses two events.
+    s = ready()
+    let _ = send_pool_refused(mut s, 5, 0)
+    let _ = replace_pool_refused(mut s, 5, 9)
+    bad += check("in the place of another", told(s), "pool.refused on 5: 9 is not a declared value")
+    // The client is put out without a word, which is worth knowing too.
+    s = ready()
+    fault(mut s, 5, 100, "x".repeat(513))
+    bad += check(
+        "a fault's own sentence",
+        told(s),
+        "link.fault on 1: a string of 513 bytes, at most 512",
+    )
+    if bad > 0 then 1 else 0
+}
