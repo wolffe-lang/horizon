@@ -4860,6 +4860,8 @@ const RULE_NO_OBJECT: int = 7
 
 const RULE_LARGE: int = 8
 
+const RULE_STATE: int = 9
+
 /// The message being written breaks a rule. The first one counts.
 fn spoil(mut w: Writer, rule: int, a: int, b: int, c: int) {
     if w.bad then return

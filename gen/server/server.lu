@@ -4111,7 +4111,7 @@ pub fn send_output_info(mut s: Server, object: int, name: str, model: str, width
 pub fn send_pool_ready(mut s: Server, object: int, memory: Memory) -> bool {
     if !may_send(s, object, POOL, 0) then return false
     let state = state_of(s, object)
-    if !(state == 0) then return false
+    if !(state == 0) then return not_now(mut s, object, POOL_READY, state)
     if !write_pool_ready(mut s.out, object, memory) then return false
     s.states[object] = 1
     true
@@ -4121,7 +4121,7 @@ pub fn send_pool_ready(mut s: Server, object: int, memory: Memory) -> bool {
 pub fn send_pool_refused(mut s: Server, object: int, reason: int) -> bool {
     if !may_send(s, object, POOL, 0) then return false
     let state = state_of(s, object)
-    if !(state == 0) then return false
+    if !(state == 0) then return not_now(mut s, object, POOL_REFUSED, state)
     if !write_pool_refused(mut s.out, object, reason) then return false
     s.states[object] = 3
     true
@@ -4145,7 +4145,7 @@ pub fn send_buffer_release(mut s: Server, object: int) -> bool {
 pub fn send_surface_configure(mut s: Server, object: int, serial: u64, width: int, height: int, scale_num: int, scale_den: int, state_: int, output: int, round_top: int, round_bottom: int) -> bool {
     if !may_send(s, object, SURFACE, 0) then return false
     let state = state_of(s, object)
-    if !(state == 1 || state == 2 || state == 3) then return false
+    if !(state == 1 || state == 2 || state == 3) then return not_now(mut s, object, SURFACE_CONFIGURE, state)
     if !write_surface_configure(mut s.out, object, serial, width, height, scale_num, scale_den, state_, output, round_top, round_bottom) then return false
     s.states[object] = if state == 1 then 2 else state
     true
@@ -4169,7 +4169,7 @@ pub fn replace_surface_frame(mut s: Server, object: int, time: u64, interval: u6
 pub fn send_window_close_wanted(mut s: Server, object: int) -> bool {
     if !may_send(s, object, WINDOW, 0) then return false
     let state = state_of(s, object)
-    if !(state == 1) then return false
+    if !(state == 1) then return not_now(mut s, object, WINDOW_CLOSE_WANTED, state)
     if !write_window_close_wanted(mut s.out, object) then return false
     true
 }
@@ -4178,7 +4178,7 @@ pub fn send_window_close_wanted(mut s: Server, object: int) -> bool {
 pub fn send_popup_placed(mut s: Server, object: int, x: int, y: int, side: int) -> bool {
     if !may_send(s, object, POPUP, 0) then return false
     let state = state_of(s, object)
-    if !(state == 0) then return false
+    if !(state == 0) then return not_now(mut s, object, POPUP_PLACED, state)
     if !write_popup_placed(mut s.out, object, x, y, side) then return false
     true
 }
@@ -4194,7 +4194,7 @@ pub fn replace_popup_placed(mut s: Server, object: int, x: int, y: int, side: in
 pub fn send_popup_dismissed(mut s: Server, object: int) -> bool {
     if !may_send(s, object, POPUP, 0) then return false
     let state = state_of(s, object)
-    if !(state == 0) then return false
+    if !(state == 0) then return not_now(mut s, object, POPUP_DISMISSED, state)
     if !write_popup_dismissed(mut s.out, object) then return false
     s.states[object] = 1
     true
@@ -4354,7 +4354,7 @@ pub fn replace_menu_opening(mut s: Server, object: int, id: int) -> bool {
 pub fn send_notice_acted(mut s: Server, object: int, action: int) -> bool {
     if !may_send(s, object, NOTICE, 0) then return false
     let state = state_of(s, object)
-    if !(state == 0) then return false
+    if !(state == 0) then return not_now(mut s, object, NOTICE_ACTED, state)
     if !write_notice_acted(mut s.out, object, action) then return false
     s.states[object] = 1
     true
@@ -4371,7 +4371,7 @@ pub fn replace_notice_acted(mut s: Server, object: int, action: int) -> bool {
 pub fn send_notice_closed(mut s: Server, object: int, reason: int) -> bool {
     if !may_send(s, object, NOTICE, 0) then return false
     let state = state_of(s, object)
-    if !(state == 0) then return false
+    if !(state == 0) then return not_now(mut s, object, NOTICE_CLOSED, state)
     if !write_notice_closed(mut s.out, object, reason) then return false
     s.states[object] = 1
     true
@@ -4577,7 +4577,7 @@ pub fn send_shell_replaced(mut s: Server, object: int) -> bool {
 pub fn send_panel_close_wanted(mut s: Server, object: int) -> bool {
     if !may_send(s, object, PANEL, 0) then return false
     let state = state_of(s, object)
-    if !(state == 1) then return false
+    if !(state == 1) then return not_now(mut s, object, PANEL_CLOSE_WANTED, state)
     if !write_panel_close_wanted(mut s.out, object) then return false
     true
 }
@@ -4586,7 +4586,7 @@ pub fn send_panel_close_wanted(mut s: Server, object: int) -> bool {
 pub fn send_panel_closed(mut s: Server, object: int) -> bool {
     if !may_send(s, object, PANEL, 0) then return false
     let state = state_of(s, object)
-    if !(state == 1) then return false
+    if !(state == 1) then return not_now(mut s, object, PANEL_CLOSED, state)
     if !write_panel_closed(mut s.out, object) then return false
     s.states[object] = 2
     true
@@ -4951,6 +4951,8 @@ const RULE_NO_OBJECT: int = 7
 
 const RULE_LARGE: int = 8
 
+const RULE_STATE: int = 9
+
 /// The message being written breaks a rule. The first one counts.
 fn spoil(mut w: Writer, rule: int, a: int, b: int, c: int) {
     if w.bad then return
@@ -5288,7 +5290,7 @@ pub fn taken(mut s: Server, n: int) {
     written(mut s.out, n)
 }
 
-/// An event that broke a rule of its description, so that nothing was sent.
+/// An event that broke a rule of its description, or that its object's state did not allow, so that nothing was sent.
 pub struct Unwritten {
     /// Its name, such as "pool.ready", or "" for none.
     event: str,
@@ -5306,12 +5308,13 @@ fn reason(w: Writer) -> str {
     if rule == RULE_ZERO then return "a string with a zero byte"
     if rule == RULE_COUNT then return "a list of {w.lost_a}, at most {w.lost_b}"
     if rule == RULE_NO_OBJECT then return "no object where one is needed"
+    if rule == RULE_STATE then return "the object is in state {w.lost_a}"
     if rule == RULE_LARGE then return "a message of {w.lost_a} bytes, at most {w.lost_b}"
     ""
 }
 
-/// The first event that could not be written, since the start or since `clear_unwritten`. That is always a mistake of the
-/// server's, and the client waits for nothing. An event for an object that is gone, or that this client does not know,
+/// The first event that could not be sent, since the start or since `clear_unwritten`, though its object is there. That is
+/// always a mistake of the server's, and the client waits for nothing. An event for an object that is gone, or that this client does not know,
 /// is none of these.
 pub fn unwritten(s: Server) -> Unwritten {
     let kind = s.out.lost_kind
@@ -5526,7 +5529,18 @@ fn answer(mut s: Server, wishes: List[Wish]) {
     let _ = send_link_ready(mut s, 1, room)
 }
 
-/// Whether an event may go to this object now.
+/// The object's state does not allow this event. That is remembered, and the answer is false.
+fn not_now(mut s: Server, object: int, kind: int, state: int) -> bool {
+    if s.out.lost_kind == 0 {
+        s.out.lost_kind = kind
+        s.out.lost_object = object
+        s.out.lost_rule = RULE_STATE
+        s.out.lost_a = state
+    }
+    false
+}
+
+/// Whether an event may go to this object, whatever its state is.
 fn may_send(s: Server, object: int, interface: int, since: int) -> bool {
     !s.stopped &&
         (s.interfaces[object] else 0) == interface &&
