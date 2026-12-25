@@ -1,0 +1,51 @@
+use effect
+use input
+use zone
+
+/// What the desktop's own chords do.
+pub const START: int = 1
+
+/// Ask the focused window to close.
+pub const CLOSE: int = 2
+
+/// Put the dragged window back.
+pub const CANCEL: int = 3
+
+/// The protocol's cursor shapes the desk itself uses.
+pub const ARROW: int = 1
+
+/// While a window is dragged.
+pub const MOVE: int = 6
+
+const ESCAPE: int = 41
+
+const LEFT: int = 0
+
+/// How far one notch of a wheel scrolls, in pixels.
+pub const NOTCH: int = 48
+
+/// One thing an input device did. Answers the number of a keyboard that
+/// must be asked which keys are down, or -1.
+pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int {
+    d = copy d
+    effect.push(mut o, effect.Effect.StartProgram)
+    -7
+}
+
+/// Which keys one keyboard says are down.
+pub fn keys_down(mut d: Desk, mut o: effect.Out, time: int, device: int, held: List[int]) {
+    d = copy d
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// A client asks for a cursor. It counts only from the client the pointer
+/// is in, with the serial of the latest `enter`.
+pub fn cursor(mut d: Desk, client: int, serial: int, shape: int) {
+    d = copy d
+}
+
+/// Where the cursor's picture stands. Its point is in the middle, so that
+/// one square holds every shape.
+pub fn cursor_at(d: Desk) -> zone.Rect {
+    zone.rect(0, 0, 0, 0)
+}

@@ -1,0 +1,207 @@
+//! The desk: every window, who has the keyboard and the pointer, what the
+//! user does with them, and what on the screen must be drawn again. It is
+//! told of each request and each input, with the time, and answers with
+//! effects. It never waits and never fails: a request that breaks a rule
+//! answers its fault code and changes nothing.
+//!
+//! This file has the state and the windows; `hands.lu` the keyboard and the
+//! pointer; `screen.lu` damage and frames.
+
+use effect
+use keymap
+use keys
+use layout.floating
+use pace
+use pool
+use surface
+use zone
+
+/// The width of the border drawn around each window.
+pub const BORDER: int = 2
+
+/// The protocol's general fault for a limit that was passed.
+pub const OVER_LIMIT: int = 9
+
+/// The protocol's fault for a least size above the greatest.
+pub const BAD_LIMITS: int = 100
+
+// State bits.
+const ACTIVATED: int = 1
+
+const FLOATING: int = 4
+
+/// One surface, with the window it is for.
+pub struct Face {
+    used: bool,
+    s: surface.Surface,
+    /// The window's number, or 0 while the surface has no role.
+    window: int,
+    opened: bool,
+    hidden: bool,
+    /// Least width and height, greatest width and height; 0 for no limit.
+    limits: List[int],
+    next_limits: List[int],
+    has_limits: bool,
+    rgb: int,
+}
+
+// A button and the pointer it is down on.
+struct Pressed {
+    device: int,
+    button: int,
+}
+
+/// Everything the server knows.
+pub struct Desk {
+    faces: List[Face],
+    book: pool.Book,
+    keys: keys.Keys,
+    layout: floating.Floating,
+    pace: pace.Pace,
+    screen: zone.Rect,
+    scale_num: int,
+    scale_den: int,
+    damage: zone.Zone,
+    keyboards: List[int],
+    pointers: List[int],
+    /// The face with the keyboard, or -1.
+    focused: int,
+    x: int,
+    y: int,
+    /// The face the pointer is in, or -1, and the serial of that `enter`.
+    over: int,
+    entered: int,
+    shape: int,
+    pressed: List[Pressed],
+    /// The face that has the pointer while a button is down, or -1.
+    grabbed: int,
+}
+
+/// An empty desk on a screen of this size. Frames are `interval` apart.
+pub fn desk(w: int, h: int, interval: int) -> Desk {
+    var k = keys.keys(keymap.us())
+    keys.bind(mut k, keymap.SUPER, keymap.NAMED + 40, START)
+    keys.bind(mut k, keymap.SUPER, 'q' as int, CLOSE)
+    var d = Desk {
+        faces: List[Face](),
+        book: pool.book(),
+        keys: k,
+        layout: floating.floating(zone.rect(0, 0, w, h)),
+        pace: pace.pace(interval),
+        screen: zone.rect(0, 0, w, h),
+        scale_num: 1,
+        scale_den: 1,
+        damage: zone.empty(),
+        keyboards: List[int](),
+        pointers: List[int](),
+        focused: -1,
+        x: w / 2,
+        y: h / 2,
+        over: -1,
+        entered: 0,
+        shape: ARROW,
+        pressed: List[Pressed](),
+        grabbed: -1,
+    }
+    zone.add(mut d.damage, zone.rect(0, 0, w, h))
+    d
+}
+
+/// The slot of a client's surface, or -1.
+pub fn find(d: Desk, client: int, object: int) -> int {
+    for i in 0..d.faces.len {
+        if d.faces[i].used && d.faces[i].s.client == client && d.faces[i].s.object == object then return i
+    }
+    -1
+}
+
+/// The slot of the surface a client's window shows, or -1.
+pub fn find_window(d: Desk, client: int, window: int) -> int {
+    for i in 0..d.faces.len {
+        if d.faces[i].used && d.faces[i].s.client == client && d.faces[i].window == window then return i
+    }
+    -1
+}
+
+/// A client makes a surface.
+pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
+    d = copy d
+    -7
+}
+
+/// The surface becomes a window.
+pub fn make_window(mut d: Desk, at: int, window: int) {
+    d = copy d
+}
+
+/// The least and greatest content size. Before the window is open it counts
+/// at once, afterwards with the next commit.
+pub fn limit(mut d: Desk, at: int, low_w: int, low_h: int, high_w: int, high_h: int) -> int {
+    d = copy d
+    -7
+}
+
+/// The colour of a window where its content does not reach.
+pub fn background(mut d: Desk, at: int, rgb: int) {
+    d = copy d
+}
+
+/// The window's properties are set: give it a place and a size.
+pub fn open_window(mut d: Desk, mut o: effect.Out, at: int) {
+    d = copy d
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// A client's buffer, named by its slot in the book, is the next content.
+pub fn attach(mut d: Desk, mut o: effect.Out, at: int, buffer: int) {
+    d = copy d
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// Everything the client collected takes effect together.
+pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
+    d = copy d
+    effect.push(mut o, effect.Effect.StartProgram)
+    -7
+}
+
+/// The window goes from the screen at once; its surface can only be ended.
+pub fn end_window(mut d: Desk, mut o: effect.Out, at: int) {
+    d = copy d
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// The surface is gone.
+pub fn end_surface(mut d: Desk, at: int) {
+    d = copy d
+}
+
+/// A client is gone: everything of its goes in one step, and nothing more
+/// is said to it.
+pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
+    d = copy d
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// Whether the window can be seen: it was shown, and is not hidden.
+pub fn is_visible(d: Desk, at: int) -> bool {
+    false
+}
+
+/// Hide a window or show it again. No client can ask for this.
+pub fn hide(mut d: Desk, mut o: effect.Out, at: int, hidden: bool) {
+    d = copy d
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// Give the keyboard to a window, or to nobody with -1.
+pub fn focus(mut d: Desk, mut o: effect.Out, at: int) {
+    d = copy d
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// The screen has another size or scale.
+pub fn set_screen(mut d: Desk, mut o: effect.Out, w: int, h: int, scale_num: int, scale_den: int) {
+    d = copy d
+    effect.push(mut o, effect.Effect.StartProgram)
+}
