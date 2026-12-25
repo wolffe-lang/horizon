@@ -1,0 +1,163 @@
+//! member: false
+
+// A client and a server joined by hand: a window from start to end, with every message cut into pieces of `cut`
+// bytes on the way. It prints what each side sees; the runner compares the two ways of cutting.
+use app
+use server
+
+struct Pipe {
+    cut: int,
+    c: app.Client,
+    s: server.Server,
+    said: List[str],
+}
+
+/// Moves what the client wrote to the server, a piece at a time, and lets the server answer.
+fn to_server(mut p: Pipe) {
+    let bytes = app.output(p.c)
+    app.taken(mut p.c, bytes.len)
+    var at = 0
+    while at < bytes.len {
+        let end = if at + p.cut < bytes.len then at + p.cut else bytes.len
+        server.feed(mut p.s, bytes[at..end])
+        at = end
+        loop {
+            let r = server.next(mut p.s)
+            var more = true
+            let said = match r {
+                server.Request.More => {
+                    more = false
+                    ""
+                },
+                server.Request.Broken(b) => "broken {b.code} on {b.object}",
+                server.Request.LinkHello(h) => {
+                    let o = server.create(mut p.s, server.OUTPUT)
+                    let root = server.root(p.s, "core")
+                    server.send_desk_output(mut p.s, root, o)
+                    server.send_output_info(mut p.s, o, "one", "", 2560, 1440, 1, 1, 0, 0, 0)
+                    "hello from {h.name}"
+                },
+                server.Request.DeskMakePool(m) => {
+                    server.send_pool_ready(mut p.s, m.pool, server.Memory { kind: 0, path: "/m" })
+                    "pool of {m.bytes}"
+                },
+                server.Request.WindowOpen(_) => {
+                    server.send_surface_configure(
+                        mut p.s,
+                        2,
+                        1,
+                        640,
+                        400,
+                        3,
+                        2,
+                        server.STATE_FLOATING,
+                        0,
+                    )
+                    "open"
+                },
+                server.Request.SurfaceDamage(d) => "damage {d.rects}",
+                server.Request.SurfaceCommit(m) =>
+                    "commit on {m.object} in state {server.state_of(p.s, m.object)}",
+                server.Request.WindowEnd(m) => {
+                    server.move_to(mut p.s, 2, server.SURFACE_STATE_RETIRED)
+                    "end of {m.object}"
+                },
+                _ => "{r}",
+            }
+            if !more { break }
+            (mut p.said).push("server: {said}")
+        }
+    }
+}
+
+fn to_client(mut p: Pipe) -> List[app.Event] {
+    let bytes = server.output(p.s)
+    server.taken(mut p.s, bytes.len)
+    var out = List[app.Event]()
+    var at = 0
+    while at < bytes.len {
+        let end = if at + p.cut < bytes.len then at + p.cut else bytes.len
+        app.feed(mut p.c, bytes[at..end])
+        at = end
+        loop {
+            let e = app.next(mut p.c)
+            if e.kind == app.NOTHING { break }
+            (mut p.said).push("client: {app.name_of(e.kind)}")
+            (mut out).push(e)
+        }
+    }
+    out
+}
+
+fn talk(cut: int) -> List[str] {
+    let room = server.Allowance {
+        objects: 100,
+        pools: 4,
+        pool_bytes: 1000000,
+        surfaces: 8,
+        unread_bytes: 1000000,
+    }
+    var p = Pipe {
+        cut: cut,
+        c: app.open("talk", ["core"]),
+        s: server.open(room, List[str]()),
+        said: List[str](),
+    }
+    to_server(mut p)
+    let _ = to_client(mut p)
+    let desk = app.root_desk(p.c)
+    let surface = app.desk_make_surface(mut p.c, desk)
+    let window = app.desk_make_window(mut p.c, desk, surface)
+    app.window_title(mut p.c, window, "Café 😀")
+    app.window_open(mut p.c, window)
+    let pool = app.desk_make_pool(mut p.c, desk, 8192)
+    to_server(mut p)
+    for e in to_client(mut p) {
+        if e.kind == app.SURFACE_CONFIGURE {
+            let g = app.as_surface_configure(e) else { continue }
+            (mut p.said).push(
+                "sized {g.width} by {g.height} at {g.scale_num}/{g.scale_den}, output {g.output.id}",
+            )
+        }
+    }
+    app.pool_opened(mut p.c, pool)
+    let buffer = app.pool_make_buffer(mut p.c, pool, 0, 16, 16, 64, app.FORMAT_BGRA)
+    app.surface_accept(mut p.c, surface, 1)
+    app.surface_attach(mut p.c, surface, buffer)
+    app.surface_damage(mut p.c, surface, [app.Rect { x: 0, y: 0, width: 16, height: 16 }])
+    app.surface_commit(mut p.c, surface)
+    app.link_sync(mut p.c, 77)
+    to_server(mut p)
+    let _ = to_client(mut p)
+    app.window_end(mut p.c, window)
+    app.surface_end(mut p.c, surface)
+    // Ended: this is a fault, and the last thing the server says.
+    app.surface_commit(mut p.c, surface)
+    to_server(mut p)
+    for e in to_client(mut p) {
+        if e.kind == app.LINK_FAULT {
+            let f = app.as_link_fault(e) else { continue }
+            (mut p.said).push("fault {f.code} on {f.object}, message {f.sequence}: {f.text}")
+        }
+    }
+    copy p.said
+}
+
+fn main() {
+    let whole = talk(100000)
+    for l in whole { print(l) }
+    for cut in [1, 3, 16, 17] {
+        let cut_up = talk(cut)
+        var same = cut_up.len == whole.len
+        for i in 0..whole.len {
+            if same && cut_up[i] != whole[i] { same = false }
+        }
+        print(
+            if same {
+                "the same in pieces of {cut}"
+            } else {
+                "DIFFERENT in pieces of {cut}: {cut_up}"
+            },
+        )
+    }
+}

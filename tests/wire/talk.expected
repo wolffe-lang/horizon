@@ -1,0 +1,29 @@
+server: hello from talk
+client: link.group
+client: link.ready
+client: desk.output
+client: output.info
+server: DeskMakeSurface(DeskMakeSurface { object: 2147483648, surface: 2 })
+server: DeskMakeWindow(DeskMakeWindow { object: 2147483648, window: 3, surface: 2 })
+server: WindowTitle(WindowTitle { object: 3, text: Café 😀 })
+server: open
+server: pool of 8192
+client: surface.configure
+client: pool.ready
+sized 640 by 400 at 3/2, output 0
+server: PoolOpened(PoolOpened { object: 4 })
+server: PoolMakeBuffer(PoolMakeBuffer { object: 4, buffer: 5, offset: 0, width: 16, height: 16, stride: 64, format: 1 })
+server: SurfaceAccept(SurfaceAccept { object: 2, serial: 1 })
+server: SurfaceAttach(SurfaceAttach { object: 2, buffer: 5 })
+server: damage [Rect { x: 0, y: 0, width: 16, height: 16 }]
+server: commit on 2 in state 3
+client: link.synced
+server: end of 3
+server: SurfaceEnd(SurfaceEnd { object: 2 })
+server: broken 4 on 2
+client: link.fault
+fault 4 on 2, message 19: the object was ended
+the same in pieces of 1
+the same in pieces of 3
+the same in pieces of 16
+the same in pieces of 17

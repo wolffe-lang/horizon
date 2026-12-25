@@ -451,6 +451,101 @@ def _():
                 need(said in page, f"{group}: the page does not say {said!r}")
 
 
+WOLF = os.path.join(ROOT, ".wolf-bin", "wolf")
+LUPIN = os.path.join(ROOT, ".wolf-bin", "lupin")
+
+
+def run(machine, tree, entry):
+    """Runs a wolf program from a tree, compiled or interpreted, and gives what it printed."""
+    path = os.path.join(tree, entry)
+    env = dict(os.environ, WOLF_STD=os.path.join(ROOT, ".wolf-bin", "std"), LUPIN_STD=os.path.join(ROOT, ".wolf-bin", "std"))
+    if machine == "wolf":
+        made = path + ".out"
+        built = subprocess.run([WOLF, "build", "--deny-warnings", path, "-o", made], env=env, capture_output=True, timeout=300)
+        need(built.returncode == 0, f"{entry} does not build:\n{(built.stdout + built.stderr).decode()[:3000]}")
+        command = [made]
+    else:
+        command = [LUPIN, "run", path]
+    done = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
+    text = (done.stdout + done.stderr).decode()
+    need(done.returncode == 0, f"{entry} by {machine}: exit {done.returncode}:\n{text[:3000]}")
+    return text
+
+
+class Wired(Tree):
+    """The generated files as modules, with the programs of tests/wire beside them."""
+
+    def __init__(self):
+        super().__init__(empty=True)
+        for side, name in (("server", "server"), ("client", "app")):
+            os.makedirs(os.path.join(self.path, name))
+            source = os.path.join(ROOT, "gen", side)
+            need(os.path.exists(os.path.join(source, name + ".lu")), f"there is no gen/{side}/{name}.lu")
+            for f in os.listdir(source):
+                if f.startswith(name) and f.endswith(".lu"):
+                    shutil.copy(os.path.join(source, f), os.path.join(self.path, name, f))
+            shutil.copy(os.path.join(ROOT, "tests", "wire", f"{name}_pins_test.lu"), os.path.join(self.path, name))
+        shutil.copy(os.path.join(ROOT, "tests", "wire", "talk.lu"), self.path)
+
+
+@row("gen.file.alone")
+def _():
+    names = [("server", "server"), ("client", "app")]
+    for side, name in names:
+        with Tree(empty=True) as tree:
+            put(tree, f"{name}/{name}.lu", get(ROOT, f"gen/{side}/{name}.lu"))
+            put(tree, "main.lu", f"use {name}\n\nfn main() {{\n    print(\"{{{name}.LARGEST}}\")\n}}\n")
+            need(run("wolf", tree, "main.lu") == "65536\n", f"{name} alone")
+    return f"{len(names)} files"
+
+
+@row("gen.file.clean")
+def _():
+    for path, body in files(ROOT).items():
+        if path.endswith(".lu"):
+            code = re.sub(r"//[^\n]*", "", body.decode())
+            need(not re.search(r"\b(unsafe|extern|spawn)\b", code), f"{path} holds unsafe, extern or spawn")
+            need(not re.search(r"\b(fs|net|os|env|time)_[a-z]", code), f"{path} reaches the system")
+            need(not re.findall(r"^use (?!std\.)", code, flags=re.M), f"{path} imports more than std")
+    need(any(p.endswith(".lu") for p in files(ROOT)), "no wolf file is generated")
+
+
+@row("wire.pinned")
+def _():
+    with Wired() as tree:
+        run("wolf", tree, "server/server_pins_test.lu")
+        run("wolf", tree, "app/app_pins_test.lu")
+
+
+@row("wire.golden")
+def _():
+    messages = sum(len(re.findall(r"^  (?:request|event) ", get(ROOT, f"protocol/{g}.hzn"), flags=re.M))
+                   for g in get(ROOT, "protocol/groups").split())
+    cases = len(re.findall(r"^golden ", get(ROOT, "gen/fixtures/golden"), flags=re.M))
+    need(cases == 3 * messages, f"{cases} golden cases for {messages} messages")
+    with Wired() as tree:
+        for name in ("server", "app"):
+            said = run("wolf", tree, f"{name}/{name}_test.lu")
+            need(said == f"{cases} cases\n", f"{name}: {said[:3000]}")
+    return f"{cases} cases, written and read"
+
+
+@row("wire.split")
+def _():
+    with Wired() as tree:
+        got = run("wolf", tree, "talk.lu")
+    wanted = get(ROOT, "tests/wire/talk.expected")
+    need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
+
+
+@row("gen.interp")
+def _():
+    with Wired() as tree:
+        run("lupin", tree, "app/app_pins_test.lu")
+        said = run("lupin", tree, "app/app_test.lu")
+        need(said == run("wolf", tree, "app/app_test.lu"), f"the interpreter says {said[:2000]}")
+
+
 def main():
     if not os.path.exists(HZGEN):
         sys.exit(f"no {os.path.relpath(HZGEN, ROOT)}: run tools/build")
@@ -462,7 +557,7 @@ def main():
         try:
             note = fn()
             print(f"PASS {name}" + (f" ({note})" if note else ""))
-        except Wrong as e:
+        except (Wrong, OSError, subprocess.TimeoutExpired) as e:
             failed += 1
             print(f"FAIL {name}: {e}")
     print(f"{len(chosen) - failed} of {len(chosen)} rows pass")

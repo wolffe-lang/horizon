@@ -1,0 +1,67 @@
+//! member: false
+
+// Pinned bytes, worked out by a separate program in another language. This file is copied beside server.lu.
+fn check(name: str, w: Writer, want: str) -> int {
+    var got = ""
+    for b in w.bytes { got += "{b as int} " }
+    var wanted = ""
+    for x in want.words() { wanted += "{hex(x)} " }
+    if got == wanted then return 0
+    print("{name}\n  got  {got}\n  want {wanted}")
+    1
+}
+
+fn digit(s: str) -> int {
+    "0123456789ABCDEF".find(s) else 0
+}
+
+fn hex(s: str) -> int {
+    digit(s[0..1]) * 16 + digit(s[1..2])
+}
+
+/// A writer about to write message number `sequence`.
+fn numbered(sequence: int) -> Writer {
+    var w = writer()
+    w.sequence = sequence
+    w
+}
+
+fn main() -> int {
+    var bad = 0
+    var w = numbered(1)
+    write_link_group(mut w, 1, "core", 0, 2147483648)
+    bad += check(
+        "link.group",
+        w,
+        "20 00 00 00  01 00 00 00  01 00 00 00  01 00 00 00 04 00 00 00  63 6F 72 65  00 00 00 00  00 00 00 80",
+    )
+    w = numbered(7)
+    write_pool_ready(mut w, 5, Memory { kind: 0, path: "/m/a" })
+    bad += check(
+        "pool.ready",
+        w,
+        "20 00 00 00  05 00 00 00  01 00 00 00  07 00 00 00 00 00 00 00  04 00 00 00  2F 6D 2F 61  00 00 00 00",
+    )
+    w = numbered(8)
+    write_surface_configure(mut w, 3, 1, 1280, 800, 3, 2, STATE_FLOATING | STATE_ACTIVATED, 0)
+    bad += check(
+        "surface.configure",
+        w,
+        "30 00 00 00  03 00 00 00  01 00 00 00  08 00 00 00 01 00 00 00  00 00 00 00  00 05 00 00  20 03 00 00 03 00 00 00  02 00 00 00  05 00 00 00  00 00 00 00",
+    )
+    w = numbered(20)
+    write_keyboard_key(mut w, 2147483653, 41, 2000000000, 4, 97, 65, PRESS_PRESSED, 0)
+    bad += check(
+        "keyboard.key",
+        w,
+        "38 00 00 00  05 00 00 80  03 00 00 00  14 00 00 00 29 00 00 00  00 00 00 00  00 94 35 77  00 00 00 00 04 00 00 00  61 00 00 00  41 00 00 00  01 00 00 00 00 00 00 00  00 00 00 00",
+    )
+    w = numbered(9)
+    write_pointer_motion(mut w, 2147483652, 1000000000, 2688, -256)
+    bad += check(
+        "pointer.motion",
+        w,
+        "20 00 00 00  04 00 00 80  03 00 00 00  09 00 00 00 00 CA 9A 3B  00 00 00 00  80 0A 00 00  00 FF FF FF",
+    )
+    if bad > 0 then 1 else 0
+}

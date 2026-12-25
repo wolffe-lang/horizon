@@ -1,0 +1,45 @@
+//! member: false
+
+// Pinned bytes, worked out by a separate program in another language. This file is copied beside app.lu.
+fn check(name: str, w: Writer, want: str) -> int {
+    var got = ""
+    for b in w.bytes { got += "{b as int} " }
+    var wanted = ""
+    for x in want.words() { wanted += "{hex(x)} " }
+    if got == wanted then return 0
+    print("{name}\n  got  {got}\n  want {wanted}")
+    1
+}
+
+fn digit(s: str) -> int {
+    "0123456789ABCDEF".find(s) else 0
+}
+
+fn hex(s: str) -> int {
+    digit(s[0..1]) * 16 + digit(s[1..2])
+}
+
+fn main() -> int {
+    var bad = 0
+    var w = writer()
+    let wishes = [Wish { name: "core", version: 0, digest: 1234605616436508552 }]
+    write_link_hello(mut w, 1, "yo", false, wishes)
+    bad += check(
+        "link.hello",
+        w,
+        "38 00 00 00  01 00 00 00  02 00 00 00  01 00 00 00 02 00 00 00  79 6F 00 00  00 00 00 00  01 00 00 00 04 00 00 00  63 6F 72 65  00 00 00 00  00 00 00 00 88 77 66 55  44 33 22 11",
+    )
+    w = writer()
+    w.sequence = 12
+    let rects = [
+        Rect { x: -1, y: 2, width: 3, height: 4 },
+        Rect { x: 0, y: 0, width: 640, height: 16 },
+    ]
+    write_surface_damage(mut w, 3, rects)
+    bad += check(
+        "surface.damage",
+        w,
+        "38 00 00 00  03 00 00 00  02 00 00 00  0C 00 00 00 02 00 00 00  FF FF FF FF  02 00 00 00  03 00 00 00 04 00 00 00  00 00 00 00  00 00 00 00  80 02 00 00 10 00 00 00  00 00 00 00",
+    )
+    if bad > 0 then 1 else 0
+}
