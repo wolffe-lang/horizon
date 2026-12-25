@@ -16,6 +16,12 @@ const BAD_TICKET: int = 100
 
 const RETIRED: int = 4
 
+// The most a cursor image may measure, and the fault for one that does not
+// keep to that.
+const CURSOR: int = 256
+
+const BAD_CURSOR: int = 100
+
 // The largest serial that is compared as a number of ours.
 const SERIALS: u64 = 4611686018427387904
 
@@ -181,11 +187,42 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.PointerCursorShape(m) => {
             if m.serial < SERIALS then desk.cursor(mut t.desk, slot, m.serial as int, m.shape)
         },
+        wire.Request.DeskMakePopup(m) => {
+            let at = find(t, slot, m.surface)
+            let parent = find(t, slot, m.parent)
+            if at >= 0 && parent >= 0 {
+                let code = desk.make_popup(mut t.desk, at, m.popup, parent)
+                if code != 0 then return wrong(m.object, code)
+                keep(mut t, slot, m.popup, at)
+            }
+            let _d = wire.send_popup_dismissed(mut t.lines[slot].wire, m.popup)
+        },
+        wire.Request.PopupEnd(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 {
+                let code = desk.end_popup(mut t.desk, at)
+                if code != 0 then return wrong(m.object, code)
+                let s = t.desk.faces[at].s.object
+                wire.move_to(mut t.lines[slot].wire, s, RETIRED)
+            }
+            lose(mut t, slot, m.object)
+        },
+        wire.Request.PointerCursorImage(m) => {
+            let b = find(t, slot, m.buffer)
+            if b >= 0 {
+                let w = t.desk.book.buffers[b].w
+                let h = t.desk.book.buffers[b].h
+                if w > CURSOR || h > CURSOR || m.hot_x >= w || m.hot_y >= h {
+                    return wrong(m.object, BAD_CURSOR)
+                }
+                // Not drawn yet: the client may write to it again.
+                pool.hold(mut t.desk.book, b)
+                pool.let_go(mut t.desk.book, mut o, b)
+            }
+        },
         // Accepted, and nothing done about them yet.
-        wire.Request.DeskMakePopup(_m) => {},
-        wire.Request.PopupEnd(_m) => {},
+        // Of a popup that was dismissed, like every one.
         wire.Request.PopupPlace(_m) => {},
-        wire.Request.PointerCursorImage(_m) => {},
         wire.Request.WindowParent(_m) => {},
         wire.Request.WindowAskState(_m) => {},
         wire.Request.WindowAskAttention(_m) => {},

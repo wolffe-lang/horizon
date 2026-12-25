@@ -36,6 +36,9 @@ pub struct Face {
     s: surface.Surface,
     /// The window's number, or 0 while the surface has no role.
     window: int,
+    /// The popup's number, or 0, and the face it belongs to, or -1.
+    popup: int,
+    parent: int,
     opened: bool,
     hidden: bool,
     /// Least width and height, greatest width and height; 0 for no limit.
@@ -142,6 +145,8 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
             used: true,
             s: surface.surface(client, object),
             window: 0,
+            popup: 0,
+            parent: -1,
             opened: false,
             hidden: false,
             limits: no_limits(),
@@ -158,6 +163,8 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
     surface.renew(mut d.faces[at].s, client, object)
     d.faces[at].used = true
     d.faces[at].window = 0
+    d.faces[at].popup = 0
+    d.faces[at].parent = -1
     d.faces[at].opened = false
     d.faces[at].hidden = false
     d.faces[at].has_limits = false
@@ -303,8 +310,38 @@ pub fn end_window(mut d: Desk, mut o: effect.Out, at: int) {
     d.faces[at].opened = false
 }
 
+/// The protocol's fault for a popup whose parent shows nothing.
+pub const BAD_PARENT: int = 100
+
+/// The protocol's fault for ending a popup that another one belongs to.
+pub const NOT_TOPMOST: int = 100
+
+/// The surface becomes a popup of `parent`. It is never shown yet: the
+/// caller dismisses it at once. A parent that is a popup counts, since the
+/// client may not know yet that it was dismissed. Answers 0 or a fault.
+pub fn make_popup(mut d: Desk, at: int, popup: int, parent: int) -> int {
+    if !surface.is_shown(d.faces[parent].s) && d.faces[parent].popup == 0 then return BAD_PARENT
+    d.faces[at].popup = popup
+    d.faces[at].parent = parent
+    0
+}
+
+/// The client ends its popup. Answers 0 or a fault.
+pub fn end_popup(mut d: Desk, at: int) -> int {
+    for i in 0..d.faces.len {
+        if d.faces[i].used && d.faces[i].popup != 0 && d.faces[i].parent == at then return NOT_TOPMOST
+    }
+    d.faces[at].popup = 0
+    d.faces[at].parent = -1
+    0
+}
+
 /// The surface is gone.
 pub fn end_surface(mut d: Desk, at: int) {
+    // Another surface may get this slot, and is nobody's parent then.
+    for i in 0..d.faces.len {
+        if d.faces[i].parent == at { d.faces[i].parent = -1 }
+    }
     d.faces[at].used = false
 }
 
