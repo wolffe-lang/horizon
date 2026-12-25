@@ -47,7 +47,7 @@ fn server_case(mut t: text.Text, b: model.Book, home: int, d: model.Decl, m: mod
             text.line(mut t, "    ok = send_{n}(mut s, {made.object}{given})")
             text.line(
                 mut t,
-                "    sent(mut t, \"{name}\", ok, s.out, \"{made.hex}\", left(s, {made.object}, {after(d, m, from)}, {ends}))",
+                "    sent(mut t, \"{name}\", ok, s.out, \"{made.hex}\", left(s, {made.object}, {after(d, m, from)}, {ends}, false))",
             )
         }
         if !wire.replaceable(b, home, m) { continue }
@@ -56,7 +56,7 @@ fn server_case(mut t: text.Text, b: model.Book, home: int, d: model.Decl, m: mod
         text.line(mut t, "    ok = replace_{n}(mut s, {made.object}{given})")
         text.line(
             mut t,
-            "    sent(mut t, \"{name}\", ok, s.out, \"{made.hex}\", left(s, {made.object}, {after(d, m, can[can.len - 1])}, {ends}))",
+            "    sent(mut t, \"{name}\", ok, s.out, \"{made.hex}\", left(s, {made.object}, {after(d, m, can[can.len - 1])}, {ends}, false))",
         )
     }
     for from in 0..d.states.len {
@@ -68,7 +68,7 @@ fn server_case(mut t: text.Text, b: model.Book, home: int, d: model.Decl, m: mod
         text.line(mut t, "    ok = send_{n}(mut s, {made.object}{given})")
         text.line(
             mut t,
-            "    sent(mut t, \"{d.name.text}.{m.name.text}, not in state {from}\", !ok, s.out, \"\", left(s, {made.object}, {from}, false))",
+            "    sent(mut t, \"{d.name.text}.{m.name.text}, not in state {from}\", !ok, s.out, \"\", left(s, {made.object}, {from}, false, true))",
         )
     }
 }
@@ -129,15 +129,18 @@ pub fn sending(b: model.Book, u: wire.Unit, parts: wire.Parts) -> List[byte] {
         text.line(mut t, "    s")
         text.line(mut t, "}}")
         text.line(mut t, "")
-        text.line(mut t, "fn left(s: Server, object: int, state: int, gone: bool) -> str {{")
+        text.line(
+            mut t,
+            "fn left(s: Server, object: int, state: int, gone: bool, refused: bool) -> str {{",
+        )
         text.line(
             mut t,
             "    if state_of(s, object) != state then return \"state {{state_of(s, object)}}, not {{state}}\"",
         )
-        // Neither a good event nor one that may not be sent now is remembered as unwritable.
+        // A good event is not remembered, and one that the state does not allow is.
         text.line(
             mut t,
-            "    if unwritten(s).event != \"\" then return \"remembered: {{unwritten(s).why}}\"",
+            "    if (unwritten(s).event != \"\") != refused then return \"remembered: {{unwritten(s).event}}\"",
         )
         text.line(
             mut t,

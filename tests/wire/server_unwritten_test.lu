@@ -1,6 +1,6 @@
 //! member: false
 
-// An event that cannot be written is a mistake of the server's, and is remembered. One for an object that is gone, or
+// An event that cannot be written, or that the state of its object does not allow, is a mistake of the server's, and is remembered. One for an object that is gone, or
 // that the client does not know, is not: that happens in every orderly conversation.
 fn ready() -> Server {
     let room = Allowance { objects: 9, pools: 9, pool_bytes: 9, surfaces: 9, unread_bytes: 9 }
@@ -110,6 +110,24 @@ fn main() -> int {
         told(s),
         "shell.menu_items on 2147483656: a message of 74776 bytes, at most 65536",
     )
+
+    // A state that does not allow the event.
+    s = ready()
+    let _ = send_pool_ready(mut s, 5, path(9))
+    bad += check("allowed", told(s), "nothing")
+    let again = send_pool_ready(mut s, 5, path(9))
+    bad += check("a second answer is sent", "{again}", "false")
+    bad += check("a second answer", told(s), "pool.ready on 5: the object is in state 1")
+    let _ = send_pool_refused(mut s, 5, 0)
+    bad += check(
+        "the first one stays here too",
+        told(s),
+        "pool.ready on 5: the object is in state 1",
+    )
+    clear_unwritten(mut s)
+    s.gone[5] = true
+    let _ = send_pool_ready(mut s, 5, path(9))
+    bad += check("gone comes before its state", told(s), "nothing")
 
     // Replacing takes the old one away first, so a mistake there loses two events.
     s = ready()
