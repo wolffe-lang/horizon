@@ -27,22 +27,34 @@ pub fn is_empty(r: Rect) -> bool {
 
 /// Whether r has the pixel at (x, y).
 pub fn has(r: Rect, x: int, y: int) -> bool {
-    false
+    x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
 }
 
 /// The pixels both have; an empty rectangle at (0, 0) when there are none.
 pub fn overlap(a: Rect, b: Rect) -> Rect {
-    rect(0, 0, 0, 0)
+    let x = if a.x > b.x then a.x else b.x
+    let y = if a.y > b.y then a.y else b.y
+    let right = if a.x + a.w < b.x + b.w then a.x + a.w else b.x + b.w
+    let below = if a.y + a.h < b.y + b.h then a.y + a.h else b.y + b.h
+    if is_empty(a) || is_empty(b) || right <= x || below <= y then return rect(0, 0, 0, 0)
+    rect(x, y, right - x, below - y)
 }
 
 /// The smallest rectangle around both. An empty one counts for nothing.
 pub fn around(a: Rect, b: Rect) -> Rect {
-    rect(0, 0, 0, 0)
+    if is_empty(a) && is_empty(b) then return rect(0, 0, 0, 0)
+    if is_empty(a) then return b
+    if is_empty(b) then return a
+    let x = if a.x < b.x then a.x else b.x
+    let y = if a.y < b.y then a.y else b.y
+    let right = if a.x + a.w > b.x + b.w then a.x + a.w else b.x + b.w
+    let below = if a.y + a.h > b.y + b.h then a.y + a.h else b.y + b.h
+    rect(x, y, right - x, below - y)
 }
 
 /// r at another place.
 pub fn moved(r: Rect, dx: int, dy: int) -> Rect {
-    rect(r.x, r.y, r.w, r.h)
+    rect(r.x + dx, r.y + dy, r.w, r.h)
 }
 
 /// The number of pixels in r.
@@ -70,48 +82,135 @@ pub fn is_clear(g: Zone) -> bool {
     g.rects.len == 0
 }
 
+// The pixels of a that are not in b, as up to four rectangles: the whole
+// width above and below b, and what stands left and right of it.
+fn without(mut out: List[Rect], a: Rect, b: Rect) {
+    let hole = overlap(a, b)
+    if is_empty(hole) {
+        (mut out).push(a)
+        return
+    }
+    let above = rect(a.x, a.y, a.w, hole.y - a.y)
+    let below = rect(a.x, hole.y + hole.h, a.w, a.y + a.h - hole.y - hole.h)
+    let before = rect(a.x, hole.y, hole.x - a.x, hole.h)
+    let after = rect(hole.x + hole.w, hole.y, a.x + a.w - hole.x - hole.w, hole.h)
+    for piece in [above, below, before, after] {
+        if !is_empty(piece) then (mut out).push(piece)
+    }
+}
+
+// New contents in the old storage, which lasts longer than the list given.
+fn refill(mut g: Zone, rects: List[Rect]) {
+    (mut g.rects).reset()
+    for r in rects { (mut g.rects).push(r) }
+}
+
+// Put hull in the place of every rectangle it meets, growing it around
+// each, so that nothing overlaps and the count goes down.
+fn join(mut g: Zone, first: Rect) {
+    var hull = first
+    var rest = List[Rect]()
+    for r in g.rects { (mut rest).push(r) }
+    var again = true
+    while again {
+        again = false
+        var apart = List[Rect]()
+        for r in rest {
+            if is_empty(overlap(hull, r)) {
+                (mut apart).push(r)
+            } else {
+                hull = around(hull, r)
+                again = true
+            }
+        }
+        rest = apart
+    }
+    (mut rest).push(hull)
+    refill(mut g, rest)
+}
+
 /// Add the pixels of r.
 pub fn add(mut g: Zone, r: Rect) {
-    (mut g.rects).reset()
+    if is_empty(r) then return
+    // What is left of r after each rectangle already there.
+    var left = [r]
+    for old in g.rects {
+        var next = List[Rect]()
+        for piece in left { without(mut next, piece, old) }
+        left = next
+        if left.len == 0 then return
+    }
+    for piece in left { (mut g.rects).push(piece) }
 }
 
 /// Add every pixel of other.
 pub fn add_all(mut g: Zone, other: Zone) {
-    (mut g.rects).reset()
+    for r in other.rects { add(mut g, r) }
 }
 
 /// Take the pixels of r away.
 pub fn cut(mut g: Zone, r: Rect) {
-    (mut g.rects).reset()
+    if is_empty(r) then return
+    var next = List[Rect]()
+    for old in g.rects { without(mut next, old, r) }
+    refill(mut g, next)
 }
 
 /// Keep only the pixels that are also in r.
 pub fn keep(mut g: Zone, r: Rect) {
-    (mut g.rects).reset()
+    var next = List[Rect]()
+    for old in g.rects {
+        let both = overlap(old, r)
+        if !is_empty(both) then (mut next).push(both)
+    }
+    refill(mut g, next)
 }
 
 /// Move the whole area.
 pub fn shift(mut g: Zone, dx: int, dy: int) {
-    (mut g.rects).reset()
+    for i in 0..g.rects.len { g.rects[i] = moved(g.rects[i], dx, dy) }
 }
 
 /// The smallest rectangle around the area.
 pub fn bounds(g: Zone) -> Rect {
-    rect(0, 0, 0, 0)
+    var hull = rect(0, 0, 0, 0)
+    for r in g.rects { hull = around(hull, r) }
+    hull
 }
 
 /// The number of pixels.
 pub fn total(g: Zone) -> int {
-    0
+    var count: int = 0
+    for r in g.rects { count += size(r) }
+    count
 }
 
 /// Whether the area has the pixel at (x, y).
 pub fn holds(g: Zone, x: int, y: int) -> bool {
+    for r in g.rects {
+        if has(r, x, y) then return true
+    }
     false
 }
 
 /// Bring the area down to at most `most` rectangles (1 or more) by joining
 /// those whose joining adds the fewest pixels. It never loses a pixel.
 pub fn simplify(mut g: Zone, most: int) {
-    (mut g.rects).reset()
+    while g.rects.len > most && g.rects.len > 1 {
+        var one: int = 0
+        var two: int = 1
+        var least: int = -1
+        for i in 0..g.rects.len {
+            for j in i + 1..g.rects.len {
+                let hull = around(g.rects[i], g.rects[j])
+                let extra = size(hull) - size(g.rects[i]) - size(g.rects[j])
+                if least < 0 || extra < least {
+                    least = extra
+                    one = i
+                    two = j
+                }
+            }
+        }
+        join(mut g, around(g.rects[one], g.rects[two]))
+    }
 }
