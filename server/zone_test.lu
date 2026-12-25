@@ -1,0 +1,207 @@
+use std.rand
+// Areas are compared with a grid of true and false, kept by the plainest
+// possible code, over generated cases with fixed seeds.
+use zone
+
+const SIDE: int = 20
+
+fn blank() -> List[bool] {
+    var g = List[bool]()
+    for _ in 0..SIDE * SIDE { (mut g).push(false) }
+    g
+}
+
+// Rectangles reach outside the grid and may be empty or negative.
+fn any(mut r: rand.Rng) -> zone.Rect {
+    zone.rect(
+        rand.below(mut r, 26) - 3,
+        rand.below(mut r, 26) - 3,
+        rand.below(mut r, 14) - 1,
+        rand.below(mut r, 14) - 1,
+    )
+}
+
+fn inside(r: zone.Rect, x: int, y: int) -> bool {
+    x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h
+}
+
+fn paint(mut grid: List[bool], r: zone.Rect, value: bool) {
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            if inside(r, x, y) { grid[y * SIDE + x] = value }
+        }
+    }
+}
+
+fn overlaps(g: zone.Zone) -> bool {
+    for i in 0..g.rects.len {
+        for j in 0..i {
+            if !zone.is_empty(zone.overlap(g.rects[i], g.rects[j])) then return true
+        }
+    }
+    false
+}
+
+// The same pixels, no rectangle empty, none touching another's pixels.
+fn agrees(g: zone.Zone, grid: List[bool]) -> bool {
+    for y in 0..SIDE {
+        for x in 0..SIDE {
+            if zone.holds(g, x, y) != grid[y * SIDE + x] then return false
+        }
+    }
+    for r in g.rects {
+        if zone.is_empty(r) then return false
+    }
+    !overlaps(g)
+}
+
+fn test_two_rectangles() {
+    var rng = rand.new(11)
+    for _ in 0..4000 {
+        let a = any(mut rng)
+        let b = any(mut rng)
+        let both = zone.overlap(a, b)
+        let hull = zone.around(a, b)
+        var count: int = 0
+        for y in -4..40 {
+            for x in -4..40 {
+                let common = inside(a, x, y) && inside(b, x, y)
+                assert(zone.has(both, x, y) == common)
+                if inside(a, x, y) || inside(b, x, y) then assert(zone.has(hull, x, y))
+                if common { count += 1 }
+            }
+        }
+        assert(zone.size(both) == count)
+        if count == 0 then assert(zone.same(both, zone.rect(0, 0, 0, 0)))
+    }
+    let one = zone.rect(3, 4, 5, 6)
+    assert(zone.same(zone.around(one, zone.rect(90, 90, 0, 4)), one))
+    assert(zone.same(zone.around(zone.rect(90, 90, 0, 4), one), one))
+    assert(zone.same(zone.around(one, zone.rect(20, 0, 1, 1)), zone.rect(3, 0, 18, 10)))
+    assert(zone.same(zone.moved(one, -5, 7), zone.rect(-2, 11, 5, 6)))
+}
+
+fn test_adding_cutting_and_keeping() {
+    var rng = rand.new(12)
+    for _ in 0..2500 {
+        region turn {
+            var g = zone.empty()
+            var grid = blank()
+            for step in 0..8 {
+                let r = any(mut rng)
+                let what = rand.below(mut rng, 5)
+                if step < 2 || what < 3 {
+                    zone.add(mut g, r)
+                    paint(mut grid, r, true)
+                } else if what == 3 {
+                    zone.cut(mut g, r)
+                    paint(mut grid, r, false)
+                } else {
+                    zone.keep(mut g, r)
+                    for y in 0..SIDE {
+                        for x in 0..SIDE {
+                            if !inside(r, x, y) { grid[y * SIDE + x] = false }
+                        }
+                    }
+                }
+                assert(agrees(g, grid))
+            }
+        }
+    }
+}
+
+fn test_measures() {
+    var rng = rand.new(13)
+    for _ in 0..1500 {
+        region turn {
+            var g = zone.empty()
+            // One pixel is always there, so an area that stays empty is seen.
+            zone.add(mut g, zone.rect(2, 2, 1, 1))
+            for _ in 0..5 { zone.add(mut g, any(mut rng)) }
+            assert(zone.holds(g, 2, 2))
+            var count: int = 0
+            var hull = zone.rect(0, 0, 0, 0)
+            for y in -4..45 {
+                for x in -4..45 {
+                    if zone.holds(g, x, y) {
+                        count += 1
+                        hull = zone.around(hull, zone.rect(x, y, 1, 1))
+                    }
+                }
+            }
+            assert(zone.total(g) == count)
+            assert(zone.same(zone.bounds(g), hull))
+            assert(zone.is_clear(g) == (count == 0))
+            zone.shift(mut g, 3, -2)
+            assert(zone.total(g) == count)
+            if count > 0 then assert(zone.same(zone.bounds(g), zone.moved(hull, 3, -2)))
+            zone.clear(mut g)
+            assert(zone.is_clear(g) && zone.total(g) == 0)
+        }
+    }
+}
+
+fn test_adding_an_area() {
+    var rng = rand.new(14)
+    for _ in 0..1500 {
+        region turn {
+            var a = zone.empty()
+            var b = zone.empty()
+            var grid = blank()
+            for _ in 0..4 {
+                let r = any(mut rng)
+                let s = any(mut rng)
+                zone.add(mut a, r)
+                zone.add(mut b, s)
+                paint(mut grid, r, true)
+                paint(mut grid, s, true)
+            }
+            zone.add_all(mut a, b)
+            assert(agrees(a, grid))
+        }
+    }
+}
+
+fn test_simplify_only_adds() {
+    var rng = rand.new(15)
+    for _ in 0..1500 {
+        region turn {
+            var g = zone.empty()
+            for _ in 0..10 {
+                zone.add(
+                    mut g,
+                    zone.rect(
+                        rand.below(mut rng, 20),
+                        rand.below(mut rng, 20),
+                        1 + rand.below(mut rng, 4),
+                        1 + rand.below(mut rng, 4),
+                    ),
+                )
+            }
+            assert(!zone.is_clear(g))
+            let before = copy g
+            let most = 1 + rand.below(mut rng, 8)
+            zone.simplify(mut g, most)
+            assert(g.rects.len <= most)
+            assert(!overlaps(g))
+            if before.rects.len <= most then assert(zone.total(g) == zone.total(before))
+            for y in 0..24 {
+                for x in 0..24 {
+                    if zone.holds(before, x, y) then assert(zone.holds(g, x, y))
+                }
+            }
+            assert(zone.same(zone.bounds(g), zone.bounds(before)))
+        }
+    }
+}
+
+fn test_simplify_joins_the_cheapest() {
+    var g = zone.empty()
+    zone.add(mut g, zone.rect(0, 0, 4, 4))
+    zone.add(mut g, zone.rect(100, 0, 4, 4))
+    zone.add(mut g, zone.rect(0, 5, 4, 4))
+    zone.simplify(mut g, 2)
+    assert(g.rects.len == 2)
+    assert(zone.total(g) == 4 * 9 + 16)
+    assert(zone.holds(g, 100, 0) && !zone.holds(g, 50, 0))
+}

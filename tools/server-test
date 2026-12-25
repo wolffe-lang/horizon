@@ -2,7 +2,7 @@
 # server-test: every row of the display server.
 #   tools/server-test [--release] [MODULE...]
 # Without a module: the layout, the source checks and every module's rows.
-# With modules (`region`, `input`): the rows of those directories only.
+# With modules (`zone`, `input`): the rows of those modules only.
 set -eu
 HORIZON_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export HORIZON_ROOT
@@ -15,13 +15,13 @@ if [ "${1:-}" = --release ]; then
 fi
 if [ $# -gt 0 ]; then
     for module; do
-        "$WOLF" test --deny-warnings "$tier" "server/$module"
+        "$WOLF" test --deny-warnings --error-limit=6 "$tier" "server/${module}_test.lu"
     done
     exit 0
 fi
 "$WOLF" fmt --check server
 python3 -I tests/server/source.py --self-test
 python3 -I tests/server/source.py
-if [ -n "$(find server -name '*_test.lu' | head -1)" ]; then
-    "$WOLF" test --deny-warnings "$tier" server
+if [ -n "$(ls server/*_test.lu 2>/dev/null)" ]; then
+    "$WOLF" test --deny-warnings --error-limit=6 "$tier" server
 fi
