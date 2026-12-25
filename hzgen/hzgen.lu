@@ -64,6 +64,7 @@ fn parts() -> wire.Parts ! {unread} {
         server: part("server")?,
         client: part("client")?,
         golden: part("golden")?,
+        bad: part("bad")?,
     }
 }
 
@@ -97,10 +98,13 @@ fn outputs(b: model.Book, p: wire.Parts) -> List[tree.File] {
     }
     if model.group_named(b, "link") >= 0 {
         (mut out).push(tree.File { path: "gen/fixtures/golden", bytes: golden.fixtures(b) })
+        (mut out).push(tree.File { path: "gen/fixtures/bad", bytes: golden.damaged(b) })
         let all = wire.Unit { server: true, groups: (0..b.groups.len).collect() }
         (mut out).push(tree.File { path: "gen/server/server.lu", bytes: wire.file(b, all, p) })
         (mut out).push(tree.
             File { path: "gen/server/server_test.lu", bytes: golden.program(b, all, p) })
+        (mut out).push(tree.
+            File { path: "gen/server/server_bad_test.lu", bytes: golden.breaking(b, all, p) })
         for x in b.bundles {
             let u = wire.Unit {
                 server: false,
@@ -109,6 +113,8 @@ fn outputs(b: model.Book, p: wire.Parts) -> List[tree.File] {
             let name = "gen/client/{x.name.text}"
             (mut out).push(tree.File { path: "{name}.lu", bytes: wire.file(b, u, p) })
             (mut out).push(tree.File { path: "{name}_test.lu", bytes: golden.program(b, u, p) })
+            (mut out).push(tree.
+                File { path: "{name}_bad_test.lu", bytes: golden.breaking(b, u, p) })
         }
     }
     tree.with_manifest(out)

@@ -18,15 +18,68 @@ struct Value {
     client: str,
 }
 
-/// How to make one case. `most` cuts lists that would make the message too long.
+/// What stands somewhere in a message, for those who want to break it.
+struct Spot {
+    /// "pad", "u32", "i32", "wide", "bool", "enum", "flags", "string", "bytes", "count", "new" or "ref".
+    what: str,
+    at: int,
+    /// The range of a number; the first value that is not declared, of an enum or flags; the most of a string or list.
+    low: int,
+    high: int,
+    /// How long a string is here.
+    len: int,
+    optional: bool,
+    /// The interface of an object, with its group, and who makes it.
+    interface: str,
+    maker: str,
+    id: int,
+}
+
+/// How to make one case. `most` cuts lists that would make the message too long. Every object has an id of its own.
 struct Case {
     which: int,
     most: int,
     bytes: List[byte],
+    spots: List[Spot],
+    clients: int,
+    servers: int,
+}
+
+fn spot(what: str, at: int, low: int, high: int) -> Spot {
+    Spot {
+        what: what,
+        at: at,
+        low: low,
+        high: high,
+        len: 0,
+        optional: false,
+        interface: "",
+        maker: "",
+        id: 0,
+    }
+}
+
+/// Notes what comes next, which starts at a multiple of `to`.
+fn note(mut c: Case, to: int, what: str, low: int, high: int) {
+    pad(mut c, to)
+    let at = c.bytes.len
+    (mut c.spots).push(spot(copy what, at, low, high))
 }
 
 fn pad(mut c: Case, to: int) {
-    while c.bytes.len % to != 0 { (mut c.bytes).push(0 as byte) }
+    while c.bytes.len % to != 0 {
+        let at = c.bytes.len
+        if at >= 16 then (mut c.spots).push(spot("pad", at, 0, 0))
+        (mut c.bytes).push(0 as byte)
+    }
+}
+
+/// What a string says, for the text that follows its length.
+fn note_run(mut c: Case, what: str, most: int, len: int) {
+    pad(mut c, 4)
+    var s = spot(copy what, c.bytes.len, 0, most)
+    s.len = len
+    (mut c.spots).push(s)
 }
 
 fn four(mut c: Case, n: int) {
@@ -64,14 +117,17 @@ fn same(s: str) -> Value {
 
 fn string(mut c: Case, most: int) -> Value {
     if c.which == SMALLEST {
+        note_run(mut c, "string", most, 0)
         run(mut c, List[byte]())
         return same("\"\"")
     }
     if c.which == LARGEST {
+        note_run(mut c, "string", most, most)
         run(mut c, filled(most).bytes())
         return Value { shown: "filled {most}", server: "filled({most})", client: "filled({most})" }
     }
     let s = if most < 8 then "é"[0..if most < 2 then 0 else 2] else "Café/1"
+    note_run(mut c, "string", most, s.len)
     run(mut c, s.bytes())
     same("\"{s}\"")
 }
@@ -89,7 +145,13 @@ fn whole(mut c: Case, t: model.Type) -> Value {
         1 => to,
         _ => if t.ranged then from + (to - from) / 3 else 7,
     }
-    if t.base == "i64" || t.base == "u64" { eight(mut c, n) } else { four(mut c, n) }
+    if t.base == "i64" || t.base == "u64" {
+        if t.ranged then note(mut c, 8, "wide", from, to)
+        eight(mut c, n)
+    } else {
+        if t.ranged then note(mut c, 4, t.base, from, to)
+        four(mut c, n)
+    }
     same("{n}")
 }
 
@@ -107,17 +169,46 @@ fn wide(mut c: Case) -> Value {
 
 fn object(b: model.Book, home: int, mut c: Case, t: model.Type) -> Value {
     let n = t.name.text
-    var id = 5
-    if n == "root" {
-        id = 2147483653
-    } else {
+    var maker = "server"
+    var interface = n
+    if n != "root" {
         let p = model.find(b, home, n)
-        if b.groups[p.group].decls[p.decl].maker == "server" { id = 2147483653 }
+        maker = b.groups[p.group].decls[p.decl].maker
+        interface = "{b.groups[p.group].name.text}.{b.groups[p.group].decls[p.decl].name.text}"
+    }
+    // The object of the message is 5, or 2147483653. New ids come after every other.
+    var id = 0
+    if maker == "client" {
+        c.clients += 1
+        id = c.clients + if t.base == "new" then 95 else 0
+    } else {
+        c.servers += 1
+        id = c.servers + if t.base == "new" then 95 else 0
     }
     if t.optional && c.which == SMALLEST { id = 0 }
+    pad(mut c, 4)
+    var s = spot(copy t.base, c.bytes.len, 0, 0)
+    s.optional = t.optional
+    s.interface = copy interface
+    s.maker = copy maker
+    s.id = id
+    (mut c.spots).push(s)
     four(mut c, id)
     let holder = if n == "root" then "{id}" else "{wire.handle_name(n)} {{ id: {id} }}"
     Value { shown: "{id}", server: "{id}", client: holder }
+}
+
+/// The lowest number that is not declared: of an enum, or a bit of flags. 32 if every bit is.
+fn undeclared(d: model.Decl) -> int {
+    var n = 0
+    loop {
+        var known = false
+        for v in d.values {
+            if v.number.value == n { known = true }
+        }
+        if !known then return n
+        n += 1
+    }
 }
 
 /// Enums, flags and records.
@@ -127,6 +218,7 @@ fn named(b: model.Book, home: int, mut c: Case, t: model.Type) -> Value {
     if d.kind == "enum" {
         let at = if c.which == SMALLEST then 0 else d.values.len - 1
         let n = d.values[at].number.value
+        note(mut c, 4, "enum", undeclared(d), 0)
         four(mut c, n)
         return same("{n}")
     }
@@ -140,6 +232,7 @@ fn named(b: model.Book, home: int, mut c: Case, t: model.Type) -> Value {
                 n += bit
             }
         }
+        note(mut c, 4, "flags", undeclared(d), n)
         four(mut c, n)
         return same("{n}")
     }
@@ -170,6 +263,7 @@ fn value(b: model.Book, home: int, mut c: Case, t: model.Type) -> Value {
             1 => full,
             _ => if full < 2 then full else 2,
         }
+        note(mut c, 4, "count", 0, t.lists[0])
         four(mut c, n)
         var shown = List[str]()
         var for_server = List[str]()
@@ -199,6 +293,7 @@ fn value(b: model.Book, home: int, mut c: Case, t: model.Type) -> Value {
             same("{n}")
         },
         "bool" => {
+            note(mut c, 4, "bool", 0, 1)
             four(mut c, if c.which == SMALLEST then 0 else 1)
             same(if c.which == SMALLEST then "false" else "true")
         },
@@ -209,6 +304,7 @@ fn value(b: model.Book, home: int, mut c: Case, t: model.Type) -> Value {
                 1 => t.most,
                 _ => if t.most < 5 then t.most else 5,
             }
+            note_run(mut c, "bytes", t.most, n)
             run(mut c, filled(n).bytes())
             Value {
                 shown: "filled {n}",
@@ -217,6 +313,7 @@ fn value(b: model.Book, home: int, mut c: Case, t: model.Type) -> Value {
             }
         },
         "memory" => {
+            note(mut c, 4, "u32", 0, 0)
             four(mut c, 0)
             let path = string(mut c, 108)
             Value {
@@ -265,6 +362,8 @@ struct Made {
     args: List[Value],
     hex: str,
     object: int,
+    bytes: List[byte],
+    spots: List[Spot],
 }
 
 fn make(b: model.Book, home: int, d: model.Decl, m: model.Message, which: int) -> Made {
@@ -275,7 +374,14 @@ fn make(b: model.Book, home: int, d: model.Decl, m: model.Message, which: int) -
     }
     var most = 65536
     loop {
-        var c = Case { which: which, most: most, bytes: List[byte]() }
+        var c = Case {
+            which: which,
+            most: most,
+            bytes: List[byte](),
+            spots: List[Spot](),
+            clients: 5,
+            servers: 2147483653,
+        }
         four(mut c, 0)
         four(mut c, object)
         four(mut c, m.number.value)
@@ -293,7 +399,13 @@ fn make(b: model.Book, home: int, d: model.Decl, m: model.Message, which: int) -
             c.bytes[i] = (rest % 256) as byte
             rest /= 256
         }
-        return Made { args: args, hex: hex(c.bytes), object: object }
+        return Made {
+            args: args,
+            hex: hex(c.bytes),
+            object: object,
+            bytes: copy c.bytes,
+            spots: copy c.spots,
+        }
     }
 }
 

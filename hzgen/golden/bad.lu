@@ -1,0 +1,382 @@
+use model
+use text
+use wire
+
+/// One damaged message and the fault it must give. `state` and `other` are the states of its object and of the object
+/// it moves.
+struct Bad {
+    class: str,
+    bytes: List[byte],
+    fault: int,
+    state: int,
+    other: int,
+}
+
+fn with_four(bytes: List[byte], at: int, n: int) -> List[byte] {
+    var out = copy bytes
+    var rest = if n < 0 then n + 4294967296 else n
+    for i in 0..4 {
+        out[at + i] = (rest % 256) as byte
+        rest /= 256
+    }
+    out
+}
+
+fn with_byte(bytes: List[byte], at: int, n: int) -> List[byte] {
+    var out = copy bytes
+    out[at] = n as byte
+    out
+}
+
+/// Eight bytes of a number that is one below or above what a range allows. It is never as low as -2^63.
+fn with_eight(bytes: List[byte], at: int, n: int) -> List[byte] {
+    let bottom = (n % 4294967296 + 4294967296) % 4294967296
+    with_four(with_four(bytes, at, bottom), at + 4, (n - bottom) / 4294967296)
+}
+
+fn state_at(d: model.Decl, state: str) -> int {
+    for i in 0..d.states.len {
+        if d.states[i].text == state then return i
+    }
+    0
+}
+
+/// A state in which the message is allowed.
+fn good_state(d: model.Decl, m: model.Message) -> int {
+    if m.clauses.allowed.len > 0 then state_at(d, m.clauses.allowed[0].text) else 0
+}
+
+/// The interface that a message moves from one state to another, if it moves one.
+fn moved(b: model.Book, home: int, m: model.Message) -> List[model.Place] {
+    for a in m.args {
+        if m.clauses.moved.text != "" && a.name.text == m.clauses.moved.text {
+            return [model.find(b, home, a.kind.name.text)]
+        }
+    }
+    List[model.Place]()
+}
+
+/// Everything that can be wrong with one thing in a message, as a class, new bytes and a fault.
+fn spoil(s: Spot, m: model.Message, bytes: List[byte], state: int, other: int) -> List[Bad] {
+    var out = List[Bad]()
+    let at = s.at
+    let sort = s.what
+    if sort == "pad" { (mut out).push(bad("padding", with_byte(bytes, at, 1), 1, state, other)) }
+    if sort == "u32" || sort == "i32" {
+        let least = if sort == "u32" then 0 else -2147483648
+        let most = if sort == "u32" then 4294967295 else 2147483647
+        if s.low > least {
+            (mut out).push(bad("below", with_four(bytes, at, s.low - 1), 2, state, other))
+        }
+        if s.high < most {
+            (mut out).push(bad("above", with_four(bytes, at, s.high + 1), 2, state, other))
+        }
+    }
+    if sort == "wide" {
+        if s.low > 0 {
+            (mut out).push(bad("below", with_eight(bytes, at, s.low - 1), 2, state, other))
+        }
+        (mut out).push(bad("above", with_eight(bytes, at, s.high + 1), 2, state, other))
+    }
+    if sort == "bool" { (mut out).push(bad("bool", with_four(bytes, at, 2), 2, state, other)) }
+    if sort == "enum" { (mut out).push(bad("enum", with_four(bytes, at, s.low), 2, state, other)) }
+    if sort == "flags" && s.low < 32 {
+        var bit: int = 1
+        for _ in 0..s.low { bit *= 2 }
+        (mut out).push(bad("flag", with_four(bytes, at, s.high + bit), 2, state, other))
+    }
+    if sort == "string" || sort == "bytes" {
+        if sort == "string" && s.len > 0 {
+            // A byte that only goes on a character, and one that is never text.
+            (mut out).push(bad("text", with_byte(bytes, at + 4, 128), 2, state, other))
+            (mut out).push(bad("text", with_byte(bytes, at + 4, 0), 2, state, other))
+        }
+        (mut out).push(bad("text", with_four(bytes, at, s.high + 1), 2, state, other))
+    }
+    if sort == "count" {
+        (mut out).push(bad("count", with_four(bytes, at, s.high + 1), 2, state, other))
+        (mut out).push(bad("count", with_four(bytes, at, 4294967295), 2, state, other))
+    }
+    if sort == "new" {
+        // As high as the last one, and in the other side's half.
+        let last = if m.request then 100 else 2147483748
+        let half = if m.request then 2147483749 else 101
+        (mut out).push(bad("new", with_four(bytes, at, last), 8, state, other))
+        (mut out).push(bad("new", with_four(bytes, at, half), 8, state, other))
+    }
+    if sort == "ref" {
+        let never = if s.maker == "client" then 3000000 else 2150483648
+        (mut out).push(bad("ref", with_four(bytes, at, never), 3, state, other))
+        // Object 1 is the connection, which no message refers to.
+        (mut out).push(bad("ref", with_four(bytes, at, 1), 5, state, other))
+        if !s.optional { (mut out).push(bad("ref", with_four(bytes, at, 0), 3, state, other)) }
+        if m.request && s.maker == "client" {
+            (mut out).push(bad("ref", with_four(bytes, at, 45), 4, state, other))
+        }
+    }
+    out
+}
+
+fn bad(class: str, bytes: List[byte], fault: int, state: int, other: int) -> Bad {
+    Bad { class: copy class, bytes: copy bytes, fault: fault, state: state, other: other }
+}
+
+/// Every damaged case of one message, made from its ordinary case by one change each.
+fn cases(b: model.Book, home: int, d: model.Decl, m: model.Message, made: Made) -> List[Bad] {
+    var out = List[Bad]()
+    let bytes = copy made.bytes
+    let state = good_state(d, m)
+    let others = moved(b, home, m)
+    var other = 0
+    if others.len > 0 {
+        other = state_at(b.groups[others[0].group].decls[others[0].decl], m.clauses.moved_from.text)
+    }
+    // Undamaged, or the rest proves nothing. The ordinary link.group names no group, so it is left out.
+    if d.name.text != "link" || m.name.text != "group" {
+        (mut out).push(bad("whole", bytes, 0, state, other))
+    }
+    for n in [0, 8, 17, 65544] {
+        (mut out).push(bad("size", with_four(bytes, 0, n), 1, state, other))
+    }
+    if bytes.len > 16 {
+        let shorter = bytes[0..bytes.len - 8]
+        (mut out).push(bad("short", with_four(shorter, 0, shorter.len), 1, state, other))
+    }
+    var longer = copy bytes
+    for _ in 0..8 { (mut longer).push(0 as byte) }
+    (mut out).push(bad("long", with_four(longer, 0, longer.len), 1, state, other))
+    (mut out).push(bad("zero", with_byte(bytes, 11, 1), 1, state, other))
+    (mut out).push(bad("descriptors", with_byte(bytes, 10, 1), 1, state, other))
+    (mut out).push(bad("sequence", with_four(bytes, 12, 8), 1, state, other))
+    (mut out).push(bad("sequence", with_four(bytes, 12, 10), 1, state, other))
+    (mut out).push(bad("object", with_four(bytes, 4, 3000000), 3, state, other))
+    (mut out).push(bad("number", with_four(bytes, 8, 60000), 6, state, other))
+    for s in made.spots {
+        for x in spoil(s, m, bytes, state, other) { (mut out).push(copy x) }
+    }
+    if m.request && m.clauses.allowed.len > 0 {
+        for i in 0..d.states.len {
+            var fine = false
+            for w in m.clauses.allowed {
+                if w.text == d.states[i].text { fine = true }
+            }
+            if !fine { (mut out).push(bad("state", bytes, 7, i, other)) }
+        }
+    }
+    if m.request && others.len > 0 {
+        for i in 0..b.groups[others[0].group].decls[others[0].decl].states.len {
+            if i != other { (mut out).push(bad("state", bytes, 7, state, i)) }
+        }
+    }
+    out
+}
+
+/// gen/fixtures/bad.
+pub fn damaged(b: model.Book) -> List[byte] {
+    var t = text.new()
+    text.line(mut t, "# Generated by hzgen from the files in protocol/. Do not edit.")
+    text.line(
+        mut t,
+        "# Each message is the 9th. 'with' says which objects are there; the highest id so far is 100 for a client and",
+    )
+    text.line(
+        mut t,
+        "# 2147483748 for a server, and 45 was ended. States are counted from 0. Fault 0 is an undamaged message.",
+    )
+    var classes = List[str]()
+    var numbers = Map[str, int]()
+    for g in 0..b.groups.len {
+        for d in b.groups[g].decls {
+            for m in d.messages {
+                let made = make(b, g, d, m, ORDINARY)
+                text.line(mut t, "")
+                text.line(mut t, "with {made.object} {b.groups[g].name.text}.{d.name.text}")
+                for s in made.spots {
+                    if s.what == "ref" { text.line(mut t, "with {s.id} {s.interface}") }
+                }
+                for x in cases(b, g, d, m, made) {
+                    text.line(
+                        mut t,
+                        "bad {d.name.text}.{m.name.text} {x.class} state {x.state} other {x.other} fault {x.fault} hex {hex(x.bytes)}",
+                    )
+                    let before = numbers[x.class] else 0
+                    if before == 0 { (mut classes).push(copy x.class) }
+                    numbers[copy x.class] = before + 1
+                }
+            }
+        }
+    }
+    text.line(mut t, "")
+    for c in classes { text.line(mut t, "# {c} {numbers[c] else 0}") }
+    copy t.bytes
+}
+
+/// The program that gives every damaged case to one generated file, and then random ones.
+pub fn breaking(b: model.Book, u: wire.Unit, parts: wire.Parts) -> List[byte] {
+    var t = text.new()
+    text.line(mut t, "// Generated by hzgen from the files in protocol/. Do not edit.")
+    text.line(mut t, "//! member: false")
+    text.line(mut t, "")
+    let side = if u.server then "Server" else "Client"
+    let v = if u.server then "s" else "c"
+    text.line(
+        mut t,
+        "/// A connection on which 8 messages came and many objects were made and ended.",
+    )
+    text.line(mut t, "fn staged() -> {side} {{")
+    if u.server {
+        text.line(
+            mut t,
+            "    let room = Allowance {{ objects: 1000, pools: 9, pool_bytes: 9, surfaces: 9, unread_bytes: 9 }}",
+        )
+        text.line(mut t, "    var s = open(room, List[str]())")
+        text.line(mut t, "    s.highest = 100")
+    } else {
+        text.line(mut t, "    var c = open(\"damaged\", List[str]())")
+        text.line(mut t, "    c.fresh = 100")
+        text.line(mut t, "    c.highest = 2147483748")
+    }
+    text.line(mut t, "    {v}.sequence = 9")
+    text.line(
+        mut t,
+        "    for i in 1..={wire.interfaces(b, u).len} {{ {v}.agreed[interface_group(i)] = 65535 }}",
+    )
+    text.line(mut t, "    {v}")
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+    var called = List[str]()
+    var samples = List[str]()
+    for p in wire.interfaces(b, u) {
+        let d = copy b.groups[p.group].decls[p.decl]
+        for m in d.messages {
+            if wire.writes(u, m) { continue }
+            let n = wire.joined(d, m)
+            let made = make(b, p.group, d, m, ORDINARY)
+            (mut called).push(copy n)
+            (mut samples).push(copy made.hex)
+            let states = if u.server then "state: int, other: int" else ""
+            text.line(mut t, "fn stage_{n}({states}) -> {side} {{")
+            text.line(mut t, "    var {v} = staged()")
+            text.line(mut t, "    {v}.interfaces[{made.object}] = {d.name.text.upper()}")
+            if u.server { text.line(mut t, "    s.states[{made.object}] = state") }
+            var moves = false
+            for s in made.spots {
+                if s.what != "ref" { continue }
+                text.line(mut t, "    {v}.interfaces[{s.id}] = {wire.short(s.interface).upper()}")
+                if u.server {
+                    moves = true
+                    text.line(mut t, "    s.states[{s.id}] = other")
+                }
+            }
+            if u.server && !moves { text.line(mut t, "    let _ = other") }
+            text.line(mut t, "    {v}")
+            text.line(mut t, "}}")
+            text.line(mut t, "")
+            if !u.server {
+                text.line(mut t, "fn again_{n}(e: Event) -> int {{")
+                if m.args.len > 0 {
+                    text.line(mut t, "    var c = cursor(take copy e.bytes)")
+                    text.line(mut t, "    let _ = {wire.read_call(n, m, "c", "0")}")
+                    text.line(mut t, "    finished(mut c)")
+                    text.line(mut t, "    c.fault")
+                } else {
+                    text.line(mut t, "    let _ = e")
+                    text.line(mut t, "    0")
+                }
+                text.line(mut t, "}}")
+                text.line(mut t, "")
+            }
+            text.line(mut t, "fn bad_{n}(mut t: Tally) {{")
+            for x in cases(b, p.group, d, m, made) {
+                let name = "\"{d.name.text}.{m.name.text} {x.class}\""
+                if u.server {
+                    text.line(
+                        mut t,
+                        "    judge(mut t, {name}, take stage_{n}({x.state}, {x.other}), \"{hex(x.bytes)}\", {x.fault})",
+                    )
+                } else {
+                    text.line(
+                        mut t,
+                        "    judge(mut t, {name}, take stage_{n}(), \"{hex(x.bytes)}\", {x.fault})",
+                    )
+                }
+            }
+            text.line(mut t, "}}")
+            text.line(mut t, "")
+        }
+    }
+    if !u.server {
+        text.line(mut t, "/// Reads an event that `next` gave, and says what was wrong with it.")
+        text.line(mut t, "fn again(e: Event) -> int {{")
+        for n in called {
+            text.line(mut t, "    if e.kind == {n.upper()} then return again_{n}(e)")
+        }
+        text.line(mut t, "    0")
+        text.line(mut t, "}}")
+        text.line(mut t, "")
+    }
+    text.line(mut t, "/// The ordinary case of each message.")
+    text.line(mut t, "fn samples() -> List[List[byte]] {{")
+    text.line(mut t, "    var out = List[List[byte]]()")
+    for h in samples { text.line(mut t, "    (mut out).push(unhex(\"{h}\"))") }
+    text.line(mut t, "    out")
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+    text.line(mut t, "/// A connection on which sample `i` is right.")
+    text.line(mut t, "fn stage(i: int) -> {side} {{")
+    text.line(mut t, "    match i {{")
+    var i = 0
+    for p in wire.interfaces(b, u) {
+        let d = copy b.groups[p.group].decls[p.decl]
+        for m in d.messages {
+            if wire.writes(u, m) { continue }
+            var states = ""
+            if u.server {
+                let others = moved(b, p.group, m)
+                var other = 0
+                if others.len > 0 {
+                    other = state_at(
+                        b.groups[others[0].group].decls[others[0].decl],
+                        m.clauses.moved_from.text,
+                    )
+                }
+                states = "{good_state(d, m)}, {other}"
+            }
+            text.line(mut t, "        {i} => stage_{wire.joined(d, m)}({states}),")
+            i += 1
+        }
+    }
+    text.line(mut t, "        _ => staged(),")
+    text.line(mut t, "    }}")
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+    text.line(mut t, "fn all_bad(mut t: Tally) {{")
+    for n in called { text.line(mut t, "    bad_{n}(mut t)") }
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+    text.line(
+        mut t,
+        "/// What became of the bytes that were fed: the fault, 0 for a message that was taken, or -1 if it waits for more.",
+    )
+    text.line(mut t, "fn outcome(mut {v}: {side}) -> int {{")
+    if u.server {
+        text.line(mut t, "    match next(mut s) {{")
+        text.line(mut t, "        Request.Broken(b) => b.code,")
+        // sync is answered by the connection itself, so nothing comes out, but it was taken.
+        text.line(mut t, "        Request.More => if s.sequence == 9 then -1 else 0,")
+        text.line(mut t, "        _ => 0,")
+        text.line(mut t, "    }}")
+    } else {
+        text.line(mut t, "    let e = next(mut c)")
+        text.line(mut t, "    if e.kind == BROKEN then return code_of(c)")
+        text.line(mut t, "    if e.kind == NOTHING then return if c.sequence == 9 then -1 else 0")
+        text.line(mut t, "    again(e)")
+    }
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+    // The harness is one text for both sides, and names its side as `End`.
+    text.add(mut t, parts.golden)
+    text.line(mut t, "")
+    text.add(mut t, parts.bad.replace("End", side))
+    copy t.bytes
+}

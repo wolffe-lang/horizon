@@ -11,6 +11,7 @@ pub struct Parts {
     server: str,
     client: str,
     golden: str,
+    bad: str,
 }
 
 /// One generated file: which groups it holds, and for which side.
