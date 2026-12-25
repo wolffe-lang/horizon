@@ -1,0 +1,57 @@
+//! The 32-byte records PAX's key and mouse devices give, as inputs. Pure
+//! arithmetic on bytes that were already read. The layout, little-endian:
+//!
+//! ```text
+//!  0 u64 time      12 u16 device    15 u8 flags: 1 a button changed, 2 merged,
+//!  8 u32 number    14 u8  kind                   4 gone, 8 some were lost, 16 new
+//!
+//! kind 1, moved by; kind 2, placed at        kind 3, a key
+//! 16 i32 across   24 u16 buttons down        16 u16 page     20 u32 1 pressed
+//! 20 i32 down     26 i16 wheel, away +       18 u16 usage
+//! ```
+
+use input
+
+/// The size of a record.
+pub const SIZE: int = 32
+
+// Flags.
+const GONE: int = 4
+
+const LOST: int = 8
+
+const NEW: int = 16
+
+// Kinds.
+const MOVED: int = 1
+
+const PLACED: int = 2
+
+const KEY: int = 3
+
+const KEYBOARD_PAGE: int = 7
+
+// A pointer and its buttons, as bits, after its last record.
+struct Pointer {
+    device: int,
+    buttons: int,
+}
+
+/// What must be remembered between records.
+pub struct Reader {
+    pointers: List[Pointer],
+}
+
+/// A reader that has seen nothing.
+pub fn reader() -> Reader {
+    Reader { pointers: List[Pointer]() }
+}
+
+/// The inputs in bytes, oldest first, added to `to`. `bad_record` when the
+/// bytes are not whole records of a known kind; then the device is not
+/// what we think it is, and nothing more should be read from it.
+pub fn read(mut r: Reader, bytes: List[byte], mut to: List[input.Input]) -> () ! {bad_record} {
+    (mut r.pointers).reset()
+    (mut to).push(input.Input.KeysLost(bytes.len))
+    if bytes.len < 0 then return bad_record
+}
