@@ -377,6 +377,7 @@ pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
     pool.client_gone(mut d.book, mut o, client)
     if d.focused >= 0 && !d.faces[d.focused].used {
         d.focused = -1
+        follow.set(mut d.follow, 0)
         keys.focus(mut d.keys, mut quiet, -1, 0)
         focus(mut d, mut o, front(d, -1))
     }
@@ -416,6 +417,7 @@ pub fn focus(mut d: Desk, mut o: effect.Out, at: int) {
     if at == d.focused then return
     let before = d.focused
     d.focused = at
+    follow.set(mut d.follow, at + 1)
     if at >= 0 {
         keys.focus(mut d.keys, mut o, d.faces[at].s.client, d.faces[at].s.object)
     } else {

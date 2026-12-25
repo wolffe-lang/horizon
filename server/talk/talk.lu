@@ -193,6 +193,7 @@ pub fn keys_down(mut t: Talk, now: int, device: int, held: List[int]) {
 /// put out who has left too much unread.
 pub fn settle(mut t: Talk, now: int) {
     var o = begin(t)
+    desk.rest(mut t.desk, mut o, now)
     let to = t.desk.keys.client
     let busy = to >= 0 && waiting(t, to) > 0
     keys.tick(mut t.desk.keys, mut o, now, busy)

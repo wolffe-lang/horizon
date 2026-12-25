@@ -3,6 +3,7 @@ use input
 use keymap
 use keys
 use layout.floating
+use layout.follow
 use surface
 use zone
 
@@ -31,8 +32,14 @@ pub const NOTCH: int = 48
 /// One thing an input device did. Answers the number of a keyboard that
 /// must be asked which keys are down, or -1.
 pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int {
+    rest(mut d, mut o, now)
     match what {
         input.Input.KeyChanged(time, device, key, down) => {
+            // The window under the pointer gets the focus first, and then
+            // the key.
+            if down && follow.press(mut d.follow) {
+                focus(mut d, mut o, d.follow.focused - 1)
+            }
             let action = keys.change(mut d.keys, mut o, now, time, device, key, down)
             act(mut d, mut o, action)
         },
@@ -57,17 +64,25 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
             part(mut d.pointers, device)
             if d.pointers.len == 0 {
                 leave(mut d, mut o)
+                follow.over(mut d.follow, now, 0)
                 effect.push(mut o, effect.Effect.Pointers(false))
             }
         },
         input.Input.Moved(time, _device, dx, dy) => {
             point(mut d, mut o, time, d.x + dx, d.y + dy)
+            wander(mut d, now)
         },
         input.Input.Placed(time, _device, x, y) => {
             point(mut d, mut o, time, x * d.screen.w / 32768, y * d.screen.h / 32768)
+            wander(mut d, now)
         },
         input.Input.ButtonChanged(time, device, button, down) => {
             click(mut d, mut o, time, device, button, down)
+            // Where the pointer was taken with the button down counts from
+            // here.
+            if !down && d.strayed {
+                wander(mut d, now)
+            }
         },
         input.Input.Wheeled(time, _device, notches) => {
             let to = if d.grabbed >= 0 then d.grabbed else d.over
@@ -90,7 +105,7 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
 /// The time is `now`: a window that the pointer has rested on long enough
 /// gets the focus.
 pub fn rest(mut d: Desk, mut o: effect.Out, now: int) {
-    if now < -1 then focus(mut d, mut o, -1)
+    if follow.tick(mut d.follow, now) then focus(mut d, mut o, d.follow.focused - 1)
 }
 
 /// Which keys one keyboard says are down.
@@ -205,6 +220,19 @@ fn point(mut d: Desk, mut o: effect.Out, time: int, x: int, y: int) {
     )
 }
 
+// The pointer moved: tell the rule which window it is on. While a button
+// is down nothing is told, and it is made up for at the release.
+fn wander(mut d: Desk, now: int) {
+    d.strayed = d.pressed.len > 0 || d.layout.dragged > 0
+    if d.strayed then return
+    let on = window_at(d, d.x, d.y) + 1
+    if on == d.follow.on {
+        follow.moved(mut d.follow, now)
+    } else {
+        follow.over(mut d.follow, now, on)
+    }
+}
+
 fn is_pressed(d: Desk, button: int) -> bool {
     for p in d.pressed {
         if p.button == button then return true
@@ -225,6 +253,7 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
                 let mods = keys.modifiers(d.keys) & !(keymap.CAPS | keymap.NUM)
                 harm_window(mut d, at)
                 focus(mut d, mut o, at)
+                follow.over(mut d.follow, time, at + 1)
                 if button == LEFT && mods == keymap.SUPER {
                     floating.step(mut d.layout, floating.Event.DragBegan(at + 1, d.x, d.y))
                     leave(mut d, mut o)
@@ -279,6 +308,7 @@ fn stop_drag(mut d: Desk) {
 fn lose_pointer(mut d: Desk, mut o: effect.Out, at: int) {
     if d.grabbed == at { d.grabbed = -1 }
     if d.over == at then leave(mut d, mut o)
+    follow.gone(mut d.follow, at + 1)
 }
 
 /// A client asks for a cursor. It counts only from the client the pointer

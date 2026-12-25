@@ -115,9 +115,12 @@ pub fn patience(d: Door, now: int) -> int {
         if p.open && p.more then return 0
     }
     if pool.piece(d.talk.desk.book).pool >= 0 then return 0
-    let frame = pace.next(d.talk.desk.pace)
-    let repeat = d.talk.desk.keys.due
-    let at = if frame < 0 then repeat else if repeat < 0 || frame < repeat then frame else repeat
+    // The next frame, the next repeat of a key, and the end of the pointer's
+    // rest: each is there only while something waits for it.
+    var at: int = pace.next(d.talk.desk.pace)
+    for due in [d.talk.desk.keys.due, d.talk.desk.follow.due] {
+        if due >= 0 && (at < 0 || due < at) { at = due }
+    }
     pace.patience(at, now, d.step)
 }
 

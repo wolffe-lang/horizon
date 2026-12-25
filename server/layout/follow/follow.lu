@@ -45,3 +45,18 @@ pub fn press(mut f: Follow) -> bool {
     f.due = -1
     true
 }
+
+/// The focus moved for another reason.
+pub fn set(mut f: Follow, focused: int) {
+    f.focused = focused
+    if f.on == focused { f.due = -1 }
+}
+
+/// A window is there no longer. What is beneath it now did not come under
+/// the pointer by the pointer's motion.
+pub fn gone(mut f: Follow, window: int) {
+    if f.on == window {
+        f.on = 0
+        f.due = -1
+    }
+}
