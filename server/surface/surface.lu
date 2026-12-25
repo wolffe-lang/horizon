@@ -112,95 +112,187 @@ pub fn surface(client: int, object: int) -> Surface {
     }
 }
 
+fn is_same(a: Wanted, b: Wanted) -> bool {
+    a.w == b.w &&
+        a.h == b.h &&
+        a.scale_num == b.scale_num &&
+        a.scale_den == b.scale_den &&
+        a.state == b.state
+}
+
+// Areas are kept small: a client may send any number of rectangles.
+fn grow(mut z: zone.Zone, r: zone.Rect) {
+    zone.add(mut z, r)
+    if z.rects.len > 64 then zone.simplify(mut z, 32)
+}
+
+fn refill(mut z: zone.Zone, other: zone.Zone) {
+    zone.clear(mut z)
+    zone.add_all(mut z, other)
+}
+
 /// The next content. A buffer attached before and not committed goes.
 pub fn attach(mut s: Surface, p: Picture, mut gone: List[int]) {
-    s = copy s
-    (mut gone).push(77)
+    if s.next.slot >= 0 then (mut gone).push(s.next.slot)
+    s.next = copy p
 }
 
 /// More of what will differ, in content pixels.
 pub fn harm(mut s: Surface, r: zone.Rect) {
-    s = copy s
+    grow(mut s.next_damage, r)
 }
 
 /// Start the next opaque area anew; `cover` adds to it.
 pub fn uncover(mut s: Surface) {
-    s = copy s
+    zone.clear(mut s.next_opaque)
+    s.has_opaque = true
 }
 
 /// More of the next opaque area. A false claim must not reach further than
 /// what was said, so this one is never simplified: past 64 pieces the rest
 /// is not used, which only costs time.
 pub fn cover(mut s: Surface, r: zone.Rect) {
-    s = copy s
+    if s.next_opaque.rects.len < 64 then zone.add(mut s.next_opaque, r)
 }
 
 /// Start the next input area anew: everywhere, or what `feel` adds.
 pub fn numb(mut s: Surface, everywhere: bool) {
-    s = copy s
+    zone.clear(mut s.next_input)
+    s.next_everywhere = everywhere
+    s.has_input = true
 }
 
 /// More of the next input area.
 pub fn feel(mut s: Surface, r: zone.Rect) {
-    s = copy s
+    zone.add(mut s.next_input, r)
 }
 
 /// The next content answers this configure. Answers a fault code, or 0.
 pub fn accept(mut s: Surface, serial: int) -> int {
-    s = copy s
-    -7
+    if s.asked.serial == 0 || serial != s.asked.serial then return BAD_SERIAL
+    s.next_serial = serial
+    0
 }
 
 /// Tell the client when to draw again after the next commit.
 pub fn want_frame(mut s: Surface) {
-    s = copy s
+    s.next_wants = true
 }
 
 /// Make everything collected current in one step. Answers a fault code, or
 /// 0. A new size decided meanwhile is sent now that the last is answered.
 pub fn commit(mut s: Surface, mut o: effect.Out, mut gone: List[int]) -> int {
-    s = copy s
-    effect.push(mut o, effect.Effect.StartProgram)
-    (mut gone).push(77)
-    -7
+    let attached = s.next.slot >= 0
+    let answers = s.next_serial > 0
+    if !is_shown(s) && !(attached && answers) then return NOTHING_TO_SHOW
+    let picture = if attached then copy s.next else copy s.now
+    let rule = if answers then copy s.asked.wanted else copy s.accepted.wanted
+    if rule.state & EXACT != 0 && (picture.w != rule.w || picture.h != rule.h) then return BAD_SIZE
+
+    let resized = picture.w != s.now.w || picture.h != s.now.h
+    if attached {
+        if s.fresh then (mut gone).push(s.now.slot)
+        s.now = copy picture
+        s.fresh = true
+        s.next = nothing()
+    }
+    let all = zone.rect(0, 0, picture.w, picture.h)
+    if resized {
+        zone.clear(mut s.damage)
+        zone.add(mut s.damage, all)
+    } else {
+        for r in s.next_damage.rects { grow(mut s.damage, zone.overlap(r, all)) }
+    }
+    zone.clear(mut s.next_damage)
+    if s.has_opaque {
+        refill(mut s.opaque, s.next_opaque)
+        s.has_opaque = false
+    }
+    if s.has_input {
+        refill(mut s.input, s.next_input)
+        s.everywhere = s.next_everywhere
+        s.has_input = false
+    }
+    if s.next_wants { s.wants = true }
+    s.next_wants = false
+    if answers {
+        s.accepted = copy s.asked
+        s.asked = Asked { serial: 0, wanted: no_wish() }
+        s.next_serial = 0
+        if s.has_later {
+            s.has_later = false
+            let later = copy s.later
+            configure(mut s, mut o, later)
+        }
+    }
+    0
 }
 
 /// The server decides on a size, scale and state. At most one is ever
 /// unanswered; of those decided meanwhile only the newest is sent.
 pub fn configure(mut s: Surface, mut o: effect.Out, w: Wanted) {
-    s = copy s
-    effect.push(mut o, effect.Effect.StartProgram)
+    if s.asked.serial > 0 {
+        s.has_later = !is_same(w, s.asked.wanted)
+        s.later = copy w
+        return
+    }
+    if s.accepted.serial > 0 && is_same(w, s.accepted.wanted) then return
+    let serial = effect.next(mut o)
+    s.asked = Asked { serial: serial, wanted: copy w }
+    effect.push(
+        mut o,
+        effect.Effect.Configure(
+            s.client,
+            s.object,
+            serial,
+            w.w,
+            w.h,
+            w.scale_num,
+            w.scale_den,
+            w.state,
+        ),
+    )
 }
 
 /// Whether anything was ever committed.
 pub fn is_shown(s: Surface) -> bool {
-    false
+    s.now.slot >= 0
 }
 
 /// Whether the current picture has parts the server has not read.
 pub fn is_stale(s: Surface) -> bool {
-    false
+    s.fresh || !zone.is_clear(s.damage)
 }
 
 /// The server has read the damaged parts into its image.
 pub fn taken(mut s: Surface, mut gone: List[int]) {
-    s = copy s
-    (mut gone).push(77)
+    if s.fresh {
+        if s.read.slot >= 0 then (mut gone).push(s.read.slot)
+        s.read = copy s.now
+        s.fresh = false
+    }
+    zone.clear(mut s.damage)
 }
 
 /// Whether the pointer at (x, y) of the content is this surface's.
 pub fn feels(s: Surface, x: int, y: int) -> bool {
-    false
+    s.everywhere || zone.holds(s.input, x, y)
 }
 
 /// Answer the wish for a frame, if there is one.
 pub fn frame(mut s: Surface, mut o: effect.Out, time: int, interval: int) {
-    s = copy s
-    effect.push(mut o, effect.Effect.StartProgram)
+    if s.wants then effect.push(mut o, effect.Effect.Frame(s.client, s.object, time, interval))
+    s.wants = false
 }
 
 /// The surface ends: every buffer it uses goes.
 pub fn finish(mut s: Surface, mut gone: List[int]) {
-    s = copy s
-    (mut gone).push(77)
+    if s.next.slot >= 0 then (mut gone).push(s.next.slot)
+    if s.fresh then (mut gone).push(s.now.slot)
+    if s.read.slot >= 0 then (mut gone).push(s.read.slot)
+    s.next = nothing()
+    s.now = nothing()
+    s.read = nothing()
+    s.fresh = false
+    zone.clear(mut s.damage)
 }
