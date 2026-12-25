@@ -1,0 +1,224 @@
+use effect
+use surface
+use zone
+
+const FLOATS: int = 4
+
+fn all(p: surface.Picture) -> zone.Rect {
+    zone.rect(0, 0, p.w, p.h)
+}
+
+fn picture(slot: int, w: int, h: int) -> surface.Picture {
+    surface.Picture { slot: slot, w: w, h: h }
+}
+
+fn size(w: int, h: int, state: int) -> surface.Wanted {
+    surface.Wanted { w: w, h: h, scale_num: 1, scale_den: 1, state: state }
+}
+
+fn expect(mut o: effect.Out, want: str) {
+    let got = effect.drain(mut o)
+    if got != want { print("got:\n{got}want:\n{want}") }
+    assert(got == want)
+}
+
+// What was let go since the last look.
+fn let_go(mut gone: List[int]) -> str {
+    let text = "{gone}"
+    (mut gone).reset()
+    text
+}
+
+// A surface of client 1 that shows buffer 10, 100 by 80, read and all.
+fn shown(mut o: effect.Out, mut gone: List[int]) -> surface.Surface {
+    var s = surface.surface(1, 5)
+    surface.configure(mut s, mut o, size(100, 80, FLOATS))
+    assert(surface.accept(mut s, o.serial) == 0)
+    surface.attach(mut s, picture(10, 100, 80), mut gone)
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    surface.taken(mut s, mut gone)
+    let _told = effect.drain(mut o)
+    s
+}
+
+fn test_the_first_commit() {
+    var o = effect.out()
+    var gone = List[int]()
+    var s = surface.surface(1, 5)
+    assert(!surface.is_shown(s))
+    surface.configure(mut s, mut o, size(100, 80, FLOATS))
+    expect(mut o, "configure 1/5 #1 100x80 at 1/1 state=4\n")
+    assert(surface.commit(mut s, mut o, mut gone) == surface.NOTHING_TO_SHOW)
+    surface.attach(mut s, picture(10, 100, 80), mut gone)
+    assert(surface.commit(mut s, mut o, mut gone) == surface.NOTHING_TO_SHOW)
+    assert(surface.accept(mut s, 2) == surface.BAD_SERIAL)
+    assert(surface.accept(mut s, 1) == 0)
+    assert(!surface.is_shown(s) && s.now.slot == -1)
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    assert(surface.is_shown(s) && s.now.slot == 10)
+    // All of it is new, without the client saying so.
+    assert(zone.total(s.damage) == 8000 && surface.is_stale(s))
+    surface.taken(mut s, mut gone)
+    assert(!surface.is_stale(s) && let_go(mut gone) == "[]")
+    // An answered configure cannot be answered again.
+    assert(surface.accept(mut s, 1) == surface.BAD_SERIAL)
+}
+
+fn test_nothing_shows_before_the_commit() {
+    var o = effect.out()
+    var gone = List[int]()
+    var s = shown(mut o, mut gone)
+    surface.uncover(mut s)
+    surface.cover(mut s, zone.rect(0, 0, 100, 80))
+    surface.numb(mut s, false)
+    surface.feel(mut s, zone.rect(0, 0, 10, 10))
+    surface.attach(mut s, picture(11, 100, 80), mut gone)
+    surface.harm(mut s, zone.rect(5, 5, 3, 2))
+    surface.want_frame(mut s)
+    assert(s.now.slot == 10 && zone.is_clear(s.damage) && zone.is_clear(s.opaque))
+    assert(surface.feels(s, 50, 50) && !s.wants)
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    assert(s.now.slot == 11 && zone.total(s.damage) == 6 && zone.total(s.opaque) == 8000)
+    assert(surface.feels(s, 9, 9) && !surface.feels(s, 50, 50) && s.wants)
+    // The old one goes when the new one has been read, and only then.
+    assert(let_go(mut gone) == "[]")
+    surface.taken(mut s, mut gone)
+    assert(let_go(mut gone) == "[10]")
+    // What is not said again stays, but for damage and the wish.
+    s.wants = false
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    assert(zone.total(s.opaque) == 8000 && !surface.feels(s, 50, 50))
+    assert(zone.is_clear(s.damage) && !s.wants && let_go(mut gone) == "[]")
+}
+
+fn test_only_the_newest_commit_counts() {
+    var o = effect.out()
+    var gone = List[int]()
+    var s = shown(mut o, mut gone)
+    for i in 0..3 {
+        surface.attach(mut s, picture(11 + i, 100, 80), mut gone)
+        surface.harm(mut s, zone.rect(i * 10, 0, 5, 5))
+        if i == 0 then surface.want_frame(mut s)
+        assert(surface.commit(mut s, mut o, mut gone) == 0)
+    }
+    // Two were never read and go at once; the damage of all three stays.
+    assert(let_go(mut gone) == "[11, 12]")
+    assert(s.now.slot == 13 && zone.total(s.damage) == 75 && s.wants)
+    surface.taken(mut s, mut gone)
+    assert(let_go(mut gone) == "[10]")
+}
+
+fn test_a_buffer_attached_again() {
+    var o = effect.out()
+    var gone = List[int]()
+    var s = shown(mut o, mut gone)
+    // The one that is shown, attached again: it stays in use once.
+    surface.attach(mut s, picture(10, 100, 80), mut gone)
+    surface.harm(mut s, zone.rect(0, 0, 1, 1))
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    surface.taken(mut s, mut gone)
+    assert(let_go(mut gone) == "[10]")
+    // Another, and back again before it was read.
+    surface.attach(mut s, picture(11, 100, 80), mut gone)
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    surface.attach(mut s, picture(10, 100, 80), mut gone)
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    assert(let_go(mut gone) == "[11]")
+    surface.taken(mut s, mut gone)
+    assert(let_go(mut gone) == "[10]")
+    // Attached and replaced without a commit.
+    surface.attach(mut s, picture(12, 100, 80), mut gone)
+    surface.attach(mut s, picture(13, 100, 80), mut gone)
+    assert(let_go(mut gone) == "[12]")
+    surface.finish(mut s, mut gone)
+    assert(let_go(mut gone) == "[13, 10]")
+}
+
+fn test_damage_is_cut_to_the_content() {
+    var o = effect.out()
+    var gone = List[int]()
+    var s = shown(mut o, mut gone)
+    surface.harm(mut s, zone.rect(-5, -5, 10, 10))
+    surface.harm(mut s, zone.rect(99, 79, 50, 50))
+    surface.harm(mut s, zone.rect(200, 200, 5, 5))
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    assert(zone.total(s.damage) == 26)
+    // Another size is damaged everywhere.
+    surface.attach(mut s, picture(11, 60, 90), mut gone)
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    assert(zone.total(s.damage) == 5400 && zone.same(zone.bounds(s.damage), all(s.now)))
+}
+
+fn test_one_configure_at_a_time() {
+    var o = effect.out()
+    var gone = List[int]()
+    var s = shown(mut o, mut gone)
+    for i in 0..20 { surface.configure(mut s, mut o, size(200 + i, 100, FLOATS)) }
+    expect(mut o, "configure 1/5 #2 200x100 at 1/1 state=4\n")
+    // Commits that do not answer change nothing about it.
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    expect(mut o, "")
+    assert(surface.accept(mut s, 2) == 0)
+    expect(mut o, "")
+    surface.attach(mut s, picture(11, 200, 100), mut gone)
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    expect(mut o, "configure 1/5 #3 219x100 at 1/1 state=4\n")
+    // A decision that returns to what is already asked needs no message.
+    surface.configure(mut s, mut o, size(300, 100, FLOATS))
+    surface.configure(mut s, mut o, size(219, 100, FLOATS))
+    assert(surface.accept(mut s, 3) == 0)
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    surface.configure(mut s, mut o, size(219, 100, FLOATS))
+    expect(mut o, "")
+    surface.configure(mut s, mut o, size(219, 100, FLOATS + 1))
+    expect(mut o, "configure 1/5 #4 219x100 at 1/1 state=5\n")
+}
+
+fn test_an_exact_size() {
+    var o = effect.out()
+    var gone = List[int]()
+    var s = shown(mut o, mut gone)
+    surface.configure(mut s, mut o, size(50, 40, surface.EXACT))
+    // Until it is accepted the old rule holds.
+    surface.attach(mut s, picture(11, 77, 66), mut gone)
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    assert(surface.accept(mut s, 2) == 0)
+    // The buffer that is there is judged too.
+    assert(surface.commit(mut s, mut o, mut gone) == surface.BAD_SIZE)
+    assert(s.now.slot == 11)
+    surface.attach(mut s, picture(12, 50, 41), mut gone)
+    assert(surface.commit(mut s, mut o, mut gone) == surface.BAD_SIZE)
+    surface.attach(mut s, picture(13, 50, 40), mut gone)
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    // And it holds for the commits after it.
+    surface.attach(mut s, picture(14, 51, 40), mut gone)
+    assert(surface.commit(mut s, mut o, mut gone) == surface.BAD_SIZE)
+}
+
+fn test_one_wish_one_frame() {
+    var o = effect.out()
+    var gone = List[int]()
+    var s = shown(mut o, mut gone)
+    surface.frame(mut s, mut o, 900, 20)
+    expect(mut o, "")
+    surface.want_frame(mut s)
+    surface.frame(mut s, mut o, 900, 20)
+    expect(mut o, "")
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    surface.frame(mut s, mut o, 900, 20)
+    surface.frame(mut s, mut o, 920, 20)
+    expect(mut o, "frame 1/5 t=900 every=20\n")
+}
+
+fn test_ending() {
+    var o = effect.out()
+    var gone = List[int]()
+    var s = shown(mut o, mut gone)
+    surface.attach(mut s, picture(11, 100, 80), mut gone)
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    surface.attach(mut s, picture(12, 100, 80), mut gone)
+    surface.finish(mut s, mut gone)
+    assert(let_go(mut gone) == "[12, 11, 10]")
+    surface.finish(mut s, mut gone)
+    assert(let_go(mut gone) == "[]")
+}

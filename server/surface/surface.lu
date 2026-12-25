@@ -1,0 +1,206 @@
+//! One surface: what its client has collected, what the last commit made
+//! current, and the sizes the server has asked for. Nothing collected is
+//! visible before `commit`, and everything is after it.
+//!
+//! Buffers are named by their slots in the pool book. The book counts who
+//! uses them, so every function that lets one go adds it to `gone`.
+
+use effect
+use zone
+
+/// The fault codes of the protocol's surface.
+pub const BAD_SERIAL: int = 100
+
+/// The first commit needs both accept and attach.
+pub const NOTHING_TO_SHOW: int = 101
+
+/// The buffer is not the size the server demanded.
+pub const BAD_SIZE: int = 102
+
+/// The state bit that makes a size a demand.
+pub const EXACT: int = 2
+
+/// A buffer as a surface sees it.
+pub struct Picture {
+    slot: int,
+    w: int,
+    h: int,
+}
+
+/// A size, scale and state the server asks for.
+pub struct Wanted {
+    w: int,
+    h: int,
+    scale_num: int,
+    scale_den: int,
+    state: int,
+}
+
+// A request that was sent, and its serial; 0 for none.
+struct Asked {
+    serial: int,
+    wanted: Wanted,
+}
+
+/// A surface.
+pub struct Surface {
+    client: int,
+    object: int,
+    // Collected since the last commit.
+    next: Picture,
+    next_damage: zone.Zone,
+    next_opaque: zone.Zone,
+    next_input: zone.Zone,
+    next_everywhere: bool,
+    has_opaque: bool,
+    has_input: bool,
+    next_serial: int,
+    next_wants: bool,
+    // Current.
+    now: Picture,
+    damage: zone.Zone,
+    opaque: zone.Zone,
+    input: zone.Zone,
+    everywhere: bool,
+    wants: bool,
+    // The picture last read into the server's image, and whether `now` is a
+    // newer one, still to be read. Once read, both are one use of a buffer.
+    read: Picture,
+    fresh: bool,
+    // Asked for and unanswered; the answer in force; decided since.
+    asked: Asked,
+    accepted: Asked,
+    later: Wanted,
+    has_later: bool,
+}
+
+/// No buffer.
+pub fn nothing() -> Picture {
+    Picture { slot: -1, w: 0, h: 0 }
+}
+
+fn no_wish() -> Wanted {
+    Wanted { w: 0, h: 0, scale_num: 1, scale_den: 1, state: 0 }
+}
+
+/// A surface with nothing on it.
+pub fn surface(client: int, object: int) -> Surface {
+    Surface {
+        client: client,
+        object: object,
+        next: nothing(),
+        next_damage: zone.empty(),
+        next_opaque: zone.empty(),
+        next_input: zone.empty(),
+        next_everywhere: true,
+        has_opaque: false,
+        has_input: false,
+        next_serial: 0,
+        next_wants: false,
+        now: nothing(),
+        damage: zone.empty(),
+        opaque: zone.empty(),
+        input: zone.empty(),
+        everywhere: true,
+        wants: false,
+        read: nothing(),
+        fresh: false,
+        asked: Asked { serial: 0, wanted: no_wish() },
+        accepted: Asked { serial: 0, wanted: no_wish() },
+        later: no_wish(),
+        has_later: false,
+    }
+}
+
+/// The next content. A buffer attached before and not committed goes.
+pub fn attach(mut s: Surface, p: Picture, mut gone: List[int]) {
+    s = copy s
+    (mut gone).push(77)
+}
+
+/// More of what will differ, in content pixels.
+pub fn harm(mut s: Surface, r: zone.Rect) {
+    s = copy s
+}
+
+/// Start the next opaque area anew; `cover` adds to it.
+pub fn uncover(mut s: Surface) {
+    s = copy s
+}
+
+/// More of the next opaque area. A false claim must not reach further than
+/// what was said, so this one is never simplified: past 64 pieces the rest
+/// is not used, which only costs time.
+pub fn cover(mut s: Surface, r: zone.Rect) {
+    s = copy s
+}
+
+/// Start the next input area anew: everywhere, or what `feel` adds.
+pub fn numb(mut s: Surface, everywhere: bool) {
+    s = copy s
+}
+
+/// More of the next input area.
+pub fn feel(mut s: Surface, r: zone.Rect) {
+    s = copy s
+}
+
+/// The next content answers this configure. Answers a fault code, or 0.
+pub fn accept(mut s: Surface, serial: int) -> int {
+    s = copy s
+    -7
+}
+
+/// Tell the client when to draw again after the next commit.
+pub fn want_frame(mut s: Surface) {
+    s = copy s
+}
+
+/// Make everything collected current in one step. Answers a fault code, or
+/// 0. A new size decided meanwhile is sent now that the last is answered.
+pub fn commit(mut s: Surface, mut o: effect.Out, mut gone: List[int]) -> int {
+    s = copy s
+    effect.push(mut o, effect.Effect.StartProgram)
+    (mut gone).push(77)
+    -7
+}
+
+/// The server decides on a size, scale and state. At most one is ever
+/// unanswered; of those decided meanwhile only the newest is sent.
+pub fn configure(mut s: Surface, mut o: effect.Out, w: Wanted) {
+    s = copy s
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// Whether anything was ever committed.
+pub fn is_shown(s: Surface) -> bool {
+    false
+}
+
+/// Whether the current picture has parts the server has not read.
+pub fn is_stale(s: Surface) -> bool {
+    false
+}
+
+/// The server has read the damaged parts into its image.
+pub fn taken(mut s: Surface, mut gone: List[int]) {
+    s = copy s
+    (mut gone).push(77)
+}
+
+/// Whether the pointer at (x, y) of the content is this surface's.
+pub fn feels(s: Surface, x: int, y: int) -> bool {
+    false
+}
+
+/// Answer the wish for a frame, if there is one.
+pub fn frame(mut s: Surface, mut o: effect.Out, time: int, interval: int) {
+    s = copy s
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// The surface ends: every buffer it uses goes.
+pub fn finish(mut s: Surface, mut gone: List[int]) {
+    s = copy s
+    (mut gone).push(77)
+}
