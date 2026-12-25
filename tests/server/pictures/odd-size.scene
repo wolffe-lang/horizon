@@ -1,0 +1,4 @@
+# A size no scale divides, each pixel as the client drew it.
+screen 80 60
+window 7 9 49 37 tiles 7 focused
+cursor text 30 25

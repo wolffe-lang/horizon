@@ -1,0 +1,4 @@
+# The same two after a click on the other one.
+screen 80 60
+window 30 20 40 30 tiles 2
+window 5 5 40 30 tiles 1 focused
