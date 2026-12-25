@@ -9,8 +9,8 @@ The display protocol and compositor of aurora, a desktop for the
 **Nothing here draws a window yet.** The first piece works: `hzgen` reads the
 description in `protocol/` and writes, under `gen/`, the wolf code with which a
 server and a client read and write messages, a page of documentation for each
-group, and test cases. The generated code only works on bytes in memory. There
-is no compositor and no client library with a socket yet.
+group, and test cases. The generated code only works on bytes in memory;
+`client/conn.lu` joins a client to its socket. There is no compositor yet.
 
 The protocol is horizon's own. It is not compatible with X11 or Wayland and does
 not aim to be. Until version 1 it may change at any time.
@@ -22,6 +22,7 @@ not aim to be. Until version 1 it may change at any time.
 | `protocol/` | the protocol, one file per group |
 | `hzgen/` | the generator |
 | `gen/` | what it writes: do not edit; run `hzgen write` |
+| `client/` | what a client needs beside its generated file |
 | `tests/` | the rows that prove it |
 | `docs/SOURCES.md` | what may be read while working here, and what may not |
 
