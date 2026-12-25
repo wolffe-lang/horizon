@@ -1,0 +1,94 @@
+use std.rand
+use pace
+
+const MS: int = 1000000
+
+fn test_the_first_change_is_drawn_at_once() {
+    var p = pace.pace(20 * MS)
+    assert(pace.next(p) == -1 && !pace.ready(p, 5 * MS))
+    pace.ask(mut p)
+    assert(pace.ready(p, 5 * MS))
+    assert(pace.next(p) <= 5 * MS && pace.next(p) >= 0)
+    assert(pace.begin(mut p, 5 * MS) == 25 * MS)
+    assert(!pace.ready(p, 500 * MS) && pace.next(p) == -1)
+}
+
+fn test_the_next_one_waits_for_its_interval() {
+    var p = pace.pace(20 * MS)
+    pace.ask(mut p)
+    let _a = pace.begin(mut p, 1000 * MS)
+    pace.ask(mut p)
+    pace.ask(mut p)
+    assert(!pace.ready(p, 1000 * MS) && !pace.ready(p, 1020 * MS - 1))
+    assert(pace.next(p) == 1020 * MS)
+    assert(pace.ready(p, 1020 * MS))
+    // A frame that comes late moves the ones after it: nothing catches up.
+    assert(pace.begin(mut p, 1100 * MS) == 1120 * MS)
+    pace.ask(mut p)
+    assert(!pace.ready(p, 1119 * MS) && pace.ready(p, 1120 * MS))
+}
+
+fn test_patience_with_a_fine_clock() {
+    assert(pace.patience(-1, 5 * MS, 1) == -1)
+    assert(pace.patience(25 * MS, 25 * MS, 1) == 0)
+    assert(pace.patience(24 * MS, 25 * MS, 1) == 0)
+    // Never earlier than asked for: a part of a millisecond counts as one.
+    assert(pace.patience(25 * MS, 5 * MS, 1) == 20)
+    assert(pace.patience(25 * MS + 1, 5 * MS, 1) == 20)
+    assert(pace.patience(25 * MS, 25 * MS - 1, 1) == 1)
+}
+
+// A machine whose clock and timers move in steps. A wait of n milliseconds
+// from true time t ends at the first step at or after t + n.
+fn shown(t: int, step: int) -> int {
+    t / step * step
+}
+
+fn woken(t: int, ms: int, step: int) -> int {
+    (t + ms * MS + step - 1) / step * step + 3000
+}
+
+fn steady(step: int, seed: int) {
+    var rng = rand.new(seed)
+    var p = pace.pace(20 * MS)
+    // The first change falls anywhere between two steps.
+    var t: int = 1000 * MS + rand.below(mut rng, step)
+    var last: int = -1
+    var truly: int = 0
+    var wakes: int = 0
+    for frame in 0..300 {
+        pace.ask(mut p)
+        while !pace.ready(p, shown(t, step)) {
+            let ms = pace.patience(pace.next(p), shown(t, step), step)
+            assert(ms > 0)
+            t = woken(t, ms, step)
+            wakes += 1
+            assert(wakes < 1000)
+        }
+        let _next = pace.begin(mut p, shown(t, step))
+        if last >= 0 {
+            let gap = shown(t, step) - last
+            // The first gap begins between two steps, and a wait of the one
+            // millisecond that is the least can carry it over a step.
+            assert(gap >= 20 * MS && gap <= 20 * MS + 2 * step)
+            if frame >= 2 {
+                assert(gap <= 20 * MS + step)
+                if 20 * MS % step == 0 then assert(gap == 20 * MS)
+            }
+            assert(t - truly < 32 * MS)
+        }
+        last = shown(t, step)
+        truly = t
+        t += rand.below(mut rng, 12 * MS)
+    }
+    assert(wakes <= 2 * 300)
+}
+
+fn test_twenty_milliseconds_with_coarse_steps() {
+    for seed in 0..20 {
+        steady(10 * MS, seed)
+        steady(4 * MS, seed)
+        steady(1 * MS, seed)
+        steady(10000151, seed)
+    }
+}
