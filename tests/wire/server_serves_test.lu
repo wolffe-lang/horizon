@@ -1,0 +1,50 @@
+//! member: false
+
+// A server gives only the groups that its program says it serves, however many the description has.
+/// What a client that wishes for these groups is told of each: 0 for given, else 1 and the reason.
+fn told(serves: List[str], may: List[str], wishes: List[str]) -> List[int] {
+    let room = Allowance { objects: 9, pools: 9, pool_bytes: 9, surfaces: 9, unread_bytes: 9 }
+    var s = open(room, serves, may)
+    var asked = List[Wish]()
+    for w in wishes {
+        let known = known_group(w)
+        (mut asked).push(Wish { name: copy w, version: known.version, digest: known.digest })
+    }
+    answer(mut s, asked)
+    // Which of the two messages came, and the reason, which stands after the name.
+    var out = List[int]()
+    let said = output(s)
+    var at = 0
+    while at < said.len {
+        let number = said[at + 8] as int
+        if number == 1 { (mut out).push(0) }
+        if number == 2 {
+            let reason = at + 20 + (said[at + 16] as int + 3) / 4 * 4
+            (mut out).push(1 + said[reason] as int)
+        }
+        at += said[at] as int + said[at + 1] as int * 256
+    }
+    out
+}
+
+fn check(name: str, got: List[int], want: List[int]) -> int {
+    if "{got}" == "{want}" then return 0
+    print("{name}: {got}, not {want}")
+    1
+}
+
+fn main() -> int {
+    var bad = 0
+    let none = List[str]()
+    let unknown = 1 + REFUSAL_UNKNOWN
+    let not_permitted = 1 + REFUSAL_NOT_PERMITTED
+    bad += check("served", told(["core"], none, ["core"]), [0])
+    bad += check("known, not served", told(["core"], none, ["core", "menus"]), [0, unknown])
+    bad += check("nothing served", told(none, none, ["core"]), [unknown])
+    bad += check("both served", told(["core", "menus"], none, ["menus", "core"]), [0, 0])
+    bad += check("no such group", told(["core", "nonsense"], none, ["nonsense"]), [unknown])
+    bad += check("served, not granted", told(["shell"], none, ["shell"]), [not_permitted])
+    bad += check("served and granted", told(["shell"], ["shell"], ["shell"]), [0])
+    bad += check("granted, not served", told(["core"], ["shell"], ["shell"]), [unknown])
+    if bad > 0 then 1 else 0
+}

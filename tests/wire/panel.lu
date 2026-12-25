@@ -1,0 +1,216 @@
+//! member: false
+
+// The shell's own client and a server joined by hand. It prints what each side sees.
+use server
+use shell
+
+struct Pipe {
+    c: shell.Client,
+    s: server.Server,
+}
+
+fn to_server(mut p: Pipe) {
+    let bytes = shell.output(p.c)
+    shell.taken(mut p.c, bytes.len)
+    server.feed(mut p.s, bytes)
+    loop {
+        match server.next(mut p.s) {
+            server.Request.More => { break },
+            server.Request.LinkHello(_) => {
+                let root = server.root(p.s, "core")
+                let o = server.create(mut p.s, server.OUTPUT)
+                server.send_desk_output(mut p.s, root, o)
+            },
+            server.Request.Broken(b) => print("server: broken {b.code} on {b.object}"),
+            server.Request.PanelOpen(m) => {
+                print("server: panel {m.object} opens")
+                server.send_surface_configure(mut p.s, 2, 1, 2560, 28, 1, 1, 0, 0, 0, 0)
+            },
+            server.Request.PanelPlace(m) =>
+                print("server: at edge {m.spot.edge}, keeps {m.spot.keep}"),
+            server.Request.DeskMakePopup(m) =>
+                print("server: popup {m.popup} on {m.parent}, serial {m.serial}"),
+            server.Request.ShellChoose(m) =>
+                print("server: chose {m.id} of {m.window} at {m.revision}"),
+            server.Request.ShellShown(m) => print("server: {m.serial} is shown by {m.panel}"),
+            server.Request.ShellMenuTaken(m) => print("server: menu {m.revision} taken"),
+            server.Request.StepsShow(m) => print("server: show {m.name}"),
+            server.Request.ControlWatch(m) => {
+                print("server: watch {m.kinds}")
+                let there = server.Facts {
+                    window: 41,
+                    app_id: "org.example.editor",
+                    unit: "editor",
+                    workspace: 3,
+                    scratchpad: "",
+                    output: "one",
+                    place: server.Area { x: 0, y: 28, width: 1280, height: 1412 },
+                    state: server.STATE_ACTIVATED,
+                    condition: server.CONDITION_NOT_RESPONDING,
+                    shown: true,
+                }
+                server.send_control_window(mut p.s, m.object, there)
+                server.send_control_watching(mut p.s, m.object, m.kinds)
+            },
+            server.Request.ControlRun(m) => {
+                print("server: run {m.steps}, tag {m.tag}")
+                server.send_control_ran(mut p.s, m.object, m.tag, server.OUTCOME_DONE, 0)
+            },
+            _ => {},
+        }
+    }
+}
+
+fn to_client(mut p: Pipe) -> List[shell.Event] {
+    let bytes = server.output(p.s)
+    server.taken(mut p.s, bytes.len)
+    shell.feed(mut p.c, bytes)
+    var out = List[shell.Event]()
+    loop {
+        let e = shell.next(mut p.c)
+        if e.kind == shell.NOTHING { break }
+        print("shell: {shell.name_of(e.kind)}")
+        if e.kind == shell.BROKEN { break }
+        (mut out).push(e)
+    }
+    out
+}
+
+fn joined(may: List[str]) -> Pipe {
+    let room = server.Allowance {
+        objects: 100,
+        pools: 4,
+        pool_bytes: 1000000,
+        surfaces: 8,
+        unread_bytes: 1000000,
+    }
+    Pipe {
+        c: shell.open("panel", ["core", "commands", "shell"]),
+        s: server.open(room, ["core", "menus", "notices", "commands", "shell"], may),
+    }
+}
+
+fn item(id: int, inside: int, kind: int, label: str) -> server.Item {
+    server.Item {
+        id: id,
+        inside: inside,
+        before: 0,
+        kind: kind,
+        role: 0,
+        state: server.ITEM_STATE_ENABLED,
+        label: label,
+        shortcut_symbol: 0,
+        shortcut_modifiers: 0,
+    }
+}
+
+fn main() {
+    print("-- without a grant")
+    var q = joined(List[str]())
+    to_server(mut q)
+    let _ = to_client(mut q)
+    print("shell {shell.root_shell(q.c).id}, commands {shell.root_control(q.c).id}")
+
+    print("-- with one")
+    var p = joined(["shell", "commands"])
+    to_server(mut p)
+    var output = shell.OutputId { id: 0 }
+    for e in to_client(mut p) {
+        if e.kind == shell.DESK_OUTPUT {
+            let m = shell.as_desk_output(e) else { continue }
+            output = m.output
+        }
+    }
+    let desk = shell.root_desk(p.c)
+    let root = shell.root_shell(p.c)
+
+    print("-- a bar")
+    let surface = shell.desk_make_surface(mut p.c, desk)
+    let panel = shell.shell_make_panel(mut p.c, root, surface, output)
+    let spot = shell.Spot {
+        layer: shell.LAYER_ABOVE,
+        edge: shell.EDGE_TOP,
+        align: shell.ALIGN_START,
+        gap: 0,
+        inset: 0,
+        width: 0,
+        height: 28,
+        keep: 28,
+    }
+    shell.panel_place(mut p.c, panel, spot)
+    shell.panel_open(mut p.c, panel)
+    to_server(mut p)
+    let _ = to_client(mut p)
+
+    print("-- a menu, and a choice")
+    let there = server.root(p.s, "shell")
+    server.send_shell_menu(mut p.s, there, 41)
+    server.send_shell_menu_items(
+        mut p.s,
+        there,
+        [item(1, 0, server.ITEM_KIND_SUBMENU, "File"), item(2, 1, server.ITEM_KIND_ACTION, "Save")],
+    )
+    server.send_shell_menu_ready(mut p.s, there, 41, 7)
+    for e in to_client(mut p) {
+        if e.kind == shell.SHELL_MENU_ITEMS {
+            let m = shell.as_shell_menu_items(e) else { continue }
+            for i in m.items { print("  {i.id} in {i.inside}: {i.label}") }
+        }
+        if e.kind == shell.SHELL_MENU_READY {
+            let m = shell.as_shell_menu_ready(e) else { continue }
+            shell.shell_menu_taken(mut p.c, root, m.revision)
+        }
+    }
+    let above = shell.desk_make_surface(mut p.c, desk)
+    let place = shell.Placement {
+        anchor: shell.Rect { x: 40, y: 0, width: 60, height: 28 },
+        side: shell.SIDE_BELOW,
+        align: shell.ALIGN_START,
+        gap: 0,
+        width: 200,
+        height: 300,
+    }
+    let popup = shell.desk_make_popup(
+        mut p.c,
+        desk,
+        above,
+        surface,
+        shell.POPUP_KIND_MENU,
+        place,
+        9,
+    )
+    shell.shell_choose(mut p.c, root, 41, 2, 7)
+    shell.popup_end(mut p.c, popup)
+    to_server(mut p)
+    let _ = to_client(mut p)
+
+    print("-- the window list")
+    let control = shell.root_control(p.c)
+    shell.control_watch(mut p.c, control, shell.KINDS_WINDOWS)
+    let steps = shell.control_make_steps(mut p.c, control)
+    shell.steps_on(mut p.c, steps, 41)
+    shell.steps_show(mut p.c, steps, "search")
+    shell.control_run(mut p.c, control, steps, 5)
+    to_server(mut p)
+    for e in to_client(mut p) {
+        if e.kind == shell.CONTROL_WINDOW {
+            let m = shell.as_control_window(e) else { continue }
+            print("  {m.facts.window} of {m.facts.unit}, condition {m.facts.condition}")
+        }
+    }
+
+    print("-- a key for search, answered with the panel")
+    server.send_shell_show_wanted(mut p.s, there, 11, "search")
+    for e in to_client(mut p) {
+        if e.kind == shell.SHELL_SHOW_WANTED {
+            let m = shell.as_shell_show_wanted(e) else { continue }
+            shell.shell_shown(mut p.c, root, m.serial, panel)
+        }
+    }
+    to_server(mut p)
+
+    print("-- a panel cannot be opened twice")
+    shell.panel_open(mut p.c, panel)
+    to_server(mut p)
+    let _ = to_client(mut p)
+}

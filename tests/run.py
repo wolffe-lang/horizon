@@ -478,12 +478,25 @@ def run(machine, tree, entry):
     return text
 
 
+def counter():
+    spec = importlib.util.spec_from_file_location("count", os.path.join(ROOT, "tests", "count.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def sides():
+    """The generated files: the directory, the name, and the groups. The server's holds every group, a client's those of its bundle."""
+    bundles = [l.split() for l in get(ROOT, "protocol/bundles").splitlines() if l and not l.startswith("#")]
+    return [("server", "server", get(ROOT, "protocol/groups").split())] + [("client", name, held) for name, *held in bundles]
+
+
 class Wired(Tree):
     """The generated files as modules, with the programs of tests/wire beside them."""
 
     def __init__(self):
         super().__init__(empty=True)
-        for side, name in (("server", "server"), ("client", "app")):
+        for side, name, _ in sides():
             os.makedirs(os.path.join(self.path, name))
             source = os.path.join(ROOT, "gen", side)
             need(os.path.exists(os.path.join(source, name + ".lu")), f"there is no gen/{side}/{name}.lu")
@@ -493,18 +506,18 @@ class Wired(Tree):
             for f in os.listdir(os.path.join(ROOT, "tests", "wire")):
                 if f.startswith(name + "_"):
                     shutil.copy(os.path.join(ROOT, "tests", "wire", f), os.path.join(self.path, name))
-        shutil.copy(os.path.join(ROOT, "tests", "wire", "talk.lu"), self.path)
+        for f in ("talk.lu", "panel.lu"):
+            shutil.copy(os.path.join(ROOT, "tests", "wire", f), self.path)
 
 
 @row("gen.file.alone")
 def _():
-    names = [("server", "server"), ("client", "app")]
-    for side, name in names:
+    for side, name, _ in sides():
         with Tree(empty=True) as tree:
             put(tree, f"{name}/{name}.lu", get(ROOT, f"gen/{side}/{name}.lu"))
             put(tree, "main.lu", f"use {name}\n\nfn main() {{\n    print(\"{{{name}.LARGEST}}\")\n}}\n")
             need(run("wolf", tree, "main.lu") == "65536\n", f"{name} alone")
-    return f"{len(names)} files"
+    return f"{len(sides())} files"
 
 
 @row("gen.file.clean")
@@ -528,15 +541,18 @@ def _():
 
 @row("wire.golden")
 def _():
-    messages = sum(len(re.findall(r"^  (?:request|event) ", get(ROOT, f"protocol/{g}.hzn"), flags=re.M))
-                   for g in get(ROOT, "protocol/groups").split())
+    def messages(held):
+        return sum(len(re.findall(r"^  (?:request|event) ", get(ROOT, f"protocol/{g}.hzn"), flags=re.M)) for g in held)
     cases = len(re.findall(r"^golden ", get(ROOT, "gen/fixtures/golden"), flags=re.M))
-    need(cases == 3 * messages, f"{cases} golden cases for {messages} messages")
+    out = []
     with Wired() as tree:
-        for name in ("server", "app"):
+        for _, name, held in sides():
+            wanted = 3 * messages(held)
+            need(name != "server" or wanted == cases, f"{cases} golden cases for {wanted // 3} messages")
             said = run("wolf", tree, f"{name}/{name}_test.lu")
-            need(said == f"{cases} cases\n", f"{name}: {said[:3000]}")
-    return f"{cases} cases, written and read"
+            need(said == f"{wanted} cases\n", f"{name}: {wanted} cases wanted: {said[:3000]}")
+            out.append(f"{name} {wanted}")
+    return f"cases written and read: {', '.join(out)}"
 
 
 @row("wire.sent")
@@ -544,7 +560,7 @@ def _():
     """Every function that sends puts its own arguments on the wire, whatever they are called."""
     done = 0
     with Wired() as tree:
-        for side, name in (("server", "server"), ("client", "app")):
+        for side, name, _ in sides():
             public = set(re.findall(r"^pub fn (\w+)\(mut (?:s: Server, object: int|c: Client, \w+_: \w+Id)\b", get(ROOT, f"gen/{side}/{name}.lu"), flags=re.M))
             public -= {"move_to", "fault"}
             tried = {}
@@ -567,16 +583,28 @@ def _():
     need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
 
 
+@row("wire.panel")
+def _():
+    """What only the shell may do, between its own client and the server: a panel, a popup on it, a menu, a choice, the window list."""
+    with Wired() as tree:
+        got = run("wolf", tree, "panel.lu")
+    wanted = get(ROOT, "tests/wire/panel.expected")
+    need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
+
+
+@row("link.serves")
+def _():
+    with Wired() as tree:
+        run("wolf", tree, "server/server_serves_test.lu")
+
+
 def groups():
     return [get(ROOT, f"protocol/{g}.hzn") for g in get(ROOT, "protocol/groups").split()]
 
 
 @row("gen.bad.count")
 def _():
-    spec = importlib.util.spec_from_file_location("count", os.path.join(ROOT, "tests", "count.py"))
-    counter = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(counter)
-    wanted = counter.count(groups())
+    wanted = counter().count(groups())
     text = get(ROOT, "gen/fixtures/bad")
     said = {m[1]: int(m[2]) for m in re.finditer(r"^# (\w+) (\d+)$", text, flags=re.M)}
     there = {}
@@ -589,17 +617,21 @@ def _():
 
 @row("wire.bad")
 def _():
-    text = get(ROOT, "gen/fixtures/bad")
-    cases = len(re.findall(r"^bad ", text, flags=re.M))
-    done = 0
+    # Who reads each message: a request the server, an event every client whose bundle holds its group.
+    home = {}
+    for group, decls in map(counter().read, groups()):
+        for name, d in decls.items():
+            if d[0] == "interface":
+                home |= {f"{name}.{own}": (group, what) for what, own, *_ in d[3]}
+    cases = [home[m] for m in re.findall(r"^bad (\S+) ", get(ROOT, "gen/fixtures/bad"), flags=re.M)]
+    out = []
     with Wired() as tree:
-        for name in ("server", "app"):
+        for side, name, held in sides():
+            wanted = sum(group in held and what == ("request" if side == "server" else "event") for group, what in cases)
             said = run("wolf", tree, f"{name}/{name}_bad_test.lu")
-            m = re.fullmatch(r"(\d+) cases\n", said)
-            need(m, f"{name}: {said[:3000]}")
-            done += int(m[1])
-    need(done == cases, f"{done} of {cases} cases were tried")
-    return f"{cases} cases"
+            need(said == f"{wanted} cases\n", f"{name}: {wanted} cases wanted: {said[:3000]}")
+            out.append(f"{name} {wanted}")
+    return f"cases read: {', '.join(out)}"
 
 
 @row("wire.order")
@@ -627,7 +659,7 @@ def _():
     turns = 500000 if "--release" in sys.argv else 50000
     out = []
     with Wired() as tree:
-        for name in ("server", "app"):
+        for _, name, _ in sides():
             path = os.path.join(tree, name, f"{name}_bad_test")
             flags = ["--release"] if "--release" in sys.argv else []
             done = subprocess.run([WOLF, "build", "--deny-warnings", *flags, path + ".lu", "-o", path],

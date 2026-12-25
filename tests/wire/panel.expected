@@ -1,0 +1,40 @@
+-- without a grant
+shell: link.group
+shell: link.group_refused
+shell: link.group_refused
+shell: link.ready
+shell: desk.output
+shell 0, commands 0
+-- with one
+shell: link.group
+shell: link.group
+shell: link.group
+shell: link.ready
+shell: desk.output
+-- a bar
+server: at edge 1, keeps 28
+server: panel 3 opens
+shell: surface.configure
+-- a menu, and a choice
+shell: shell.menu
+shell: shell.menu_items
+shell: shell.menu_ready
+  1 in 0: File
+  2 in 1: Save
+server: menu 7 taken
+server: popup 5 on 2, serial 9
+server: chose 2 of 41 at 7
+-- the window list
+server: watch 1
+server: show search
+server: run 6, tag 5
+shell: control.window
+shell: control.watching
+shell: control.ran
+  41 of editor, condition 2
+-- a key for search, answered with the panel
+shell: shell.show_wanted
+server: 11 is shown by 3
+-- a panel cannot be opened twice
+server: broken 7 on 3
+shell: link.fault
