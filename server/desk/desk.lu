@@ -129,25 +129,36 @@ fn no_limits() -> List[int] {
 
 /// A client makes a surface.
 pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
-    let face = Face {
-        used: true,
-        s: surface.surface(client, object),
-        window: 0,
-        opened: false,
-        hidden: false,
-        limits: no_limits(),
-        next_limits: no_limits(),
-        has_limits: false,
-        rgb: 0,
-    }
-    for i in 0..d.faces.len {
-        if !d.faces[i].used {
-            d.faces[i] = copy face
-            return i
+    var at: int = 0
+    while at < d.faces.len && d.faces[at].used { at += 1 }
+    if at == d.faces.len {
+        let face = Face {
+            used: true,
+            s: surface.surface(client, object),
+            window: 0,
+            opened: false,
+            hidden: false,
+            limits: no_limits(),
+            next_limits: no_limits(),
+            has_limits: false,
+            rgb: 0,
         }
+        (mut d.faces).push(copy face)
+        return at
     }
-    (mut d.faces).push(face)
-    d.faces.len - 1
+    // An old slot keeps its storage.
+    surface.renew(mut d.faces[at].s, client, object)
+    d.faces[at].used = true
+    d.faces[at].window = 0
+    d.faces[at].opened = false
+    d.faces[at].hidden = false
+    d.faces[at].has_limits = false
+    d.faces[at].rgb = 0
+    for i in 0..4 {
+        d.faces[at].limits[i] = 0
+        d.faces[at].next_limits[i] = 0
+    }
+    at
 }
 
 /// The surface becomes a window.
