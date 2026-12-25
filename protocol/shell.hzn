@@ -1,0 +1,75 @@
+group shell version 0 granted "The program that draws the menu bar, the dock, search, controls and notices."
+
+enum layer "What a panel lies over and under." {
+  background = 0 "Under everything: the wallpaper."
+  below = 1 "Over the background and under all windows."
+  above = 3 "Over all windows but those in fullscreen: bar and dock."
+  overlay = 4 "Over everything: search, notices, questions."
+}
+
+enum edge "Where on its output a panel sits." {
+  middle = 0 "In the middle of the room."
+  top = 1 "At the top."
+  bottom = 2 "At the bottom."
+  left = 3 "At the left."
+  right = 4 "At the right."
+  everywhere = 5 "Over the whole output, whatever others keep."
+}
+
+enum keyboard_use "When a panel has the keyboard." {
+  never = 0 "Clicking it changes nothing for the window in focus."
+  when_clicked = 1 "From a press on it until a press elsewhere."
+  while_shown = 2 "From its first content, or from shown, until it ends or the user presses elsewhere."
+}
+
+record spot "Where a panel is and how large, in pixels of its output." {
+  layer: layer
+  edge: edge
+  align: core.align
+  gap: i32 range -1024..1024
+  inset: i32 range -1024..1024
+  width: u32 range 0..16384
+  height: u32 range 0..16384
+  keep: u32 range 0..4096
+}
+
+enum source "Who a notice is from. The server knows this; it is not the program's word." {
+  server = 0 "The desktop itself."
+  manager = 1 "The service manager."
+  unit = 2 "The unit named."
+  program = 3 "Some program of the user."
+}
+
+interface shell made by server root "The root of shell." {
+  request make_panel = 1 (panel: new panel, surface: ref core.surface, output: ref core.output) moves surface from bare to waiting "Makes the surface a panel on this output."
+  request shown = 2 (serial: u64, panel: ref panel or none) "Answers show_wanted. The keyboard is this panel's from now on, or with none stays where it was."
+  request menu_taken = 3 (revision: u64) "The menu up to this revision has been read; send what came since."
+  request opening = 4 (window: u64, id: u32 range 1..2147483647) "A submenu is about to be shown. Passed on to the program."
+  request choose = 5 (window: u64, id: u32 range 1..2147483647, revision: u64) "The user chose this item of the menu as it was at this revision."
+  request notice_act = 6 (notice: u64, action: u32) "The user chose this action of a notice; 0 is the notice itself."
+  request notice_close = 7 (notice: u64) "The user closed it."
+  request answer = 8 (question: u64, yes: bool) "The user's answer to approval_wanted."
+  request end_program = 9 (window: u64) "Ends the program of a window that is not responding."
+  event show_wanted = 1 (serial: u64, name: string max 32) "The user asked for this part of the shell. Answer at once with shown."
+  event menu = 2 (window: u64) "Forget the last menu. What follows is the whole menu of this window; 0 is none."
+  event menu_items = 3 (items: list max 256 of menus.item) "Adds, replaces or moves items by id."
+  event menu_removed = 4 (ids: list max 1024 of u32) "Removes items and everything inside them."
+  event menu_ready = 5 (window: u64, revision: u64) "The menu is whole again at this revision. Draw it, and answer menu_taken."
+  event notice = 6 (notice: u64, source: source, unit: string max 128, time: u64, title: string max 256, text: string max 2048, weight: notices.weight, window: u64, actions: list max 4 of notices.action) "A notice as it is now: a new one, or one whose words changed."
+  event notice_gone = 7 (notice: u64) "It was taken back, or was the oldest of too many."
+  event approval_wanted = 8 (question: u64, unit: string max 128, starts_programs: bool) "May this new script of the user control the desktop?"
+  event approval_over = 9 (question: u64) "The question no longer matters."
+  event replaced = 10 () "Another program has become the shell. Exit."
+}
+
+interface panel made by client "A surface that is part of the desktop and not a window." {
+  states fresh, opened, over
+  request end = 0 () ends "Hides the panel at once and gives back what it kept."
+  request place = 1 (spot: spot) pending in core.surface faults bad_spot "Where it is, how large, and what it keeps free of windows. Before open, applies at open."
+  request keyboard = 2 (when: keyboard_use) pending in core.surface "When it has the keyboard. At first never. Before open, applies at open."
+  request open = 3 () from fresh to opened faults no_spot "Everything is set; send the first configure."
+  event close_wanted = 1 () from opened "The user pressed the key that closes windows while this panel had the keyboard."
+  event closed = 2 () from opened to over "Its output is gone. End it."
+  fault bad_spot = 100 "The edge, the lengths and keep do not go together."
+  fault no_spot = 101 "place was never sent."
+}
