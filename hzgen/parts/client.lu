@@ -169,8 +169,12 @@ pub fn next(mut c: Client) -> Event {
         if event_enters(kind) { c.muted[f.object] = dropped }
         if dropped || (c.muted[f.object] else false) { continue }
         if kind == LINK_PING {
+            // It is answered here and nobody else reads it, so it is checked here.
             at.at = 16
-            write_link_pong(mut c.out, 1, pull_u64(mut at))
+            let token = pull_u64(mut at)
+            finished(mut at)
+            if at.fault != 0 then return stop(mut c, at.fault)
+            write_link_pong(mut c.out, 1, token)
             continue
         }
         let e = Event { kind: kind, object: f.object, bytes: copy at.bytes }
