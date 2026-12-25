@@ -131,6 +131,34 @@ fn refill(mut z: zone.Zone, other: zone.Zone) {
     zone.add_all(mut z, other)
 }
 
+/// Make an old surface a new one, in the storage it has. A server runs for
+/// days, and what it stores anew is never given back.
+pub fn renew(mut s: Surface, client: int, object: int) {
+    s.client = client
+    s.object = object
+    s.next = nothing()
+    zone.clear(mut s.next_damage)
+    zone.clear(mut s.next_opaque)
+    zone.clear(mut s.next_input)
+    s.next_everywhere = true
+    s.has_opaque = false
+    s.has_input = false
+    s.next_serial = 0
+    s.next_wants = false
+    s.now = nothing()
+    zone.clear(mut s.damage)
+    zone.clear(mut s.opaque)
+    zone.clear(mut s.input)
+    s.everywhere = true
+    s.wants = false
+    s.read = nothing()
+    s.fresh = false
+    s.asked = Asked { serial: 0, wanted: no_wish() }
+    s.accepted = Asked { serial: 0, wanted: no_wish() }
+    s.later = no_wish()
+    s.has_later = false
+}
+
 /// The next content. A buffer attached before and not committed goes.
 pub fn attach(mut s: Surface, p: Picture, mut gone: List[int]) {
     if s.next.slot >= 0 then (mut gone).push(s.next.slot)
