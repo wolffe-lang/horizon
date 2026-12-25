@@ -1,0 +1,72 @@
+//! member: false
+
+// Writes pixels into a pool's file, for the rows of client/memory.lu.
+use app
+
+fn say(what: str, r: str) {
+    print("{what}: {r}")
+}
+
+fn rect(
+    mut f: app.SharedFile,
+    to: app.Image,
+    pixels: List[u32],
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+) -> str {
+    app.write_pixels(mut f, to, pixels, x, y, w, h) else |e| { return "{e}" }
+    "ok"
+}
+
+/// An image of 5 by 4 pixels with rows of 32 bytes, 64 bytes into a pool of 4,096.
+fn small(path: str) -> int {
+    var f = app.open_memory(app.Memory { kind: 0, path: path }, 4096) else |e| {
+        print("open: {e}")
+        return 0
+    }
+    var pixels = List[u32]()
+    for i in 0..20 { (mut pixels).push((4278190080 + i * 65793) as u32) }
+    let to = app.Image { offset: 64, stride: 32, width: 5, height: 4 }
+    say("inner", rect(mut f, to, pixels, 1, 1, 3, 2))
+    say("row", rect(mut f, to, pixels, 0, 3, 5, 1))
+    say("nothing", rect(mut f, to, pixels, 2, 2, 0, 1))
+    say("too wide", rect(mut f, to, pixels, 3, 0, 3, 1))
+    say("too low", rect(mut f, to, pixels, 0, 3, 1, 2))
+    say("negative", rect(mut f, to, pixels, -1, 0, 1, 1))
+    let past = app.Image { offset: 4032, stride: 32, width: 5, height: 4 }
+    say("past the pool", rect(mut f, past, pixels, 0, 0, 1, 1))
+    say("too few pixels", rect(mut f, to, [1, 2, 3], 0, 0, 1, 1))
+    app.close_memory(take f)
+    0
+}
+
+/// A whole screen, `turns` times, and the time for one.
+fn screen(path: str, turns: int) -> int {
+    let width = 2560
+    let height = 1440
+    var f = app.open_memory(app.Memory { kind: 0, path: path }, width * height * 4) else return 3
+    var pixels = List[u32]()
+    (mut pixels).reserve(width * height)
+    for i in 0..width * height { (mut pixels).push((i * 7 + 4278190080) as u32) }
+    let to = app.Image { offset: 0, stride: width * 4, width: width, height: height }
+    for (w, h) in [(width, height), (width, 20), (1200, 800)] {
+        var best = 1000000000
+        for _ in 0..turns {
+            let before = os_clock_ns(1) else 0
+            app.write_pixels(mut f, to, pixels, 0, 0, w, h) else return 4
+            let took = (os_clock_ns(1) else 0) - before
+            if took < best { best = took }
+        }
+        print("{w} by {h}: {best / 1000} us")
+    }
+    0
+}
+
+fn main() -> int {
+    let args = env_args()
+    if args.len == 2 && args[0] == "small" then return small(args[1])
+    if args.len == 2 && args[0] == "screen" then return screen(args[1], 20)
+    2
+}

@@ -715,6 +715,56 @@ def _():
         need(finish(program)[0] == 0, "it ends")
 
 
+def built(tree, entry, *flags):
+    """Compiles a program of tests/wire in a Wired tree that holds the client's own files too."""
+    for f in os.listdir(os.path.join(ROOT, "client")):
+        shutil.copy(os.path.join(ROOT, "client", f), os.path.join(tree, "app"))
+    shutil.copy(os.path.join(ROOT, "tests", "wire", entry + ".lu"), tree)
+    out = os.path.join(tree, entry)
+    done = subprocess.run([WOLF, "build", "--deny-warnings", *flags, out + ".lu", "-o", out],
+                          env=dict(os.environ, WOLF_STD=os.path.join(ROOT, ".wolf-bin", "std")), capture_output=True, timeout=300)
+    need(done.returncode == 0, f"{entry}.lu does not build:\n{(done.stdout + done.stderr).decode()[:3000]}")
+    return out
+
+
+@row("memory.write")
+def _():
+    with Wired() as tree:
+        program = built(tree, "memory")
+        pool = os.path.join(tree, "pool")
+        with open(pool, "wb") as f:
+            f.write(b"\xEE" * 4096)
+        done = subprocess.run([program, "small", pool], capture_output=True, text=True, timeout=20)
+        need(done.stdout == "inner: ok\nrow: ok\nnothing: ok\ntoo wide: outside\ntoo low: outside\nnegative: outside\n"
+             "past the pool: outside\ntoo few pixels: outside\n", done.stdout + done.stderr)
+        want = bytearray(b"\xEE" * 4096)
+        for y, xs in ((1, range(1, 4)), (2, range(1, 4)), (3, range(5))):
+            for x in xs:
+                n = y * 5 + x
+                at = 64 + y * 32 + x * 4
+                want[at:at + 4] = bytes([n, n, n, 255])
+        with open(pool, "rb") as f:
+            got = f.read()
+        need(len(got) == 4096, f"the pool is {len(got)} bytes long now")
+        wrong = [i for i in range(4096) if got[i] != want[i]]
+        need(not wrong, f"{len(wrong)} bytes are wrong, the first at {wrong[:1]}")
+
+
+@row("memory.open")
+def _():
+    with Wired() as tree:
+        program = built(tree, "memory")
+        gone, short, link = (os.path.join(tree, n) for n in ("gone", "short", "link"))
+        with open(short, "wb") as f:
+            f.write(b"x" * 100)
+        os.symlink(short, link)
+        for path, said in ((gone, "cannot_open"), (short, "wrong_size"), (link, "cannot_open"), (tree, "cannot_open")):
+            done = subprocess.run([program, "small", path], capture_output=True, text=True, timeout=20)
+            need(done.stdout == f"open: {said}\n", f"{os.path.basename(path)}: {done.stdout + done.stderr}")
+        need(not os.path.exists(gone), "a file that was gone was made again")
+        need(os.path.getsize(short) == 100, "a file of the wrong size was changed")
+
+
 def main():
     if not os.path.exists(HZGEN):
         sys.exit(f"no {os.path.relpath(HZGEN, ROOT)}: run tools/build")
