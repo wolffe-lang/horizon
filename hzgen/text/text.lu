@@ -1,0 +1,46 @@
+//! Text that grows by lines, and names in the shapes that generated code uses.
+
+/// A growing text.
+pub struct Text {
+    bytes: List[byte],
+}
+
+/// An empty text.
+pub fn new() -> Text {
+    Text { bytes: List[byte]() }
+}
+
+/// Adds text as it is.
+pub fn add(mut t: Text, s: str) {
+    for b in s.bytes() { (mut t.bytes).push(b) }
+}
+
+/// Adds a line.
+pub fn line(mut t: Text, s: str) {
+    add(mut t, s)
+    (mut t.bytes).push(10 as byte)
+}
+
+/// Words joined by `between`.
+pub fn join(words: List[str], between: str) -> str {
+    var out = ""
+    for i in 0..words.len { out = if i == 0 then words[i] else "{out}{between}{words[i]}" }
+    out
+}
+
+/// `surface_commit` as `SurfaceCommit`.
+pub fn camel(name: str) -> str {
+    join(name.split("_").map(fn(w: str) { "{w[0..1].upper()}{w[1..w.len]}" }), "")
+}
+
+fn keywords() -> str {
+    "as asm assume borrow break comptime const continue copy defer distinct dyn else enum errdefer export extern false fn for freeze handle if impl import in let loop match move mut proc pub region return scope select shared spawn struct take trait true type unsafe use var weak when while"
+}
+
+/// A name that wolf accepts: one that is a word of the language gets an underscore.
+pub fn safe(name: str) -> str {
+    for k in keywords().words() {
+        if k == name then return "{name}_"
+    }
+    name
+}
