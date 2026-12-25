@@ -9,6 +9,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SERVER = os.path.join(ROOT, "server")
+# Only the program for PAX may come near the device calls: they do not build elsewhere.
 UNSAFE = {"backend/pax/device.lu"}
 # The directories that meet the world. Every other one is part of the core.
 WORLD = ("backend/", "conn/", "control/", "headless.lu", "horizon.lu")
@@ -37,6 +38,22 @@ def code(text):
     return "\n".join(out)
 
 
+def reached(files, start, barred):
+    """The program or row file `start`, followed through everything it uses, must not come to a barred directory."""
+    found, seen, todo = [], set(), [start]
+    while todo:
+        path = todo.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        for u in USE.findall(code(files[path])):
+            directory = u.replace(".", "/") + "/"
+            if directory.startswith(barred):
+                found.append(f"{start} must not reach {u}, which {path} uses")
+            todo += [p for p in files if p.startswith(directory) and "/" not in p[len(directory):] and not p.endswith("_test.lu")]
+    return found
+
+
 def faults(files):
     """files: {path under server/: text} -> [fault]"""
     found = []
@@ -57,17 +74,11 @@ def faults(files):
         call = REACH.search(body)
         if call:
             found.append(f"{path}: the core may not call {call.group(0).rstrip('( ')}")
-    seen, todo = set(), ["horizon.lu"] if "horizon.lu" in files else []
-    while todo:
-        path = todo.pop()
-        if path in seen:
-            continue
-        seen.add(path)
-        for u in USE.findall(code(files[path])):
-            directory = u.replace(".", "/") + "/"
-            if directory.startswith(("control/", "backend/headless/")):
-                found.append(f"{path}: horizon must not reach {u}")
-            todo += [p for p in files if p.startswith(directory) and "/" not in p[len(directory):] and not p.endswith("_test.lu")]
+    for path in sorted(files):
+        if path == "horizon.lu":
+            found += reached(files, path, ("control/", "backend/headless/"))
+        elif path == "headless.lu" or path.endswith("_test.lu"):
+            found += reached(files, path, ("backend/pax/",))
     return found
 
 
@@ -86,7 +97,9 @@ def self_test():
     good = {
         "scene/scene.lu": '/// unsafe in a comment is fine\nuse std.math\npub fn f() -> str { "// unsafe".trim() }\n',
         "backend/pax/device.lu": 'extern "c" fn ioctl() -> i32\n',
-        "horizon.lu": "use scene\nfn main() {}\n",
+        "horizon.lu": "use scene\nuse backend.pax\nfn main() {}\n",
+        "backend/backend.lu": "pub fn h() {}\n",
+        "scene_test.lu": "use scene\nuse backend\n",
         "headless.lu": "use control\nuse std.fs\nfn main() {}\n",
         "control/control.lu": "pub fn g() {}\n",
     }
@@ -98,6 +111,8 @@ def self_test():
         ("scene/scene.lu", "fn f() -> int { os_clock_ns() }", "may not call os_clock_ns"),
         ("scene/scene.lu", "use control", "may not use control"),
         ("backend/backend.lu", "use pigment.rows", "private to pigment"),
+        ("headless.lu", "use backend.pax", "must not reach backend.pax"),
+        ("backend/backend.lu", "use backend.pax", "scene_test.lu must not reach backend.pax, which backend/backend.lu uses"),
         ("horizon.lu", "use control", "must not reach control"),
         ("horizon.lu", "use backend.headless", "must not reach backend.headless"),
     ]
