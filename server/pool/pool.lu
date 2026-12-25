@@ -1,0 +1,169 @@
+//! The book of shared memory: which pools and buffers there are, who may
+//! have how much, which pools still need their zeros, and when memory can
+//! go. It knows numbers only; the files are somebody else's.
+//!
+//! Pools and buffers live in slots that are used again. A buffer counts its
+//! uses by surfaces: it is free for its client when none is left, and its
+//! share of the memory goes back when it is also ended.
+
+use effect
+
+/// The most pools a client may have, and their bytes together.
+pub const CLIENT_POOLS: int = 16
+
+/// 256 MiB.
+pub const CLIENT_BYTES: int = 268435456
+
+/// What a client's buffers may add up to, as stride times height.
+pub const IMAGE_BYTES: int = 268435456
+
+/// The most pools of all clients together, and their bytes.
+pub const ALL_POOLS: int = 512
+
+/// 1 GiB.
+pub const ALL_BYTES: int = 1073741824
+
+/// How much is zeroed at a time, so that others are served in between.
+pub const PIECE: int = 1048576
+
+/// The protocol's reasons for no memory.
+pub const OVER_ALLOWANCE: int = 0
+
+/// The machine, or the server as a whole, has no more.
+pub const NO_MEMORY: int = 1
+
+/// The fault codes of the protocol's pool.
+pub const OUTSIDE: int = 100
+
+/// The client's buffers would add up to too much.
+pub const TOO_MUCH: int = 102
+
+/// A pool: one block of memory, or a free slot when its client is below 0.
+pub struct Block {
+    client: int,
+    object: int,
+    bytes: int,
+    zeroed: int,
+    named: bool,
+    ended: bool,
+    buffers: int,
+}
+
+/// A buffer, or a free slot when its client is below 0.
+pub struct Buffer {
+    client: int,
+    object: int,
+    pool: int,
+    offset: int,
+    w: int,
+    h: int,
+    stride: int,
+    format: int,
+    uses: int,
+    ended: bool,
+}
+
+/// All pools and buffers.
+pub struct Book {
+    pools: List[Block],
+    buffers: List[Buffer],
+}
+
+/// An empty book.
+pub fn book() -> Book {
+    Book { pools: List[Block](), buffers: List[Buffer]() }
+}
+
+/// What to zero next.
+pub struct Piece {
+    pool: int,
+    offset: int,
+    bytes: int,
+}
+
+/// A client asks for a pool. Answers its slot, or -1 when it was refused
+/// and told so.
+pub fn ask(mut b: Book, mut o: effect.Out, client: int, object: int, bytes: int) -> int {
+    b = copy b
+    effect.push(mut o, effect.Effect.StartProgram)
+    -7
+}
+
+/// The next piece of a new pool that needs its zeros, the least finished
+/// pool first; its pool is -1 when there is none.
+pub fn piece(b: Book) -> Piece {
+    Piece { pool: 0, offset: 0, bytes: 7 }
+}
+
+/// The piece was written. After the last one the client gets its memory.
+pub fn wrote(mut b: Book, mut o: effect.Out, done: Piece) {
+    b = copy b
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// The machine has no room for the pool's zeros, or no file for it.
+pub fn failed(mut b: Book, mut o: effect.Out, slot: int) {
+    b = copy b
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// The client has opened the memory: its name may go.
+pub fn opened(mut b: Book, mut o: effect.Out, slot: int) {
+    b = copy b
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// The slot of a client's pool, or -1.
+pub fn find_pool(b: Book, client: int, object: int) -> int {
+    -7
+}
+
+/// The slot of a client's buffer, or -1.
+pub fn find(b: Book, client: int, object: int) -> int {
+    -7
+}
+
+/// Describe an image in a pool. Answers its slot, or a fault code below 0.
+pub fn describe(
+    mut b: Book,
+    slot: int,
+    object: int,
+    offset: int,
+    w: int,
+    h: int,
+    stride: int,
+    format: int,
+) -> int {
+    b = copy b
+    -7
+}
+
+/// A surface uses the buffer.
+pub fn hold(mut b: Book, slot: int) {
+    b = copy b
+}
+
+/// A surface no longer does. The last use gone, the client may write to it.
+pub fn let_go(mut b: Book, mut o: effect.Out, slot: int) {
+    b = copy b
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// The client ends its buffer. The pixels stay while they are in use.
+pub fn end_buffer(mut b: Book, mut o: effect.Out, slot: int) {
+    b = copy b
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// The client ends its pool. The memory stays until its last buffer goes.
+pub fn end_pool(mut b: Book, mut o: effect.Out, slot: int) {
+    b = copy b
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// A client is gone, and with it everything of its. Its surfaces must not
+/// let anything go afterwards.
+pub fn client_gone(mut b: Book, mut o: effect.Out, client: int) {
+    b = copy b
+    effect.push(mut o, effect.Effect.StartProgram)
+}
