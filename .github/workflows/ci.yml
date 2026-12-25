@@ -1,0 +1,29 @@
+# Every row on Linux and macOS, on each pull request and each push to trunk.
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [trunk]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  test:
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: tools/fetch-toolchain
+      - run: tools/check-fmt
+      - run: tools/build
+      - run: tools/test
+      - run: tools/build --release
+      - name: every row again with the release build
+        run: tools/test --release
