@@ -51,6 +51,8 @@ pub struct Door {
     step: int,
     /// How often a wait ended: an idle server adds nothing here.
     wakes: int,
+    /// How often bytes were offered to a socket.
+    writes: int,
 }
 
 /// Listen at `dir`/display-1 for clients of this user, with the pools'
@@ -83,6 +85,7 @@ pub fn open(
         first: 0,
         step: step,
         wakes: 0,
+        writes: 0,
     }
 }
 
@@ -261,6 +264,7 @@ pub fn send(mut d: Door) {
         var full = false
         var s = net.Socket { fd: d.plugs[slot].fd }
         while !gone && !full && talk.waiting(d.talk, slot) > 0 {
+            d.writes += 1
             let n = net.write_some(mut s, talk.to_send(d.talk, slot)) else |e| {
                 match e {
                     busy => { full = true },
