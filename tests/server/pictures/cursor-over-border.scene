@@ -1,0 +1,4 @@
+# On a border, half over the desk.
+screen 80 60
+window 10 8 50 40 glass 1 focused
+cursor arrow 58 45

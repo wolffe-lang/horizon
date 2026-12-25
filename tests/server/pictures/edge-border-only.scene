@@ -1,0 +1,4 @@
+# Only one column of each border is left on the screen.
+screen 80 60
+window -41 10 40 30 tiles 3 focused
+window 81 10 40 30 tiles 4

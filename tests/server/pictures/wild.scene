@@ -1,0 +1,6 @@
+# Pixels against the rules, colour above alpha. They spoil their own window and nothing else.
+screen 80 60
+window 5 5 40 30 tiles 1
+window 30 20 40 30 wild 2 focused
+window 60 3 15 25 tiles 6
+cursor arrow 50 30
