@@ -2,9 +2,13 @@
 
 // hzgen: reads the protocol's description and writes what is generated from it.
 // Exit status: 0 good, 1 something is refused, 2 it could not run.
+use canon
 use load
+use lock
 use model
 use rules
+
+const LOCK: str = "protocol/protocol.lock"
 
 fn before(a: model.Problem, b: model.Problem) -> bool {
     if a.file != b.file then return a.file < b.file
@@ -12,37 +16,95 @@ fn before(a: model.Problem, b: model.Problem) -> bool {
     a.col < b.col
 }
 
-/// Prints problems by place, each once.
-fn report(problems: List[model.Problem]) {
+/// Prints problems by place, each once. The status is 1 if there are any.
+fn report(problems: List[model.Problem]) -> int {
     var last = ""
     for p in problems.sorted_by(before) {
         let line = "{p.file}:{p.line}:{p.col}: {p.text}"
         if line != last { eprint(line) }
         last = line
     }
+    if problems.len > 0 then 1 else 0
 }
 
 fn usage() -> int {
-    eprint("usage: hzgen check")
+    eprint("usage: hzgen check | digest | lock GROUP")
     2
+}
+
+fn failed(what: str, file: str) -> int {
+    eprint("hzgen: cannot {what} {file}: {os_error_text(os_error())}")
+    2
+}
+
+/// Replaces the lock file in one step.
+fn write_lock(text: str) -> int {
+    let fresh = "{LOCK}.new"
+    fs_write_text(fresh, text) else return failed("write", fresh)
+    fs_rename(fresh, LOCK) else {
+        let status = failed("replace", LOCK)
+        fs_remove(fresh) else |_| {}
+        return status
+    }
+    0
 }
 
 fn main() -> int {
     let args = env_args()
-    if args.len != 1 || args[0] != "check" then return usage()
+    let verb = if args.len > 0 then args[0] else ""
+    let known = args.len == 1 && (verb == "check" || verb == "digest") ||
+        args.len == 2 && verb == "lock"
+    if !known then return usage()
     let read = load.all()
-    if read.unread != "" {
-        eprint("hzgen: cannot read {read.unread}: {os_error_text(os_error())}")
-        return 2
+    if read.unread != "" then return failed("read", read.unread)
+    if read.problems.len > 0 then return report(read.problems)
+    let locked = lock.read(
+        fs_read_text(LOCK) else |e| match e {
+            not_found => "",
+            _ => { return failed("read", LOCK) },
+        },
+    )
+    var found = rules.problems(read.book)
+    if found.len > 0 then return report(found)
+    found = lock.problems(read.book, locked)
+    let link = model.group_named(read.book, "link")
+    if verb == "check" &&
+        link >= 0 &&
+        read.book.groups[link].version.value > 0 &&
+        !lock.holds(locked, "link") {
+        // link says that a program is stale, so it may never change under one.
+        (mut found).push(
+            model.at(
+                "protocol/link.hzn",
+                read.book.groups[link].name,
+                "G22: link must be locked: run hzgen lock link",
+            ),
+        )
     }
-    if read.problems.len > 0 {
-        report(read.problems)
-        return 1
+    if found.len > 0 then return report(found)
+    if verb == "digest" {
+        for i in 0..read.book.groups.len {
+            print("{read.book.groups[i].name.text} {canon.digest(read.book, i)}")
+        }
     }
-    let found = rules.problems(read.book)
-    if found.len > 0 {
-        report(found)
-        return 1
+    if verb == "lock" {
+        let g = model.group_named(read.book, args[1])
+        if g < 0 {
+            eprint("hzgen: there is no group \"{args[1]}\"")
+            return 2
+        }
+        if read.book.groups[g].version.value == 0 {
+            return report(
+                [
+                    model.at_number(
+                        read.book.groups[g].file,
+                        read.book.groups[g].version,
+                        "G22: a group at version 0 cannot be locked",
+                    ),
+                ],
+            )
+        }
+        return write_lock(lock.with(read.book, locked, args[1]))
     }
     0
 }

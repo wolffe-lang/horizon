@@ -1,0 +1,214 @@
+//! The lock file: what was released, and may only be added to.
+
+use canon
+use model
+
+const FIRST: str = "horizon-lock 1"
+
+const FILE: str = "protocol/protocol.lock"
+
+/// A locked group: its version and grant, and its other lines with their places in the file.
+struct Locked {
+    name: str,
+    version: int,
+    grant: str,
+    text: str,
+    line: int,
+    lines: List[model.Word],
+}
+
+/// The lock file as read.
+pub struct Lock {
+    groups: List[Locked],
+    problems: List[model.Problem],
+}
+
+fn wrong(line: int, text: str) -> model.Problem {
+    model.Problem { file: FILE, line: line, col: 1, text: "G22: {text}" }
+}
+
+/// `group demo 1` for a request of demo.top: which group a line belongs to.
+fn group_of(line: str) -> str {
+    let words = line.words()
+    if words.len < 2 then return ""
+    let dot = words[1].find(".") else return ""
+    words[1][0..dot]
+}
+
+/// The part of a line that stays when what it describes changes.
+fn key_of(line: str) -> str {
+    let w = line.words()
+    let numbered = w[0] == "value" ||
+        w[0] == "field" ||
+        w[0] == "request" ||
+        w[0] == "event" ||
+        w[0] == "fault"
+    if numbered && w.len > 2 then "{w[0]} {w[1]} {w[2]}" else "{w[0]} {w[1]}"
+}
+
+/// Reads the lock file's text. An empty text is a lock with nothing in it.
+pub fn read(text: str) -> Lock {
+    var groups = List[Locked]()
+    var problems = List[model.Problem]()
+    if text == "" { return Lock { groups: groups, problems: problems } }
+    let lines = text.lines()
+    if lines[0] != FIRST {
+        (mut problems).push(wrong(1, "expected \"{FIRST}\""))
+        return Lock { groups: groups, problems: problems }
+    }
+    for i in 1..lines.len {
+        let line = lines[i]
+        let w = line.words()
+        if w.len == 4 && w[0] == "group" {
+            let version = w[2].to_int() else -1
+            (mut groups).push(Locked {
+                name: w[1],
+                version: version,
+                grant: w[3],
+                text: line,
+                line: i + 1,
+                lines: List[model.Word](),
+            })
+            continue
+        }
+        let last = groups.len - 1
+        if last < 0 || group_of(line) != groups[last].name {
+            (mut problems).push(wrong(i + 1, "this line belongs to no group"))
+            break
+        }
+        let n = groups[last].lines.len
+        if n > 0 && groups[last].lines[n - 1].text >= line {
+            (mut problems).push(wrong(i + 1, "this line is out of order"))
+            break
+        }
+        (mut groups[last].lines).push(model.Word { text: line, line: i + 1, col: 1 })
+    }
+    Lock { groups: groups, problems: problems }
+}
+
+fn at(file: str, w: model.Word, text: str) -> model.Problem {
+    model.at(file, w, "G22: {text}")
+}
+
+/// What one group may not do to its lock.
+fn compare(b: model.Book, home: int, was: Locked, mut out: List[model.Problem]) {
+    let g = copy b.groups[home]
+    let version = g.version.value
+    if version != was.version && version != was.version + 1 {
+        (mut out).push(
+            model.at_number(
+                g.file,
+                g.version,
+                "G22: the version may stay at {was.version} or become {was.version + 1}",
+            ),
+        )
+        return
+    }
+    if g.grant != was.grant {
+        (mut out).push(at(g.file, g.name, "the group was {was.grant}"))
+    }
+    var old = Map[str, str]()
+    for l in was.lines { old[key_of(l.text)] = l.text }
+    var kept = Map[str, bool]()
+    var new_parts = false
+    for l in canon.lines(b, home) {
+        let before = old[l.key] else ""
+        if before != "" {
+            kept[l.key] = true
+            if before != l.text {
+                (mut out).push(
+                    at(
+                        g.file,
+                        l.at,
+                        "\"{l.key}\" has changed since version {was.version} was locked",
+                    ),
+                )
+            }
+            continue
+        }
+        // Whatever belongs to a declaration that is itself new is free.
+        let old_owner = has_owner(old, l.owner)
+        if !old_owner {
+            new_parts = true
+        } else if l.kind == "field" {
+            (mut out).push(at(g.file, l.at, "a locked record takes no new fields"))
+        } else if l.since <= was.version {
+            (mut out).push(at(g.file, l.at, "\"{l.key}\" is new and needs since {was.version + 1}"))
+        } else {
+            new_parts = true
+        }
+    }
+    for l in was.lines {
+        if !(kept[key_of(l.text)] else false) {
+            (mut out).push(wrong(l.line, "\"{shown(l.text)}\" is gone"))
+        }
+    }
+    if new_parts && version == was.version {
+        (mut out).push(
+            model.at_number(
+                g.file,
+                g.version,
+                "G22: the group has new parts, so its version must become {was.version + 1}",
+            ),
+        )
+    }
+}
+
+fn has_owner(old: Map[str, str], owner: str) -> bool {
+    for kind in ["enum", "flags", "record", "interface"] {
+        if (old["{kind} {owner}"] else "") != "" then return true
+    }
+    false
+}
+
+/// A locked line as far as its name.
+fn shown(line: str) -> str {
+    let w = line.words()
+    let key = key_of(line)
+    if w.len > 3 && key.words().len == 3 then "{key} {w[3]}" else key
+}
+
+/// Everything in the book that breaks its lock.
+pub fn problems(b: model.Book, lock: Lock) -> List[model.Problem] {
+    var out = List[model.Problem]()
+    for p in lock.problems { (mut out).push(copy p) }
+    if out.len > 0 then return out
+    for was in lock.groups {
+        let g = model.group_named(b, was.name)
+        if g < 0 {
+            (mut out).push(wrong(was.line, "\"{was.text}\" is gone"))
+        } else if was.version < 1 {
+            (mut out).push(wrong(was.line, "a group at version 0 cannot be locked"))
+        } else {
+            compare(b, g, was, mut out)
+        }
+    }
+    out
+}
+
+/// Whether the group is in the lock.
+pub fn holds(lock: Lock, name: str) -> bool {
+    for g in lock.groups {
+        if g.name == name then return true
+    }
+    false
+}
+
+/// The lock file's text once `name` is locked as it is now.
+pub fn with(b: model.Book, lock: Lock, name: str) -> str {
+    var out = "{FIRST}\n"
+    for i in 0..b.groups.len {
+        let here = b.groups[i].name.text
+        if here == name {
+            out += "{canon.group_line(b.groups[i])}\n"
+            for l in canon.lines(b, i) { out += "{l.text}\n" }
+            continue
+        }
+        for g in lock.groups {
+            if g.name != here { continue }
+            out += "{g.text}\n"
+            for l in g.lines { out += "{l.text}\n" }
+        }
+    }
+    out
+}
