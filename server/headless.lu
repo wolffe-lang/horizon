@@ -5,7 +5,7 @@
 //! draws nothing yet.
 //!
 //! ```text
-//! horizon-headless [--scenario FILE] DIR [-- PROGRAM ARGUMENT...]
+//! horizon-headless [--scenario FILE] [--session NAME [--accounts DIR]] DIR [-- PROGRAM ARGUMENT...]
 //! ```
 //!
 //! With a program, it starts that with HORIZON_SOCKET set and ends when the
@@ -16,10 +16,18 @@
 //! the server's end: exit status 0 when every step was done, 1 when one
 //! failed, 2 when the file has a line that is no step. The module `control`
 //! says what the steps are. Without a scenario nobody touches the keyboard.
+//!
+//! With a session, it starts as the server for a real screen will: it
+//! becomes the user NAME for good if root started it, and DIR stands for
+//! /run/user, so that it listens at DIR/UID/horizon/display-1. The program
+//! gets the user's environment. The files passwd, group and login.defs are
+//! read from /etc or from the directory given.
 
 use conn
 use control
 use input
+use session
+use start
 use talk
 use std.env
 use std.fs
@@ -36,7 +44,7 @@ fn say(text: str) {
 }
 
 // Start a program in a session of its own. Answers its number, or -1.
-fn start(argv: List[str]) -> int {
+fn launch(argv: List[str]) -> int {
     let child = process.start_session(process.from_argv(argv), 0) else |e| {
         say("cannot start {argv[0]}: {e}")
         return -1
@@ -76,20 +84,53 @@ fn until(r: control.Run) -> int {
     if left > 0 then (left + MS - 1) / MS else 0
 }
 
+// Whose session it is, by the account files in `etc`.
+fn settle(name: str, etc: str) -> session.Session ! {refused} {
+    let passwd = fs.read_text(fs.join(etc, "passwd")) else ""
+    let group = fs.read_text(fs.join(etc, "group")) else ""
+    let c = session.choose(passwd, group, env.uid() else -1, env.euid() else -1, name)
+    if c.wrong != "" {
+        say(c.wrong)
+        return refused
+    }
+    copy c.session
+}
+
 fn usage() -> int {
-    say("usage: horizon-headless [--scenario FILE] DIR [-- PROGRAM ARGUMENT...]")
+    say(
+        "usage: horizon-headless [--scenario FILE] [--session NAME [--accounts DIR]] DIR [-- PROGRAM ARGUMENT...]",
+    )
     2
 }
 
 fn main() -> int {
-    let all = env.args()
-    let playing = all.len > 1 && all[0] == "--scenario"
-    let args = if playing then all[2..] else copy all
+    var args = env.args()
+    var file = ""
+    var name = ""
+    var accounts = "/etc"
+    var playing = false
+    var is_session = false
+    while args.len > 1 && args[0].starts_with("--") && args[0] != "--" {
+        let value = copy args[1]
+        match copy args[0] {
+            "--scenario" => {
+                file = value
+                playing = true
+            },
+            "--session" => {
+                name = value
+                is_session = true
+            },
+            "--accounts" => { accounts = value },
+            _ => return usage(),
+        }
+        args = args[2..]
+    }
     if args.len == 0 || args.len > 1 && args[1] != "--" || args.len == 2 then return usage()
     let program = if args.len > 2 then args[2..] else List[str]()
     let steps = if playing then (
-            fs.read_text(all[1]) else |e| {
-                say("{all[1]}: {e}")
+            fs.read_text(file) else |e| {
+                say("{file}: {e}")
                 return 2
             }
         ) else ""
@@ -102,8 +143,24 @@ fn main() -> int {
         say("this system gives no random bytes")
         return 1
     }
-    let uid = env.euid() else -1
-    var d = conn.open(take talk.talk(1280, 800, 20 * MS), args[0], uid, secret, 1) else |e| {
+    var uid: int = env.euid() else -1
+    var dir = copy args[0]
+    var vars = List[str]()
+    if is_session {
+        let s = settle(name, accounts) else |_| return 1
+        let wrong = start.become(s, args[0])
+        if wrong != "" {
+            say(wrong)
+            return 1
+        }
+        uid = s.uid
+        let own = start.directory(args[0], uid)
+        dir = fs.join(own, "horizon")
+        let path = session.search_path(fs.read_text(fs.join(accounts, "login.defs")) else "", uid)
+        let rc = if fs.is_file("/etc/shrc") then "/etc/shrc" else ""
+        vars = session.environment(s, path, own, fs.join(dir, "display-1"), rc)
+    }
+    var d = conn.open(take talk.talk(1280, 800, 20 * MS), dir, uid, secret, 1) else |e| {
         say("{e}")
         return 1
     }
@@ -116,8 +173,17 @@ fn main() -> int {
     }
     var first: int = -1
     if program.len > 0 {
-        env.set("HORIZON_SOCKET", d.path) else |_| {}
-        first = start(program)
+        if is_session {
+            let wrong = start.furnish(vars)
+            if wrong != "" {
+                say(wrong)
+                conn.close(take d)
+                return 1
+            }
+        } else {
+            env.set("HORIZON_SOCKET", d.path) else |_| {}
+        }
+        first = launch(program)
         if first < 0 {
             conn.close(take d)
             return 1
@@ -151,7 +217,7 @@ fn main() -> int {
             if conn.is_frame_due(d) { let _drawn = conn.draw(mut d) }
             conn.send(mut d)
             for _ in 0..d.talk.chores.starts {
-                if program.len > 0 { let _more = start(program) }
+                if program.len > 0 { let _more = launch(program) }
             }
             d.talk.chores.starts = 0
         }
