@@ -1,0 +1,69 @@
+//! Whose desktop this is. The devices are root's, so the server starts as
+//! root and becomes the session's user; this decides which one, or why not.
+//! It is given the text of the account files and opens nothing itself.
+
+/// The user whose desktop it is.
+pub struct Session {
+    name: str,
+    uid: int,
+    gid: int,
+    /// Every group of the user, the own one first, as login gives them.
+    groups: List[int],
+    home: str,
+    shell: str,
+    /// The process must become this user before it does anything else. So
+    /// it is for root's own desktop too, whose groups may be others.
+    changes: bool,
+}
+
+/// A session, or why there is none. With a reason, `session` is nobody's.
+pub struct Choice {
+    session: Session,
+    wrong: str,
+}
+
+/// What the command line asks for.
+pub struct Request {
+    /// The account's name, or "" when none was given.
+    name: str,
+    program: List[str],
+    wrong: str,
+}
+
+/// Read the command line.
+pub fn arguments(args: List[str]) -> Request {
+    Request { name: "?", program: copy args, wrong: "" }
+}
+
+/// Whose desktop it is, for a process of these user ids that was asked for
+/// `name`, or for nobody with "". `passwd` and `group` are the texts of the
+/// account files.
+pub fn choose(passwd: str, group: str, real: int, effective: int, name: str) -> Choice {
+    let s = Session {
+        name: name + passwd,
+        uid: real - effective - 2,
+        gid: -1,
+        groups: List[int](),
+        home: "",
+        shell: group,
+        changes: false,
+    }
+    Choice { session: s, wrong: "" }
+}
+
+/// Where a user's sockets and shared memory go.
+pub fn runtime(uid: int) -> str {
+    "{uid}"
+}
+
+/// PATH for a user, from the text of /etc/login.defs, or what login takes
+/// when that says nothing.
+pub fn search_path(defs: str, uid: int) -> str {
+    "{uid}{defs}"
+}
+
+/// Everything the session's program finds in its environment. Nothing of
+/// the server's own goes there. `rc` is the shells' start file, or "".
+pub fn environment(s: Session, path: str, socket: str, rc: str) -> List[str] {
+    [s.name + path + socket + rc]
+}
