@@ -1,0 +1,108 @@
+# When a crossed window gets the focus. PROPOSED, NOT DECIDED. README.md has the rule.
+
+case rests
+focused 1
+over 1000 2
+until 2000
+want focus 1100 2
+
+case moves-then-rests
+focused 1
+over 1000 2
+move 1050
+move 1149
+until 2000
+want focus 1249 2
+
+case crosses-to-the-bar
+focused 1
+over 1000 2
+move 1040
+over 1090 0
+until 2000
+
+case crosses-two
+focused 1
+over 1000 2
+over 1080 3
+until 2000
+want focus 1180 3
+
+case back-again
+focused 1
+over 1000 2
+over 1060 1
+until 2000
+
+case typed-at-once
+focused 1
+over 1000 2
+key 1020
+until 2000
+want focus 1020 2
+
+case pressed-at-once
+focused 1
+over 1000 2
+press 1001
+move 1002
+until 2000
+want focus 1001 2
+
+case typing-with-nothing-waiting
+focused 1
+key 1000
+press 1010
+until 2000
+
+case typed-on-the-bar
+focused 1
+over 1000 2
+over 1050 0
+key 1060
+until 2000
+
+case not-yet
+focused 1
+over 1000 2
+until 1099
+
+case just-so
+focused 1
+over 1000 2
+until 1100
+want focus 1100 2
+
+# At the very moment it rests long enough, a key changes nothing more, and a movement is too late.
+case key-at-the-moment
+focused 1
+over 1000 2
+key 1100
+until 2000
+want focus 1100 2
+
+case moves-at-the-moment
+focused 1
+over 1000 2
+move 1100
+until 2000
+want focus 1100 2
+
+case never-still
+focused 1
+over 1000 2
+move 1099
+move 1198
+move 1297
+until 1350
+
+case one-after-the-other
+focused 1
+over 1000 2
+over 1500 3
+over 1550 2
+over 1700 1
+key 1710
+until 2000
+want focus 1100 2
+want focus 1710 1
