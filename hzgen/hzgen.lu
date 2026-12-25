@@ -69,16 +69,19 @@ fn parts() -> wire.Parts ! {unread} {
     }
 }
 
-/// Names that would stand for two things in a generated file, at the bundle that makes the file.
+/// Names that would stand for two things in a generated file, at the bundle that makes the file: two declarations
+/// (G26), or an argument and something else in one function (G28).
 fn clashes(b: model.Book, files: List[tree.File]) -> List[model.Problem] {
     var out = List[model.Problem]()
     for f in files {
-        for name in if f.path.ends_with(".lu") && !f.path.ends_with("_test.lu") {
-            wire.clashes(f.bytes)
-        } else {
-            List[str]()
-        } {
-            let said = "G26: in the generated code two things are called {name}"
+        if !f.path.ends_with(".lu") || f.path.ends_with("_test.lu") { continue }
+        var found = wire.clashes(f.bytes).map(fn(n: str) {
+            "G26: in the generated code two things are called {n}"
+        })
+        for n in wire.hidden(f.bytes) {
+            (mut found).push("G28: in the generated code {n} means two things")
+        }
+        for said in found {
             var at = model.Problem { file: "protocol/groups", line: 1, col: 1, text: said }
             for x in b.bundles {
                 if f.path == "gen/client/{x.name.text}.lu" {
