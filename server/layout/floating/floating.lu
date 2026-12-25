@@ -1,0 +1,73 @@
+//! The floating layout: where each window stands and which is in front. It
+//! knows numbers and rectangles only: no client, no pixel, no clock. The
+//! same state and the same event always give the same next state.
+
+use zone
+
+/// How far a new window stands from the one opened before it.
+pub const STEP: int = 32
+
+/// How much of a window stays on the screen when the screen shrinks.
+pub const GRIP: int = 64
+
+/// One window's place, frame included.
+pub struct Spot {
+    window: int,
+    frame: zone.Rect,
+}
+
+/// Windows from the back to the front, and the drag that is going on.
+pub struct Floating {
+    area: zone.Rect,
+    spots: List[Spot],
+    opened: int,
+    dragged: int,
+    from_x: int,
+    from_y: int,
+    home: zone.Rect,
+}
+
+/// What can happen to the layout.
+pub enum Event {
+    /// window, then the least and the most frame width and height; 0 for no limit
+    Opened(int, int, int, int, int),
+    /// window
+    Closed(int),
+    /// window: to the front
+    Raised(int),
+    /// window, frame width, frame height: its content came with this size
+    Sized(int, int, int),
+    /// window, and the pointer's place
+    DragBegan(int, int, int),
+    /// the pointer's place
+    DragMoved(int, int),
+    /// the window stays where it is
+    DragEnded,
+    /// the window goes back to where it was
+    DragCancelled,
+    /// the part of the screen for windows
+    AreaChanged(zone.Rect),
+}
+
+/// No windows, in this area.
+pub fn floating(area: zone.Rect) -> Floating {
+    Floating {
+        area: area,
+        spots: List[Spot](),
+        opened: 0,
+        dragged: 0,
+        from_x: 0,
+        from_y: 0,
+        home: zone.rect(0, 0, 0, 0),
+    }
+}
+
+/// The window's place in the list from the back, or -1.
+pub fn find(f: Floating, window: int) -> int {
+    -2
+}
+
+/// Apply one event. Events about windows that are not here do nothing.
+pub fn step(mut f: Floating, e: Event) {
+    f.opened = 99
+}

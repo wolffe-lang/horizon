@@ -1,0 +1,130 @@
+use layout.floating
+use zone
+
+fn start() -> floating.Floating {
+    floating.floating(zone.rect(0, 0, 1200, 900))
+}
+
+fn open(mut f: floating.Floating, window: int) {
+    floating.step(mut f, floating.Event.Opened(window, 0, 0, 0, 0))
+}
+
+// "window x,y wxh" from the back to the front.
+fn say(f: floating.Floating) -> str {
+    var text = ""
+    for s in f.spots { text += "{s.window} {s.frame.x},{s.frame.y} {s.frame.w}x{s.frame.h}\n" }
+    text
+}
+
+fn test_opening() {
+    var f = start()
+    open(mut f, 1)
+    assert(say(f) == "1 200,150 800x600\n")
+    open(mut f, 2)
+    open(mut f, 3)
+    assert(say(f) == "1 200,150 800x600\n2 232,182 800x600\n3 264,214 800x600\n")
+    assert(floating.find(f, 1) == 0 && floating.find(f, 3) == 2 && floating.find(f, 4) == -1)
+    // The same number again is a mistake of the caller's, and changes nothing.
+    open(mut f, 2)
+    assert(f.spots.len == 3)
+}
+
+// The row of steps begins again before a window would leave the area.
+fn test_opening_many() {
+    var f = start()
+    for i in 1..60 { open(mut f, i) }
+    for s in f.spots {
+        assert(s.frame.x >= 0 && s.frame.y >= 0)
+        assert(s.frame.x + s.frame.w <= 1200 && s.frame.y + s.frame.h <= 900)
+    }
+    assert(!zone.same(f.spots[0].frame, f.spots[1].frame))
+}
+
+fn test_limits() {
+    var f = start()
+    floating.step(mut f, floating.Event.Opened(1, 0, 0, 300, 200))
+    floating.step(mut f, floating.Event.Opened(2, 1000, 700, 0, 0))
+    // A least size larger than the area still opens at its top left.
+    floating.step(mut f, floating.Event.Opened(3, 5000, 0, 0, 0))
+    assert(f.spots[0].frame.w == 300 && f.spots[0].frame.h == 200)
+    assert(zone.same(f.spots[0].frame, zone.rect(450, 350, 300, 200)))
+    assert(f.spots[1].frame.w == 1000 && f.spots[1].frame.h == 700)
+    assert(zone.same(f.spots[2].frame, zone.rect(0, f.spots[2].frame.y, 5000, 600)))
+}
+
+fn test_stacking() {
+    var f = start()
+    for i in 1..4 { open(mut f, i) }
+    floating.step(mut f, floating.Event.Raised(1))
+    assert(say(f) == "2 232,182 800x600\n3 264,214 800x600\n1 200,150 800x600\n")
+    floating.step(mut f, floating.Event.Raised(9))
+    floating.step(mut f, floating.Event.Closed(3))
+    floating.step(mut f, floating.Event.Closed(9))
+    assert(say(f) == "2 232,182 800x600\n1 200,150 800x600\n")
+}
+
+fn test_sized() {
+    var f = start()
+    open(mut f, 1)
+    floating.step(mut f, floating.Event.Sized(1, 640, 484))
+    assert(say(f) == "1 200,150 640x484\n")
+}
+
+fn test_a_drag() {
+    var f = start()
+    open(mut f, 1)
+    open(mut f, 2)
+    floating.step(mut f, floating.Event.DragBegan(1, 300, 200))
+    assert(f.spots[1].window == 1)
+    // The pixel under the pointer stays under it, off the screen as well.
+    floating.step(mut f, floating.Event.DragMoved(310, 195))
+    assert(zone.same(f.spots[1].frame, zone.rect(210, 145, 800, 600)))
+    floating.step(mut f, floating.Event.DragMoved(0, 0))
+    assert(zone.same(f.spots[1].frame, zone.rect(-100, -50, 800, 600)))
+    floating.step(mut f, floating.Event.DragEnded)
+    floating.step(mut f, floating.Event.DragMoved(500, 500))
+    assert(zone.same(f.spots[1].frame, zone.rect(-100, -50, 800, 600)))
+    assert(f.dragged == 0)
+}
+
+fn test_a_drag_cancelled() {
+    var f = start()
+    open(mut f, 1)
+    floating.step(mut f, floating.Event.DragBegan(1, 300, 200))
+    assert(f.dragged == 1)
+    floating.step(mut f, floating.Event.DragMoved(900, 800))
+    floating.step(mut f, floating.Event.DragCancelled)
+    assert(say(f) == "1 200,150 800x600\n" && f.dragged == 0)
+    floating.step(mut f, floating.Event.DragCancelled)
+    assert(say(f) == "1 200,150 800x600\n")
+}
+
+fn test_a_window_that_goes_during_its_drag() {
+    var f = start()
+    open(mut f, 1)
+    open(mut f, 2)
+    floating.step(mut f, floating.Event.DragBegan(1, 300, 200))
+    // Another one going does not matter.
+    floating.step(mut f, floating.Event.Closed(2))
+    assert(f.dragged == 1)
+    floating.step(mut f, floating.Event.Closed(1))
+    assert(f.dragged == 0 && f.spots.len == 0)
+    floating.step(mut f, floating.Event.DragMoved(1, 1))
+    floating.step(mut f, floating.Event.DragEnded)
+    assert(f.spots.len == 0)
+    floating.step(mut f, floating.Event.DragBegan(7, 1, 1))
+    assert(f.dragged == 0)
+}
+
+fn test_the_area_shrinks() {
+    var f = start()
+    open(mut f, 1)
+    open(mut f, 2)
+    floating.step(mut f, floating.Event.DragBegan(2, 300, 200))
+    floating.step(mut f, floating.Event.DragMoved(1199, 899))
+    floating.step(mut f, floating.Event.DragEnded)
+    floating.step(mut f, floating.Event.AreaChanged(zone.rect(0, 0, 640, 480)))
+    // What was well inside does not move; the other keeps a grip inside.
+    assert(zone.same(f.spots[0].frame, zone.rect(200, 150, 800, 600)))
+    assert(zone.same(f.spots[1].frame, zone.rect(576, 416, 800, 600)))
+}
