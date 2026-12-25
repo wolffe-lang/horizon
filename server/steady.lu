@@ -7,6 +7,9 @@
 //! steady lives N      N clients one after another, each with a window
 //! steady titles N     one client that changes its title N times
 //! steady hold         one client with a window, until its input ends
+//! steady echo         one that does what a user would see: what is typed
+//!                     becomes its title, `exit` and Enter end it with 3, a
+//!                     wish to close it with 4, and a click is a new title
 //! ```
 
 use app
@@ -67,9 +70,74 @@ fn window(mut f: Far) -> app.WindowId {
     w
 }
 
+// Show a picture of the size that was asked for.
+fn repaint(mut f: Far, p: app.PoolId, s: app.SurfaceId, m: app.SurfaceConfigure) {
+    let b = app.pool_make_buffer(mut f.c, p, 0, m.width, m.height, m.width * 4, 0)
+    let _a = app.surface_accept(mut f.c, s, m.serial)
+    let _b = app.surface_attach(mut f.c, s, b)
+    let _c = app.surface_commit(mut f.c, s)
+    let _e = app.buffer_end(mut f.c, b)
+}
+
+fn echo() -> int {
+    var f = dial()
+    let _ready = until(mut f, app.SEAT_KEYBOARD)
+    let d = app.root_desk(f.c)
+    let s = app.desk_make_surface(mut f.c, d)
+    let w = app.desk_make_window(mut f.c, d, s)
+    let _i = app.window_app_id(mut f.c, w, "org.example.echo")
+    let p = app.desk_make_pool(mut f.c, d, 4194304)
+    let _r = until(mut f, app.POOL_READY)
+    let _p = app.pool_opened(mut f.c, p)
+    let _o = app.window_open(mut f.c, w)
+    speak(mut f)
+    var typed = ""
+    loop {
+        let e = until_any(mut f)
+        if e.kind == app.BROKEN then return 1
+        if e.kind == app.WINDOW_CLOSE_WANTED then return 4
+        if e.kind == app.SURFACE_CONFIGURE {
+            let m = app.as_surface_configure(e) else return 1
+            repaint(mut f, p, s, m)
+        }
+        if e.kind == app.KEYBOARD_TEXT {
+            let m = app.as_keyboard_text(e) else return 1
+            typed += m.text
+            let _t = app.window_title(mut f.c, w, typed)
+        }
+        if e.kind == app.KEYBOARD_KEY {
+            let m = app.as_keyboard_key(e) else return 1
+            // Enter, going down.
+            if m.key == 40 && m.press == 1 {
+                if typed == "exit" then return 3
+                typed = ""
+            }
+        }
+        if e.kind == app.POINTER_BUTTON {
+            let m = app.as_pointer_button(e) else return 1
+            let how = if m.down then "down" else "up"
+            let _t = app.window_title(mut f.c, w, "button {m.button} {how}")
+        }
+        speak(mut f)
+    }
+}
+
+// The next event of any kind.
+fn until_any(mut f: Far) -> app.Event {
+    loop {
+        let e = app.next(mut f.c)
+        if e.kind != app.NOTHING then return e
+        let bytes = net.read_bytes(mut f.s, 65536) else |_| {
+            return app.Event { kind: app.BROKEN, object: 0, bytes: List[byte]() }
+        }
+        app.feed(mut f.c, bytes)
+    }
+}
+
 fn main() -> int {
     let args = env.args()
     let what = if args.len > 0 then args[0] else ""
+    if what == "echo" then return echo()
     let times = if args.len > 1 then (args[1].to_int() else 0) else 1
     var done: int = 0
     if what == "lives" {

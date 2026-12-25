@@ -1,18 +1,24 @@
 //! member: false
 //!
 //! horizon-headless: the display server without a display, for tests. It
-//! serves clients at DIR/display-1 and has a keyboard and a pointer that
-//! nobody touches. It draws nothing yet.
+//! serves clients at DIR/display-1 and has a keyboard and a pointer. It
+//! draws nothing yet.
 //!
 //! ```text
-//! horizon-headless DIR [-- PROGRAM ARGUMENT...]
+//! horizon-headless [--scenario FILE] DIR [-- PROGRAM ARGUMENT...]
 //! ```
 //!
 //! With a program, it starts that with HORIZON_SOCKET set and ends when the
 //! program does. Without one it ends on a signal. At its end it says how
 //! often it woke.
+//!
+//! With a scenario, the steps in FILE are the user's hands, and their end is
+//! the server's end: exit status 0 when every step was done, 1 when one
+//! failed, 2 when the file has a line that is no step. The module `control`
+//! says what the steps are. Without a scenario nobody touches the keyboard.
 
 use conn
+use control
 use input
 use talk
 use std.env
@@ -20,6 +26,7 @@ use std.fs
 use std.os.random
 use std.process
 use std.signal
+use std.time
 
 const MS: int = 1000000
 
@@ -37,24 +44,60 @@ fn start(argv: List[str]) -> int {
     child.slot
 }
 
-// Hear of every program that ended. Answers whether `first` was one.
-fn reap(first: int) -> bool {
-    var over = false
+// Hear of every program that ended. Answers how `first` did, as a shell
+// says it, or -1 when it did not.
+fn reap(first: int) -> int {
+    var over: int = -1
     loop {
         let one = process.poll() else |_| return over
         if !one.changed then return over
         let ended = process.is_exited(one.status) || process.is_signalled(one.status)
-        if ended && one.child.slot == first { over = true }
+        if ended && one.child.slot == first { over = process.shell_code(one.status) }
     }
 }
 
+// Every step whose time has come. Answers the exit status once the
+// scenario is over, or -1.
+fn play(mut r: control.Run, mut d: conn.Door) -> int {
+    let told = control.turn(mut r, mut d.talk, time.monotonic_ns())
+    var out = fs.stdout()
+    for l in told.lines { fs.write(mut out, "{l}\n") else |_| {} }
+    if !told.over then return -1
+    if told.wrong == "" then return 0
+    say("scenario: {told.wrong}")
+    1
+}
+
+// Milliseconds until the scenario must go on by itself, or -1.
+fn until(r: control.Run) -> int {
+    let due = control.due(r)
+    if due < 0 then return -1
+    let left = due - time.monotonic_ns()
+    if left > 0 then (left + MS - 1) / MS else 0
+}
+
+fn usage() -> int {
+    say("usage: horizon-headless [--scenario FILE] DIR [-- PROGRAM ARGUMENT...]")
+    2
+}
+
 fn main() -> int {
-    let args = env.args()
-    if args.len == 0 || args.len > 1 && args[1] != "--" || args.len == 2 {
-        say("usage: horizon-headless DIR [-- PROGRAM ARGUMENT...]")
+    let all = env.args()
+    let playing = all.len > 1 && all[0] == "--scenario"
+    let args = if playing then all[2..] else copy all
+    if args.len == 0 || args.len > 1 && args[1] != "--" || args.len == 2 then return usage()
+    let program = if args.len > 2 then args[2..] else List[str]()
+    let steps = if playing then (
+            fs.read_text(all[1]) else |e| {
+                say("{all[1]}: {e}")
+                return 2
+            }
+        ) else ""
+    var script = control.read(steps)
+    if script.wrong != "" {
+        say("scenario: {script.wrong}")
         return 2
     }
-    let program = if args.len > 2 then args[2..] else List[str]()
     let secret = random.bytes(16) else |_| {
         say("this system gives no random bytes")
         return 1
@@ -81,14 +124,30 @@ fn main() -> int {
         }
     }
     var going = true
+    var status: int = 0
     while going {
         // Whatever a turn makes for itself is given back at its end.
         region turn {
             var others = List[int]()
-            let came = conn.wait(mut d, ends | signal.child(), -1, mut others)
+            let most = if playing then until(script) else -1
+            let came = conn.wait(mut d, ends | signal.child(), most, mut others)
             if came & ends != 0 { going = false }
-            if came == signal.child() && reap(first) { going = false }
+            if came == signal.child() {
+                let code = reap(first)
+                if code >= 0 {
+                    script.exited = code
+                    // A scenario may still want to see what is left.
+                    if !playing { going = false }
+                }
+            }
             conn.work(mut d)
+            if playing && going {
+                let code = play(mut script, mut d)
+                if code >= 0 {
+                    status = code
+                    going = false
+                }
+            }
             if conn.is_frame_due(d) { let _drawn = conn.draw(mut d) }
             conn.send(mut d)
             for _ in 0..d.talk.chores.starts {
@@ -99,5 +158,5 @@ fn main() -> int {
     }
     say("woke {d.wakes} times")
     conn.close(take d)
-    0
+    status
 }
