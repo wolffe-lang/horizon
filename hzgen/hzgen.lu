@@ -67,6 +67,28 @@ fn parts() -> wire.Parts ! {unread} {
     }
 }
 
+/// Names that would stand for two things in a generated file, at the bundle that makes the file.
+fn clashes(b: model.Book, files: List[tree.File]) -> List[model.Problem] {
+    var out = List[model.Problem]()
+    for f in files {
+        for name in if f.path.ends_with(".lu") && !f.path.ends_with("_test.lu") {
+            wire.clashes(f.bytes)
+        } else {
+            List[str]()
+        } {
+            let said = "G26: in the generated code two things are called {name}"
+            var at = model.Problem { file: "protocol/groups", line: 1, col: 1, text: said }
+            for x in b.bundles {
+                if f.path == "gen/client/{x.name.text}.lu" {
+                    at = model.at("protocol/bundles", x.name, said)
+                }
+            }
+            (mut out).push(at)
+        }
+    }
+    out
+}
+
 /// Everything hzgen writes.
 fn outputs(b: model.Book, p: wire.Parts) -> List[tree.File] {
     var out = List[tree.File]()
@@ -152,6 +174,8 @@ fn main() -> int {
     if verb == "check" || verb == "write" {
         let p = parts() else return failed("read", "hzgen/parts")
         let all = outputs(read.book, p)
+        let same = clashes(read.book, all)
+        if same.len > 0 then return report(same)
         let done = if verb == "check" then tree.check(all) else tree.write(all)
         for l in done.lines { eprint(l) }
         return done.status
