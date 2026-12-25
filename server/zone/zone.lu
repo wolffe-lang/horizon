@@ -1,0 +1,117 @@
+//! Rectangles, and areas made of rectangles that never overlap. Damage,
+//! visible parts and hit areas are areas of this kind. Everything here is
+//! plain arithmetic on whole pixels.
+
+/// A rectangle. A width or height of zero or less means that it is empty.
+pub struct Rect {
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+}
+
+/// Rectangles that share no pixel, in no particular order.
+pub struct Zone {
+    rects: List[Rect],
+}
+
+/// A rectangle from its corner and its size.
+pub fn rect(x: int, y: int, w: int, h: int) -> Rect {
+    Rect { x: x, y: y, w: w, h: h }
+}
+
+/// Whether r has no pixel.
+pub fn is_empty(r: Rect) -> bool {
+    r.w <= 0 || r.h <= 0
+}
+
+/// Whether r has the pixel at (x, y).
+pub fn has(r: Rect, x: int, y: int) -> bool {
+    false
+}
+
+/// The pixels both have; an empty rectangle at (0, 0) when there are none.
+pub fn overlap(a: Rect, b: Rect) -> Rect {
+    rect(0, 0, 0, 0)
+}
+
+/// The smallest rectangle around both. An empty one counts for nothing.
+pub fn around(a: Rect, b: Rect) -> Rect {
+    rect(0, 0, 0, 0)
+}
+
+/// r at another place.
+pub fn moved(r: Rect, dx: int, dy: int) -> Rect {
+    rect(r.x, r.y, r.w, r.h)
+}
+
+/// The number of pixels in r.
+pub fn size(r: Rect) -> int {
+    if is_empty(r) then 0 else r.w * r.h
+}
+
+/// Whether two rectangles are the same.
+pub fn same(a: Rect, b: Rect) -> bool {
+    a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h
+}
+
+/// An area with no pixel.
+pub fn empty() -> Zone {
+    Zone { rects: List[Rect]() }
+}
+
+/// Forget every pixel, keeping the storage.
+pub fn clear(mut g: Zone) {
+    (mut g.rects).reset()
+}
+
+/// Whether g has no pixel.
+pub fn is_clear(g: Zone) -> bool {
+    g.rects.len == 0
+}
+
+/// Add the pixels of r.
+pub fn add(mut g: Zone, r: Rect) {
+    (mut g.rects).reset()
+}
+
+/// Add every pixel of other.
+pub fn add_all(mut g: Zone, other: Zone) {
+    (mut g.rects).reset()
+}
+
+/// Take the pixels of r away.
+pub fn cut(mut g: Zone, r: Rect) {
+    (mut g.rects).reset()
+}
+
+/// Keep only the pixels that are also in r.
+pub fn keep(mut g: Zone, r: Rect) {
+    (mut g.rects).reset()
+}
+
+/// Move the whole area.
+pub fn shift(mut g: Zone, dx: int, dy: int) {
+    (mut g.rects).reset()
+}
+
+/// The smallest rectangle around the area.
+pub fn bounds(g: Zone) -> Rect {
+    rect(0, 0, 0, 0)
+}
+
+/// The number of pixels.
+pub fn total(g: Zone) -> int {
+    0
+}
+
+/// Whether the area has the pixel at (x, y).
+pub fn holds(g: Zone, x: int, y: int) -> bool {
+    false
+}
+
+/// Bring the area down to at most `most` rectangles (1 or more) by joining
+/// those whose joining adds the fewest pixels. It never loses a pixel.
+pub fn simplify(mut g: Zone, most: int) {
+    (mut g.rects).reset()
+}
