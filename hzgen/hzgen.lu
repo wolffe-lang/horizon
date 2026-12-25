@@ -3,12 +3,14 @@
 // hzgen: reads the protocol's description and writes what is generated from it.
 // Exit status: 0 good, 1 something is refused, 2 it could not run.
 use canon
+use golden
 use load
 use lock
 use model
 use pages
 use rules
 use tree
+use wire
 
 const LOCK: str = "protocol/protocol.lock"
 
@@ -51,11 +53,41 @@ fn write_lock(text: str) -> int {
     0
 }
 
+fn part(name: str) -> str ! {unread} {
+    fs_read_text("hzgen/parts/{name}.lu") else return unread
+}
+
+/// The parts of generated files that are written by hand.
+fn parts() -> wire.Parts ! {unread} {
+    wire.Parts {
+        common: part("common")?,
+        server: part("server")?,
+        client: part("client")?,
+        golden: part("golden")?,
+    }
+}
+
 /// Everything hzgen writes.
-fn outputs(b: model.Book) -> List[tree.File] {
+fn outputs(b: model.Book, p: wire.Parts) -> List[tree.File] {
     var out = List[tree.File]()
     for g in b.groups {
         (mut out).push(tree.File { path: "gen/doc/{g.name.text}.md", bytes: pages.page(g) })
+    }
+    if model.group_named(b, "link") >= 0 {
+        (mut out).push(tree.File { path: "gen/fixtures/golden", bytes: golden.fixtures(b) })
+        let all = wire.Unit { server: true, groups: (0..b.groups.len).collect() }
+        (mut out).push(tree.File { path: "gen/server/server.lu", bytes: wire.file(b, all, p) })
+        (mut out).push(tree.
+            File { path: "gen/server/server_test.lu", bytes: golden.program(b, all, p) })
+        for x in b.bundles {
+            let u = wire.Unit {
+                server: false,
+                groups: x.groups.map(fn(w: model.Word) { model.group_named(b, w.text) }),
+            }
+            let name = "gen/client/{x.name.text}"
+            (mut out).push(tree.File { path: "{name}.lu", bytes: wire.file(b, u, p) })
+            (mut out).push(tree.File { path: "{name}_test.lu", bytes: golden.program(b, u, p) })
+        }
     }
     tree.with_manifest(out)
 }
@@ -118,7 +150,8 @@ fn main() -> int {
         return write_lock(lock.with(read.book, locked, args[1]))
     }
     if verb == "check" || verb == "write" {
-        let all = outputs(read.book)
+        let p = parts() else return failed("read", "hzgen/parts")
+        let all = outputs(read.book, p)
         let done = if verb == "check" then tree.check(all) else tree.write(all)
         for l in done.lines { eprint(l) }
         return done.status
