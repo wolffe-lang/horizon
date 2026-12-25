@@ -1,0 +1,38 @@
+//! member: false
+
+// Writing and reading must not cost more when much is waiting. In the interpreter, a function that is handed a long
+// list pays for all of it. It prints how many times longer the same work takes with much waiting.
+fn work(mut c: Client, rects: List[Rect]) -> int {
+    var best = 1000000
+    for _ in 0..5 {
+        let before = time_now_ms()
+        for _ in 0..4 { let _ = write_surface_damage(mut c.out, 3, rects) }
+        for _ in 0..4 {
+            c.sequence = 1
+            let _ = next(mut c)
+        }
+        let took = time_now_ms() - before
+        if took < best { best = took }
+    }
+    best
+}
+
+fn ready(waiting: int) -> Client {
+    var c = open("cost", ["core"])
+    let synced = [24, 0, 0, 0, 1, 0, 0, 0, 4, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0, 0, 0, 0, 0]
+    for _ in 0..waiting + 40 {
+        for b in synced { (mut c.inbox).push(b as byte) }
+    }
+    for _ in 0..waiting { let _ = write_link_sync(mut c.out, 1, 5) }
+    c
+}
+
+fn main() {
+    var rects = List[Rect]()
+    for i in 0..32 { (mut rects).push(Rect { x: i, y: i, width: 5, height: 5 }) }
+    var small = ready(0)
+    var large = ready(800)
+    let a = work(mut small, rects)
+    let b = work(mut large, rects)
+    print("{b / if a < 1 then 1 else a}")
+}

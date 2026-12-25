@@ -489,7 +489,9 @@ class Wired(Tree):
             for f in os.listdir(source):
                 if f.startswith(name) and f.endswith(".lu"):
                     shutil.copy(os.path.join(source, f), os.path.join(self.path, name, f))
-            shutil.copy(os.path.join(ROOT, "tests", "wire", f"{name}_pins_test.lu"), os.path.join(self.path, name))
+            for f in os.listdir(os.path.join(ROOT, "tests", "wire")):
+                if f.startswith(name + "_"):
+                    shutil.copy(os.path.join(ROOT, "tests", "wire", f), os.path.join(self.path, name))
         shutil.copy(os.path.join(ROOT, "tests", "wire", "talk.lu"), self.path)
 
 
@@ -604,6 +606,14 @@ def finish(program, given=""):
         program.kill()
         raise Wrong(f"it hangs; so far it said {program.communicate()[0]!r}")
     return program.returncode, out
+
+
+@row("gen.interp.cost")
+def _():
+    with Wired() as tree:
+        times = int(run("lupin", tree, "app/app_cost_test.lu"))
+        need(times < 3, f"the same work takes {times} times as long when 19,200 bytes wait")
+    return f"{times} times"
 
 
 @row("conn.open")

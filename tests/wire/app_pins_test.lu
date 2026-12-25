@@ -41,5 +41,42 @@ fn main() -> int {
         w,
         "38 00 00 00  03 00 00 00  02 00 00 00  0C 00 00 00 02 00 00 00  FF FF FF FF  02 00 00 00  03 00 00 00 04 00 00 00  00 00 00 00  00 00 00 00  80 02 00 00 10 00 00 00  00 00 00 00",
     )
+    bad += damaged()
     if bad > 0 then 1 else 0
+}
+
+/// A damaged event is refused at once when it names objects, and otherwise when the program reads it.
+fn damaged() -> int {
+    var bad = 0
+    var c = open("damaged", ["core"])
+    // link.goodbye with a reason that does not exist.
+    feed(mut c, plain("18 00 00 00 01 00 00 00 07 00 00 00 01 00 00 00 09 00 00 00 00 00 00 00"))
+    let e = next(mut c)
+    if e.kind != LINK_GOODBYE {
+        print("goodbye: kind {e.kind}, code {code_of(c)}")
+        bad += 1
+    }
+    let reason = as_link_goodbye(e) else LinkGoodbye { object: 0, reason: -1 }
+    if reason.reason != -1 {
+        print("a reason that does not exist is given to the program")
+        bad += 1
+    }
+    // link.group with a byte in its padding.
+    feed(
+        mut c,
+        plain(
+            "20 00 00 00 01 00 00 00 01 00 00 00 02 00 00 00 03 00 00 00 63 6F 72 65 00 00 00 00 00 00 00 80",
+        ),
+    )
+    if next(mut c).kind != BROKEN || code_of(c) != FAULT_BAD_FRAME {
+        print("a damaged link.group passes")
+        bad += 1
+    }
+    bad
+}
+
+fn plain(text: str) -> List[byte] {
+    var out = List[byte]()
+    for w in text.words() { (mut out).push(hex(w) as byte) }
+    out
 }
