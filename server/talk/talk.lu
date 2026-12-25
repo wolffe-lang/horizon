@@ -102,7 +102,7 @@ pub fn join(mut t: Talk) -> int {
     if t.lines.len >= LINES then return -1
     let line = Line {
         used: true,
-        wire: wire.open(room(), []),
+        wire: wire.open(room(), ["core"], []),
         slots: Map[int, int](),
         surfaces: 0,
         seat: 0,
