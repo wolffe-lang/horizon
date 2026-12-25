@@ -38,7 +38,10 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
         },
         input.Input.KeysLost(device) => { return device },
         input.Input.KeyboardCame(device) => {
-            if d.keyboards.len == 0 then effect.push(mut o, effect.Effect.Keyboards(true))
+            if d.keyboards.len == 0 {
+                effect.push(mut o, effect.Effect.Keyboards(true))
+                keys.announce(d.keys, mut o)
+            }
             join(mut d.keyboards, device)
         },
         input.Input.KeyboardLeft(time, device) => {
