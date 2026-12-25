@@ -227,6 +227,10 @@ fn test_time_passes() {
     assert(!control.turn(mut r, mut g.t, 1029 * MS).over)
     let last = control.turn(mut r, mut g.t, 1031 * MS)
     assert(last.over && last.lines.len == 2)
+    // The limit is each wait's own.
+    var q = script("limit 50\npause 40\nwait windows 2")
+    assert(!control.turn(mut q, mut g.t, 2000 * MS).over)
+    assert(!control.turn(mut q, mut g.t, 2040 * MS).over && control.due(q) == 2090 * MS)
 }
 
 fn failing(mut g: Stage, text: str, exited: int) -> str {
@@ -252,8 +256,10 @@ fn test_what_fails() {
         "line 2: there was none, and the program ended with 7",
     )
     expect(failing(mut g, "wait exit 0", -1), "line 1: it runs")
-    // Nothing more can come after that.
-    expect(failing(mut g, "wait exit 0", 1), "line 1: it was 1")
+    // Nothing more can come after that, so it does not wait.
+    var ended = script("wait exit 0")
+    ended.exited = 1
+    expect(control.turn(mut ended, mut g.t, 1000 * MS).wrong, "line 1: it was 1")
     expect(failing(mut g, "close 2", -1), "line 1: there is no window 2")
     expect(failing(mut g, "unplug pointer\nmove 1 1", -1), "line 2: there is no pointer")
     var h = stage()
@@ -269,6 +275,8 @@ fn test_devices_go_and_come() {
     )
     assert(told.contains("text a\n") && told.contains("enter 1 1\n"))
     assert(g.t.desk.keyboards.len == 1 && g.t.desk.pointers.len == 1)
+    // As on a real machine, a device that comes is never an old one.
+    assert(g.t.desk.keyboards[0] == 3 && g.t.desk.pointers[0] == 4)
 }
 
 // A line that is no step is named before anything is done.
