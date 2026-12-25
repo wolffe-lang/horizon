@@ -188,8 +188,13 @@ fn creates(
     mut out: List[model.Problem],
 ) {
     let g = b.groups[home].file
+    var made = 0
     for a in m.args {
         if a.kind.base != "new" { continue }
+        made += 1
+        if made == 2 {
+            (mut out).push(model.at(g, a.name, "G27: a message may create one object"))
+        }
         if a.kind.name.text == "root" {
             let known = b.groups[home].name.text == "link" &&
                 d.name.text == "link" &&
