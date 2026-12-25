@@ -1,0 +1,119 @@
+"""What the display server's source may not contain. Run by tools/server-test.
+
+The core decides everything and touches nothing: it is given the time and typed input, and answers with values. These checks
+hold that, and keep unsafe code in one place. `--self-test` plants each fault in a copy of the rules' input and requires it to
+be found."""
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SERVER = os.path.join(ROOT, "server")
+UNSAFE = {"backend/pax/device.lu"}
+# The directories that meet the world. Every other one is part of the core.
+WORLD = ("backend/", "conn/", "control/", "headless.lu", "horizon.lu")
+CORE_STD = {"math", "list", "str", "option", "cmp", "x.crypto.sha2"}
+REACH = re.compile(r"\b(fs|net|os|time|env|random)_[a-z_]+\s*\(")
+USE = re.compile(r"^use\s+([a-z0-9_.]+)", re.M)
+
+
+def code(text):
+    """The text without comments and without what stands in strings."""
+    out = []
+    for line in text.split("\n"):
+        kept, quoted, i = "", False, 0
+        while i < len(line):
+            if quoted and line[i] == "\\":
+                i += 1
+            elif line[i] == '"':
+                quoted = not quoted
+                kept += '"'
+            elif not quoted:
+                if line.startswith("//", i):
+                    break
+                kept += line[i]
+            i += 1
+        out.append(kept)
+    return "\n".join(out)
+
+
+def faults(files):
+    """files: {path under server/: text} -> [fault]"""
+    found = []
+    for path, text in sorted(files.items()):
+        body = code(text)
+        uses = USE.findall(body)
+        if path not in UNSAFE and re.search(r"\bunsafe\b|\bextern\b|\bimport\s+c\b", body):
+            found.append(f"{path}: unsafe code belongs in {', '.join(sorted(UNSAFE))}")
+        if any(u == "pigment.rows" or u.startswith("pigment.rows.") for u in uses):
+            found.append(f"{path}: pigment.rows is private to pigment")
+        if path.startswith(WORLD) or path.endswith("_test.lu"):
+            continue
+        for u in uses:
+            if u.startswith("std.") and u[4:] not in CORE_STD:
+                found.append(f"{path}: the core may not use {u}")
+            if (u + "/").startswith(("backend/", "conn/", "control/")) or u.split(".")[0] in ("backend", "conn", "control"):
+                found.append(f"{path}: the core may not use {u}")
+        call = REACH.search(body)
+        if call:
+            found.append(f"{path}: the core may not call {call.group(0).rstrip('( ')}")
+    seen, todo = set(), ["horizon.lu"] if "horizon.lu" in files else []
+    while todo:
+        path = todo.pop()
+        if path in seen:
+            continue
+        seen.add(path)
+        for u in USE.findall(code(files[path])):
+            directory = u.replace(".", "/") + "/"
+            if directory.startswith(("control/", "backend/headless/")):
+                found.append(f"{path}: horizon must not reach {u}")
+            todo += [p for p in files if p.startswith(directory) and "/" not in p[len(directory):] and not p.endswith("_test.lu")]
+    return found
+
+
+def tree():
+    files = {}
+    for base, _, names in os.walk(SERVER):
+        for name in names:
+            if name.endswith(".lu"):
+                full = os.path.join(base, name)
+                with open(full, encoding="utf-8") as f:
+                    files[os.path.relpath(full, SERVER)] = f.read()
+    return files
+
+
+def self_test():
+    good = {
+        "scene/scene.lu": '/// unsafe in a comment is fine\nuse std.math\npub fn f() -> str { "// unsafe".trim() }\n',
+        "backend/pax/device.lu": 'extern "c" fn ioctl() -> i32\n',
+        "horizon.lu": "use scene\nfn main() {}\n",
+        "headless.lu": "use control\nuse std.fs\nfn main() {}\n",
+        "control/control.lu": "pub fn g() {}\n",
+    }
+    assert faults(good) == [], faults(good)
+    plants = [
+        ("scene/scene.lu", "fn f() { unsafe { } }", "unsafe code"),
+        ("conn/conn.lu", 'extern "c" fn x()', "unsafe code"),
+        ("scene/scene.lu", "use std.fs", "may not use std.fs"),
+        ("scene/scene.lu", "fn f() -> int { os_clock_ns() }", "may not call os_clock_ns"),
+        ("scene/scene.lu", "use control", "may not use control"),
+        ("backend/backend.lu", "use pigment.rows", "private to pigment"),
+        ("horizon.lu", "use control", "must not reach control"),
+        ("horizon.lu", "use backend.headless", "must not reach backend.headless"),
+    ]
+    for path, text, want in plants:
+        found = faults({**good, path: text + "\n"})
+        assert any(want in f for f in found), (path, text, found)
+    print(f"PASS source.self-test ({len(plants)} planted faults found)")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--self-test"]:
+        self_test()
+        sys.exit(0)
+    bad = faults(tree())
+    for line in bad:
+        print(f"FAIL source {line}")
+    if bad:
+        sys.exit(1)
+    print("PASS source")
