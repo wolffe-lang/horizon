@@ -334,7 +334,8 @@ fn test_who_never_reads() {
     rest(mut d, mut g)
     let _b = heard(mut g)
     var turns: int = 0
-    while d.plugs[0].open && turns < 4000 {
+    let writes = d.writes
+    while d.plugs[0].open && turns < 1000 {
         for _ in 0..200 { let _s = app.link_sync(mut f.c, 1) }
         if app.waiting(f.c) < 100000 {
             let n = net.write_some(mut f.s, app.output(f.c)) else 0
@@ -347,7 +348,10 @@ fn test_who_never_reads() {
         assert(heard(mut g) == "link.synced\n")
         turns += 1
     }
-    assert(turns < 4000 && !d.plugs[0].open && g.open)
+    assert(turns < 1000 && !d.plugs[0].open && g.open)
+    // Its socket is full, so it is left alone: nearly every write is the
+    // other's.
+    assert(d.writes - writes < turns + turns / 2)
     stop(take d, "unread")
 }
 
