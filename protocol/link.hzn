@@ -1,0 +1,42 @@
+group link version 1 open "The connection itself."
+
+enum refusal "Why a group was not given." {
+  unknown = 0 "The server has no such group."
+  not_permitted = 1 "This connection may not have it."
+  different_build = 2 "Version 0 group generated from another description."
+}
+
+record wish "One group the client wants." {
+  name: string max 32
+  version: u32 range 0..65535
+  digest: u64
+}
+
+record allowance "Limits for this connection." {
+  objects: u32
+  pools: u32
+  pool_bytes: u64 range 0..1099511627776
+  surfaces: u32
+  unread_bytes: u32 range 0..1073741824
+}
+
+enum farewell "Why the server is closing an innocent connection." {
+  session_ending = 0 "The desktop is stopping."
+  server_full = 1 "No connection slots are left."
+}
+
+interface link made by nobody "Object 1 on every connection." {
+  states new, admitted, greeted
+  request admit = 1 (ticket_high: u64, ticket_low: u64) from new to admitted faults bad_ticket "Sent by the starter of a program."
+  request hello = 2 (name: string max 64, takes_descriptors: bool, wishes: list max 32 of wish) from new, admitted to greeted "Opens the conversation. The name is for logs only."
+  request sync = 3 (token: u64) from greeted "Asks for synced once everything before it is processed."
+  request pong = 4 (token: u64) from greeted "Answers ping."
+  event group = 1 (name: string max 32, version: u32, root: new root) "A group was given; root is its first object."
+  event group_refused = 2 (name: string max 32, reason: refusal) "A group was not given."
+  event ready = 3 (allowance: allowance) "All wishes are answered."
+  event synced = 4 (token: u64) "Answers sync."
+  event ping = 5 (token: u64) "Asks whether the client is alive."
+  event fault = 6 (sequence: u32, object: u32, code: u32, text: string max 512) "The client broke a rule. The connection closes after this."
+  event goodbye = 7 (reason: farewell) "The connection closes after this, through no fault of the client."
+  fault bad_ticket = 100 "The ticket is unknown or used."
+}
