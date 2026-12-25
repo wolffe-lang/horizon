@@ -1,0 +1,218 @@
+//! A group as lines, each complete by itself. The lock file and the digests are made of these, so there is one
+//! meaning of "changed". Documentation and the faults a message names are left out.
+
+use model
+use std.x.crypto.sha2
+
+/// One line. `key` is what stays when the thing changes; `owner` is the declaration it belongs to.
+pub struct Line {
+    text: str,
+    key: str,
+    owner: str,
+    kind: str,
+    since: int,
+    at: model.Word,
+}
+
+fn full(b: model.Book, home: int, name: str) -> str {
+    if name.contains(".") || name == "root" then name else "{b.groups[home].name.text}.{name}"
+}
+
+fn kind_of(b: model.Book, home: int, t: model.Type) -> str {
+    var out = match t.base {
+        "named" => full(b, home, t.name.text),
+        "string" | "bytes" => "{t.base}<{t.most}>",
+        "new" => "new:{full(b, home, t.name.text)}",
+        "ref" => if t.optional {
+            "ref:{full(b, home, t.name.text)}?"
+        } else {
+            "ref:{full(b, home, t.name.text)}"
+        },
+        _ => if t.ranged then "{t.base}[{t.low.value}..{t.high.value}]" else t.base,
+    }
+    var i = t.lists.len
+    while i > 0 {
+        i -= 1
+        out = "list<{t.lists[i]},{out}>"
+    }
+    out
+}
+
+fn commas(words: List[model.Word]) -> str {
+    var out = ""
+    for w in words { out = if out == "" then w.text else "{out},{w.text}" }
+    out
+}
+
+fn first_version(g: model.Group, since: model.Number) -> int {
+    if since.value >= 0 then return since.value
+    if g.version.value == 0 then 0 else 1
+}
+
+fn clauses(b: model.Book, home: int, c: model.Clauses) -> str {
+    var out = ""
+    if c.allowed.len > 0 { out += " from {commas(c.allowed)}" }
+    if c.next.text != "" { out += " to {c.next.text}" }
+    if c.enters.text != "" { out += " enters {c.enters.text} from {c.enters_from.text}" }
+    if c.moved.text != "" {
+        out += " moves {c.moved.text} from {c.moved_from.text} to {c.moved_to.text}"
+    }
+    if c.pending.text != "" { out += " pending" }
+    if c.pending_in.text != "" { out += " in {full(b, home, c.pending_in.text)}" }
+    if c.applies { out += " applies" }
+    if c.ends.text != "" { out += " ends" }
+    out
+}
+
+fn numbered(kind: str, owner: str, name: model.Word, number: int, since: int, rest: str) -> Line {
+    let key = "{kind} {owner} {number}"
+    Line {
+        text: "{key} {name.text} since {since}{rest}",
+        key: key,
+        owner: owner,
+        kind: kind,
+        since: since,
+        at: copy name,
+    }
+}
+
+fn header(d: model.Decl, owner: str) -> Line {
+    var rest = ""
+    if d.kind == "interface" {
+        rest = " by {d.maker}"
+        if d.root { rest += " root" }
+        if d.texted { rest += " text" }
+        if d.states.len > 0 { rest += " states {commas(d.states)}" }
+    }
+    let key = "{d.kind} {owner}"
+    Line { text: "{key}{rest}", key: key, owner: owner, kind: d.kind, since: 0, at: copy d.name }
+}
+
+/// The lines of one declaration.
+fn of_decl(b: model.Book, home: int, decl: int) -> List[Line] {
+    let g = copy b.groups[home]
+    let d = copy g.decls[decl]
+    let owner = "{g.name.text}.{d.name.text}"
+    var out = [header(d, owner)]
+    for v in d.values {
+        (mut out).push(
+            numbered("value", owner, v.name, v.number.value, first_version(g, v.since), ""),
+        )
+    }
+    for i in 0..d.fields.len {
+        let f = copy d.fields[i]
+        let key = "field {owner} {i}"
+        (mut out).push(Line {
+            text: "{key} {f.name.text} {kind_of(b, home, f.kind)}",
+            key: key,
+            owner: owner,
+            kind: "field",
+            since: 0,
+            at: copy f.name,
+        })
+    }
+    for m in d.messages {
+        var args = ""
+        for a in m.args {
+            let one = "{a.name.text}:{kind_of(b, home, a.kind)}"
+            args = if args == "" then one else "{args},{one}"
+        }
+        let kind = if m.request then "request" else "event"
+        let since = first_version(g, m.clauses.since)
+        (mut out).push(
+            numbered(
+                kind,
+                owner,
+                m.name,
+                m.number.value,
+                since,
+                " ({args}){clauses(b, home, m.clauses)}",
+            ),
+        )
+    }
+    for f in d.faults {
+        let rest = if f.unprompted then " unprompted" else ""
+        (mut out).push(
+            numbered("fault", owner, f.name, f.number.value, first_version(g, f.since), rest),
+        )
+    }
+    out
+}
+
+fn ordered(lines: List[Line]) -> List[Line] {
+    lines.sorted_by(fn(a: Line, b: Line) { a.text < b.text })
+}
+
+/// A group's own first line.
+pub fn group_line(g: model.Group) -> str {
+    "group {g.name.text} {g.version.value} {g.grant}"
+}
+
+/// A group's other lines, in order.
+pub fn lines(b: model.Book, home: int) -> List[Line] {
+    var out = List[Line]()
+    for i in 0..b.groups[home].decls.len {
+        for l in of_decl(b, home, i) { (mut out).push(copy l) }
+    }
+    ordered(out)
+}
+
+/// The types that a declaration's fields and arguments name.
+fn named(d: model.Decl) -> List[str] {
+    var out = List[str]()
+    for f in d.fields {
+        if f.kind.base == "named" { (mut out).push(f.kind.name.text) }
+    }
+    for m in d.messages {
+        for a in m.args {
+            if a.kind.base == "named" { (mut out).push(a.kind.name.text) }
+        }
+    }
+    out
+}
+
+/// The lines of the types a group takes from others, followed through records.
+fn borrowed(b: model.Book, home: int) -> List[Line] {
+    var out = List[Line]()
+    var seen = Map[str, bool]()
+    var work = List[model.Place]()
+    for i in 0..b.groups[home].decls.len {
+        (mut work).push(model.Place { group: home, decl: i })
+    }
+    while work.len > 0 {
+        let p = (mut work).pop() else return out
+        for name in named(b.groups[p.group].decls[p.decl]) {
+            let q = model.find(b, p.group, name)
+            let key = "{q.group}.{q.decl}"
+            if q.group == home || (seen[key] else false) { continue }
+            seen[key] = true
+            for l in of_decl(b, q.group, q.decl) { (mut out).push(copy l) }
+            (mut work).push(q)
+        }
+    }
+    out
+}
+
+fn hex(n: int) -> str {
+    let digits = "0123456789abcdef"
+    digits[n..n + 1]
+}
+
+/// The first eight bytes of the SHA-256 of a group's lines, read as a little-endian number, in hexadecimal.
+pub fn digest(b: model.Book, home: int) -> str {
+    var all = [group_line(b.groups[home])]
+    for l in lines(b, home) { (mut all).push(l.text) }
+    for l in borrowed(b, home) { (mut all).push(l.text) }
+    var bytes = List[byte]()
+    for l in all.sorted_by(fn(x: str, y: str) { x < y }) {
+        for c in l.bytes() { (mut bytes).push(c) }
+        (mut bytes).push(10 as byte)
+    }
+    let sum = sha2.sum256(bytes)
+    var out = ""
+    for i in 0..8 {
+        let n = sum[7 - i] as int
+        out += "{hex(n / 16)}{hex(n % 16)}"
+    }
+    out
+}
