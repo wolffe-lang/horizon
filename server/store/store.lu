@@ -18,6 +18,18 @@ pub struct Store {
     zeros: List[byte],
 }
 
+/// The longest path of a pool that a client can be told, in bytes. The
+/// protocol fixes it.
+pub const PATH: int = 108
+
+// The characters in a pool's name.
+const NAME: int = 32
+
+/// Whether the pools' paths in this directory can be told to a client.
+pub fn is_short(dir: str) -> bool {
+    fs.join(dir, "x").len - 1 + NAME <= PATH
+}
+
 /// Why a directory is not one that only `uid` can have made and filled, or
 /// "". `others` are the mode bits that must not be set.
 pub fn unfit(path: str, uid: int, others: int) -> str {
@@ -52,7 +64,7 @@ pub fn path(s: Store, slot: int) -> str {
     var seed = copy s.secret
     for i in 0..4 { (mut seed).push((slot >> 8 * i) as byte) }
     let name = hex.encode(sha2.sum256(seed))
-    fs.join(s.dir, name[0..32])
+    fs.join(s.dir, name[0..NAME])
 }
 
 fn grow(mut s: Store, slot: int) {

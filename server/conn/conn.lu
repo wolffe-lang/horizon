@@ -64,6 +64,9 @@ pub struct Door {
 
 /// What is wrong with the directories in `dir`, or "".
 pub fn trouble(dir: str) -> str {
+    if !store.is_short(fs.join(dir, "mem")) {
+        return "{dir} is too long: a pool in it would have a path of more than {store.PATH} bytes"
+    }
     let me = env.euid() else -1
     let wrong = store.unfit(dir, me, 0o022)
     if wrong != "" then wrong else store.unfit(fs.join(dir, "mem"), me, 0o022)
@@ -79,6 +82,7 @@ pub fn open(
     step: int,
 ) -> Door ! ListenErrors {
     let mem = fs.join(dir, "mem")
+    if !store.is_short(mem) then return deep
     for d in [copy dir, copy mem] {
         fs.create_dir_mode(d, 0o700) else |e| {
             match e {

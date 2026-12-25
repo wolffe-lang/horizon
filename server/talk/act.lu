@@ -494,10 +494,15 @@ fn tell(mut t: Talk, e: effect.Effect) {
             if listens(t, c) then wire.fault(mut t.lines[c].wire, object, code, sentence(code))
         },
         effect.Effect.PoolReady(c, p, at) => {
-            if listens(t, c) && at < t.paths.len {
-                let _ = wire.send_pool_ready(mut t.lines[
-                    c,
-                ].wire, p, wire.Memory { kind: 0, path: t.paths[at] })
+            if listens(t, c) && pool.find_pool(t.desk.book, c, p) == at {
+                let path = if at < t.paths.len then copy t.paths[at] else ""
+                let sent = path != "" && wire.send_pool_ready(mut t.lines[c].wire, p, wire.Memory { kind: 0, path: path })
+                if !sent {
+                    // The client waits for an answer, so it gets the other.
+                    var o = begin(t)
+                    pool.failed(mut t.desk.book, mut o, at)
+                    carry(mut t, o)
+                }
             }
         },
         effect.Effect.PoolRefused(c, p, reason) => {
