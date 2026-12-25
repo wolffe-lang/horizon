@@ -12,6 +12,7 @@ pub struct Parts {
     client: str,
     golden: str,
     bad: str,
+    sent: str,
 }
 
 /// One generated file: which groups it holds, and for which side.
@@ -623,7 +624,7 @@ fn known(mut t: text.Text, b: model.Book, u: Unit) {
 }
 
 /// Whether a message can be replaced while it waits: every argument has a fixed size, and none is a serial or new.
-fn replaceable(b: model.Book, home: int, m: model.Message) -> bool {
+pub fn replaceable(b: model.Book, home: int, m: model.Message) -> bool {
     var some = false
     if m.clauses.ends.text != "" then return false
     for a in m.args {

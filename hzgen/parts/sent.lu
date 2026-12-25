@@ -1,0 +1,21 @@
+// ---- Comparing what the public functions send with the golden cases.
+/// `after` is what is wrong with the connection afterwards, or nothing.
+fn sent(mut t: Tally, name: str, ok: bool, w: Writer, want: str, after: str) {
+    t.cases += 1
+    let wanted = unhex(want)
+    var wrong = copy after
+    if w.size != wanted.len {
+        wrong = "{w.size} bytes for {wanted.len}"
+    } else {
+        for i in 0..wanted.len {
+            if w.bytes[i] != wanted[i] && wrong == "" {
+                wrong = "byte {i} is {w.bytes[i]}, not {wanted[i]}"
+            }
+        }
+    }
+    if !ok { wrong = "it was refused" }
+    if wrong != "" {
+        t.bad += 1
+        print("{name}: sent otherwise: {wrong}")
+    }
+}

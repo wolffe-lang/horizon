@@ -539,6 +539,26 @@ def _():
     return f"{cases} cases, written and read"
 
 
+@row("wire.sent")
+def _():
+    """Every function that sends puts its own arguments on the wire, whatever they are called."""
+    done = 0
+    with Wired() as tree:
+        for side, name in (("server", "server"), ("client", "app")):
+            public = set(re.findall(r"^pub fn (\w+)\(mut (?:s: Server, object: int|c: Client, \w+_: \w+Id)\b", get(ROOT, f"gen/{side}/{name}.lu"), flags=re.M))
+            public -= {"move_to", "fault"}
+            tried = {}
+            for m in re.finditer(r"^    ok = (\w+)\(mut [sc], ", get(ROOT, f"gen/{side}/{name}_sent_test.lu"), flags=re.M):
+                tried[m[1]] = tried.get(m[1], 0) + 1
+            need(public and public == set(tried), f"{name}: functions not tried, or unknown: {sorted(public ^ set(tried))}")
+            need(min(tried.values()) >= 3, f"{name}: a function is tried with fewer than three sets of values")
+            said = run("wolf", tree, f"{name}/{name}_sent_test.lu")
+            m = re.fullmatch(r"(\d+) cases\n", said)
+            need(m and int(m[1]) == sum(tried.values()), f"{name}: {said[:3000]}")
+            done += int(m[1])
+    return f"{done} cases"
+
+
 @row("wire.split")
 def _():
     with Wired() as tree:
