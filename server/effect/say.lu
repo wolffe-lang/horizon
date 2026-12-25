@@ -13,11 +13,18 @@ pub fn say(e: Effect) -> str {
         Effect.Motion(c, t, x, y) => "motion {c} t={t} {x},{y}",
         Effect.Button(c, n, t, b, down, m) => "button {c} #{n} t={t} {b} down={down} mods={m}",
         Effect.Wheel(c, t, y, notches) => "wheel {c} t={t} {y} notches={notches}",
-        Effect.Configure(c, s, n, w, h, state) => "configure {c}/{s} #{n} {w}x{h} state={state}",
+        Effect.Configure(c, s, n, w, h, num, den, state) =>
+            "configure {c}/{s} #{n} {w}x{h} at {num}/{den} state={state}",
         Effect.Frame(c, s, t, i) => "frame {c}/{s} t={t} every={i}",
         Effect.Release(c, b) => "release {c}/{b}",
         Effect.CloseWanted(c, w) => "close-wanted {c}/{w}",
         Effect.Fault(c, o, code) => "fault {c}/{o} {code}",
+        Effect.PoolReady(c, p, i) => "pool-ready {c}/{p} {i}",
+        Effect.PoolRefused(c, p, r) => "pool-refused {c}/{p} {r}",
+        Effect.PoolOpened(i) => "pool-opened {i}",
+        Effect.PoolGone(i) => "pool-gone {i}",
+        Effect.Keyboards(any) => "keyboards {any}",
+        Effect.Pointers(any) => "pointers {any}",
         Effect.StartProgram => "start-program",
     }
 }
