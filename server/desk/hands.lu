@@ -1,5 +1,9 @@
 use effect
 use input
+use keymap
+use keys
+use layout.floating
+use surface
 use zone
 
 /// What the desktop's own chords do.
@@ -27,25 +31,266 @@ pub const NOTCH: int = 48
 /// One thing an input device did. Answers the number of a keyboard that
 /// must be asked which keys are down, or -1.
 pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int {
-    d = copy d
-    effect.push(mut o, effect.Effect.StartProgram)
-    -7
+    match what {
+        input.Input.KeyChanged(time, device, key, down) => {
+            let action = keys.change(mut d.keys, mut o, now, time, device, key, down)
+            act(mut d, mut o, action)
+        },
+        input.Input.KeysLost(device) => { return device },
+        input.Input.KeyboardCame(device) => {
+            if d.keyboards.len == 0 then effect.push(mut o, effect.Effect.Keyboards(true))
+            join(mut d.keyboards, device)
+        },
+        input.Input.KeyboardLeft(time, device) => {
+            keys.settle(mut d.keys, mut o, time, device, [])
+            part(mut d.keyboards, device)
+            if d.keyboards.len == 0 then effect.push(mut o, effect.Effect.Keyboards(false))
+        },
+        input.Input.PointerCame(device) => {
+            if d.pointers.len == 0 then effect.push(mut o, effect.Effect.Pointers(true))
+            join(mut d.pointers, device)
+        },
+        input.Input.PointerLeft(_time, device) => {
+            part(mut d.pointers, device)
+            if d.pointers.len == 0 {
+                leave(mut d, mut o)
+                effect.push(mut o, effect.Effect.Pointers(false))
+            }
+        },
+        input.Input.Moved(time, _device, dx, dy) => {
+            point(mut d, mut o, time, d.x + dx, d.y + dy)
+        },
+        input.Input.Placed(time, _device, x, y) => {
+            point(mut d, mut o, time, x * d.screen.w / 32768, y * d.screen.h / 32768)
+        },
+        input.Input.ButtonChanged(time, device, button, down) => {
+            click(mut d, mut o, time, device, button, down)
+        },
+        input.Input.Wheeled(time, _device, notches) => {
+            let to = if d.grabbed >= 0 then d.grabbed else d.over
+            if to >= 0 && d.layout.dragged == 0 {
+                effect.push(
+                    mut o,
+                    effect.Effect.Wheel(
+                        d.faces[to].s.client,
+                        time,
+                        0 - notches * NOTCH * 256,
+                        0 - notches,
+                    ),
+                )
+            }
+        },
+    }
+    -1
 }
 
 /// Which keys one keyboard says are down.
 pub fn keys_down(mut d: Desk, mut o: effect.Out, time: int, device: int, held: List[int]) {
-    d = copy d
-    effect.push(mut o, effect.Effect.StartProgram)
+    keys.settle(mut d.keys, mut o, time, device, held)
+}
+
+fn join(mut devices: List[int], device: int) {
+    (mut devices).push(device)
+}
+
+fn part(mut devices: List[int], device: int) {
+    var kept = List[int]()
+    for x in devices {
+        if x != device then (mut kept).push(x)
+    }
+    (mut devices).reset()
+    for x in kept { (mut devices).push(x) }
+}
+
+fn act(mut d: Desk, mut o: effect.Out, action: int) {
+    if action == START then effect.push(mut o, effect.Effect.StartProgram)
+    if action == CLOSE && d.focused >= 0 {
+        effect.push(
+            mut o,
+            effect.Effect.CloseWanted(d.faces[d.focused].s.client, d.faces[d.focused].window),
+        )
+    }
+    let window = d.layout.dragged
+    if action == CANCEL && window > 0 {
+        harm_window(mut d, window - 1)
+        floating.step(mut d.layout, floating.Event.DragCancelled)
+        stop_drag(mut d)
+        harm_window(mut d, window - 1)
+    }
+}
+
+// The window at a place on the screen, border included, or -1.
+fn window_at(d: Desk, x: int, y: int) -> int {
+    var i: int = d.layout.spots.len
+    while i > 0 {
+        i -= 1
+        let at = d.layout.spots[i].window - 1
+        if is_visible(d, at) && zone.has(d.layout.spots[i].frame, x, y) then return at
+    }
+    -1
+}
+
+// The surface that wants the pointer there, or -1.
+fn surface_at(d: Desk, x: int, y: int) -> int {
+    let at = window_at(d, x, y)
+    if at < 0 then return -1
+    let c = content_of(d, at)
+    let now = copy d.faces[at].s.now
+    let inside = x >= c.x && y >= c.y && x < c.x + now.w && y < c.y + now.h
+    if inside && surface.feels(d.faces[at].s, x - c.x, y - c.y) then at else -1
+}
+
+fn leave(mut d: Desk, mut o: effect.Out) {
+    if d.over >= 0 then effect.push(mut o, effect.Effect.PointerLeave(d.faces[d.over].s.client, d.faces[d.over].s.object))
+    d.over = -1
+    set_shape(mut d, if d.layout.dragged > 0 then MOVE else ARROW)
+}
+
+fn set_shape(mut d: Desk, shape: int) {
+    if d.shape != shape then harm_cursor(mut d)
+    d.shape = shape
+}
+
+// Bring `over` up to date. While a button is down or a window is dragged,
+// the pointer belongs where it is. Answers whether it entered a surface.
+fn find_pointer(mut d: Desk, mut o: effect.Out) -> bool {
+    if d.pointers.len == 0 || d.layout.dragged > 0 || d.pressed.len > 0 then return false
+    let to = surface_at(d, d.x, d.y)
+    if to == d.over then return false
+    leave(mut d, mut o)
+    if to < 0 then return false
+    d.over = to
+    d.entered = effect.next(mut o)
+    let c = content_of(d, to)
+    effect.push(
+        mut o,
+        effect.Effect.PointerEnter(
+            d.faces[to].s.client,
+            d.faces[to].s.object,
+            d.entered,
+            (d.x - c.x) * 256,
+            (d.y - c.y) * 256,
+        ),
+    )
+    true
+}
+
+fn point(mut d: Desk, mut o: effect.Out, time: int, x: int, y: int) {
+    harm_cursor(mut d)
+    d.x = clamp(x, d.screen.w)
+    d.y = clamp(y, d.screen.h)
+    harm_cursor(mut d)
+    if d.layout.dragged > 0 {
+        harm_dragged(mut d)
+        floating.step(mut d.layout, floating.Event.DragMoved(d.x, d.y))
+        harm_dragged(mut d)
+        return
+    }
+    if find_pointer(mut d, mut o) then return
+    let to = if d.grabbed >= 0 then d.grabbed else d.over
+    if to < 0 || d.pressed.len > 0 && d.grabbed < 0 then return
+    let c = content_of(d, to)
+    effect.push(
+        mut o,
+        effect.Effect.Motion(d.faces[to].s.client, time, (d.x - c.x) * 256, (d.y - c.y) * 256),
+    )
+}
+
+fn is_pressed(d: Desk, button: int) -> bool {
+    for p in d.pressed {
+        if p.button == button then return true
+    }
+    false
+}
+
+fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, down: bool) {
+    let already = is_pressed(d, button)
+    if down {
+        let _entered = find_pointer(mut d, mut o)
+        let first = d.pressed.len == 0
+        (mut d.pressed).push(Pressed { device: device, button: button })
+        if already || d.layout.dragged > 0 then return
+        if first {
+            let at = window_at(d, d.x, d.y)
+            if at >= 0 {
+                let mods = keys.modifiers(d.keys) & !(keymap.CAPS | keymap.NUM)
+                harm_window(mut d, at)
+                focus(mut d, mut o, at)
+                if button == LEFT && mods == keymap.SUPER {
+                    floating.step(mut d.layout, floating.Event.DragBegan(at + 1, d.x, d.y))
+                    leave(mut d, mut o)
+                    keys.also(mut d.keys, keymap.NAMED + ESCAPE, CANCEL)
+                    harm_window(mut d, at)
+                    return
+                }
+                floating.step(mut d.layout, floating.Event.Raised(at + 1))
+                harm_window(mut d, at)
+            }
+            d.grabbed = d.over
+        }
+    } else {
+        for i in 0..d.pressed.len {
+            if d.pressed[i].device == device && d.pressed[i].button == button {
+                d.pressed[i] = copy d.pressed[d.pressed.len - 1]
+                let _gone = (mut d.pressed).pop() else Pressed { device: 0, button: 0 }
+                break
+            }
+        }
+        if !already || is_pressed(d, button) then return
+        if d.layout.dragged > 0 {
+            if button == LEFT then stop_drag(mut d)
+            return
+        }
+    }
+    if d.grabbed >= 0 {
+        let serial = effect.next(mut o)
+        effect.push(
+            mut o,
+            effect.Effect.Button(
+                d.faces[d.grabbed].s.client,
+                serial,
+                time,
+                button,
+                down,
+                keys.modifiers(d.keys),
+            ),
+        )
+    }
+    if d.pressed.len == 0 { d.grabbed = -1 }
+}
+
+// The drag is over; the window stays where the layout has it.
+fn stop_drag(mut d: Desk) {
+    floating.step(mut d.layout, floating.Event.DragEnded)
+    keys.also(mut d.keys, -1, 0)
+    set_shape(mut d, ARROW)
+}
+
+// A window is going: the pointer cannot stay in it.
+fn lose_pointer(mut d: Desk, mut o: effect.Out, at: int) {
+    if d.grabbed == at { d.grabbed = -1 }
+    if d.over == at then leave(mut d, mut o)
 }
 
 /// A client asks for a cursor. It counts only from the client the pointer
 /// is in, with the serial of the latest `enter`.
 pub fn cursor(mut d: Desk, client: int, serial: int, shape: int) {
-    d = copy d
+    if d.over >= 0 && d.faces[d.over].s.client == client && serial == d.entered then set_shape(mut d, shape)
 }
+
+/// The size of every cursor picture.
+pub const CURSOR: int = 32
 
 /// Where the cursor's picture stands. Its point is in the middle, so that
 /// one square holds every shape.
 pub fn cursor_at(d: Desk) -> zone.Rect {
-    zone.rect(0, 0, 0, 0)
+    zone.rect(d.x - CURSOR / 2, d.y - CURSOR / 2, CURSOR, CURSOR)
+}
+
+fn harm_cursor(mut d: Desk) {
+    harm(mut d, cursor_at(d))
+}
+
+fn harm_dragged(mut d: Desk) {
+    if d.layout.dragged > 0 then harm_window(mut d, d.layout.dragged - 1)
 }

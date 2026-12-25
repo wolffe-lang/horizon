@@ -1,28 +1,58 @@
 use effect
+use layout.floating
+use pace
+use surface
 use zone
 
 /// Where the window stands, border included; empty when it has no place.
 pub fn frame_of(d: Desk, at: int) -> zone.Rect {
-    zone.rect(0, 0, 0, 0)
+    let spot = floating.find(d.layout, at + 1)
+    if spot < 0 then zone.rect(0, 0, 0, 0) else copy d.layout.spots[spot].frame
 }
 
 /// Where the window's content stands.
 pub fn content_of(d: Desk, at: int) -> zone.Rect {
-    zone.rect(0, 0, 0, 0)
+    let f = frame_of(d, at)
+    zone.rect(f.x + BORDER, f.y + BORDER, f.w - 2 * BORDER, f.h - 2 * BORDER)
+}
+
+fn harm(mut d: Desk, r: zone.Rect) {
+    zone.add(mut d.damage, zone.overlap(r, d.screen))
+    if d.damage.rects.len > 32 then zone.simplify(mut d.damage, 32)
+}
+
+// All of a window must be drawn again, if it can be seen.
+fn harm_window(mut d: Desk, at: int) {
+    if is_visible(d, at) then harm(mut d, frame_of(d, at))
 }
 
 /// The end of a turn: whatever changed, the pointer is in the right window,
 /// and a frame is asked for if there is something to draw or to answer.
 pub fn settle(mut d: Desk, mut o: effect.Out) {
-    d = copy d
-    effect.push(mut o, effect.Effect.StartProgram)
+    find_pointer(mut d, mut o)
+    var due = !zone.is_clear(d.damage)
+    for i in 0..d.faces.len {
+        if is_visible(d, i) && (d.faces[i].s.wants || surface.is_stale(d.faces[i].s)) { due = true }
+    }
+    if due then pace.ask(mut d.pace)
 }
 
 /// A frame starts now. Every visible window's new pixels have been read:
 /// what they change is added to the damage, buffers no longer needed go,
 /// and those who asked are told when to draw again. Answers what to draw.
 pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> zone.Zone {
-    d = copy d
-    effect.push(mut o, effect.Effect.StartProgram)
-    zone.empty()
+    let next = pace.begin(mut d.pace, now)
+    var gone = List[int]()
+    for i in 0..d.faces.len {
+        if !is_visible(d, i) { continue }
+        let c = content_of(d, i)
+        let changed = copy d.faces[i].s.damage
+        for r in changed.rects { harm(mut d, zone.moved(r, c.x, c.y)) }
+        surface.taken(mut d.faces[i].s, mut gone)
+        surface.frame(mut d.faces[i].s, mut o, next, d.pace.interval)
+    }
+    let_go(mut d, mut o, gone)
+    let drawn = copy d.damage
+    zone.clear(mut d.damage)
+    drawn
 }

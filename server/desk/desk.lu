@@ -123,85 +123,241 @@ pub fn find_window(d: Desk, client: int, window: int) -> int {
     -1
 }
 
+fn no_limits() -> List[int] {
+    [0, 0, 0, 0]
+}
+
 /// A client makes a surface.
 pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
-    d = copy d
-    -7
+    let face = Face {
+        used: true,
+        s: surface.surface(client, object),
+        window: 0,
+        opened: false,
+        hidden: false,
+        limits: no_limits(),
+        next_limits: no_limits(),
+        has_limits: false,
+        rgb: 0,
+    }
+    for i in 0..d.faces.len {
+        if !d.faces[i].used {
+            d.faces[i] = copy face
+            return i
+        }
+    }
+    (mut d.faces).push(face)
+    d.faces.len - 1
 }
 
 /// The surface becomes a window.
 pub fn make_window(mut d: Desk, at: int, window: int) {
-    d = copy d
+    d.faces[at].window = window
 }
 
 /// The least and greatest content size. Before the window is open it counts
 /// at once, afterwards with the next commit.
 pub fn limit(mut d: Desk, at: int, low_w: int, low_h: int, high_w: int, high_h: int) -> int {
-    d = copy d
-    -7
+    if high_w > 0 && low_w > high_w || high_h > 0 && low_h > high_h then return BAD_LIMITS
+    let given = [low_w, low_h, high_w, high_h]
+    for i in 0..4 {
+        if d.faces[at].opened {
+            d.faces[at].next_limits[i] = given[i]
+        } else {
+            d.faces[at].limits[i] = given[i]
+        }
+    }
+    d.faces[at].has_limits = d.faces[at].opened
+    0
 }
 
 /// The colour of a window where its content does not reach.
 pub fn background(mut d: Desk, at: int, rgb: int) {
-    d = copy d
+    d.faces[at].rgb = rgb
+    harm_window(mut d, at)
 }
 
 /// The window's properties are set: give it a place and a size.
 pub fn open_window(mut d: Desk, mut o: effect.Out, at: int) {
-    d = copy d
-    effect.push(mut o, effect.Effect.StartProgram)
+    d.faces[at].opened = true
+    let m = 2 * BORDER
+    let l = copy d.faces[at].limits
+    let high_w = if l[2] > 0 then l[2] + m else 0
+    let high_h = if l[3] > 0 then l[3] + m else 0
+    floating.step(mut d.layout, floating.Event.Opened(at + 1, l[0] + m, l[1] + m, high_w, high_h))
+    ask_size(mut d, mut o, at)
+}
+
+// Ask the client for the size and state its window has in the layout.
+fn ask_size(mut d: Desk, mut o: effect.Out, at: int) {
+    let spot = floating.find(d.layout, at + 1)
+    if spot < 0 then return
+    let frame = copy d.layout.spots[spot].frame
+    let active = if d.focused == at then ACTIVATED else 0
+    let wanted = surface.Wanted {
+        w: frame.w - 2 * BORDER,
+        h: frame.h - 2 * BORDER,
+        scale_num: d.scale_num,
+        scale_den: d.scale_den,
+        state: FLOATING | active,
+    }
+    surface.configure(mut d.faces[at].s, mut o, wanted)
 }
 
 /// A client's buffer, named by its slot in the book, is the next content.
 pub fn attach(mut d: Desk, mut o: effect.Out, at: int, buffer: int) {
-    d = copy d
-    effect.push(mut o, effect.Effect.StartProgram)
+    pool.hold(mut d.book, buffer)
+    let b = copy d.book.buffers[buffer]
+    var gone = List[int]()
+    surface.attach(mut d.faces[at].s, surface.Picture { slot: buffer, w: b.w, h: b.h }, mut gone)
+    let_go(mut d, mut o, gone)
+}
+
+fn let_go(mut d: Desk, mut o: effect.Out, gone: List[int]) {
+    for slot in gone { pool.let_go(mut d.book, mut o, slot) }
 }
 
 /// Everything the client collected takes effect together.
 pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
-    d = copy d
-    effect.push(mut o, effect.Effect.StartProgram)
-    -7
+    let first = !surface.is_shown(d.faces[at].s)
+    let old = copy d.faces[at].s.now
+    let next = if d.faces[at].s.next.slot >= 0 then copy d.faces[at].s.next else copy old
+    // The server keeps a copy of what each surface shows. One buffer may be
+    // on many surfaces, so the copies are counted and not the buffers.
+    var bytes: int = next.w * next.h * 4
+    for i in 0..d.faces.len {
+        let f = copy d.faces[i].s.now
+        if i != at && d.faces[i].used && d.faces[i].s.client == d.faces[at].s.client {
+            bytes += f.w * f.h * 4
+        }
+    }
+    if bytes > pool.IMAGE_BYTES then return OVER_LIMIT
+    var gone = List[int]()
+    let fault = surface.commit(mut d.faces[at].s, mut o, mut gone)
+    let_go(mut d, mut o, gone)
+    if fault != 0 then return fault
+    if d.faces[at].has_limits {
+        for i in 0..4 { d.faces[at].limits[i] = d.faces[at].next_limits[i] }
+        d.faces[at].has_limits = false
+    }
+    if first || next.w != old.w || next.h != old.h {
+        if !first then harm_window(mut d, at)
+        floating.step(
+            mut d.layout,
+            floating.Event.Sized(at + 1, next.w + 2 * BORDER, next.h + 2 * BORDER),
+        )
+        harm_window(mut d, at)
+        if first then focus(mut d, mut o, at)
+    }
+    0
 }
 
 /// The window goes from the screen at once; its surface can only be ended.
 pub fn end_window(mut d: Desk, mut o: effect.Out, at: int) {
-    d = copy d
-    effect.push(mut o, effect.Effect.StartProgram)
+    withdraw(mut d, mut o, at)
+    var gone = List[int]()
+    surface.finish(mut d.faces[at].s, mut gone)
+    let_go(mut d, mut o, gone)
+    d.faces[at].window = 0
+    d.faces[at].opened = false
 }
 
 /// The surface is gone.
 pub fn end_surface(mut d: Desk, at: int) {
-    d = copy d
+    d.faces[at].used = false
+}
+
+// Take a window from the layout, and the user's hands from it.
+fn withdraw(mut d: Desk, mut o: effect.Out, at: int) {
+    harm_window(mut d, at)
+    if d.layout.dragged == at + 1 then stop_drag(mut d)
+    floating.step(mut d.layout, floating.Event.Closed(at + 1))
+    lose_pointer(mut d, mut o, at)
+    if d.focused == at then focus(mut d, mut o, front(d, at))
 }
 
 /// A client is gone: everything of its goes in one step, and nothing more
 /// is said to it.
 pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
-    d = copy d
-    effect.push(mut o, effect.Effect.StartProgram)
+    var quiet = effect.out()
+    for i in 0..d.faces.len {
+        if !d.faces[i].used || d.faces[i].s.client != client { continue }
+        harm_window(mut d, i)
+        if d.layout.dragged == i + 1 then stop_drag(mut d)
+        floating.step(mut d.layout, floating.Event.Closed(i + 1))
+        lose_pointer(mut d, mut quiet, i)
+        d.faces[i].used = false
+    }
+    pool.client_gone(mut d.book, mut o, client)
+    if d.focused >= 0 && !d.faces[d.focused].used {
+        d.focused = -1
+        keys.focus(mut d.keys, mut quiet, -1, 0)
+        focus(mut d, mut o, front(d, -1))
+    }
 }
 
 /// Whether the window can be seen: it was shown, and is not hidden.
 pub fn is_visible(d: Desk, at: int) -> bool {
-    false
+    d.faces[at].used && d.faces[at].opened && !d.faces[at].hidden && surface.is_shown(d.faces[at].s)
+}
+
+// The window nearest the front that can be seen, `but` left out; or -1.
+fn front(d: Desk, but: int) -> int {
+    var i: int = d.layout.spots.len
+    while i > 0 {
+        i -= 1
+        let at = d.layout.spots[i].window - 1
+        if at != but && is_visible(d, at) then return at
+    }
+    -1
 }
 
 /// Hide a window or show it again. No client can ask for this.
 pub fn hide(mut d: Desk, mut o: effect.Out, at: int, hidden: bool) {
-    d = copy d
-    effect.push(mut o, effect.Effect.StartProgram)
+    harm_window(mut d, at)
+    d.faces[at].hidden = hidden
+    harm_window(mut d, at)
+    if hidden {
+        lose_pointer(mut d, mut o, at)
+        if d.focused == at then focus(mut d, mut o, front(d, at))
+    } else if d.focused < 0 {
+        focus(mut d, mut o, front(d, -1))
+    }
 }
 
 /// Give the keyboard to a window, or to nobody with -1.
 pub fn focus(mut d: Desk, mut o: effect.Out, at: int) {
-    d = copy d
-    effect.push(mut o, effect.Effect.StartProgram)
+    if at == d.focused then return
+    let before = d.focused
+    d.focused = at
+    if at >= 0 {
+        keys.focus(mut d.keys, mut o, d.faces[at].s.client, d.faces[at].s.object)
+    } else {
+        keys.focus(mut d.keys, mut o, -1, 0)
+    }
+    for i in [before, at] {
+        if i >= 0 && d.faces[i].opened {
+            harm_window(mut d, i)
+            ask_size(mut d, mut o, i)
+        }
+    }
 }
 
 /// The screen has another size or scale.
 pub fn set_screen(mut d: Desk, mut o: effect.Out, w: int, h: int, scale_num: int, scale_den: int) {
-    d = copy d
-    effect.push(mut o, effect.Effect.StartProgram)
+    d.screen = zone.rect(0, 0, w, h)
+    d.scale_num = scale_num
+    d.scale_den = scale_den
+    floating.step(mut d.layout, floating.Event.AreaChanged(zone.rect(0, 0, w, h)))
+    zone.clear(mut d.damage)
+    zone.add(mut d.damage, zone.rect(0, 0, w, h))
+    d.x = clamp(d.x, w)
+    d.y = clamp(d.y, h)
+    for i in 0..d.faces.len {
+        if d.faces[i].used && d.faces[i].opened then ask_size(mut d, mut o, i)
+    }
+}
+
+fn clamp(at: int, size: int) -> int {
+    if at < 0 then 0 else if at >= size then size - 1 else at
 }
