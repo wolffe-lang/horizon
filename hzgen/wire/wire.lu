@@ -1,0 +1,866 @@
+//! The wolf code that reads and writes messages: one file for the server, one for each bundle of a client.
+//! What does not depend on the description stands in hzgen/parts/ and is copied in.
+
+use canon
+use model
+use text
+
+/// The hand-written parts, as their files hold them.
+pub struct Parts {
+    common: str,
+    server: str,
+    client: str,
+    golden: str,
+}
+
+/// One generated file: which groups it holds, and for which side.
+pub struct Unit {
+    server: bool,
+    groups: List[int],
+}
+
+const WHOLE_LOW: str = "-9223372036854775807"
+
+const WHOLE_HIGH: str = "9223372036854775807"
+
+/// The name without its group.
+pub fn short(name: str) -> str {
+    let dot = name.find(".") else return name
+    name[dot + 1..name.len]
+}
+
+/// The client's type for an object of this interface.
+pub fn handle_name(interface: str) -> str {
+    "{text.camel(short(interface))}Id"
+}
+
+/// The field for an argument in a message's struct, whose own first field is `object`.
+pub fn member(name: str) -> str {
+    if name == "object" then "object_" else text.safe(name)
+}
+
+/// The call that reads a message. One without arguments needs no bytes.
+pub fn read_call(n: str, m: model.Message, bytes: str, at: str, object: str) -> str {
+    if m.args.len == 0 then "read_{n}({object})" else "read_{n}({bytes}, mut {at}, {object})"
+}
+
+/// Whether this side writes the message, or reads it.
+pub fn writes(u: Unit, m: model.Message) -> bool {
+    m.request != u.server
+}
+
+/// `surface.commit` as `surface_commit`.
+pub fn joined(d: model.Decl, m: model.Message) -> str {
+    "{d.name.text}_{m.name.text}"
+}
+
+fn is_whole(base: str) -> bool {
+    base == "u32" || base == "i32" || base == "u64" || base == "i64"
+}
+
+/// What a named type is: "enum", "flags" or "record".
+pub fn named_kind(b: model.Book, home: int, t: model.Type) -> str {
+    let p = model.find(b, home, t.name.text)
+    if p.group < 0 then "" else b.groups[p.group].decls[p.decl].kind
+}
+
+/// The type of one element, without the lists around it.
+fn element(b: model.Book, home: int, u: Unit, t: model.Type) -> str {
+    match t.base {
+        "bool" => "bool",
+        "string" => "str",
+        "bytes" => "List[byte]",
+        "memory" => "Memory",
+        "u64" | "i64" => if t.base == "u64" && !t.ranged then "u64" else "int",
+        "new" | "ref" => if u.server || t.name.text == "root" {
+            "int"
+        } else {
+            handle_name(t.name.text)
+        },
+        "named" => if named_kind(b, home, t) == "record" {
+            text.camel(short(t.name.text))
+        } else {
+            "int"
+        },
+        _ => "int",
+    }
+}
+
+/// The wolf type of an argument or field.
+pub fn type_of(b: model.Book, home: int, u: Unit, t: model.Type) -> str {
+    var out = element(b, home, u, t)
+    for _ in t.lists { out = "List[{out}]" }
+    out
+}
+
+fn low(t: model.Type) -> str {
+    if t.ranged then return "{t.low.value}"
+    match t.base {
+        "u32" => "0",
+        "i32" => "-2147483648",
+        _ => WHOLE_LOW,
+    }
+}
+
+fn high(t: model.Type) -> str {
+    if t.ranged then return "{t.high.value}"
+    match t.base {
+        "u32" => "4294967295",
+        "i32" => "2147483647",
+        _ => WHOLE_HIGH,
+    }
+}
+
+/// A name for the functions of a list type, which says all of it.
+fn list_name(b: model.Book, home: int, t: model.Type) -> str {
+    let full = canon.kind_of(b, home, t)
+    var out = text.new()
+    for c in full.bytes() {
+        let n = c as int
+        let plain = n >= 48 && n <= 57 || n >= 97 && n <= 122
+        text.add(mut out, if plain then full_byte(n) else "_")
+    }
+    str_from_utf8(out.bytes) else ""
+}
+
+fn full_byte(n: int) -> str {
+    str_from_utf8([n as byte]) else ""
+}
+
+fn inner(t: model.Type) -> model.Type {
+    var out = copy t
+    out.lists = t.lists[1..t.lists.len]
+    out
+}
+
+/// The expression that reads a value of this type.
+fn reading(b: model.Book, home: int, u: Unit, t: model.Type) -> str {
+    if t.lists.len > 0 then return "pull_{list_name(b, home, t)}(b, mut c)"
+    let n = short(t.name.text)
+    match t.base {
+        "u32" | "i32" => "pull_{t.base}(b, mut c, {low(t)}, {high(t)})",
+        "u64" => if t.ranged {
+            "pull_wide(b, mut c, false, {low(t)}, {high(t)})"
+        } else {
+            "pull_u64(b, mut c)"
+        },
+        "i64" => "pull_wide(b, mut c, true, {low(t)}, {high(t)})",
+        "bool" => "pull_u32(b, mut c, 0, 1) == 1",
+        "fixed" => "pull_i32(b, mut c, -2147483648, 2147483647)",
+        "memory" => "pull_memory(b, mut c)",
+        "string" => "pull_string(b, mut c, {t.most})",
+        "bytes" => "pull_run(b, mut c, {t.most})",
+        "new" => {
+            let which = if n == "root" then "0" else n.upper()
+            let id = "pull_new(b, mut c, {which})"
+            if u.server || n == "root" then id else "{handle_name(n)} {{ id: {id} }}"
+        },
+        "ref" => {
+            let id = "pull_ref(b, mut c, {n.upper()}, {t.optional})"
+            if u.server then id else "{handle_name(n)} {{ id: {id} }}"
+        },
+        _ => "pull_{named_kind(b, home, t)}_{n}(b, mut c)",
+    }
+}
+
+/// The statement that writes `from`, a value of this type.
+fn writing(b: model.Book, home: int, u: Unit, t: model.Type, from: str) -> str {
+    if t.lists.len > 0 then return "put_{list_name(b, home, t)}(mut w, {from})"
+    let n = short(t.name.text)
+    let id = if u.server || n == "root" then from else "{from}.id"
+    match t.base {
+        "u32" | "i32" => "put_{t.base}(mut w, {from}, {low(t)}, {high(t)})",
+        "u64" => if t.ranged {
+            "put_wide(mut w, {from}, {low(t)}, {high(t)})"
+        } else {
+            "put_u64(mut w, {from})"
+        },
+        "i64" => "put_wide(mut w, {from}, {low(t)}, {high(t)})",
+        "bool" => "put_raw(mut w, if {from} then 1 else 0)",
+        "fixed" => "put_i32(mut w, {from}, -2147483648, 2147483647)",
+        "memory" => "put_memory(mut w, {from})",
+        "string" => "put_string(mut w, {from}, {t.most})",
+        "bytes" => "put_run(mut w, {from}, {t.most})",
+        "new" => "put_id(mut w, {id}, false)",
+        "ref" => "put_id(mut w, {id}, {t.optional})",
+        _ => "put_{named_kind(b, home, t)}_{n}(mut w, {from})",
+    }
+}
+
+/// The enums, flags and records that a unit needs, its own and those of other groups.
+pub fn types(b: model.Book, u: Unit) -> List[model.Place] {
+    var out = List[model.Place]()
+    var seen = Map[str, bool]()
+    var work = List[model.Place]()
+    for g in u.groups {
+        for i in 0..b.groups[g].decls.len {
+            (mut work).push(model.Place { group: g, decl: i })
+            seen["{g}.{i}"] = true
+        }
+    }
+    var at = 0
+    while at < work.len {
+        let p = copy work[at]
+        at += 1
+        for t in kinds(b.groups[p.group].decls[p.decl]) {
+            if t.base != "named" { continue }
+            let q = model.find(b, p.group, t.name.text)
+            let key = "{q.group}.{q.decl}"
+            if seen[key] else false { continue }
+            seen[key] = true
+            (mut work).push(q)
+        }
+        if b.groups[p.group].decls[p.decl].kind != "interface" { (mut out).push(p) }
+    }
+    out
+}
+
+/// The interfaces of a unit, in the order of its groups. A unit's number for one is its place here, from 1.
+pub fn interfaces(b: model.Book, u: Unit) -> List[model.Place] {
+    var out = List[model.Place]()
+    for g in u.groups {
+        for i in 0..b.groups[g].decls.len {
+            if b.groups[g].decls[i].kind == "interface" {
+                (mut out).push(model.Place { group: g, decl: i })
+            }
+        }
+    }
+    out
+}
+
+/// Every type written in a declaration.
+fn kinds(d: model.Decl) -> List[model.Type] {
+    var out = List[model.Type]()
+    for f in d.fields { (mut out).push(copy f.kind) }
+    for m in d.messages {
+        for a in m.args { (mut out).push(copy a.kind) }
+    }
+    out
+}
+
+fn constants(mut t: text.Text, b: model.Book, u: Unit) {
+    let all = interfaces(b, u)
+    var kind = 0
+    for i in 0..all.len {
+        let d = copy b.groups[all[i].group].decls[all[i].decl]
+        let upper = d.name.text.upper()
+        text.line(mut t, "/// The interface {d.name.text}: {d.doc.text}")
+        text.line(mut t, "pub const {upper}: int = {i + 1}")
+        text.line(mut t, "")
+        for m in d.messages {
+            kind += 1
+            let what = if m.request then "request" else "event"
+            text.line(mut t, "/// The {what} {d.name.text}.{m.name.text}.")
+            text.line(mut t, "pub const {joined(d, m).upper()}: int = {kind}")
+            text.line(mut t, "")
+        }
+        for s in 0..d.states.len {
+            text.line(mut t, "/// A state of {d.name.text}.")
+            text.line(mut t, "pub const {upper}_STATE_{d.states[s].text.upper()}: int = {s}")
+            text.line(mut t, "")
+        }
+        for f in d.faults {
+            text.line(mut t, "/// {f.doc.text}")
+            text.line(
+                mut t,
+                "pub const {upper}_FAULT_{f.name.text.upper()}: int = {f.number.value}",
+            )
+            text.line(mut t, "")
+        }
+    }
+    for p in types(b, u) {
+        let d = copy b.groups[p.group].decls[p.decl]
+        for v in d.values {
+            var n = v.number.value
+            if d.kind == "flags" {
+                n = 1
+                for _ in 0..v.number.value { n *= 2 }
+            }
+            text.line(mut t, "/// {v.doc.text}")
+            text.line(mut t, "pub const {d.name.text.upper()}_{v.name.text.upper()}: int = {n}")
+            text.line(mut t, "")
+        }
+    }
+}
+
+fn structures(mut t: text.Text, b: model.Book, u: Unit) {
+    for p in types(b, u) {
+        let d = copy b.groups[p.group].decls[p.decl]
+        if d.kind != "record" { continue }
+        text.line(mut t, "/// {d.doc.text}")
+        text.line(mut t, "pub struct {text.camel(d.name.text)} {{")
+        for f in d.fields {
+            text.line(mut t, "    {text.safe(f.name.text)}: {type_of(b, p.group, u, f.kind)},")
+        }
+        text.line(mut t, "}}")
+        text.line(mut t, "")
+    }
+    for p in interfaces(b, u) {
+        let d = copy b.groups[p.group].decls[p.decl]
+        if !u.server {
+            text.line(mut t, "/// {d.doc.text} An id of 0 is none.")
+            text.line(mut t, "pub struct {handle_name(d.name.text)} {{")
+            text.line(mut t, "    id: int,")
+            text.line(mut t, "}}")
+            text.line(mut t, "")
+        }
+        for m in d.messages {
+            if writes(u, m) { continue }
+            text.line(mut t, "/// {m.doc.text}")
+            text.line(mut t, "pub struct {text.camel(joined(d, m))} {{")
+            text.line(mut t, "    /// The id of the {d.name.text} it is for.")
+            text.line(mut t, "    object: int,")
+            for a in m.args {
+                text.line(mut t, "    {member(a.name.text)}: {type_of(b, p.group, u, a.kind)},")
+            }
+            text.line(mut t, "}}")
+            text.line(mut t, "")
+        }
+    }
+}
+
+/// The functions that read and write enums, flags, records and lists.
+fn values(mut t: text.Text, b: model.Book, u: Unit) {
+    for p in types(b, u) {
+        let d = copy b.groups[p.group].decls[p.decl]
+        let n = d.name.text
+        if d.kind == "flags" {
+            var known: int = 0
+            for v in d.values {
+                var bit: int = 1
+                for _ in 0..v.number.value { bit *= 2 }
+                known += bit
+            }
+            text.line(mut t, "fn pull_flags_{n}(b: List[byte], mut c: Cursor) -> int {{")
+            text.line(mut t, "    pull_flags(b, mut c, {known})")
+            text.line(mut t, "}}")
+            text.line(mut t, "")
+            text.line(mut t, "fn put_flags_{n}(mut w: Writer, n: int) {{")
+            text.line(mut t, "    put_flags(mut w, n, {known})")
+            text.line(mut t, "}}")
+        } else if d.kind == "enum" {
+            let cases = text.join(d.values.map(fn(v: model.Value) { "{v.number.value}" }), " | ")
+            text.line(mut t, "fn is_{n}(n: int) -> bool {{")
+            text.line(mut t, "    match n {{")
+            if cases != "" { text.line(mut t, "        {cases} => true,") }
+            text.line(mut t, "        _ => false,")
+            text.line(mut t, "    }}")
+            text.line(mut t, "}}")
+            text.line(mut t, "")
+            text.line(mut t, "fn pull_enum_{n}(b: List[byte], mut c: Cursor) -> int {{")
+            text.line(mut t, "    let n = pull_u32(b, mut c, 0, 4294967295)")
+            text.line(mut t, "    if !is_{n}(n) then wrong(mut c, FAULT_BAD_VALUE)")
+            text.line(mut t, "    n")
+            text.line(mut t, "}}")
+            text.line(mut t, "")
+            text.line(mut t, "fn put_enum_{n}(mut w: Writer, n: int) {{")
+            text.line(mut t, "    if !is_{n}(n) {{ w.bad = true }}")
+            text.line(mut t, "    put_u32(mut w, n, 0, 4294967295)")
+            text.line(mut t, "}}")
+        } else {
+            let made = text.camel(n)
+            text.line(mut t, "fn pull_record_{n}(b: List[byte], mut c: Cursor) -> {made} {{")
+            text.line(mut t, "    {made} {{")
+            for f in d.fields {
+                text.line(
+                    mut t,
+                    "        {text.safe(f.name.text)}: {reading(b, p.group, u, f.kind)},",
+                )
+            }
+            text.line(mut t, "    }}")
+            text.line(mut t, "}}")
+            text.line(mut t, "")
+            text.line(mut t, "fn put_record_{n}(mut w: Writer, r: {made}) {{")
+            for f in d.fields {
+                text.line(
+                    mut t,
+                    "    {writing(b, p.group, u, f.kind, "r.{text.safe(f.name.text)}")}",
+                )
+            }
+            text.line(mut t, "}}")
+        }
+        text.line(mut t, "")
+    }
+    var done = Map[str, bool]()
+    for p in types(b, u) { lists(mut t, b, u, p, mut done) }
+    for p in interfaces(b, u) { lists(mut t, b, u, p, mut done) }
+}
+
+fn lists(mut t: text.Text, b: model.Book, u: Unit, p: model.Place, mut done: Map[str, bool]) {
+    for k in kinds(b.groups[p.group].decls[p.decl]) {
+        var one = copy k
+        while one.lists.len > 0 {
+            let n = list_name(b, p.group, one)
+            let of = inner(one)
+            let known = done[n] else false
+            if !known {
+                done[copy n] = true
+                let whole = type_of(b, p.group, u, one)
+                text.line(mut t, "fn pull_{n}(b: List[byte], mut c: Cursor) -> {whole} {{")
+                text.line(mut t, "    var out = {whole}()")
+                text.line(mut t, "    let n = pull_count(b, mut c, {one.lists[0]})")
+                text.line(mut t, "    for _ in 0..n {{")
+                text.line(mut t, "        if c.fault != 0 {{ break }}")
+                text.line(mut t, "        (mut out).push({reading(b, p.group, u, of)})")
+                text.line(mut t, "    }}")
+                text.line(mut t, "    out")
+                text.line(mut t, "}}")
+                text.line(mut t, "")
+                text.line(mut t, "fn put_{n}(mut w: Writer, xs: {whole}) {{")
+                text.line(mut t, "    put_count(mut w, xs.len, {one.lists[0]})")
+                text.line(mut t, "    for x in xs {{ {writing(b, p.group, u, of, "x")} }}")
+                text.line(mut t, "}}")
+                text.line(mut t, "")
+            }
+            one = of
+        }
+    }
+}
+
+/// Reading and writing one message.
+fn message(mut t: text.Text, b: model.Book, home: int, u: Unit, d: model.Decl, m: model.Message) {
+    let n = joined(d, m)
+    if !writes(u, m) {
+        let source = if m.args.len == 0 then "" else "b: List[byte], mut c: Cursor, "
+        let made = text.camel(n)
+        text.line(mut t, "fn read_{n}({source}object: int) -> {made} {{")
+        text.line(mut t, "    {made} {{")
+        text.line(mut t, "        object: object,")
+        for a in m.args {
+            text.line(mut t, "        {member(a.name.text)}: {reading(b, home, u, a.kind)},")
+        }
+        text.line(mut t, "    }}")
+        text.line(mut t, "}}")
+        text.line(mut t, "")
+        return
+    }
+    var given = ""
+    for a in m.args { given += ", {argument(a)}: {type_of(b, home, u, a.kind)}" }
+    text.line(mut t, "fn write_{n}(mut w: Writer, object: int{given}) -> bool {{")
+    text.line(mut t, "    begin(mut w, object, {m.number.value})")
+    for a in m.args { text.line(mut t, "    {writing(b, home, u, a.kind, argument(a))}") }
+    text.line(mut t, "    end_message(mut w, object, {n.upper()})")
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+}
+
+/// An argument's name in a function that has names of its own.
+fn argument(a: model.Field) -> str {
+    let n = a.name.text
+    if n == "w" || n == "s" || n == "c" || n == "object" then "{n}_" else text.safe(n)
+}
+
+/// A table: a function from a message to an answer, with `other` for those not listed.
+fn table(mut t: text.Text, head: str, rows: List[str], other: str) {
+    text.line(mut t, "fn {head} {{")
+    if rows.len > 0 {
+        text.line(mut t, "    match kind {{")
+        for r in rows { text.line(mut t, "        {r},") }
+        text.line(mut t, "        _ => {other},")
+        text.line(mut t, "    }}")
+    } else {
+        text.line(mut t, "    let _ = kind")
+        text.line(mut t, "    {other}")
+    }
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+}
+
+fn state_number(d: model.Decl, state: str) -> int {
+    for i in 0..d.states.len {
+        if d.states[i].text == state then return i
+    }
+    -1
+}
+
+/// The conditions `state == 1 || state == 2` for the states a message is allowed in.
+fn allowed(d: model.Decl, m: model.Message) -> str {
+    text.join(m.clauses.allowed.map(fn(s: model.Word) { "state == {state_number(d, s.text)}" }), " || ")
+}
+
+/// Where a message leads from any state.
+fn leads(d: model.Decl, m: model.Message) -> str {
+    let c = copy m.clauses
+    if c.next.text != "" then return "{state_number(d, c.next.text)}"
+    if c.enters.text != "" {
+        return "if state == {state_number(d, c.enters_from.text)} then {state_number(d, c.enters.text)} else state"
+    }
+    "state"
+}
+
+/// Which of a message's references an argument is, counting from 0 through records and lists. Only plain arguments
+/// before it can count, and a list of references before a moved one is refused by the rules.
+fn reference(m: model.Message) -> int {
+    var n = 0
+    for a in m.args {
+        if a.name.text == m.clauses.moved.text then return n
+        if a.kind.base == "ref" { n += 1 }
+    }
+    -1
+}
+
+/// The tables about the messages this side reads, or writes when `for_server` names the events of a server.
+fn tables(mut t: text.Text, b: model.Book, u: Unit) {
+    let all = interfaces(b, u)
+    let what = if u.server then "request" else "event"
+    var numbers = List[str]()
+    var sinces = List[str]()
+    var allow = List[str]()
+    var lead = List[str]()
+    var ending = List[str]()
+    var entering = List[str]()
+    var moving = List[str]()
+    var number = 0
+    for i in 0..all.len {
+        let d = copy b.groups[all[i].group].decls[all[i].decl]
+        for m in d.messages {
+            number += 1
+            if writes(u, m) { continue }
+            (mut numbers).push("{(i + 1) * 65536 + m.number.value} => {number}")
+            if m.clauses.since.value > 0 {
+                (mut sinces).push("{number} => {m.clauses.since.value}")
+            }
+            if m.clauses.allowed.len > 0 { (mut allow).push("{number} => {allowed(d, m)}") }
+            let to = leads(d, m)
+            if to != "state" { (mut lead).push("{number} => {to}") }
+            if m.clauses.ends.text != "" { (mut ending).push("{number} => true") }
+            if !m.request && m.name.text == "enter" { (mut entering).push("{number} => true") }
+            if m.clauses.moved.text != "" {
+                for a in m.args {
+                    if a.name.text != m.clauses.moved.text { continue }
+                    let q = model.find(b, all[i].group, a.kind.name.text)
+                    let other = copy b.groups[q.group].decls[q.decl]
+                    let from = state_number(other, m.clauses.moved_from.text)
+                    let to = state_number(other, m.clauses.moved_to.text)
+                    (mut moving).push(
+                        "{number} => Move {{ place: {reference(m)}, from: {from}, to: {to} }}",
+                    )
+                }
+            }
+        }
+    }
+    text.line(mut t, "/// Which message a number is, for an interface; 0 if there is none.")
+    text.line(mut t, "fn {what}_kind(interface: int, number: int) -> int {{")
+    text.line(mut t, "    match interface * 65536 + number {{")
+    for r in numbers { text.line(mut t, "        {r},") }
+    text.line(mut t, "        _ => 0,")
+    text.line(mut t, "    }}")
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+    table(mut t, "{what}_since(kind: int) -> int", sinces, "0")
+    table(mut t, "{what}_ends(kind: int) -> bool", ending, "false")
+    if u.server {
+        table(mut t, "request_allows(kind: int, state: int) -> bool", allow, "true")
+        table(mut t, "request_leads(kind: int, state: int) -> int", lead, "state")
+        text.line(
+            mut t,
+            "/// Another object that a request moves from one state to the next: which of its references.",
+        )
+        text.line(mut t, "struct Move {{")
+        text.line(mut t, "    place: int,")
+        text.line(mut t, "    from: int,")
+        text.line(mut t, "    to: int,")
+        text.line(mut t, "}}")
+        text.line(mut t, "")
+        table(
+            mut t,
+            "request_moves(kind: int) -> Move",
+            moving,
+            "Move {{ place: -1, from: 0, to: 0 }}",
+        )
+    } else {
+        table(mut t, "event_enters(kind: int) -> bool", entering, "false")
+    }
+}
+
+/// What this build knows of each group.
+fn known(mut t: text.Text, b: model.Book, u: Unit) {
+    let all = interfaces(b, u)
+    text.line(mut t, "struct Known {{")
+    text.line(mut t, "    interface: int,")
+    text.line(mut t, "    version: int,")
+    text.line(mut t, "    digest: u64,")
+    text.line(mut t, "    granted: bool,")
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+    text.line(mut t, "/// A group by its name; its root interface is 0 when it is unknown.")
+    text.line(mut t, "fn known_group(name: str) -> Known {{")
+    text.line(mut t, "    match name {{")
+    var owners = List[str]()
+    for g in u.groups {
+        let group = copy b.groups[g]
+        var root = 0
+        for i in 0..all.len {
+            if all[i].group == g && (root == 0 || group.decls[all[i].decl].root) { root = i + 1 }
+        }
+        for i in 0..all.len {
+            if all[i].group == g { (mut owners).push("{i + 1} => {root}") }
+        }
+        if group.name.text == "link" { continue }
+        text.line(mut t, "        \"{group.name.text}\" => Known {{")
+        text.line(mut t, "            interface: {root},")
+        text.line(mut t, "            version: {group.version.value},")
+        text.line(mut t, "            digest: {canon.number(b, g)},")
+        text.line(mut t, "            granted: {group.grant == "granted"},")
+        text.line(mut t, "        }},")
+    }
+    text.line(
+        mut t,
+        "        _ => Known {{ interface: 0, version: 0, digest: 0, granted: false }},",
+    )
+    text.line(mut t, "    }}")
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+    text.line(mut t, "/// An interface's group, as the number of its first interface.")
+    text.line(mut t, "fn interface_group(interface: int) -> int {{")
+    text.line(mut t, "    match interface {{")
+    for r in owners { text.line(mut t, "        {r},") }
+    text.line(mut t, "        _ => 0,")
+    text.line(mut t, "    }}")
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+}
+
+/// Whether a message can be replaced while it waits: every argument has a fixed size, and none is a serial or new.
+fn replaceable(b: model.Book, home: int, m: model.Message) -> bool {
+    var some = false
+    if m.clauses.ends.text != "" then return false
+    for a in m.args {
+        let t = copy a.kind
+        if t.lists.len > 0 || a.name.text == "serial" then return false
+        if t.base == "new" ||
+            t.base == "ref" ||
+            t.base == "string" ||
+            t.base == "bytes" ||
+            t.base == "memory" {
+            return false
+        }
+        if t.base == "named" && named_kind(b, home, t) == "record" then return false
+        some = true
+    }
+    some
+}
+
+/// What the server's code calls: a type for all requests, and a function for each event.
+fn server(mut t: text.Text, b: model.Book, u: Unit) {
+    let all = interfaces(b, u)
+    text.line(mut t, "/// A request that passed every check.")
+    text.line(mut t, "pub enum Request {{")
+    text.line(mut t, "    More,")
+    text.line(mut t, "    Broken(Broken),")
+    for p in all {
+        let d = copy b.groups[p.group].decls[p.decl]
+        for m in d.messages {
+            let n = text.camel(joined(d, m))
+            if m.request { text.line(mut t, "    {n}({n}),") }
+        }
+    }
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+    text.line(
+        mut t,
+        "fn read_request(kind: int, b: List[byte], mut c: Cursor, object: int) -> Request {{",
+    )
+    text.line(mut t, "    match kind {{")
+    var number = 0
+    for p in all {
+        let d = copy b.groups[p.group].decls[p.decl]
+        for m in d.messages {
+            number += 1
+            let n = joined(d, m)
+            if m.request {
+                text.line(
+                    mut t,
+                    "        {number} => Request.{text.camel(n)}({read_call(n, m, "b", "c", "object")}),",
+                )
+            }
+        }
+    }
+    text.line(mut t, "        _ => Request.More,")
+    text.line(mut t, "    }}")
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+    for p in all {
+        let d = copy b.groups[p.group].decls[p.decl]
+        for m in d.messages {
+            if m.request { continue }
+            let n = joined(d, m)
+            var given = ""
+            var passed = ""
+            for a in m.args {
+                given += ", {argument(a)}: {type_of(b, p.group, u, a.kind)}"
+                passed += ", {argument(a)}"
+            }
+            // The first version of a group is not a thing to check.
+            let since = if m.clauses.since.value > 0 then m.clauses.since.value else 0
+            let to = leads(d, m)
+            text.line(mut t, "/// {m.doc.text} The answer is false if it could not be sent.")
+            text.line(mut t, "pub fn send_{n}(mut s: Server, object: int{given}) -> bool {{")
+            text.line(
+                mut t,
+                "    if !may_send(s, object, {d.name.text.upper()}, {since}) then return false",
+            )
+            if m.clauses.allowed.len > 0 || to != "state" {
+                text.line(mut t, "    let state = state_of(s, object)")
+            }
+            if m.clauses.allowed.len > 0 {
+                text.line(mut t, "    if !({allowed(d, m)}) then return false")
+            }
+            text.line(mut t, "    if !write_{n}(mut s.out, object{passed}) then return false")
+            if to != "state" { text.line(mut t, "    s.states[object] = {to}") }
+            if m.clauses.ends.text != "" { text.line(mut t, "    s.gone[object] = true") }
+            text.line(mut t, "    true")
+            text.line(mut t, "}}")
+            text.line(mut t, "")
+            if replaceable(b, p.group, m) {
+                text.line(
+                    mut t,
+                    "/// Puts this in the place of the last event, if that is the same event for the same object and none",
+                )
+                text.line(
+                    mut t,
+                    "/// of it was sent. Otherwise nothing happens and the answer is false.",
+                )
+                text.line(mut t, "pub fn replace_{n}(mut s: Server, object: int{given}) -> bool {{")
+                text.line(
+                    mut t,
+                    "    if !take_back(mut s.out, object, {n.upper()}) then return false",
+                )
+                text.line(mut t, "    write_{n}(mut s.out, object{passed})")
+                text.line(mut t, "}}")
+                text.line(mut t, "")
+            }
+        }
+    }
+}
+
+/// What a client's code calls: a function for each request, and one to read each event.
+fn client(mut t: text.Text, b: model.Book, u: Unit) {
+    let all = interfaces(b, u)
+    text.line(mut t, "/// Reads an event only to see whether it is well formed.")
+    text.line(mut t, "fn check_event(kind: int, b: List[byte], mut c: Cursor) {{")
+    text.line(mut t, "    match kind {{")
+    var names = List[str]()
+    var number = 0
+    for p in all {
+        let d = copy b.groups[p.group].decls[p.decl]
+        for m in d.messages {
+            number += 1
+            if m.request { continue }
+            let n = joined(d, m)
+            text.line(mut t, "        {number} => {{ let _ = {read_call(n, m, "b", "c", "0")} }},")
+            (mut names).push("{number} => \"{d.name.text}.{m.name.text}\"")
+        }
+    }
+    text.line(mut t, "        _ => {{}},")
+    text.line(mut t, "    }}")
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+    text.line(mut t, "/// An event's name, for messages to people.")
+    table(mut t, "event_name(kind: int) -> str", names, "\"nothing\"")
+    text.line(mut t, "/// An event's name, for messages to people.")
+    text.line(mut t, "pub fn name_of(kind: int) -> str {{")
+    text.line(mut t, "    event_name(kind)")
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+    for p in all {
+        let d = copy b.groups[p.group].decls[p.decl]
+        let holder = handle_name(d.name.text)
+        if d.root {
+            let group = b.groups[p.group].name.text
+            text.line(mut t, "/// The root of {group}. Its id is 0 if the group was not given.")
+            text.line(mut t, "pub fn root_{d.name.text}(c: Client) -> {holder} {{")
+            text.line(mut t, "    {holder} {{ id: root(c, \"{group}\") }}")
+            text.line(mut t, "}}")
+            text.line(mut t, "")
+        }
+        for m in d.messages {
+            let n = joined(d, m)
+            if !m.request {
+                let made = text.camel(n)
+                text.line(mut t, "/// {m.doc.text}")
+                text.line(mut t, "pub fn as_{n}(e: Event) -> {made} ! {{other}} {{")
+                text.line(mut t, "    if e.kind != {n.upper()} then return other")
+                if m.args.len > 0 { text.line(mut t, "    var c = cursor(0, e.bytes.len)") }
+                text.line(mut t, "    {read_call(n, m, "e.bytes", "c", "e.object")}")
+                text.line(mut t, "}}")
+                text.line(mut t, "")
+                continue
+            }
+            // The connection's own requests are the library's business.
+            if d.name.text == "link" { continue }
+            request(mut t, b, p.group, u, d, m)
+        }
+    }
+}
+
+fn request(mut t: text.Text, b: model.Book, home: int, u: Unit, d: model.Decl, m: model.Message) {
+    let n = joined(d, m)
+    let holder = handle_name(d.name.text)
+    let upper = d.name.text.upper()
+    var given = ""
+    var passed = ""
+    var made = ""
+    for a in m.args {
+        if a.kind.base == "new" {
+            made = short(a.kind.name.text)
+        } else {
+            given += ", {argument(a)}: {type_of(b, home, u, a.kind)}"
+        }
+        passed += if a.kind.base == "new" then ", fresh" else ", {argument(a)}"
+    }
+    let me = "{d.name.text}_"
+    let since = if m.clauses.since.value > 0 then m.clauses.since.value else 0
+    if made != "" {
+        let what = handle_name(made)
+        text.line(mut t, "/// {m.doc.text} The new object's id is 0 if nothing was sent.")
+        text.line(mut t, "pub fn {n}(mut c: Client, {me}: {holder}{given}) -> {what} {{")
+        text.line(
+            mut t,
+            "    if !may_ask(c, {me}.id, {upper}, {since}) then return {what} {{ id: 0 }}",
+        )
+        text.line(mut t, "    let fresh = {what} {{ id: make(mut c, {made.upper()}) }}")
+        text.line(mut t, "    if write_{n}(mut c.out, {me}.id{passed}) then return fresh")
+        text.line(mut t, "    forget(mut c, fresh.id)")
+        text.line(mut t, "    {what} {{ id: 0 }}")
+        text.line(mut t, "}}")
+        text.line(mut t, "")
+        return
+    }
+    text.line(mut t, "/// {m.doc.text} The answer is false if nothing was sent.")
+    text.line(mut t, "pub fn {n}(mut c: Client, {me}: {holder}{given}) -> bool {{")
+    text.line(mut t, "    if !may_ask(c, {me}.id, {upper}, {since}) then return false")
+    if m.clauses.ends.text != "" {
+        text.line(mut t, "    forget(mut c, {me}.id)")
+    }
+    text.line(mut t, "    write_{n}(mut c.out, {me}.id{passed})")
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+}
+
+/// A whole generated file.
+pub fn file(b: model.Book, u: Unit, parts: Parts) -> List[byte] {
+    var t = text.new()
+    text.line(mut t, "// Generated by hzgen from the files in protocol/. Do not edit.")
+    let side = if u.server then "server" else "client"
+    text.line(
+        mut t,
+        "//! The {side}'s end of the display protocol. It reads and writes bytes in memory only.",
+    )
+    text.line(mut t, "use std.map")
+    text.line(mut t, "")
+    constants(mut t, b, u)
+    structures(mut t, b, u)
+    known(mut t, b, u)
+    tables(mut t, b, u)
+    values(mut t, b, u)
+    for p in interfaces(b, u) {
+        let d = copy b.groups[p.group].decls[p.decl]
+        for m in d.messages { message(mut t, b, p.group, u, d, m) }
+    }
+    if u.server { server(mut t, b, u) } else { client(mut t, b, u) }
+    text.add(mut t, parts.common)
+    text.line(mut t, "")
+    text.add(mut t, if u.server then parts.server else parts.client)
+    copy t.bytes
+}

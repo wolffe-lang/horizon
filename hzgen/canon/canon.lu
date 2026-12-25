@@ -18,7 +18,8 @@ fn full(b: model.Book, home: int, name: str) -> str {
     if name.contains(".") || name == "root" then name else "{b.groups[home].name.text}.{name}"
 }
 
-fn kind_of(b: model.Book, home: int, t: model.Type) -> str {
+/// A type in one word, its names with their groups.
+pub fn kind_of(b: model.Book, home: int, t: model.Type) -> str {
     var out = match t.base {
         "named" => full(b, home, t.name.text),
         "string" | "bytes" => "{t.base}<{t.most}>",
@@ -198,8 +199,8 @@ fn hex(n: int) -> str {
     digits[n..n + 1]
 }
 
-/// The first eight bytes of the SHA-256 of a group's lines, read as a little-endian number, in hexadecimal.
-pub fn digest(b: model.Book, home: int) -> str {
+/// The SHA-256 of a group's lines and of those it borrows.
+fn sum(b: model.Book, home: int) -> List[byte] {
     var all = [group_line(b.groups[home])]
     for l in lines(b, home) { (mut all).push(l.text) }
     for l in borrowed(b, home) { (mut all).push(l.text) }
@@ -208,10 +209,23 @@ pub fn digest(b: model.Book, home: int) -> str {
         for c in l.bytes() { (mut bytes).push(c) }
         (mut bytes).push(10 as byte)
     }
-    let sum = sha2.sum256(bytes)
+    sha2.sum256(bytes)
+}
+
+/// A group's digest: the first eight bytes of the sum, read as a little-endian number.
+pub fn number(b: model.Book, home: int) -> u64 {
+    let s = sum(b, home)
+    var n: u64 = 0
+    for i in 0..8 { n = n * 256 + s[7 - i] as int as u64 }
+    n
+}
+
+/// The same in hexadecimal.
+pub fn digest(b: model.Book, home: int) -> str {
+    let s = sum(b, home)
     var out = ""
     for i in 0..8 {
-        let n = sum[7 - i] as int
+        let n = s[7 - i] as int
         out += "{hex(n / 16)}{hex(n % 16)}"
     }
     out
