@@ -19,12 +19,12 @@ fn to_server(mut p: Pipe) {
             server.Request.LinkHello(_) => {
                 let root = server.root(p.s, "core")
                 let o = server.create(mut p.s, server.OUTPUT)
-                server.send_desk_output(mut p.s, root, o)
+                let _ = server.send_desk_output(mut p.s, root, o)
             },
             server.Request.Broken(b) => print("server: broken {b.code} on {b.object}"),
             server.Request.PanelOpen(m) => {
                 print("server: panel {m.object} opens")
-                server.send_surface_configure(mut p.s, 2, 1, 2560, 28, 1, 1, 0, 0, 0, 0)
+                let _ = server.send_surface_configure(mut p.s, 2, 1, 2560, 28, 1, 1, 0, 0, 0, 0)
             },
             server.Request.PanelPlace(m) =>
                 print("server: at edge {m.spot.edge}, keeps {m.spot.keep}"),
@@ -50,11 +50,11 @@ fn to_server(mut p: Pipe) {
                     shown: true,
                 }
                 server.send_control_window(mut p.s, m.object, there)
-                server.send_control_watching(mut p.s, m.object, m.kinds)
+                let _ = server.send_control_watching(mut p.s, m.object, m.kinds)
             },
             server.Request.ControlRun(m) => {
                 print("server: run {m.steps}, tag {m.tag}")
-                server.send_control_ran(mut p.s, m.object, m.tag, server.OUTCOME_DONE, 0)
+                let _ = server.send_control_ran(mut p.s, m.object, m.tag, server.OUTCOME_DONE, 0)
             },
             _ => {},
         }
@@ -158,7 +158,7 @@ fn main() {
         }
         if e.kind == shell.SHELL_MENU_READY {
             let m = shell.as_shell_menu_ready(e) else { continue }
-            shell.shell_menu_taken(mut p.c, root, m.revision)
+            let _ = shell.shell_menu_taken(mut p.c, root, m.revision)
         }
     }
     let above = shell.desk_make_surface(mut p.c, desk)
@@ -204,7 +204,7 @@ fn main() {
     for e in to_client(mut p) {
         if e.kind == shell.SHELL_SHOW_WANTED {
             let m = shell.as_shell_show_wanted(e) else { continue }
-            shell.shell_shown(mut p.c, root, m.serial, panel)
+            let _ = shell.shell_shown(mut p.c, root, m.serial, panel)
         }
     }
     to_server(mut p)

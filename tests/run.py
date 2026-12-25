@@ -233,7 +233,7 @@ def _():
 def _():
     with Tree() as tree:
         found = digests(tree)
-    need(list(found) == ["link", "core"], f"the groups are {list(found)}")
+    need(list(found) == get(ROOT, "protocol/groups").split(), f"the groups are {list(found)}")
     need(found["link"] == get(ROOT, "tests/pinned/link.digest").strip(), f"link is {found['link']}")
 
 

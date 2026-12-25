@@ -43,7 +43,19 @@ fn main() -> int {
         "20 00 00 00  05 00 00 00  01 00 00 00  07 00 00 00 00 00 00 00  04 00 00 00  2F 6D 2F 61  00 00 00 00",
     )
     w = numbered(8)
-    write_surface_configure(mut w, 3, 1, 1280, 800, 3, 2, STATE_FLOATING | STATE_ACTIVATED, 0, 16, 18)
+    write_surface_configure(
+        mut w,
+        3,
+        1,
+        1280,
+        800,
+        3,
+        2,
+        STATE_FLOATING | STATE_ACTIVATED,
+        0,
+        16,
+        18,
+    )
     bad += check(
         "surface.configure",
         w,
