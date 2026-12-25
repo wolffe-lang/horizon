@@ -1,0 +1,16 @@
+//! member: false
+//!
+//! horizon-headless: the display server without a display. It draws into
+//! memory and takes its input and its clock from a scenario, so that every
+//! row can compare exact pixels. It does nothing yet.
+
+use std.env
+
+fn main() -> int {
+    if env.args().len != 1 {
+        fs_write_text("/dev/stderr", "usage: horizon-headless SCENARIO\n") else |_| {}
+        return 2
+    }
+    fs_write_text("/dev/stderr", "horizon-headless: nothing is built yet\n") else |_| {}
+    1
+}
