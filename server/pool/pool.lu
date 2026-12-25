@@ -14,9 +14,6 @@ pub const CLIENT_POOLS: int = 16
 /// 256 MiB.
 pub const CLIENT_BYTES: int = 268435456
 
-/// What a client's buffers may add up to, as stride times height.
-pub const IMAGE_BYTES: int = 268435456
-
 /// The most pools of all clients together, and their bytes.
 pub const ALL_POOLS: int = 512
 
@@ -34,9 +31,6 @@ pub const NO_MEMORY: int = 1
 
 /// The fault codes of the protocol's pool.
 pub const OUTSIDE: int = 100
-
-/// The client's buffers would add up to too much.
-pub const TOO_MUCH: int = 102
 
 /// A pool: one block of memory, or a free slot when its client is below 0.
 pub struct Block {
@@ -67,11 +61,13 @@ pub struct Buffer {
 pub struct Book {
     pools: List[Block],
     buffers: List[Buffer],
+    /// The slots of `buffers` that are free.
+    spare: List[int],
 }
 
 /// An empty book.
 pub fn book() -> Book {
-    Book { pools: List[Block](), buffers: List[Buffer]() }
+    Book { pools: List[Block](), buffers: List[Buffer](), spare: List[int]() }
 }
 
 /// What to zero next.
@@ -82,7 +78,15 @@ pub struct Piece {
 }
 
 fn no_pool() -> Block {
-    Block { client: -1, object: 0, bytes: 0, zeroed: 0, named: false, ended: false, buffers: 0 }
+    Block {
+        client: -1,
+        object: 0,
+        bytes: 0,
+        zeroed: 0,
+        named: false,
+        ended: false,
+        buffers: 0,
+    }
 }
 
 fn no_buffer() -> Buffer {
@@ -182,7 +186,8 @@ pub fn opened(mut b: Book, mut o: effect.Out, slot: int) {
     effect.push(mut o, effect.Effect.PoolOpened(slot))
 }
 
-/// The slot of a client's pool, or -1.
+/// The slot of a client's pool, or -1. This looks at all of them: who asks
+/// often keeps the slot.
 pub fn find_pool(b: Book, client: int, object: int) -> int {
     for i in 0..b.pools.len {
         let p = copy b.pools[i]
@@ -191,7 +196,7 @@ pub fn find_pool(b: Book, client: int, object: int) -> int {
     -1
 }
 
-/// The slot of a client's buffer, or -1.
+/// The slot of a client's buffer, or -1. It looks at all of them too.
 pub fn find(b: Book, client: int, object: int) -> int {
     for i in 0..b.buffers.len {
         let x = copy b.buffers[i]
@@ -217,18 +222,11 @@ pub fn describe(
         stride >= w * 4 &&
         offset + stride * h <= p.bytes
     if !fits then return 0 - OUTSIDE
-    var free: int = b.buffers.len
-    var sum: int = stride * h
-    for i in 0..b.buffers.len {
-        let x = copy b.buffers[i]
-        if x.client < 0 {
-            if free == b.buffers.len { free = i }
-        } else if x.client == p.client {
-            sum += x.stride * x.h
-        }
+    var free: int = (mut b.spare).pop() else -1
+    if free < 0 {
+        free = b.buffers.len
+        (mut b.buffers).push(no_buffer())
     }
-    if sum > IMAGE_BYTES then return 0 - TOO_MUCH
-    if free == b.buffers.len then (mut b.buffers).push(no_buffer())
     b.buffers[free] = Buffer {
         client: p.client,
         object: object,
@@ -241,9 +239,7 @@ pub fn describe(
         uses: 0,
         ended: false,
     }
-    var q = copy p
-    q.buffers += 1
-    b.pools[slot] = q
+    b.pools[slot].buffers += 1
     free
 }
 
@@ -287,10 +283,9 @@ pub fn end_pool(mut b: Book, mut o: effect.Out, slot: int) {
 
 fn forget(mut b: Book, mut o: effect.Out, slot: int) {
     let at = b.buffers[slot].pool
+    b.pools[at].buffers -= 1
     b.buffers[slot] = no_buffer()
-    var p = copy b.pools[at]
-    p.buffers -= 1
-    b.pools[at] = p
+    (mut b.spare).push(slot)
     close(mut b, mut o, at)
 }
 
@@ -304,7 +299,10 @@ fn close(mut b: Book, mut o: effect.Out, slot: int) {
 /// let anything go afterwards.
 pub fn client_gone(mut b: Book, mut o: effect.Out, client: int) {
     for i in 0..b.buffers.len {
-        if b.buffers[i].client == client { b.buffers[i] = no_buffer() }
+        if b.buffers[i].client == client {
+            b.buffers[i] = no_buffer()
+            (mut b.spare).push(i)
+        }
     }
     for i in 0..b.pools.len {
         if b.pools[i].client == client {
