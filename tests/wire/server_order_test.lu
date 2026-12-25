@@ -5,7 +5,7 @@
 // objects, objects that are gone, references, states.
 fn ready() -> Server {
     let room = Allowance { objects: 4, pools: 4, pool_bytes: 1, surfaces: 4, unread_bytes: 1 }
-    var s = open(room, List[str]())
+    var s = open(room, List[str](), List[str]())
     for i in 1..32 { s.agreed[interface_group(i)] = 65535 }
     s.interfaces[2147483653] = DESK
     s.interfaces[5] = POOL

@@ -121,7 +121,7 @@ pub fn sending(b: model.Book, u: wire.Unit, parts: wire.Parts) -> List[byte] {
             mut t,
             "    let room = Allowance {{ objects: 9, pools: 9, pool_bytes: 9, surfaces: 9, unread_bytes: 9 }}",
         )
-        text.line(mut t, "    var s = open(room, List[str]())")
+        text.line(mut t, "    var s = open(room, List[str](), List[str]())")
         text.line(mut t, "    for i in 1..{all.len + 1} {{ s.agreed[interface_group(i)] = 65535 }}")
         text.line(mut t, "    s.interfaces[object] = interface")
         text.line(mut t, "    s.states[object] = state")

@@ -13,6 +13,7 @@ pub struct Server {
     highest: int,
     fresh: int,
     objects: int,
+    serves: Map[str, bool],
     may: Map[str, bool],
     agreed: Map[int, int],
     roots: Map[str, int],
@@ -26,8 +27,9 @@ pub struct Broken {
     code: int,
 }
 
-/// A new connection. `may` names the granted groups it may have.
-pub fn open(allowance: Allowance, may: List[str]) -> Server {
+/// A new connection. `serves` names the groups that the program answers for, beside `link`: any other is refused as
+/// unknown, though this file knows it. `may` names the granted groups that this connection may have.
+pub fn open(allowance: Allowance, serves: List[str], may: List[str]) -> Server {
     var s = Server {
         inbox: List[byte](),
         start: 0,
@@ -40,6 +42,7 @@ pub fn open(allowance: Allowance, may: List[str]) -> Server {
         highest: 1,
         fresh: SERVER_HALF,
         objects: 0,
+        serves: Map[str, bool](),
         may: Map[str, bool](),
         agreed: Map[int, int](),
         roots: Map[str, int](),
@@ -49,6 +52,7 @@ pub fn open(allowance: Allowance, may: List[str]) -> Server {
     s.interfaces[1] = LINK
     s.states[1] = 0
     s.agreed[LINK] = 1
+    for g in serves { s.serves[copy g] = true }
     for g in may { permit(mut s, g) }
     s
 }
@@ -252,7 +256,7 @@ fn answer(mut s: Server, wishes: List[Wish]) {
     for w in wishes {
         let g = known_group(w.name)
         var why = -1
-        if g.interface == 0 {
+        if g.interface == 0 || !(s.serves[w.name] else false) {
             why = REFUSAL_UNKNOWN
         } else if g.granted && !(s.may[w.name] else false) {
             why = REFUSAL_NOT_PERMITTED

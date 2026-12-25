@@ -229,7 +229,7 @@ pub fn breaking(b: model.Book, u: wire.Unit, parts: wire.Parts) -> List[byte] {
             mut t,
             "    let room = Allowance {{ objects: 1000, pools: 9, pool_bytes: 9, surfaces: 9, unread_bytes: 9 }}",
         )
-        text.line(mut t, "    var s = open(room, List[str]())")
+        text.line(mut t, "    var s = open(room, List[str](), List[str]())")
         text.line(mut t, "    s.highest = 100")
     } else {
         text.line(mut t, "    var c = open(\"damaged\", List[str]())")

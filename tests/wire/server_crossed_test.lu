@@ -3,7 +3,7 @@
 // Requests that crossed on the way with the end of a server's object, and the rules of ids.
 fn ready() -> Server {
     let room = Allowance { objects: 50, pools: 4, pool_bytes: 1, surfaces: 4, unread_bytes: 1 }
-    var s = open(room, List[str]())
+    var s = open(room, List[str](), List[str]())
     for i in 1..32 { s.agreed[interface_group(i)] = 65535 }
     s.interfaces[2147483653] = DESK
     s

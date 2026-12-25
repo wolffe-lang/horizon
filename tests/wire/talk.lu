@@ -101,7 +101,7 @@ fn talk(cut: int) -> List[str] {
     var p = Pipe {
         cut: cut,
         c: app.open("talk", ["core"]),
-        s: server.open(room, List[str]()),
+        s: server.open(room, ["core"], List[str]()),
         said: List[str](),
     }
     to_server(mut p)
