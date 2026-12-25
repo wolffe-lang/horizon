@@ -78,6 +78,9 @@ def case(name):
                 marks[m[1]] = f"{path}:{number}:{len(line[:m.start()].encode()) + 1}"
                 line = line[:m.start()] + line[m.end():]
             lines.append(line)
+        # A last line that holds only a mark is the end of the file, with no line of its own.
+        if re.fullmatch(r"(?s)(.*\n)?@[0-9]\n", text):
+            lines.pop()
         files[path] = "\n".join(lines)
     out = []
     for line in wanted:
