@@ -369,6 +369,80 @@ fn rounds(kind: str) -> int {
     0
 }
 
+/// A popup that takes no input: asked for beside a point in the window, then asked to be far too wide.
+fn popup() -> int {
+    var d = begin() else return 1
+    if !open_window(mut d) then return gone()
+    let p = draw(mut d) else return 1
+    if !show(mut d, p, 0, d.height) then return gone()
+    print("first frame")
+    let desk = app.root_desk(d.k.client)
+    let surface = app.desk_make_surface(mut d.k.client, desk)
+    var wish = app.Placement {
+        anchor: app.Rect { x: 20, y: 20, width: 0, height: 0 },
+        side: app.SIDE_BELOW,
+        align: app.ALIGN_START,
+        gap: 0,
+        width: 40,
+        height: 30,
+    }
+    let popup = app.desk_make_popup(
+        mut d.k.client,
+        desk,
+        surface,
+        d.surface,
+        app.POPUP_KIND_HINT,
+        wish,
+        0,
+    )
+    var placed = 0
+    var sizes = 0
+    while sizes < 1 {
+        let e = app.next_event(mut d.k) else return gone()
+        if e.kind == app.POPUP_DISMISSED {
+            print("dismissed")
+            return 0
+        }
+        if e.kind == app.POPUP_PLACED {
+            let m = app.as_popup_placed(e) else return 1
+            print("placed at {m.x} {m.y}, side {m.side}")
+            placed += 1
+        }
+        if e.kind == app.SURFACE_CONFIGURE && e.object == surface.id {
+            let m = app.as_surface_configure(e) else return 1
+            let exact = m.state & app.STATE_EXACT != 0
+            print("configured {m.width} by {m.height}, exact {exact}, after {placed} placed")
+            sizes += 1
+        }
+    }
+    app.popup_end(mut d.k.client, popup)
+    app.surface_end(mut d.k.client, surface)
+    // A new one, wider than any screen here: it is cut to the area, which only the server knows.
+    let second = app.desk_make_surface(mut d.k.client, desk)
+    wish.width = 16384
+    let wide = app.desk_make_popup(
+        mut d.k.client,
+        desk,
+        second,
+        d.surface,
+        app.POPUP_KIND_HINT,
+        wish,
+        0,
+    )
+    loop {
+        let e = app.next_event(mut d.k) else return gone()
+        if e.kind == app.SURFACE_CONFIGURE && e.object == second.id {
+            let m = app.as_surface_configure(e) else return 1
+            print("cut to {m.width} by {m.height}")
+            break
+        }
+    }
+    app.popup_end(mut d.k.client, wide)
+    app.surface_end(mut d.k.client, second)
+    if !finish(mut d) then return gone()
+    0
+}
+
 /// Ends the surface under its window, which the rules forbid.
 fn fault() -> int {
     var d = begin() else return 1
@@ -389,6 +463,7 @@ fn main() -> int {
         "many" => many(),
         "rounds" => rounds(if args.len > 1 then args[1] else "plain"),
         "fault" => fault(),
+        "popup" => popup(),
         _ => 2,
     }
 }
