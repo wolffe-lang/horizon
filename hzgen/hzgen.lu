@@ -6,7 +6,9 @@ use canon
 use load
 use lock
 use model
+use pages
 use rules
+use tree
 
 const LOCK: str = "protocol/protocol.lock"
 
@@ -28,7 +30,7 @@ fn report(problems: List[model.Problem]) -> int {
 }
 
 fn usage() -> int {
-    eprint("usage: hzgen check | digest | lock GROUP")
+    eprint("usage: hzgen check | write | digest | lock GROUP")
     2
 }
 
@@ -49,10 +51,19 @@ fn write_lock(text: str) -> int {
     0
 }
 
+/// Everything hzgen writes.
+fn outputs(b: model.Book) -> List[tree.File] {
+    var out = List[tree.File]()
+    for g in b.groups {
+        (mut out).push(tree.File { path: "gen/doc/{g.name.text}.md", bytes: pages.page(g) })
+    }
+    tree.with_manifest(out)
+}
+
 fn main() -> int {
     let args = env_args()
     let verb = if args.len > 0 then args[0] else ""
-    let known = args.len == 1 && (verb == "check" || verb == "digest") ||
+    let known = args.len == 1 && (verb == "check" || verb == "write" || verb == "digest") ||
         args.len == 2 && verb == "lock"
     if !known then return usage()
     let read = load.all()
@@ -105,6 +116,12 @@ fn main() -> int {
             )
         }
         return write_lock(lock.with(read.book, locked, args[1]))
+    }
+    if verb == "check" || verb == "write" {
+        let all = outputs(read.book)
+        let done = if verb == "check" then tree.check(all) else tree.write(all)
+        for l in done.lines { eprint(l) }
+        return done.status
     }
     0
 }

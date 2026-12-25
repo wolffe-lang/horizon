@@ -366,7 +366,6 @@ class Written(Tree):
 
     def __init__(self):
         super().__init__()
-        shutil.copytree(os.path.join(ROOT, "hzgen", "parts"), os.path.join(self.path, "hzgen", "parts"))
         done = hzgen(self.path, "write")
         need(done == (0, "", ""), f"write: {done}")
 
@@ -433,7 +432,6 @@ def _():
         put(tree, "gen/MANIFEST", good["gen/MANIFEST"].decode() + hashlib.sha256(b"by hand\n").hexdigest() + "  doc/mine.md\n")
         need(hzgen(tree, "write") == (0, "", "") and files(tree) == good, "an old file goes")
     with Tree() as tree:
-        shutil.copytree(os.path.join(ROOT, "hzgen", "parts"), os.path.join(tree, "hzgen", "parts"))
         need(hzgen(tree, "check")[0] == 1, "a tree without gen/ is stale")
 
 
