@@ -43,11 +43,11 @@ fn main() -> int {
         "20 00 00 00  05 00 00 00  01 00 00 00  07 00 00 00 00 00 00 00  04 00 00 00  2F 6D 2F 61  00 00 00 00",
     )
     w = numbered(8)
-    write_surface_configure(mut w, 3, 1, 1280, 800, 3, 2, STATE_FLOATING | STATE_ACTIVATED, 0)
+    write_surface_configure(mut w, 3, 1, 1280, 800, 3, 2, STATE_FLOATING | STATE_ACTIVATED, 0, 16, 18)
     bad += check(
         "surface.configure",
         w,
-        "30 00 00 00  03 00 00 00  01 00 00 00  08 00 00 00 01 00 00 00  00 00 00 00  00 05 00 00  20 03 00 00 03 00 00 00  02 00 00 00  05 00 00 00  00 00 00 00",
+        "38 00 00 00  03 00 00 00  01 00 00 00  08 00 00 00 01 00 00 00  00 00 00 00  00 05 00 00  20 03 00 00 03 00 00 00  02 00 00 00  05 00 00 00  00 00 00 00 10 00 00 00  12 00 00 00",
     )
     w = numbered(20)
     write_keyboard_key(mut w, 2147483653, 41, 2000000000, 4, 97, 65, PRESS_PRESSED, 0)

@@ -53,6 +53,8 @@ fn to_server(mut p: Pipe) {
                         2,
                         server.STATE_FLOATING,
                         0,
+                        0,
+                        16,
                     )
                     "open"
                 },
@@ -117,7 +119,7 @@ fn talk(cut: int) -> List[str] {
         if e.kind == app.SURFACE_CONFIGURE {
             let g = app.as_surface_configure(e) else { continue }
             (mut p.said).push(
-                "sized {g.width} by {g.height} at {g.scale_num}/{g.scale_den}, output {g.output.id}",
+                "sized {g.width} by {g.height} at {g.scale_num}/{g.scale_den}, output {g.output.id}, corners {g.round_top} and {g.round_bottom}",
             )
         }
     }

@@ -4,15 +4,18 @@ interface desk made by server root "The root of core." {
   request make_surface = 1 (surface: new surface) "Creates a surface with no role."
   request make_pool = 2 (pool: new pool, bytes: u64 range 4096..1073741824) "Asks for shared memory."
   request make_window = 3 (window: new window, surface: ref surface) moves surface from bare to waiting "Makes the surface a window."
+  request make_popup = 4 (popup: new popup, surface: ref surface, parent: ref surface, kind: popup_kind, place: placement, serial: u64) moves surface from bare to waiting faults bad_parent "Makes the surface a popup of parent."
   event output = 1 (output: new output) "A monitor exists."
   event seat = 2 (seat: new seat) "The user's input devices."
   event limits = 3 (image_bytes: u64 range 0..1099511627776, server_pool_bytes: u64 range 0..1099511627776) "What the images on all the client's surfaces may add up to, each counted as stride times height, and what the pools of all clients together may. Sent before anything else in core."
+  fault bad_parent = 100 "The parent is not shown, or is not the topmost popup."
 }
 
 interface output made by server "One monitor." {
   event gone = 0 () ends "The monitor was removed."
   event info = 1 (name: string max 64, model: string max 128, width: u32 range 1..16384, height: u32 range 1..16384, scale_num: u32 range 1..1024, scale_den: u32 range 1..1024, refresh_mhz: u32, width_mm: u32, height_mm: u32) "The whole description, sent at creation and whole again after any change."
 }
+
 enum pool_problem "Why no memory was given." {
   over_allowance = 0 "The client would exceed its own limit."
   no_memory = 1 "The machine is short of memory, or the pools of all clients together have reached their limit."
@@ -38,6 +41,7 @@ interface buffer made by client "One image in a pool." {
   request end = 0 () ends "If it is being shown, the server keeps the pixels until it is not."
   event release = 1 () "The server no longer reads it; the client may write to it."
 }
+
 record rect "A rectangle in surface pixels." {
   x: i32 range -65536..65536
   y: i32 range -65536..65536
@@ -67,13 +71,14 @@ interface surface made by client "A rectangle of pixels." {
   request accept = 5 (serial: u64) from sized, shown pending faults bad_serial "The next content answers this configure."
   request want_frame = 6 () from sized, shown pending "Send frame when it is time to draw again."
   request commit = 7 () from sized, shown to shown applies faults nothing_to_show, bad_size, too_much "Makes everything pending take effect together."
-  event configure = 1 (serial: u64, width: u32 range 0..16384, height: u32 range 0..16384, scale_num: u32 range 1..1024, scale_den: u32 range 1..1024, state: state, output: ref output or none) from waiting, sized, shown enters sized from waiting "Draw at this size, scale and state."
+  event configure = 1 (serial: u64, width: u32 range 0..16384, height: u32 range 0..16384, scale_num: u32 range 1..1024, scale_den: u32 range 1..1024, state: state, output: ref output or none, round_top: u32 range 0..1024, round_bottom: u32 range 0..1024) from waiting, sized, shown enters sized from waiting "Draw at this size, scale and state. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut."
   event frame = 2 (time: u64, interval: u64) "Draw now for the next refresh."
   fault bad_serial = 100 "accept does not name the configure that is unanswered."
   fault nothing_to_show = 101 "The first commit needs both accept and attach."
   fault bad_size = 102 "The buffer does not have the size the accepted configure demands."
   fault too_much = 103 "The images on the client's surfaces would add up to more than limits allows."
 }
+
 enum wanted_state "What a window may ask to be." {
   normal = 0 "Neither of the below; the server chooses tiled or floating."
   fullscreen = 1 "Cover the output."
@@ -92,6 +97,42 @@ interface window made by client "An ordinary application window." {
   request ask_attention = 8 () from opened "Something here wants the user. Never moves focus."
   event close_wanted = 1 () from opened "The user asked to close. The client decides."
   fault bad_limits = 100 "A minimum exceeds its maximum."
+}
+
+enum popup_kind "How a popup treats input." {
+  menu = 0 "Takes keyboard and pointer until closed."
+  hint = 1 "Takes no input at all."
+}
+
+enum side "Which side of the anchor the popup is on." {
+  below = 0 "Under the anchor."
+  above = 1 "Over the anchor."
+  right = 2 "To its right."
+  left = 3 "To its left."
+}
+
+enum align "How the popup lines up along that side." {
+  start = 0 "Left edges, or top edges, meet."
+  centre = 1 "Centres meet."
+  end_edge = 2 "Right edges, or bottom edges, meet."
+}
+
+record placement "Where a popup goes." {
+  anchor: rect
+  side: side
+  align: align
+  gap: i32 range -1024..1024
+  width: u32 range 1..16384
+  height: u32 range 1..16384
+}
+
+interface popup made by client "A menu, list or hint attached to a parent surface." {
+  states live, dismissed
+  request end = 0 () faults not_topmost ends "Newest first."
+  request place = 1 (place: placement) "Asks for a new position; answered by placed and configure."
+  event placed = 1 (x: i32 range -65536..65536, y: i32 range -65536..65536, side: side) from live "Position relative to the parent. Belongs to the configure that follows."
+  event dismissed = 2 () from live to dismissed "It is no longer shown. End it."
+  fault not_topmost = 100 "A popup of this popup still exists."
 }
 
 flags modifiers "Modifier keys and locks in effect." {
@@ -147,11 +188,13 @@ interface seat made by server "The user's input devices." {
 interface pointer made by server "All mice together." {
   event gone = 0 () ends "The last mouse was removed."
   request cursor_shape = 1 (serial: u64, shape: shape) "Sets the cursor while the pointer is over this client."
+  request cursor_image = 2 (serial: u64, buffer: ref buffer, hot_x: u32 range 0..255, hot_y: u32 range 0..255) faults bad_cursor "As cursor_shape, from a buffer of at most 256 by 256."
   event enter = 1 (serial: u64, surface: ref surface, x: fixed, y: fixed) "The pointer is now over this surface."
   event leave = 2 (surface: ref surface) "It no longer is."
   event motion = 3 (time: u64, x: fixed, y: fixed) "It moved."
   event button = 4 (serial: u64, time: u64, button: button, down: bool, modifiers: modifiers) "A button changed."
   event scroll = 5 (time: u64, kind: scroll_kind, x: fixed, y: fixed, notches_x: i32 range -1024..1024, notches_y: i32 range -1024..1024) "Both axes at once, in pixels; positive is right and down."
+  fault bad_cursor = 100 "The image is too large, or the hot spot is outside it."
 }
 
 interface keyboard made by server "All keyboards together." {

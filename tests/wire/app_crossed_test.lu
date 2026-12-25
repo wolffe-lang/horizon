@@ -74,14 +74,14 @@ fn main() -> int {
     c = ready()
     let size: List[int] = [1, 0, 640, 400, 1, 1, 0]
     var on = copy size
-    (mut on).push(output)
+    for n in [output, 0, 0] { (mut on).push(n) }
     bad += check("an output that is there", hear(mut c, 3, 1, on), "configure on output {output}")
     // A server's object that is gone cannot be named again: the server ended it itself.
     bad += check("the output goes", hear(mut c, output, 0, List[int]()), "output.gone")
     bad += check("naming it breaks the rules", hear(mut c, 3, 1, on), "broken 3")
     c = ready()
     var off = copy size
-    (mut off).push(0)
+    for _ in 0..3 { (mut off).push(0) }
     bad += check("no output", hear(mut c, 3, 1, off), "configure on output 0")
     if bad > 0 then 1 else 0
 }

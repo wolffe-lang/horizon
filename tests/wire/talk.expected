@@ -11,7 +11,7 @@ server: open
 server: pool of 8192
 client: surface.configure
 client: pool.ready
-sized 640 by 400 at 3/2, output 0
+sized 640 by 400 at 3/2, output 0, corners 0 and 16
 server: Request.PoolOpened(PoolOpened { object: 4 })
 server: Request.PoolMakeBuffer(PoolMakeBuffer { object: 4, buffer: 5, offset: 0, width: 16, height: 16, stride: 64, format: 1 })
 server: Request.SurfaceAccept(SurfaceAccept { object: 2, serial: 1 })
