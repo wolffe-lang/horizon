@@ -879,6 +879,84 @@ def _():
         need(os.path.getsize(short) == 100, "a file of the wrong size was changed")
 
 
+CASES = os.path.join(ROOT, "tests", "cases")
+TABLES = ["spots", "panels", "sizes", "changes", "choices", "focus"]
+
+
+def against(table, program, *more):
+    done = subprocess.run([sys.executable, "-I", os.path.join(CASES, "check.py"), *more, os.path.join(CASES, table), "--", *program],
+                          capture_output=True, text=True, timeout=300)
+    return done.returncode, done.stdout + done.stderr
+
+
+@row("cases.hand")
+def _():
+    """The answers worked out by hand are those of the reference, which was written from the rules."""
+    said = []
+    # Changes are judged by what they lead to, so there made-up cases try the reference too. Elsewhere it would only agree with itself.
+    made_up = {"changes": ["--random", "1000"]}
+    for table in TABLES:
+        status, text = against(table, [sys.executable, "-I", os.path.join(CASES, "reference.py"), table], *made_up.get(table, []))
+        need(status == 0, f"{table}: {text}")
+        said.append(f"{table} {text.split()[0]}")
+    return ", ".join(said)
+
+
+# One mistake each in the reference, and the table that must find it with the cases worked out by hand alone.
+MISTAKES = [
+    ("spots", 'keep > 0 and edge not in', 'keep > 9 and edge not in'),
+    ("spots", "good = w > 0 and h > 0", "good = w > 0"),
+    ("panels", "if p.keep:", "if False:"),
+    ("panels", "(whole + 1) // 2", "whole // 2"),
+    ("panels", "(whole + 1) // 2", "0"),
+    ("panels", "return start + (room - size) // 2 + inset", "return start + int((room - size) / 2) + inset"),
+    ("panels", "return start + (room - size) // 2 + inset", "return start + (room - size + 1) // 2 + inset"),
+    ("panels", "max(1, room - 2 * inset)", "room - 2 * inset"),
+    ("panels", "max(1, room - 2 * inset)", "max(1, room - inset)"),
+    ("panels", "return end - size - inset", "return end - size + inset"),
+    ("panels", "where[p.name] = place(p, room)  # what is left", "where[p.name] = place(p, whole)"),
+    ("sizes", "newest = pending or place", "newest = place"),
+    ("sizes", "configure = accepts or accepted", "configure = accepted"),
+    ("sizes", "chosen or given", "given"),
+    ("changes", "if gone(id) and not gone(was[id][0])", "if gone(id) and False"),
+    ("changes", "after != before or", "False or"),
+    ("changes", "size + more > 65536 or", "False or"),
+    ("choices", "born[id] = revision", "pass"),
+    ("choices", "or fresh", "or False"),
+    ("choices", "or kind != old[1]", "or False"),
+    ("choices", "or danger and not old[3]", "or False"),
+    ("choices", "or danger and not old[3]", "or danger != old[3]"),
+    ("choices", "since <= asked <= revision", "since <= asked"),
+    ("choices", "since <= asked <= revision", "asked <= revision"),
+    ("focus", "due = t + 100", "due = t + 101"),
+    ("focus", 'elif what == "move" and due:', "elif False:"),
+    ("focus", "if due and due <= t:", "if due and due < t:"),
+    ("focus", "if on in (0, focused):", "if on == focused:"),
+    ("focus", "if on in (0, focused):", "if on == 0:"),
+]
+
+
+@row("cases.catch")
+def _():
+    text = get(ROOT, "tests/cases/reference.py")
+    missed = []
+    with tempfile.TemporaryDirectory() as there:
+        path = os.path.join(there, "wrong.py")
+        for table, right, wrong in MISTAKES:
+            need(text.count(right) == 1, f"{right!r} stands {text.count(right)} times in the reference")
+            put(there, "wrong.py", text.replace(right, wrong))
+            status, said = against(table, [sys.executable, "-I", path, table])
+            if status != 1 or "wrong in" not in said or "ended with" in said:
+                missed.append(f"{table}: {right!r} as {wrong!r}: {said[:300]}")
+    # A program that repeats its table finds no answers there, and one that says nothing has not agreed.
+    for table in TABLES:
+        for program in ("cat", "true"):
+            if against(table, [program])[0] != 1:
+                missed.append(f"{table}: {program} passes")
+    need(not missed, "not found:\n    " + "\n    ".join(missed))
+    return f"{len(MISTAKES)} mistakes"
+
+
 def main():
     if not os.path.exists(HZGEN):
         sys.exit(f"no {os.path.relpath(HZGEN, ROOT)}: run tools/build")

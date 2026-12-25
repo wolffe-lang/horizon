@@ -1,0 +1,254 @@
+"""Runs a program against a case table: check.py [--random N] TABLE -- PROGRAM [ARGUMENT...]. README.md says how."""
+import os
+import random
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+HIDDEN = ("want", "most")
+SAME = 5  # how many wrong cases are printed
+
+
+def read(text):
+    """The cases of a table: name to lines."""
+    cases, lines = {}, None
+    for line in text.split("\n"):
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("case "):
+            name = line[5:]
+            if name in cases:
+                raise ValueError(f"two cases are called {name}")
+            lines = cases[name] = []
+        else:
+            lines.append(line)
+    return cases
+
+
+def answers(program, cases):
+    """What a program says for each case. It is given a table without the answers."""
+    with tempfile.NamedTemporaryFile("w", suffix=".cases") as f:
+        for name, lines in cases.items():
+            f.write("\n".join([f"case {name}", *(l for l in lines if l.split()[0] not in HIDDEN)]) + "\n\n")
+        f.flush()
+        done = subprocess.run([*program, f.name], stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=300)
+    if done.returncode != 0:
+        raise ValueError(f"the program ended with {done.returncode}: {done.stderr[:1000]}")
+    return read(done.stdout)
+
+
+def menus(lines):
+    """The two menus of a case of `changes`."""
+    out = {}
+    for l in lines:
+        if l in ("was", "now"):
+            here = out[l] = []
+        elif l.startswith("item "):
+            _, id, inside, kind, state, label = l.split(" ", 5)
+            here.append((int(id), int(inside), kind, state, label))
+        elif l.startswith("many "):
+            first, last, inside, size = map(int, l.split()[1:])
+            here += [(n, inside, "action", "enabled", "x" * size) for n in range(first, last + 1)]
+    return out["was"], out["now"]
+
+
+class Menu:
+    """A shell's copy: each item's fields, and the order inside each submenu."""
+
+    def __init__(self, items):
+        self.items, self.order = {}, {0: []}
+        for item in items:
+            self.put(item[0], item[1], 0, *item[2:])
+
+    def there(self, inside):
+        return inside == 0 or inside in self.items and self.items[inside][1] == "submenu"
+
+    def put(self, id, inside, before, kind, state, label):
+        if not self.there(inside):
+            raise ValueError(f"put {id}: {inside} is no submenu that is there")
+        up = inside
+        while up:
+            if up == id:
+                raise ValueError(f"put {id}: it would be inside itself")
+            up = self.items[up][0]
+        if id in self.items:
+            self.order[self.items[id][0]].remove(id)
+        self.items[id] = (inside, kind, state, label)
+        row = self.order.setdefault(inside, [])
+        if before and before not in row:
+            raise ValueError(f"put {id}: {before} is not in {inside}")
+        row.insert(row.index(before) if before else len(row), id)
+        if kind != "submenu" and self.order.get(id):
+            raise ValueError(f"put {id}: it still has items inside")
+
+    def remove(self, id):
+        if id not in self.items:
+            raise ValueError(f"remove {id}: it is not there")
+        for other in list(self.order.get(id, [])):
+            self.remove(other)
+        self.order.pop(id, None)
+        self.order[self.items.pop(id)[0]].remove(id)
+
+    def whole(self):
+        return self.items, {k: v for k, v in self.order.items() if v}
+
+
+def wrong_changes(lines, said):
+    """What is wrong with the messages said for a case of `changes`, or nothing."""
+    was, now = menus(lines)
+    most = [l.split()[1:] for l in lines if l.startswith("most ")]
+    menu = Menu(was)
+    puts = removes = 0
+    kind, size, count = None, 0, 0
+    for l in said:
+        if l in ("items", "removed"):
+            kind, size, count = l, 20, 0
+            continue
+        word, *rest = l.split(" ", 6)
+        if (word, kind) not in (("put", "items"), ("remove", "removed")):
+            return f"{l[:60]!r} in the wrong message"
+        count += 1
+        if word == "put":
+            puts += 1
+            size += 36 + -(-len(rest[5].encode()) // 4) * 4
+        else:
+            removes += 1
+            size += 4
+        if count > (256 if word == "put" else 1024) or -(-size // 8) * 8 > 65536:
+            return f"a message is too large: {count} entries, {size} bytes"
+        try:
+            if word == "put":
+                menu.put(int(rest[0]), int(rest[1]), int(rest[2]), *rest[3:])
+            else:
+                menu.remove(int(rest[0]))
+        except ValueError as e:
+            return str(e)
+    if menu.whole() != Menu(now).whole():
+        return "the menu is another one afterwards"
+    if most and (puts > int(most[0][0]) or removes > int(most[0][1])):
+        return f"{puts} put and {removes} removed, more than {' '.join(most[0])}"
+
+
+def made_up(table, count, seed=1):
+    """Cases made by chance, the same ones for the same seed."""
+    r = random.Random(f"{table} {seed}")
+    pick = r.choice
+
+    def tree():
+        ids, out = r.sample(range(1, 12), r.randint(0, 9)), []
+
+        def fill(inside, depth):
+            while ids and r.random() < 0.7:
+                id = ids.pop()
+                kind = pick(["action", "check", "submenu", "submenu"]) if depth < 4 else "action"
+                out.append(f"item {id} {inside} {kind} {pick(['enabled', 'none'])} {pick(['A', 'B b', 'C'])}")
+                if kind == "submenu":
+                    fill(id, depth + 1)
+
+        fill(0, 0)
+        return out
+
+    for n in range(count):
+        out = []
+        if table == "panels":
+            w, h = r.randint(50, 3000), r.randint(50, 2000)
+            out.append(f"output {w} {h}")
+            for i in range(r.randint(1, 6)):
+                edge = pick(["top", "bottom", "left", "right", "middle", "everywhere"])
+                a, b = r.randint(1, w), r.randint(1, h)
+                if edge in ("top", "bottom") and r.random() < 0.5 or edge == "everywhere":
+                    a = 0
+                if edge in ("left", "right") and r.random() < 0.5 or edge == "everywhere":
+                    b = 0
+                keep = pick([0, r.randint(1, 400)]) if edge in ("top", "bottom", "left", "right") else 0
+                out.append(f"panel p{i} {edge} {pick(['start', 'centre', 'end_edge'])} {r.randint(-40, 40)} {r.randint(-40, 40)} {a} {b} {keep}")
+        elif table == "spots":
+            for _ in range(5):
+                edge = pick(["top", "bottom", "left", "right", "middle", "everywhere"])
+                out.append(f"spot {edge} {pick([0, 0, r.randint(1, 9)])} {pick([0, 0, r.randint(1, 9)])} {pick([0, r.randint(1, 9)])}")
+        elif table == "sizes":
+            two = lambda low: f"{r.randint(low, 2)} {r.randint(low, 2)}"
+            out = [f"place {two(0)}", f"pending {pick(['none', two(0)])}", f"accepted {two(1)}", f"accepts {pick(['none', two(1)])}", f"picture {two(1)}"]
+        elif table == "changes":
+            out = ["was", *tree(), "now", *tree()]
+        elif table == "choices":
+            revision, there = 0, {}
+            for _ in range(r.randint(3, 25)):
+                what = r.random()
+                if what < 0.4:
+                    id = r.randint(1, 4)
+                    kind = pick(["action", "check", "submenu", "separator"])
+                    if there.get(id) == "submenu":
+                        kind = "submenu"
+                    inside = pick([0, 0, *(i for i, k in there.items() if k == "submenu" and i < id)])
+                    there[id] = kind
+                    out.append(f"put {id} {inside} {kind} {pick(['none', 'enabled', 'enabled', 'enabled+dangerous'])}")
+                elif what < 0.5:
+                    leaves = [i for i, k in there.items() if k != "submenu"]
+                    if leaves:
+                        id = pick(leaves)
+                        del there[id]
+                        out.append(f"remove {id}")
+                elif what < 0.7:
+                    revision += 1
+                    out.append("commit")
+                elif what < 0.99:
+                    out.append(f"choose {r.randint(1, 4)} {r.randint(0, revision + 1)}")
+                else:
+                    out.append("close")
+        elif table == "focus":
+            out, t, on = ["focused 1"], 1000, 1
+            for _ in range(r.randint(1, 12)):
+                t += pick([1, 10, 50, 99, 100, 101, 300])
+                what = pick(["over", "over", "move", "press", "key"])
+                if what == "over":
+                    on = pick([w for w in range(4) if w != on])
+                out.append(f"{what} {t}" + (f" {on}" if what == "over" else ""))
+            out.append(f"until {t + pick([0, 99, 100, 500])}")
+        yield f"made-up-{n}", out
+
+
+def check(path, program, count=0):
+    """Runs the program. Gives how many cases there were, and what is wrong."""
+    table = os.path.basename(path)
+    with open(path) as f:
+        cases = read(f.read())
+    more = dict(made_up(table, count))
+    if more and table != "changes":
+        known = answers([sys.executable, "-I", os.path.join(HERE, "reference.py"), table], more)
+        for name in more:
+            more[name] = more[name] + [f"want {l}" for l in known[name]]
+    cases |= more
+    try:
+        said = answers([*program], cases)
+    except ValueError as e:
+        return len(cases), [str(e)]
+    wrong = [f"{name}: there is no such case" for name in said if name not in cases]
+    for name, lines in cases.items():
+        if name not in said:
+            wrong.append(f"{name}: no answer")
+        elif table == "changes":
+            if (bad := wrong_changes(lines, said[name])) is not None:
+                wrong.append(f"{name}: {bad}")
+        elif (want := [l[5:] for l in lines if l.startswith("want ")]) != said[name]:
+            wrong.append(f"{name}: wanted {want}, got {said[name]}")
+    return len(cases), wrong
+
+
+def main():
+    args = sys.argv[1:]
+    count = 0
+    if args[:1] == ["--random"] and len(args) > 1:
+        count, args = int(args[1]), args[2:]
+    if len(args) < 3 or args[1] != "--":
+        sys.exit("usage: check.py [--random N] TABLE -- PROGRAM [ARGUMENT...]")
+    cases, wrong = check(args[0], args[2:], count)
+    for line in wrong[:SAME]:
+        print(line)
+    print(f"{len(wrong)} wrong in {cases} cases" if wrong else f"{cases} cases")
+    sys.exit(1 if wrong else 0)
+
+
+if __name__ == "__main__":
+    main()
