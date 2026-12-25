@@ -276,8 +276,9 @@ PLANTS = [
     ("conn/conn.lu", "if who.uid != d.uid {", "if who.uid == 0 {", "session.peers"),
     ("start/start.lu", 'process.core_off() else |e| return "core files cannot be turned off: {e}"', "", "session.private"),
     ("start/start.lu", "let wrong = store.unfit(at, s.uid, 0o077)", 'let wrong = ""', "session.link"),
-    ("conn/conn.lu", 'if store.unfit(d, env.euid() else -1, 0o022) != "" then return foreign', "", "session.link"),
+    ("conn/conn.lu", 'if store.unfit(d, env.euid() else -1, 0o022) != ""', "if false", "session.link"),
     ("start/start.lu", "env.unset(name) else |_| {}", "", "session.environment"),
+    ("headless.lu", "start.shed()", "", "session.inherit"),
     ("start/start.lu", "let _mask = env.umask(0o022) else |_| 0", "", "session.environment"),
 ]
 
