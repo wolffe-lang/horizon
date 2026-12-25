@@ -1,0 +1,390 @@
+use std.env
+use std.fs
+use std.net
+use std.net.unix
+use std.time
+// The server behind real sockets and files, in a directory of its own, with
+// clients in the same process. One thread does both sides in turns, so
+// nothing here depends on how fast the machine is.
+use app
+use conn
+use input
+use pool
+use talk
+
+const MS: int = 1000000
+
+fn base(name: str) -> str {
+    let tmp = env.get("TMPDIR") else "/tmp"
+    fs.join(tmp, "hz-{env.pid()}-{name}")
+}
+
+fn secret() -> List[byte] {
+    var s = List[byte]()
+    for i in 0..16 { (mut s).push((i * 7 + 1) as byte) }
+    s
+}
+
+fn user() -> int {
+    env.euid() else -1
+}
+
+fn serve_at(dir: str, uid: int) -> conn.Door ! conn.ListenErrors {
+    conn.open(take talk.talk(1200, 900, 20 * MS), dir, uid, secret(), 1)?
+}
+
+fn start(name: str) -> conn.Door ! conn.ListenErrors {
+    let dir = base(name)
+    fs.remove_dir_all(dir) else |_| {}
+    var d = serve_at(dir, user())?
+    let _k = talk.feel(mut d.talk, 0, input.Input.KeyboardCame(1))
+    let _p = talk.feel(mut d.talk, 0, input.Input.PointerCame(2))
+    d
+}
+
+// Why a second server does not start there, or "" when it does.
+fn refusal(dir: str) -> str {
+    let d = serve_at(dir, user()) else |e| return "{e}"
+    conn.close(take d)
+    ""
+}
+
+fn stop(take d: conn.Door, name: str) {
+    conn.close(take d)
+    fs.remove_dir_all(base(name)) else |_| {}
+}
+
+// A client with a socket, which reads only when it is told to.
+struct Far {
+    c: app.Client,
+    s: net.Socket,
+    open: bool,
+    told: str,
+}
+
+fn dial(d: conn.Door) -> Far {
+    let s = unix.connect(d.path) else |_| {
+        assert(false)
+        net.Socket { fd: -1 }
+    }
+    Far { c: app.open("far", ["core"]), s: s, open: true, told: "" }
+}
+
+fn speak(mut f: Far) {
+    let up = app.output(f.c)
+    net.write_bytes(mut f.s, up) else |_| { f.open = false }
+    app.taken(mut f.c, up.len)
+}
+
+fn listen(mut f: Far) {
+    while f.open && (net.wait([f.s.fd], 0) else List[int]()).len > 0 {
+        let bytes = net.read_bytes(mut f.s, 65536) else |_| {
+            f.open = false
+            List[byte]()
+        }
+        app.feed(mut f.c, bytes)
+    }
+    loop {
+        let e = app.next(mut f.c)
+        if e.kind == app.NOTHING { break }
+        f.told += "{app.name_of(e.kind)}\n"
+        if e.kind == app.BROKEN { break }
+    }
+}
+
+fn turn(mut d: conn.Door) {
+    var others = List[int]()
+    let _s = conn.wait(mut d, 0, 0, mut others)
+    conn.work(mut d)
+    if conn.is_frame_due(d) { let _z = conn.draw(mut d) }
+    conn.send(mut d)
+}
+
+// Turns until nothing is left to do for this client.
+fn rest(mut d: conn.Door, mut f: Far) {
+    speak(mut f)
+    for _ in 0..12 {
+        turn(mut d)
+        listen(mut f)
+    }
+}
+
+fn heard(mut f: Far) -> str {
+    let text = f.told
+    f.told = ""
+    text
+}
+
+// The client gets a pool and the server's word that it is ready.
+fn pool_of(mut d: conn.Door, mut f: Far, bytes: int) -> app.PoolId {
+    let p = app.desk_make_pool(mut f.c, app.root_desk(f.c), bytes)
+    rest(mut d, mut f)
+    p
+}
+
+fn files(d: conn.Door) -> List[str] {
+    fs.read_dir(d.store.dir) else |_| ["unreadable"]
+}
+
+fn test_a_greeting_and_a_pool() {
+    var d = start("pool") else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    rest(mut d, mut f)
+    assert(heard(mut f).starts_with("link.group\nlink.ready\ndesk.limits\n"))
+    let p = pool_of(mut d, mut f, 3000000)
+    assert(heard(mut f) == "pool.ready\n")
+    let names = files(d)
+    assert(names.len == 1 && names[0].len == 32)
+    let at = fs.join(d.store.dir, names[0])
+    // The user's alone, whole, and every byte written.
+    let info = fs.stat(at) else |_| {
+        assert(false)
+        return
+    }
+    assert(info.mode & 0o777 == 0o600 && info.size == 3000000)
+    let bytes = fs.read_bytes(at) else |_| List[byte]()
+    var other: int = 0
+    for b in bytes {
+        if b as int != 0 { other += 1 }
+    }
+    assert(bytes.len == 3000000 && other == 0)
+    let _o = app.pool_opened(mut f.c, p)
+    rest(mut d, mut f)
+    assert(files(d).len == 0 && f.open)
+    // Another pool in another slot, and the client goes without a word.
+    let _q = pool_of(mut d, mut f, 4096)
+    assert(files(d).len == 1)
+    net.close(take f.s) else |_| {}
+    for _ in 0..3 { turn(mut d) }
+    assert(files(d).len == 0 && !d.plugs[0].open && !d.talk.lines[0].used)
+    stop(take d, "pool")
+}
+
+fn test_one_byte_at_a_time() {
+    var d = start("bytes") else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    let desk_ = app.DeskId { id: 2147483648 }
+    let _s = app.link_sync(mut f.c, 5)
+    let up = app.output(f.c)
+    app.taken(mut f.c, up.len)
+    for i in 0..up.len {
+        net.write_bytes(mut f.s, up[i..i + 1]) else |_| assert(false)
+        turn(mut d)
+    }
+    listen(mut f)
+    let told = heard(mut f)
+    assert(told.ends_with("seat.keyboard\nlink.synced\n") && desk_.id == app.root_desk(f.c).id)
+    stop(take d, "bytes")
+}
+
+fn test_a_socket_that_is_there_already() {
+    var d = start("twice") else {
+        assert(false)
+        return
+    }
+    // A server that lives is left alone.
+    assert(refusal(base("twice")) == "running")
+    turn(mut d)
+    // One that died leaves its socket and a file, and both are cleared away.
+    fs.write_text(fs.join(d.store.dir, "left"), "x") else |_| assert(false)
+    net.close_listener(take net.Listener { fd: d.listener }) else |_| {}
+    fs.write_text(fs.join(base("twice"), "display-1"), "") else |_| assert(false)
+    var e = serve_at(base("twice"), user()) else {
+        assert(false)
+        return
+    }
+    assert(files(e).len == 0)
+    var f = dial(e)
+    rest(mut e, mut f)
+    assert(f.open && heard(mut f).len > 0)
+    stop(take e, "twice")
+}
+
+fn test_another_user_is_refused() {
+    let dir = base("user")
+    fs.remove_dir_all(dir) else |_| {}
+    var d = serve_at(dir, user() + 1) else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    rest(mut d, mut f)
+    assert(!f.open && heard(mut f) == "" && d.talk.lines.len == 0)
+    stop(take d, "user")
+}
+
+fn test_a_fault_reaches_the_client() {
+    var d = start("fault") else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    var g = dial(d)
+    rest(mut d, mut f)
+    rest(mut d, mut g)
+    let _a = heard(mut f)
+    let _b = heard(mut g)
+    net.write_bytes(mut f.s, [1 as byte, 2 as byte, 3 as byte, 4 as byte]) else |_| {}
+    rest(mut d, mut f)
+    assert(heard(mut f) == "link.fault\n" && !f.open)
+    let _s = app.link_sync(mut g.c, 1)
+    rest(mut d, mut g)
+    assert(heard(mut g) == "link.synced\n" && g.open)
+    stop(take d, "fault")
+}
+
+// One client sends without pause. Another's question is answered by the
+// end of the next turn all the same.
+fn test_a_flood_delays_nobody() {
+    var d = start("flood") else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    var g = dial(d)
+    rest(mut d, mut f)
+    rest(mut d, mut g)
+    let _a = heard(mut f)
+    let _b = heard(mut g)
+    var sent: int = 0
+    for i in 0..40 {
+        // As much as the socket takes; nobody waits.
+        for _ in 0..300 { let _s = app.link_sync(mut f.c, 1) }
+        var full = false
+        while !full && app.waiting(f.c) > 0 {
+            let n = net.write_some(mut f.s, app.output(f.c)) else |_| {
+                full = true
+                0
+            }
+            app.taken(mut f.c, n)
+            sent += n
+        }
+        let _q = app.link_sync(mut g.c, i as u64)
+        speak(mut g)
+        turn(mut d)
+        listen(mut f)
+        listen(mut g)
+        assert(heard(mut g) == "link.synced\n")
+    }
+    assert(sent > 40 * 256 * 24 && f.open)
+    stop(take d, "flood")
+}
+
+// Sixty-four pieces of zeros are written for one client; the other is
+// answered between any two of them.
+fn test_a_large_pool_delays_nobody() {
+    var d = start("zeros") else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    var g = dial(d)
+    rest(mut d, mut f)
+    rest(mut d, mut g)
+    let _a = heard(mut f)
+    let _b = heard(mut g)
+    let _p = app.desk_make_pool(mut f.c, app.root_desk(f.c), 64 * pool.PIECE)
+    speak(mut f)
+    turn(mut d)
+    var turns: int = 0
+    while heard(mut f) == "" && turns < 200 {
+        assert(conn.patience(d, time.monotonic_ns()) == 0)
+        let _q = app.link_sync(mut g.c, 1)
+        speak(mut g)
+        turn(mut d)
+        listen(mut f)
+        listen(mut g)
+        assert(heard(mut g) == "link.synced\n")
+        turns += 1
+    }
+    assert(turns == 63)
+    stop(take d, "zeros")
+}
+
+fn test_no_room_for_a_pool() {
+    var d = start("room") else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    rest(mut d, mut f)
+    let _a = heard(mut f)
+    fs.remove_dir_all(d.store.dir) else |_| {}
+    let _p = pool_of(mut d, mut f, 100000)
+    assert(heard(mut f) == "pool.refused\n" && f.open)
+    stop(take d, "room")
+}
+
+// A client that never reads is put out when a mebibyte is left unread; the
+// other one is served in every turn until then and after.
+fn test_who_never_reads() {
+    var d = start("unread") else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    var g = dial(d)
+    rest(mut d, mut f)
+    rest(mut d, mut g)
+    let _b = heard(mut g)
+    var turns: int = 0
+    while d.plugs[0].open && turns < 4000 {
+        for _ in 0..200 { let _s = app.link_sync(mut f.c, 1) }
+        if app.waiting(f.c) < 100000 {
+            let n = net.write_some(mut f.s, app.output(f.c)) else 0
+            app.taken(mut f.c, n)
+        }
+        let _q = app.link_sync(mut g.c, 1)
+        speak(mut g)
+        turn(mut d)
+        listen(mut g)
+        assert(heard(mut g) == "link.synced\n")
+        turns += 1
+    }
+    assert(turns < 4000 && !d.plugs[0].open && g.open)
+    stop(take d, "unread")
+}
+
+fn test_the_end() {
+    let dir = base("end")
+    var d = start("end") else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    rest(mut d, mut f)
+    let _p = pool_of(mut d, mut f, 4096)
+    let _a = heard(mut f)
+    conn.close(take d)
+    listen(mut f)
+    assert(heard(mut f) == "link.goodbye\n" && !f.open)
+    assert(!fs.exists(fs.join(dir, "display-1")))
+    assert((fs.read_dir(fs.join(dir, "mem")) else |_| ["unreadable"]).len == 0)
+    fs.remove_dir_all(dir) else |_| {}
+}
+
+// With nothing to do the server waits for ever; no client's silence, and
+// no clock, wakes it.
+fn test_an_idle_server_sleeps() {
+    var d = start("idle") else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    rest(mut d, mut f)
+    let now = time.monotonic_ns()
+    if conn.is_frame_due(d) { let _z = conn.draw(mut d) }
+    assert(conn.patience(d, now) == -1)
+    let before = d.wakes
+    var others = List[int]()
+    let _s = conn.wait(mut d, 0, 300, mut others)
+    // The one wake is the end of the 300 ms this row allowed.
+    assert(d.wakes == before + 1 && time.monotonic_ns() - now >= 300 * MS)
+    stop(take d, "idle")
+}
