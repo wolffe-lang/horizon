@@ -355,6 +355,35 @@ fn test_who_never_reads() {
     stop(take d, "unread")
 }
 
+// A client that stops reading for a while misses nothing.
+fn test_who_reads_late() {
+    var d = start("late") else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    rest(mut d, mut f)
+    let _a = heard(mut f)
+    var asked: int = 0
+    while !d.plugs[0].writing && asked < 40000 {
+        for _ in 0..200 { let _s = app.link_sync(mut f.c, 1) }
+        asked += 200
+        speak(mut f)
+        turn(mut d)
+    }
+    assert(d.plugs[0].writing)
+    var got: int = 0
+    for _ in 0..2000 {
+        listen(mut f)
+        got += heard(mut f).lines().len
+        if got >= asked { break }
+        turn(mut d)
+    }
+    assert(got == asked && f.open && !d.plugs[0].writing)
+    assert(talk.waiting(d.talk, 0) == 0)
+    stop(take d, "late")
+}
+
 fn test_the_end() {
     let dir = base("end")
     var d = start("end") else {
