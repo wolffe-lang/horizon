@@ -60,6 +60,8 @@ struct Far {
     s: net.Socket,
     open: bool,
     told: str,
+    /// The newest size it was asked for.
+    serial: u64,
 }
 
 fn dial(d: conn.Door) -> Far {
@@ -67,7 +69,7 @@ fn dial(d: conn.Door) -> Far {
         assert(false)
         net.Socket { fd: -1 }
     }
-    Far { c: app.open("far", ["core"]), s: s, open: true, told: "" }
+    Far { c: app.open("far", ["core"]), s: s, open: true, told: "", serial: 0 }
 }
 
 fn speak(mut f: Far) {
@@ -87,6 +89,10 @@ fn listen(mut f: Far) {
     loop {
         let e = app.next(mut f.c)
         if e.kind == app.NOTHING { break }
+        if e.kind == app.SURFACE_CONFIGURE {
+            let m = app.as_surface_configure(e) else { break }
+            f.serial = m.serial
+        }
         f.told += "{app.name_of(e.kind)}\n"
         if e.kind == app.BROKEN { break }
     }
@@ -420,4 +426,60 @@ fn test_an_idle_server_sleeps() {
     // The one wake is the end of the 300 ms this row allowed.
     assert(d.wakes == before + 1 && time.monotonic_ns() - now >= 300 * MS)
     stop(take d, "idle")
+}
+
+// A client's window of 100 by 80 on the screen.
+fn window_of(mut d: conn.Door, mut f: Far) {
+    let root = app.root_desk(f.c)
+    let s = app.desk_make_surface(mut f.c, root)
+    let w = app.desk_make_window(mut f.c, root, s)
+    let _o = app.window_open(mut f.c, w)
+    let m = pool_of(mut d, mut f, 32000)
+    assert(f.serial > 0)
+    let _p = app.pool_opened(mut f.c, m)
+    let b = app.pool_make_buffer(mut f.c, m, 0, 100, 80, 400, 0)
+    let _x = app.surface_accept(mut f.c, s, f.serial)
+    let _y = app.surface_attach(mut f.c, s, b)
+    let _z = app.surface_commit(mut f.c, s)
+    rest(mut d, mut f)
+}
+
+// idle.after: the wait for a resting pointer is one wake more, and then
+// the server sleeps as before.
+fn test_a_resting_pointer_wakes_the_server_once() {
+    var d = start("rest") else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    var g = dial(d)
+    rest(mut d, mut f)
+    rest(mut d, mut g)
+    window_of(mut d, mut f)
+    window_of(mut d, mut g)
+    assert(d.talk.desk.focused == 1)
+    let began = time.monotonic_ns()
+    let to = copy d.talk.desk.layout.spots[0].frame
+    let _m = talk.feel(
+        mut d.talk,
+        began,
+        input.Input.Moved(began, 2, to.x + 5 - d.talk.desk.x, to.y + 5 - d.talk.desk.y),
+    )
+    var others = List[int]()
+    var turns: int = 0
+    // Frames, what the clients are told, and the wait itself.
+    while conn.patience(d, time.monotonic_ns()) >= 0 && turns < 20 {
+        let _s = conn.wait(mut d, 0, -1, mut others)
+        conn.work(mut d)
+        if conn.is_frame_due(d) { let _z = conn.draw(mut d) }
+        conn.send(mut d)
+        turns += 1
+    }
+    assert(turns < 20 && d.talk.desk.focused == 0)
+    assert(time.monotonic_ns() - began >= 100 * MS)
+    let before = d.wakes
+    let now = time.monotonic_ns()
+    let _s = conn.wait(mut d, 0, 300, mut others)
+    assert(d.wakes == before + 1 && time.monotonic_ns() - now >= 300 * MS)
+    stop(take d, "rest")
 }

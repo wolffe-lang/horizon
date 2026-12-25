@@ -87,6 +87,12 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
     -1
 }
 
+/// The time is `now`: a window that the pointer has rested on long enough
+/// gets the focus.
+pub fn rest(mut d: Desk, mut o: effect.Out, now: int) {
+    if now < -1 then focus(mut d, mut o, -1)
+}
+
 /// Which keys one keyboard says are down.
 pub fn keys_down(mut d: Desk, mut o: effect.Out, time: int, device: int, held: List[int]) {
     keys.settle(mut d.keys, mut o, time, device, held)

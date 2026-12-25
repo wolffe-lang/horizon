@@ -5,6 +5,7 @@ use desk
 use effect
 use input
 use keys
+use layout.follow
 use pool
 use surface
 use zone
@@ -486,4 +487,159 @@ fn test_what_a_drag_leaves_behind_is_drawn_again() {
     let _again = desk.draw(mut d, mut o, 200 * MS)
     key(mut d, mut o, 30, ESCAPE, true)
     assert(covered(d, far) && covered(d, old))
+}
+
+// Three windows, each a little lower and to the right, the last on top and
+// focused. The upper left corner of each is its own.
+struct Three {
+    d: desk.Desk,
+    o: effect.Out,
+    at: List[int],
+}
+
+fn three() -> Three {
+    var o = effect.out()
+    var d = start(mut o)
+    var at = List[int]()
+    for client in 1..4 { (mut at).push(window(mut d, mut o, client, 100, 80)) }
+    for i in 0..3 {
+        let f = desk.frame_of(d, at[i])
+        for j in i + 1..3 { assert(!zone.has(desk.frame_of(d, at[j]), f.x + 5, f.y + 5)) }
+    }
+    assert(d.focused == at[2] && d.follow.due == -1)
+    Three { d: d, o: o, at: at }
+}
+
+// Move the pointer to the corner of a window that is its own.
+fn onto(mut t: Three, now: int, i: int) {
+    let f = desk.frame_of(t.d, t.at[i])
+    point(mut t.d, mut t.o, now, f.x + 5, f.y + 5)
+}
+
+fn rest(mut t: Three, now: int) {
+    desk.rest(mut t.d, mut t.o, now)
+    desk.settle(mut t.d, mut t.o)
+}
+
+fn test_a_window_the_pointer_rests_on_gets_the_focus() {
+    var t = three()
+    onto(mut t, 1000 * MS, 0)
+    let _in = effect.drain(mut t.o)
+    assert(t.d.follow.due == 1100 * MS && t.d.focused == t.at[2])
+    rest(mut t, 1100 * MS - 1)
+    expect(mut t.o, "")
+    rest(mut t, 1100 * MS)
+    let told = effect.drain(mut t.o)
+    assert(told.starts_with("keyboard-leave 3/5\nkeyboard-enter 1/5 "))
+    assert(t.d.focused == t.at[0])
+    // It stays where it was, beneath the others.
+    assert(t.d.layout.spots[2].window == t.at[2] + 1)
+    // The timer is gone, and moving about in the window starts none.
+    assert(t.d.follow.due == -1)
+    onto(mut t, 2000 * MS, 0)
+    assert(t.d.follow.due == -1)
+}
+
+fn test_a_crossed_window_does_not_get_the_focus() {
+    var t = three()
+    onto(mut t, 1000 * MS, 0)
+    // Still moving, on the same one and then on the next.
+    let f = desk.frame_of(t.d, t.at[0])
+    point(mut t.d, mut t.o, 1090 * MS, f.x + 6, f.y + 5)
+    assert(t.d.follow.due == 1190 * MS)
+    onto(mut t, 1180 * MS, 1)
+    assert(t.d.follow.due == 1280 * MS)
+    onto(mut t, 1270 * MS, 2)
+    assert(t.d.follow.due == -1 && t.d.focused == t.at[2])
+    onto(mut t, 1300 * MS, 0)
+    point(mut t.d, mut t.o, 1350 * MS, 0, 0)
+    assert(t.d.follow.due == -1 && t.d.focused == t.at[2])
+    assert(!effect.drain(mut t.o).contains("keyboard"))
+}
+
+fn test_a_key_gives_the_focus_at_once() {
+    var t = three()
+    onto(mut t, 1000 * MS, 0)
+    let _in = effect.drain(mut t.o)
+    key(mut t.d, mut t.o, 1020 * MS, 4, true)
+    let told = effect.drain(mut t.o)
+    // The key itself is the new window's already.
+    if !told.contains("\nkey 1 ") { print(told) }
+    assert(told.starts_with("keyboard-leave 3/5\nkeyboard-enter 1/5 ") && told.contains("\nkey 1 "))
+    assert(t.d.focused == t.at[0] && t.d.follow.due == -1)
+    // Letting go of a key is no press.
+    onto(mut t, 1030 * MS, 1)
+    key(mut t.d, mut t.o, 1040 * MS, 4, false)
+    assert(t.d.focused == t.at[0] && t.d.follow.due == 1130 * MS)
+}
+
+// The server may wake late. What was due comes before what happened after.
+fn test_a_missed_rest_comes_before_what_follows() {
+    var t = three()
+    onto(mut t, 1000 * MS, 0)
+    onto(mut t, 1500 * MS, 2)
+    assert(t.d.focused == t.at[0] && t.d.follow.due == 1600 * MS)
+}
+
+fn test_a_press_gives_the_focus_and_raises() {
+    var t = three()
+    onto(mut t, 1000 * MS, 0)
+    assert(t.d.follow.due == 1100 * MS)
+    button(mut t.d, mut t.o, 1010 * MS, 1, true)
+    assert(t.d.focused == t.at[0] && t.d.follow.due == -1)
+    assert(t.d.layout.spots[2].window == t.at[0] + 1)
+    button(mut t.d, mut t.o, 1020 * MS, 1, false)
+    assert(t.d.follow.due == -1)
+}
+
+fn test_no_wait_while_a_button_is_down() {
+    var t = three()
+    onto(mut t, 1000 * MS, 2)
+    button(mut t.d, mut t.o, 1010 * MS, 0, true)
+    onto(mut t, 1020 * MS, 0)
+    assert(t.d.follow.due == -1)
+    rest(mut t, 2000 * MS)
+    assert(t.d.focused == t.at[2])
+    button(mut t.d, mut t.o, 3000 * MS, 0, false)
+    assert(t.d.follow.due == 3100 * MS)
+    rest(mut t, 3100 * MS)
+    assert(t.d.focused == t.at[0])
+}
+
+fn test_no_wait_while_a_window_is_dragged() {
+    var t = three()
+    onto(mut t, 1000 * MS, 2)
+    key(mut t.d, mut t.o, 1001 * MS, SUPER, true)
+    button(mut t.d, mut t.o, 1002 * MS, 0, true)
+    onto(mut t, 1010 * MS, 0)
+    assert(t.d.layout.dragged == t.at[2] + 1 && t.d.follow.due == -1)
+    // The window goes back, and the pointer is left on another one.
+    key(mut t.d, mut t.o, 1020 * MS, ESCAPE, true)
+    assert(t.d.layout.dragged == 0 && t.d.follow.due == -1)
+    button(mut t.d, mut t.o, 1030 * MS, 0, false)
+    assert(t.d.follow.due == 1130 * MS && t.d.focused == t.at[2])
+}
+
+// Only the pointer's own motion starts the wait.
+fn test_what_moves_under_a_still_pointer_gets_nothing() {
+    var t = three()
+    // Over the second window, with the first beneath.
+    onto(mut t, 1000 * MS, 1)
+    assert(zone.has(desk.frame_of(t.d, t.at[0]), t.d.x, t.d.y))
+    rest(mut t, 1100 * MS)
+    assert(t.d.focused == t.at[1])
+    desk.focus(mut t.d, mut t.o, t.at[2])
+    desk.hide(mut t.d, mut t.o, t.at[1], true)
+    desk.settle(mut t.d, mut t.o)
+    assert(t.d.follow.due == -1 && t.d.focused == t.at[2])
+    button(mut t.d, mut t.o, 1200 * MS, 1, false)
+    assert(t.d.follow.due == -1)
+    // Now it moves.
+    point(mut t.d, mut t.o, 5000 * MS, t.d.x + 1, t.d.y)
+    assert(t.d.follow.due == 5000 * MS + follow.REST)
+    // The window it waits on goes, and so does the wait.
+    desk.client_gone(mut t.d, mut t.o, 1)
+    assert(t.d.follow.due == -1)
+    rest(mut t, 6000 * MS)
+    assert(t.d.focused == t.at[2])
 }

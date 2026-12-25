@@ -11,6 +11,7 @@ use effect
 use keymap
 use keys
 use layout.floating
+use layout.follow
 use pace
 use pool
 use surface
@@ -83,6 +84,10 @@ pub struct Desk {
     pressed: List[Pressed],
     /// The face that has the pointer while a button is down, or -1.
     grabbed: int,
+    /// Which window the pointer rests on. Windows are faces, counted from 1.
+    follow: follow.Follow,
+    /// The pointer moved while a button was down.
+    strayed: bool,
 }
 
 /// An empty desk on a screen of this size. Frames are `interval` apart.
@@ -111,6 +116,8 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         shape: ARROW,
         pressed: List[Pressed](),
         grabbed: -1,
+        follow: follow.follow(0),
+        strayed: false,
     }
     zone.add(mut d.damage, zone.rect(0, 0, w, h))
     d
