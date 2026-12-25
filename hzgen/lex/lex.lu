@@ -1,0 +1,172 @@
+//! Text to words. Columns count bytes from 1.
+
+use model
+
+/// What a token is.
+pub enum Kind {
+    End,
+    Name,
+    Number,
+    Doc,
+    Mark,
+}
+
+/// A token. For documentation, `text` is what stands between the quotes.
+pub struct Token {
+    kind: Kind,
+    text: str,
+    value: int,
+    line: int,
+    col: int,
+}
+
+/// The tokens of a file up to its end, or up to the first problem.
+pub struct Lexed {
+    tokens: List[Token],
+    problems: List[model.Problem],
+}
+
+fn is_letter(b: int) -> bool {
+    b >= 97 && b <= 122
+}
+
+fn is_digit(b: int) -> bool {
+    b >= 48 && b <= 57
+}
+
+fn in_name(b: int) -> bool {
+    is_letter(b) || is_digit(b) || b == 95
+}
+
+/// The character at `at`, whole, for a message.
+fn character(text: str, at: int) -> str {
+    var end = at + 1
+    while end < text.len && text.bytes()[end] as int & 192 == 128 { end += 1 }
+    text[at..end]
+}
+
+/// The number written at `from..to`, or -1 when it has more than 18 digits.
+fn number(text: str, from: int, to: int) -> int {
+    if to - from > 18 then return -1
+    var n: int = 0
+    for i in from..to { n = n * 10 + (text.bytes()[i] as int - 48) }
+    n
+}
+
+/// Cuts a file into tokens.
+pub fn tokens(file: str, text: str) -> Lexed {
+    var out = List[Token]()
+    var problems = List[model.Problem]()
+    var i = 0
+    var line = 1
+    // Where the line starts.
+    var start = 0
+    while i < text.len {
+        let b = text.bytes()[i] as int
+        let col = i - start + 1
+        if b == 10 {
+            i += 1
+            line += 1
+            start = i
+            continue
+        }
+        if b == 32 || b == 9 {
+            i += 1
+            continue
+        }
+        if b == 35 {
+            while i < text.len && text.bytes()[i] as int != 10 { i += 1 }
+            continue
+        }
+        let from = i
+        if is_letter(b) {
+            while i < text.len && in_name(text.bytes()[i] as int) { i += 1 }
+            (mut out).push(Token {
+                kind: Kind.Name,
+                text: text[from..i],
+                value: 0,
+                line: line,
+                col: col,
+            })
+            continue
+        }
+        let signed = b == 45 && i + 1 < text.len && is_digit(text.bytes()[i + 1] as int)
+        if is_digit(b) || signed {
+            if signed { i += 1 }
+            let digits = i
+            while i < text.len && is_digit(text.bytes()[i] as int) { i += 1 }
+            var n = number(text, digits, i)
+            if n < 0 {
+                (mut problems).push(model.Problem {
+                    file: file,
+                    line: line,
+                    col: col,
+                    text: "G01: this number is too large",
+                })
+                break
+            }
+            if signed { n = -n }
+            (mut out).push(Token {
+                kind: Kind.Number,
+                text: text[from..i],
+                value: n,
+                line: line,
+                col: col,
+            })
+            continue
+        }
+        if b == 34 {
+            i += 1
+            while i < text.len && text.bytes()[i] as int != 34 && text.bytes()[i] as int != 10 {
+                i += 1
+            }
+            if i == text.len || text.bytes()[i] as int == 10 {
+                (mut problems).push(model.Problem {
+                    file: file,
+                    line: line,
+                    col: col,
+                    text: "G01: this documentation is not closed",
+                })
+                break
+            }
+            (mut out).push(Token {
+                kind: Kind.Doc,
+                text: text[from + 1..i],
+                value: 0,
+                line: line,
+                col: col,
+            })
+            i += 1
+            continue
+        }
+        let two = b == 46 && i + 1 < text.len && text.bytes()[i + 1] as int == 46
+        // { } ( ) : , = .
+        let one = b == 123 ||
+            b == 125 ||
+            b == 40 ||
+            b == 41 ||
+            b == 58 ||
+            b == 44 ||
+            b == 61 ||
+            b == 46
+        if !one {
+            (mut problems).push(model.Problem {
+                file: file,
+                line: line,
+                col: col,
+                text: "G01: unexpected character \"{character(text, i)}\"",
+            })
+            break
+        }
+        i += if two then 2 else 1
+        (mut out).push(Token {
+            kind: Kind.Mark,
+            text: text[from..i],
+            value: 0,
+            line: line,
+            col: col,
+        })
+    }
+    (mut out).push(Token { kind: Kind.End, text: "", value: 0, line: line, col: i - start + 1 })
+    Lexed { tokens: out, problems: problems }
+}

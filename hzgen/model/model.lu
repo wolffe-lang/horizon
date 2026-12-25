@@ -1,0 +1,127 @@
+//! What a description says, as the parser reads it and the rules check it.
+
+/// A word of the text and where it starts. An absent word is empty.
+pub struct Word {
+    text: str,
+    line: int,
+    col: int,
+}
+
+/// One thing that is wrong. `text` starts with its code.
+pub struct Problem {
+    file: str,
+    line: int,
+    col: int,
+    text: str,
+}
+
+/// A number and where it stands.
+pub struct Number {
+    value: int,
+    line: int,
+    col: int,
+}
+
+/// A type. `lists` holds the most elements of each list around it, outermost first.
+pub struct Type {
+    lists: List[int],
+    /// "u32", "i32", "u64", "i64", "bool", "fixed", "memory", "string", "bytes", "new", "ref", or "named".
+    base: str,
+    ranged: bool,
+    low: Number,
+    high: Number,
+    /// The most bytes of a string or bytes.
+    most: int,
+    /// The interface of `new` and `ref`, or the named type; with its group if one is written.
+    name: Word,
+    /// `or none` is written.
+    optional: bool,
+}
+
+/// A field of a record, or an argument.
+pub struct Field {
+    name: Word,
+    kind: Type,
+}
+
+/// A value of an enum, a bit of flags, or a fault. `since` is -1 when it is not written.
+pub struct Value {
+    name: Word,
+    number: Number,
+    since: Number,
+    doc: Word,
+    unprompted: bool,
+}
+
+/// What stands between a message's arguments and its documentation.
+pub struct Clauses {
+    since: Number,
+    allowed: List[Word],
+    next: Word,
+    enters: Word,
+    enters_from: Word,
+    moved: Word,
+    moved_from: Word,
+    moved_to: Word,
+    pending: Word,
+    pending_in: Word,
+    applies: bool,
+    ends: Word,
+    faults: List[Word],
+}
+
+/// A request or an event.
+pub struct Message {
+    request: bool,
+    name: Word,
+    number: Number,
+    args: List[Field],
+    clauses: Clauses,
+    doc: Word,
+}
+
+/// An enum, flags, a record or an interface. Each uses the lists it needs.
+pub struct Decl {
+    kind: str,
+    name: Word,
+    doc: Word,
+    values: List[Value],
+    fields: List[Field],
+    maker: str,
+    root: bool,
+    texted: bool,
+    states: List[Word],
+    messages: List[Message],
+    faults: List[Value],
+}
+
+/// One file.
+pub struct Group {
+    file: str,
+    start: Word,
+    name: Word,
+    version: Number,
+    grant: str,
+    doc: Word,
+    decls: List[Decl],
+}
+
+/// A word that is not there.
+pub fn no_word() -> Word {
+    Word { text: "", line: 0, col: 0 }
+}
+
+/// A number that is not there.
+pub fn no_number() -> Number {
+    Number { value: -1, line: 0, col: 0 }
+}
+
+/// A problem at a word.
+pub fn at(file: str, w: Word, text: str) -> Problem {
+    Problem { file: file, line: w.line, col: w.col, text: text }
+}
+
+/// A problem at a number.
+pub fn at_number(file: str, n: Number, text: str) -> Problem {
+    Problem { file: file, line: n.line, col: n.col, text: text }
+}
