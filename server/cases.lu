@@ -1,0 +1,212 @@
+//! member: false
+//!
+//! The server's rules on tests/cases/: reads a table without answers and
+//! prints ours.
+//!
+//! ```text
+//! horizon-cases spots|panels|sizes|changes|choices PATH
+//! ```
+
+use layout.panels
+use menu
+use std.env
+use std.fs
+use std.str
+use zone
+
+fn number(s: str) -> int {
+    s.to_int() else {
+        assert(false)
+        0
+    }
+}
+
+// The place of a word in a list.
+fn index(word: str, words: List[str]) -> int {
+    for i in 0..words.len {
+        if words[i] == word then return i
+    }
+    print("{word}?")
+    assert(false)
+    -1
+}
+
+fn edge(s: str) -> int {
+    index(s, ["top", "bottom", "left", "right", "middle", "everywhere"])
+}
+
+fn kinds() -> List[str] {
+    ["action", "submenu", "separator", "check", "choice"]
+}
+
+fn states() -> List[str] {
+    ["enabled", "checked", "dangerous"]
+}
+
+fn state(s: str) -> int {
+    var bits: int = 0
+    if s == "none" then return 0
+    for w in s.split("+") { bits = bits | 1 << index(w, states()) }
+    bits
+}
+
+fn state_name(bits: int) -> str {
+    var text = ""
+    for i in 0..3 {
+        if bits & 1 << i != 0 { text += if text == "" then states()[i] else "+" + states()[i] }
+    }
+    if text == "" then "none" else text
+}
+
+fn say_rect(name: str, r: zone.Rect) {
+    print("{name} {r.x} {r.y} {r.w} {r.h}")
+}
+
+fn panels_case(lines: List[str]) {
+    let size = lines[0].split(" ")
+    var all = List[panels.Panel]()
+    var names = List[str]()
+    for l in lines[1..] {
+        let w = l.split(" ")
+        (mut names).push(w[1])
+        (mut all).push(panels.Panel {
+            edge: edge(w[2]),
+            align: index(w[3], ["start", "centre", "end_edge"]),
+            gap: number(w[4]),
+            inset: number(w[5]),
+            w: number(w[6]),
+            h: number(w[7]),
+            keep: number(w[8]),
+        })
+    }
+    var places = List[zone.Rect]()
+    let room = panels.arrange(zone.rect(0, 0, number(size[1]), number(size[2])), all, mut places)
+    for i in 0..names.len { say_rect(names[i], places[i]) }
+    say_rect("room", room)
+}
+
+fn sizes_case(lines: List[str]) {
+    // The place, the pending one, the configure accepted, and the new one.
+    var said = [[0, 0], [0, 0], [0, 0], [0, 0], [0, 0]]
+    let words = ["place", "pending", "accepted", "accepts", "picture"]
+    for l in lines {
+        let w = l.split(" ")
+        let at = index(w[0], words)
+        // What a commit does not say is as it was; it comes after what was.
+        if w[1] == "none" {
+            said[at] = copy said[at - 1]
+        } else {
+            said[at] = [number(w[1]), number(w[2])]
+        }
+    }
+    let good = panels.fits(said[1][0], said[3][0], said[4][0]) &&
+        panels.fits(said[1][1], said[3][1], said[4][1])
+    print(if good then "ok" else "bad_size")
+}
+
+fn changes_case(lines: List[str]) {
+    var was = List[menu.Item]()
+    var now = List[menu.Item]()
+    var in_now = false
+    for l in lines {
+        if l == "was" { continue }
+        if l == "now" {
+            in_now = true
+            continue
+        }
+        let w = str.splitn(l, " ", 6)
+        var some = List[menu.Item]()
+        if w[0] == "many" {
+            var label = ""
+            for _ in 0..number(w[4]) { label += "x" }
+            for i in number(w[1])..number(w[2]) + 1 {
+                (mut some).push(menu.Item {
+                    id: i,
+                    inside: number(w[3]),
+                    kind: menu.ACTION,
+                    state: menu.ENABLED,
+                    label: label,
+                })
+            }
+        } else {
+            (mut some).push(menu.Item {
+                id: number(w[1]),
+                inside: number(w[2]),
+                kind: index(w[3], kinds()),
+                state: state(w[4]),
+                label: w[5],
+            })
+        }
+        for x in some {
+            if in_now { (mut now).push(copy x) } else { (mut was).push(copy x) }
+        }
+    }
+    let c = menu.changes(was, now)
+    for i in 0..c.removes.len {
+        if i % menu.REMOVES == 0 { print("removed") }
+        print("remove {c.removes[i]}")
+    }
+    var next: int = 0
+    for n in c.messages {
+        print("items")
+        for p in c.puts[next..next + n] {
+            let x = copy now[p.at]
+            print(
+                "put {x.id} {x.inside} {p.before} {kinds()[x.kind]} {state_name(x.state)} {x.label}",
+            )
+        }
+        next += n
+    }
+}
+
+fn choices_case(lines: List[str]) {
+    var b = menu.book()
+    for l in lines {
+        let w = l.split(" ")
+        if w[0] == "put" {
+            menu.put(mut b, number(w[1]), number(w[2]), index(w[3], kinds()), state(w[4]))
+        } else if w[0] == "remove" {
+            menu.remove(mut b, number(w[1]))
+        } else if w[0] == "commit" {
+            menu.commit(mut b)
+        } else if w[0] == "close" {
+            b.open = false
+        } else {
+            print(if menu.is_chosen(b, number(w[1]), number(w[2])) then "chosen" else "nothing")
+        }
+    }
+}
+
+fn answer(table: str, lines: List[str]) {
+    if table == "spots" {
+        for l in lines {
+            let w = l.split(" ")
+            let good = panels.is_spot(edge(w[1]), number(w[2]), number(w[3]), number(w[4]))
+            print(if good then "ok" else "bad_spot")
+        }
+    }
+    if table == "panels" { panels_case(lines) }
+    if table == "sizes" { sizes_case(lines) }
+    if table == "changes" { changes_case(lines) }
+    if table == "choices" { choices_case(lines) }
+}
+
+fn main() -> int {
+    let args = env.args()
+    if args.len != 2 then return 2
+    let text = fs.read_text(args[1]) else return 2
+    var lines = List[str]()
+    var begun = false
+    for l in (text + "case end").split("\n") {
+        if l == "" || l.starts_with("#") { continue }
+        if !l.starts_with("case ") {
+            (mut lines).push(l)
+            continue
+        }
+        if begun { answer(args[0], lines) }
+        (mut lines).reset()
+        if l != "case end" { print(l) }
+        begun = true
+    }
+    0
+}

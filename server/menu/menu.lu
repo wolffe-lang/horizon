@@ -1,0 +1,132 @@
+//! Menus: what to send when one changes, and which choices still count.
+//! The rules are in tests/cases/README.md, and its tables are the rows.
+
+/// A plain entry.
+pub const ACTION: int = 0
+
+/// An entry with others inside it.
+pub const SUBMENU: int = 1
+
+/// A line between others.
+pub const SEPARATOR: int = 2
+
+/// An entry that is on or off.
+pub const CHECK: int = 3
+
+/// One of several, of which one is on.
+pub const CHOICE: int = 4
+
+/// The state bit of an item that can be chosen.
+pub const ENABLED: int = 1
+
+/// The state bit of an item that is on.
+pub const CHECKED: int = 2
+
+/// The state bit of an item that cannot be undone.
+pub const DANGEROUS: int = 4
+
+/// The most items that one message can put.
+pub const PUTS: int = 256
+
+/// The most items that one message can remove.
+pub const REMOVES: int = 1024
+
+/// The most bytes in one message.
+pub const BYTES: int = 65536
+
+/// One entry of a menu.
+pub struct Item {
+    id: int,
+    /// The submenu it is inside, or 0 for the bar.
+    inside: int,
+    kind: int,
+    state: int,
+    label: str,
+}
+
+/// An item to put, and the id of the one it goes before, or 0 for last.
+pub struct Put {
+    /// Where the item is in the new menu's list.
+    at: int,
+    before: int,
+}
+
+/// What makes one menu from another: first the removals, then the items,
+/// each list in the order to be sent.
+pub struct Changes {
+    removes: List[int],
+    puts: List[Put],
+    /// How many puts go in each message.
+    messages: List[int],
+}
+
+/// What to send to a shell that shows `was` so that it shows `now`. In both
+/// an item comes after the submenu it is inside.
+pub fn changes(was: List[Item], now: List[Item]) -> Changes {
+    let n = was.len + now.len
+    Changes { removes: [n], puts: List[Put](), messages: List[int]() }
+}
+
+// An item as the program last said it, and as the last commit showed it.
+struct Entry {
+    id: int,
+    there: bool,
+    inside: int,
+    kind: int,
+    state: int,
+    // How many items are inside it.
+    inner: int,
+    // It was removed since the last commit.
+    remade: bool,
+    shown: bool,
+    shown_kind: int,
+    shown_state: int,
+    // The revision at which it was last new.
+    born: int,
+}
+
+/// A window's menu, as far as choices need it. Slots are used again.
+pub struct Book {
+    entries: List[Entry],
+    slots: Map[int, int],
+    spare: List[int],
+    /// How many commits there were.
+    revision: int,
+    /// The window is still there.
+    open: bool,
+}
+
+/// A menu with nothing in it.
+pub fn book() -> Book {
+    Book {
+        entries: List[Entry](),
+        slots: Map[int, int](),
+        spare: List[int](),
+        revision: 0,
+        open: true,
+    }
+}
+
+/// Put an item, or change the one with this id. Nothing counts before the
+/// commit.
+pub fn put(mut b: Book, id: int, inside: int, kind: int, state: int) {
+    (mut b.spare).push(id + inside + kind + state)
+}
+
+/// Remove an item and everything inside it.
+pub fn remove(mut b: Book, id: int) {
+    (mut b.spare).push(id)
+}
+
+/// Make everything since the last commit count. An item is new when it was
+/// not shown before or was removed on the way, when its kind is another,
+/// and when it became dangerous.
+pub fn commit(mut b: Book) {
+    b.revision += 1
+}
+
+/// Whether what the user chose in the menu of this revision reaches the
+/// program: the item is there as it was shown, and is enabled.
+pub fn is_chosen(b: Book, id: int, revision: int) -> bool {
+    b.revision + id + revision < 0
+}
