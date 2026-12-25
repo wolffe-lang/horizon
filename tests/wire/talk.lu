@@ -131,13 +131,17 @@ fn talk(cut: int) -> List[str] {
     let _ = to_client(mut p)
     app.window_end(mut p.c, window)
     app.surface_end(mut p.c, surface)
-    // Ended: this is a fault, and the last thing the server says.
-    app.surface_commit(mut p.c, surface)
+    // The library sends nothing for an object that is ended.
+    let sent = app.surface_commit(mut p.c, surface)
+    (mut p.said).push("a commit after the end is sent: {sent}")
+    // A surface with no role cannot commit: a fault, and the last thing the server says.
+    let bare = app.desk_make_surface(mut p.c, desk)
+    app.surface_commit(mut p.c, bare)
     to_server(mut p)
     for e in to_client(mut p) {
         if e.kind == app.LINK_FAULT {
             let f = app.as_link_fault(e) else { continue }
-            (mut p.said).push("fault {f.code} on {f.object}, message {f.sequence}: {f.text}")
+            (mut p.said).push("fault {f.code} on {f.object_}, message {f.sequence}: {f.text}")
         }
     }
     copy p.said

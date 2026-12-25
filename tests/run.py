@@ -56,6 +56,7 @@ class Tree:
         self.path = tempfile.mkdtemp(prefix="hzgen-")
         if not empty:
             shutil.copytree(os.path.join(ROOT, "protocol"), os.path.join(self.path, "protocol"))
+            shutil.copytree(os.path.join(ROOT, "hzgen", "parts"), os.path.join(self.path, "hzgen", "parts"))
 
     def __enter__(self):
         return self.path
@@ -393,8 +394,8 @@ def _():
     need(os.geteuid() != 0, "this row needs an ordinary user: root may write anywhere")
     with Written() as tree:
         before = files(tree)
-        put(tree, "protocol/link.hzn", get(tree, "protocol/link.hzn").replace("Answers ping.", "Answers a ping."))
-        put(tree, "protocol/core.hzn", get(tree, "protocol/core.hzn").replace("One monitor.", "A monitor."))
+        # A change that every kind of output shows.
+        put(tree, "protocol/core.hzn", changed("text: string max 1024", "text: string max 1000", get(tree, "protocol/core.hzn")))
         # gen/ itself holds only the manifest, which is written last: by then every other new file is ready.
         for sub in [".", *sorted(os.listdir(os.path.join(tree, "gen")))]:
             closed = os.path.join(tree, "gen", sub)
