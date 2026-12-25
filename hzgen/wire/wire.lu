@@ -356,7 +356,7 @@ fn values(mut t: text.Text, b: model.Book, u: Unit) {
             text.line(mut t, "}}")
             text.line(mut t, "")
             text.line(mut t, "fn put_enum_{n}(mut w: Writer, n: int) {{")
-            text.line(mut t, "    if !is_{n}(n) {{ w.bad = true }}")
+            text.line(mut t, "    if !is_{n}(n) {{ spoil(mut w, RULE_VALUE, n, 0, 0) }}")
             text.line(mut t, "    put_u32(mut w, n, 0, 4294967295)")
             text.line(mut t, "}}")
         } else {
@@ -648,6 +648,21 @@ pub fn replaceable(b: model.Book, home: int, m: model.Message) -> bool {
     some
 }
 
+/// A table of the events' names, by the number of their kind.
+fn event_names(mut t: text.Text, b: model.Book, u: Unit) {
+    var names = List[str]()
+    var number = 0
+    for p in interfaces(b, u) {
+        let d = copy b.groups[p.group].decls[p.decl]
+        for m in d.messages {
+            number += 1
+            if !m.request { (mut names).push("{number} => \"{d.name.text}.{m.name.text}\"") }
+        }
+    }
+    text.line(mut t, "/// An event's name, for messages to people.")
+    table(mut t, "event_name(kind: int) -> str", names, "\"nothing\"")
+}
+
 /// What the server's code calls: a type for all requests, and a function for each event.
 fn server(mut t: text.Text, b: model.Book, u: Unit) {
     let all = interfaces(b, u)
@@ -684,6 +699,7 @@ fn server(mut t: text.Text, b: model.Book, u: Unit) {
     text.line(mut t, "    }}")
     text.line(mut t, "}}")
     text.line(mut t, "")
+    event_names(mut t, b, u)
     for p in all {
         let d = copy b.groups[p.group].decls[p.decl]
         for m in d.messages {
@@ -767,7 +783,6 @@ fn client(mut t: text.Text, b: model.Book, u: Unit) {
     text.line(mut t, "/// so that nothing is read twice.")
     text.line(mut t, "fn check_event(kind: int, mut c: Cursor) -> bool {{")
     text.line(mut t, "    match kind {{")
-    var names = List[str]()
     var number = 0
     for p in all {
         let d = copy b.groups[p.group].decls[p.decl]
@@ -783,15 +798,13 @@ fn client(mut t: text.Text, b: model.Book, u: Unit) {
                 text.line(mut t, "            true")
                 text.line(mut t, "        }},")
             }
-            (mut names).push("{number} => \"{d.name.text}.{m.name.text}\"")
         }
     }
     text.line(mut t, "        _ => false,")
     text.line(mut t, "    }}")
     text.line(mut t, "}}")
     text.line(mut t, "")
-    text.line(mut t, "/// An event's name, for messages to people.")
-    table(mut t, "event_name(kind: int) -> str", names, "\"nothing\"")
+    event_names(mut t, b, u)
     text.line(mut t, "/// An event's name, for messages to people.")
     text.line(mut t, "pub fn name_of(kind: int) -> str {{")
     text.line(mut t, "    event_name(kind)")

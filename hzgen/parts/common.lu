@@ -299,9 +299,22 @@ struct Writer {
     taken: int,
     start: int,
     sequence: int,
+    /// Whether the message being written cannot be sent, and which rule it breaks, with that rule's numbers. Only
+    /// numbers are kept here: a server may work in a region that is gone after each turn.
     bad: bool,
+    rule: int,
+    rule_a: int,
+    rule_b: int,
+    rule_c: int,
     last_object: int,
     last_kind: int,
+    /// The first message that could not be written, since the start or since it was cleared; its kind is 0 for none.
+    lost_kind: int,
+    lost_object: int,
+    lost_rule: int,
+    lost_a: int,
+    lost_b: int,
+    lost_c: int,
 }
 
 fn writer() -> Writer {
@@ -313,9 +326,45 @@ fn writer() -> Writer {
         start: 0,
         sequence: 1,
         bad: false,
+        rule: 0,
+        rule_a: 0,
+        rule_b: 0,
+        rule_c: 0,
         last_object: 0,
         last_kind: 0,
+        lost_kind: 0,
+        lost_object: 0,
+        lost_rule: 0,
+        lost_a: 0,
+        lost_b: 0,
+        lost_c: 0,
     }
+}
+
+const RULE_RANGE: int = 1
+
+const RULE_FLAGS: int = 2
+
+const RULE_VALUE: int = 3
+
+const RULE_LONG: int = 4
+
+const RULE_ZERO: int = 5
+
+const RULE_COUNT: int = 6
+
+const RULE_NO_OBJECT: int = 7
+
+const RULE_LARGE: int = 8
+
+/// The message being written breaks a rule. The first one counts.
+fn spoil(mut w: Writer, rule: int, a: int, b: int, c: int) {
+    if w.bad then return
+    w.bad = true
+    w.rule = rule
+    w.rule_a = a
+    w.rule_b = b
+    w.rule_c = c
 }
 
 fn put_byte(mut w: Writer, n: int) {
@@ -347,7 +396,7 @@ fn put_raw(mut w: Writer, n: int) {
 
 fn put_i32(mut w: Writer, n: int, low: int, high: int) {
     if n < low || n > high {
-        w.bad = true
+        spoil(mut w, RULE_RANGE, n, low, high)
         return
     }
     put_raw(mut w, n)
@@ -359,7 +408,7 @@ fn put_u32(mut w: Writer, n: int, low: int, high: int) {
 
 fn put_wide(mut w: Writer, n: int, low: int, high: int) {
     if n < low || n > high {
-        w.bad = true
+        spoil(mut w, RULE_RANGE, n, low, high)
         return
     }
     put_pad(mut w, 8)
@@ -377,7 +426,7 @@ fn put_u64(mut w: Writer, n: u64) {
 
 fn put_flags(mut w: Writer, n: int, known: int) {
     if n < 0 || n & !known != 0 {
-        w.bad = true
+        spoil(mut w, RULE_FLAGS, n, 0, 0)
         return
     }
     put_raw(mut w, n)
@@ -385,7 +434,7 @@ fn put_flags(mut w: Writer, n: int, known: int) {
 
 fn put_run(mut w: Writer, run: List[byte], most: int) {
     if run.len > most {
-        w.bad = true
+        spoil(mut w, RULE_LONG, run.len, most, 0)
         return
     }
     put_raw(mut w, run.len)
@@ -397,7 +446,7 @@ fn put_run(mut w: Writer, run: List[byte], most: int) {
 
 fn put_string(mut w: Writer, s: str, most: int) {
     for b in s.bytes() {
-        if b as int == 0 { w.bad = true }
+        if b as int == 0 { spoil(mut w, RULE_ZERO, 0, 0, 0) }
     }
     put_run(mut w, s.bytes(), most)
 }
@@ -408,11 +457,12 @@ fn put_memory(mut w: Writer, m: Memory) {
 }
 
 fn put_count(mut w: Writer, n: int, most: int) {
+    if n > most { spoil(mut w, RULE_COUNT, n, most, 0) }
     put_u32(mut w, n, 0, most)
 }
 
 fn put_id(mut w: Writer, id: int, optional: bool) {
-    if id == 0 && !optional { w.bad = true }
+    if id == 0 && !optional { spoil(mut w, RULE_NO_OBJECT, 0, 0, 0) }
     put_u32(mut w, id, 0, 4294967295)
 }
 
@@ -433,11 +483,20 @@ fn drop_to(mut w: Writer, len: int) {
     }
 }
 
-/// Closes a message. One that would break a rule is taken back, and the answer is false.
+/// Closes a message. One that would break a rule is taken back and remembered, and the answer is false.
 fn end_message(mut w: Writer, object: int, kind: int) -> bool {
     put_pad(mut w, 8)
     let size = w.size - w.start
-    if w.bad || size > LARGEST {
+    if size > LARGEST { spoil(mut w, RULE_LARGE, size, LARGEST, 0) }
+    if w.bad {
+        if w.lost_kind == 0 {
+            w.lost_kind = kind
+            w.lost_object = object
+            w.lost_rule = w.rule
+            w.lost_a = w.rule_a
+            w.lost_b = w.rule_b
+            w.lost_c = w.rule_c
+        }
         drop_to(mut w, w.start)
         return false
     }

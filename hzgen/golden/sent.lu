@@ -134,6 +134,11 @@ pub fn sending(b: model.Book, u: wire.Unit, parts: wire.Parts) -> List[byte] {
             mut t,
             "    if state_of(s, object) != state then return \"state {{state_of(s, object)}}, not {{state}}\"",
         )
+        // Neither a good event nor one that may not be sent now is remembered as unwritable.
+        text.line(
+            mut t,
+            "    if unwritten(s).event != \"\" then return \"remembered: {{unwritten(s).why}}\"",
+        )
         text.line(
             mut t,
             "    if (s.gone[object] else false) != gone then \"the object is there or gone\" else \"\"",
