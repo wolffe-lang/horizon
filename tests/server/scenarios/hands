@@ -1,0 +1,34 @@
+# Every kind of step, against `horizon-steady echo`, which shows in its title what it was told.
+wait windows 1
+wait app org.example.echo
+
+type Hello, world
+wait title Hello, world
+say typed
+
+key enter
+type caf\\e
+wait title caf\e
+key enter
+
+resize 640 400
+wait size 640 400
+resize 641 401 1
+wait picture
+wait size 641 401
+say resized
+
+point 10 10
+click right
+wait title button 1 up
+
+# Something else is over the window and goes again.
+hide 1
+wait windows 0
+show 1
+wait windows 1
+
+type exit\n
+wait exit 3
+wait windows 0
+say ended

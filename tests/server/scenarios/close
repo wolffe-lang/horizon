@@ -1,0 +1,4 @@
+# The user asks for a window to be closed, with the desktop's own chord.
+wait windows 1
+key super+q
+wait exit 4

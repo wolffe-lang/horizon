@@ -1,0 +1,5 @@
+# A wait that takes too long.
+limit 200
+wait windows 1
+type abc
+wait title abd

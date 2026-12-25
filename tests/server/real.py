@@ -124,7 +124,42 @@ def does_not_grow():
         assert after - before < 512, (before, after)
 
 
-ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow)]
+def play(name, *program, text=None):
+    """A scenario against the server with a program. Gives the exit status, the standard output and the last line of the other."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        path = os.path.join(ROOT, "tests", "server", "scenarios", name)
+        if text is not None:
+            path = os.path.join(there, "scenario")
+            with open(path, "w") as f:
+                f.write(text)
+        done = subprocess.run([SERVER, "--scenario", path, there, *(["--", *program] if program else [])],
+                              env={"PATH": os.environ["PATH"], "HOME": there}, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        assert not os.path.exists(os.path.join(there, "display-1")), "the socket is left behind"
+    told = [l for l in done.stderr.splitlines() if "woke" not in l]
+    return done.returncode, done.stdout, told[-1] if told else ""
+
+
+def scenario():
+    got = play("hands", STEADY, "echo")
+    assert got == (0, "typed\nresized\nended\n", ""), got
+    got = play("close", STEADY, "echo")
+    assert got == (0, "", ""), got
+
+
+def scenario_fails():
+    got = play("late", STEADY, "echo")
+    assert got == (1, "", "horizon-headless: scenario: line 5: it is abc"), got
+    got = play("", "/bin/sh", "-c", "exit 7", text="wait windows 1\n".replace("wait", "limit 300\nwait", 1))
+    assert got == (1, "", "horizon-headless: scenario: line 2: there are 0, and the program ended with 7"), got
+    # A mistake is found before anything is started.
+    got = play("", "/bin/sh", "-c", "echo started", text="wait windows 1\nwiat windows 2\n")
+    assert got == (2, "", "horizon-headless: scenario: line 2 is no step: wiat windows 2"), got
+    got = play("not-there")
+    assert got[0] == 2 and "not-there" in got[2], got
+
+
+ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
+        ("real.scenario", scenario), ("real.scenario_fails", scenario_fails)]
 
 
 def main():
