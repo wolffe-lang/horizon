@@ -14,28 +14,30 @@ pub struct Pace {
 
 /// A clock with this interval that has drawn nothing yet.
 pub fn pace(interval: int) -> Pace {
-    Pace { interval: interval, last: 0, due: false }
+    // As if the last frame were long over.
+    Pace { interval: interval, last: -interval, due: false }
 }
 
 /// Something is to be drawn, or somebody waits for a frame.
 pub fn ask(mut p: Pace) {
-    p.last = -1
+    p.due = true
 }
 
 /// Whether a frame should start now.
 pub fn ready(p: Pace, now: int) -> bool {
-    p.due
+    p.due && now >= p.last + p.interval
 }
 
 /// A frame starts now. Answers when the next one may start.
 pub fn begin(mut p: Pace, now: int) -> int {
-    p.last = -1
-    0
+    p.due = false
+    p.last = now
+    now + p.interval
 }
 
 /// When a frame should start, or -1 while nothing is asked for.
 pub fn next(p: Pace) -> int {
-    0
+    if p.due then p.last + p.interval else -1
 }
 
 /// How long to wait, in whole milliseconds, for a time to come: -1 to wait
@@ -47,5 +49,8 @@ pub fn next(p: Pace) -> int {
 /// less is asked for. Waking too early is harmless: the caller looks at the
 /// clock and waits again.
 pub fn patience(at: int, now: int, step: int) -> int {
-    7
+    if at < 0 then return -1
+    if at <= now then return 0
+    let left = at - now - step
+    if left <= MS then 1 else (left + MS - 1) / MS
 }
