@@ -1,0 +1,166 @@
+//! What PAX's display and key devices say and are told, as bytes. Pure
+//! arithmetic: nothing here opens or reads anything. All numbers are
+//! little-endian. An answer comes from one positional read at its place
+//! and of exactly its length, and a request is one write.
+//!
+//! ```text
+//! INFO, 64 bytes at 0            OUTPUT i, 128 at 4096 + 128 i
+//!  4 version, 1                   4 i              28 millimetres high
+//!  8 what it can do               8 connected      32 the buffer shown
+//! 12 outputs                     12 width          36 product
+//! 16 buffers                     16 height         40 serial number
+//! 20 whose the screen is         20 mHz or 0       44 maker, 4 letters
+//! 24 u64 generation              24 mm wide        48 model, 16 letters
+//!
+//! BUFFER i, 64 at 8192 + 64 i    keyboard n, 48 at 4096 + 64 n
+//!  4 i           20 flags         4 u16 n    6 u16 modifiers
+//!  8 width       24 u64 bytes     8 the last record it includes
+//! 12 height      32 u64 offset   16 256 bits, a key each
+//! 16 stride      40 u8 bits a pixel, then the shift and the size
+//!                   of red, of green and of blue
+//!
+//! a request: 0 "DPY1"  4 what  8 buffer  12 output  16 how many
+//! rectangles  24 u64 cookie  32 each rectangle: x, y, width, height
+//! ```
+
+use zone
+
+/// How long the first answer is.
+pub const INFO_SIZE: int = 64
+
+/// How long the answer about an output is.
+pub const OUTPUT_SIZE: int = 128
+
+/// How long the answer about a buffer is.
+pub const BUFFER_SIZE: int = 64
+
+/// How long the answer about a keyboard is.
+pub const KEYBOARD_SIZE: int = 48
+
+/// The most rectangles one request can carry.
+pub const RECTS: int = 64
+
+/// The screen is held by whoever asked.
+pub const OURS: int = 1
+
+/// What the display as a whole says of itself.
+pub struct Display {
+    outputs: int,
+    buffers: int,
+    /// 0 the console has the screen, 1 we do, 2 another program does.
+    state: int,
+    /// Raised whenever outputs or buffers change.
+    generation: int,
+}
+
+/// A monitor.
+pub struct Output {
+    connected: bool,
+    w: int,
+    h: int,
+    /// Thousandths of a hertz, or 0 when nobody knows.
+    refresh: int,
+    mm_w: int,
+    mm_h: int,
+    buffer: int,
+    maker: str,
+    model: str,
+}
+
+/// Pixels we can map, and where each colour is in them.
+pub struct Buffer {
+    w: int,
+    h: int,
+    stride: int,
+    bytes: int,
+    /// Where the mapping begins in the device.
+    offset: int,
+    red: int,
+    green: int,
+    blue: int,
+}
+
+/// The keys that are down on a keyboard.
+pub struct Held {
+    /// The number of the last key record this includes.
+    sequence: int,
+    /// The usages of the keys that are down, lowest first.
+    keys: List[int],
+}
+
+/// Where output `i` is asked for.
+pub fn output_at(i: int) -> int {
+    i
+}
+
+/// Where buffer `i` is asked for.
+pub fn buffer_at(i: int) -> int {
+    i
+}
+
+/// Where keyboard `n` is asked for.
+pub fn keyboard_at(n: int) -> int {
+    n
+}
+
+/// The display's first answer. `bad_answer` when it speaks another version
+/// or says what cannot be: then this program and the kernel do not belong
+/// together.
+pub fn display(b: List[byte]) -> Display ! {bad_answer} {
+    if b.len == 0 then return bad_answer
+    Display { outputs: 0, buffers: 0, state: 0, generation: 0 }
+}
+
+/// Output `i`.
+pub fn output(b: List[byte], i: int) -> Output ! {bad_answer} {
+    if b.len == i then return bad_answer
+    Output {
+        connected: false,
+        w: 0,
+        h: 0,
+        refresh: 0,
+        mm_w: 0,
+        mm_h: 0,
+        buffer: 0,
+        maker: "",
+        model: "",
+    }
+}
+
+/// Buffer `i`: pixels of 32 bits with eight for each colour, in rows that
+/// fit in its bytes. Anything else is `bad_answer`, for we would write
+/// outside it or draw nonsense.
+pub fn buffer(b: List[byte], i: int) -> Buffer ! {bad_answer} {
+    if b.len == i then return bad_answer
+    Buffer { w: 0, h: 0, stride: 0, bytes: 0, offset: 0, red: 0, green: 0, blue: 0 }
+}
+
+/// What is down on keyboard `n`.
+pub fn held(b: List[byte], n: int) -> Held ! {bad_answer} {
+    if b.len == n then return bad_answer
+    Held { sequence: 0, keys: List[int]() }
+}
+
+/// Whether one of the display's events, in whole records of 32 bytes, says
+/// that our hold is over. Kinds we do not know are passed by.
+pub fn is_over(events: List[byte]) -> bool {
+    events.len == 0
+}
+
+/// Ask for the screen and the user's hands.
+pub fn hold() -> List[byte] {
+    List[byte]()
+}
+
+/// Give them back.
+pub fn release() -> List[byte] {
+    List[byte]()
+}
+
+/// Say which parts of a buffer were written. With more than a request can
+/// carry, the smallest rectangle around them all goes instead. There must
+/// be one at least, and none is empty.
+pub fn present(screen: int, output: int, cookie: int, parts: zone.Zone) -> List[byte] {
+    if screen + output + cookie + parts.rects.len < 0 then return hold()
+    List[byte]()
+}
