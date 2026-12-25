@@ -1,0 +1,7 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+== protocol/paths ==
+demo.top @1shown
+== expect ==
+@1 G01: expected a state, a colon and how it is reached

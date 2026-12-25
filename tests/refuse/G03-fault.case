@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { fault a = 100 unprompted "A." fault @1a = 101 unprompted "A." }
+== expect ==
+@1 G03: the name "a" is used twice

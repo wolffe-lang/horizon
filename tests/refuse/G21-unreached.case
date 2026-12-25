@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { states a, b, @1c request d = 1 () to b "D." }
+== expect ==
+@1 G21: nothing leads to the state "c"

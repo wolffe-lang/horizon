@@ -1,0 +1,4 @@
+== protocol/demo.hzn ==
+group demo version 0 @1shut "Demo."
+== expect ==
+@1 G01: expected "open" or "granted", found "shut"

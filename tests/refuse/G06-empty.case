@@ -1,0 +1,7 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+enum a @1"" { x = 0 @2"  " }
+== expect ==
+@1 G06: this documentation is empty
+@2 G06: this documentation is empty

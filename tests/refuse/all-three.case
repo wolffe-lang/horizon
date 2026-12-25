@@ -1,0 +1,8 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { request a = 1 (@1width: u32) from @2b "A." }
+record c "C." { d: @3e }
+== expect ==
+@1 G16: "width" needs a range
+@2 G08: "b" is not a state of this interface
+@3 G07: unknown type "e"

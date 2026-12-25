@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+record a "A." { b: u32 range @15..4 c: u32 range 4..4 }
+== expect ==
+@1 G15: this range is empty

@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { request a = 1 (b: new @1o) "A." event c = 1 (d: new o) "C." }
+interface o made by server "O." { event gone = 0 () ends "Gone." }
+== expect ==
+@1 G14: a request may only create what the client makes

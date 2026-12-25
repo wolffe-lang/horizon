@@ -1,0 +1,7 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+enum a "A." {
+  x = 1 "X."
+@1
+== expect ==
+@1 G01: expected a name or "}", found the end of the file

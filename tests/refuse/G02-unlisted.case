@@ -1,0 +1,10 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+== protocol/extra.hzn ==
+@1group extra version 0 open "Demo."
+interface top made by server root "Root." { }
+== protocol/groups ==
+demo
+== expect ==
+@1 G02: this group is not listed in protocol/groups

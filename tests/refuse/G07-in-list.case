@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+record a "A." { x: list max 3 of @1b }
+== expect ==
+@1 G07: unknown type "b"

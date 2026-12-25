@@ -1,0 +1,7 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+interface a made by client text "A." { request end = 0 () ends "End." request b = 1 (c: u32, d: string max 3, @1e: fixed, @2f: list max 2 of u32) "B." event g = 1 (h: fixed) "G." }
+== expect ==
+@1 G25: "e" has no text form
+@2 G25: "f" has no text form

@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version @165536 open "Demo."
+interface top made by server root "Root." { }
+== expect ==
+@1 G05: a version is from 0 to 65535

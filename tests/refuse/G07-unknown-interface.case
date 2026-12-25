@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+record b "B." { x: ref @1a or none }
+== expect ==
+@1 G07: unknown interface "a"

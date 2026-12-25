@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { request b = 1 (c: bool) moves @1c from x to y "B." }
+interface s made by client "S." { states x, y request end = 0 () ends "End." request z = 1 () to y "Z." }
+== expect ==
+@1 G10: "c" is not a ref

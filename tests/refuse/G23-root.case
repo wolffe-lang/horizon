@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { event a = 1 (b: new @1root) "A." }
+== expect ==
+@1 G23: only link.group may create a root

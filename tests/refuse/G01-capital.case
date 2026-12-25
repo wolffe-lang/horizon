@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+enum @1Aa "A." { x = 1 "X." }
+== expect ==
+@1 G01: unexpected character "A"

@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group @1other version 0 open "Demo."
+interface top made by server root "Root." { }
+== expect ==
+@1 G02: the group "other" is in a file named "demo.hzn"

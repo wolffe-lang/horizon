@@ -1,0 +1,8 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+== protocol/groups ==
+demo
+@1demo
+== expect ==
+@1 G02: "demo" is listed twice

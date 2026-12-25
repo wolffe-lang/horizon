@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { request a = 1 () pending in @1b "A." }
+== expect ==
+@1 G07: unknown interface "b"

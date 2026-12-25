@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+@1struct a "A." { }
+== expect ==
+@1 G01: expected "enum", "flags", "record" or "interface", found "struct"

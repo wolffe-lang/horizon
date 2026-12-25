@@ -1,0 +1,9 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+record @1a "A." { b: list max 2 of b }
+record @2b "B." { a: a }
+record c "C." { a: a }
+== expect ==
+@1 G18: this record contains itself
+@2 G18: this record contains itself

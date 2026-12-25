@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+flags a "A." { x = 31 "X." y = @132 "Y." }
+== expect ==
+@1 G05: a flag is a bit number from 0 to 31

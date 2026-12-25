@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface a made by client "A." { request b = 1 () pending @1pending "B." }
+== expect ==
+@1 G01: "pending" is given twice

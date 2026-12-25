@@ -1,0 +1,10 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+record a "A." { x: @1side.b y: side.c }
+== protocol/side.hzn ==
+group side version 0 open "Demo."
+interface top made by server root "Root." { }
+enum c "C." { x = 0 "X." }
+== expect ==
+@1 G07: unknown type "side.b"

@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { request a = 1 () @1pending in s "A." request b = 2 () applies "B." }
+interface s made by client "S." { states x, y request end = 0 () ends "End." request z = 1 () to y "Z." }
+== expect ==
+@1 G12: nothing applies what is pending

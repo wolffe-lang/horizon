@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+enum a "A." { x = @19999999999999999999 "X." }
+== expect ==
+@1 G01: this number is too large

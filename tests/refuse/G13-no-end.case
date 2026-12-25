@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+interface @1a made by client "A." { }
+== expect ==
+@1 G13: an interface made by the client needs "request end = 0" with "ends"

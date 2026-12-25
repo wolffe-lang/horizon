@@ -1,0 +1,7 @@
+== protocol/link.hzn ==
+group link version 0 open "Link."
+interface link made by nobody "Link." { }
+== protocol/bundles ==
+app link @1core
+== expect ==
+@1 G24: there is no group "core"

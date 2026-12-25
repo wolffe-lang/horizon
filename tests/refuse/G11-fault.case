@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { fault @1a = 100 "A." fault b = 101 unprompted "B." }
+== expect ==
+@1 G11: no request names the fault "a"

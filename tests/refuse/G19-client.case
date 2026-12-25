@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface @1top made by client root "Root." { request end = 0 () ends "End." }
+== expect ==
+@1 G19: a root is made by the server

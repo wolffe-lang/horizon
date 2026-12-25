@@ -1,0 +1,15 @@
+== protocol/link.hzn ==
+group link version 0 open "Link."
+interface link made by nobody "Link." { }
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+enum e "E." { x = 0 "X." }
+== protocol/side.hzn ==
+group side version 0 open "Side."
+interface top made by server root "Root." { request a = 1 (b: ref demo.top, c: demo.e) "A." }
+== protocol/bundles ==
+whole link demo side
+app link @1side
+== expect ==
+@1 G24: side refers to demo.top, which is not in this bundle

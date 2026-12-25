@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { fault a = @199 unprompted "A." }
+== expect ==
+@1 G05: a fault's number is from 100 to 4294967295

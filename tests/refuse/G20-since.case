@@ -1,0 +1,7 @@
+== protocol/demo.hzn ==
+group demo version 2 open "Demo."
+interface top made by server root "Root." { request a = 1 () since 2 "A." request b = 2 () since @13 "B." }
+enum c "C." { d = 0 since @24 "D." }
+== expect ==
+@1 G20: 3 is above the group's version
+@2 G20: 4 is above the group's version

@@ -1,0 +1,4 @@
+== protocol/demo.hzn ==
+group @1demo version 0 open "Demo."
+== expect ==
+@1 G19: this group has no root interface

@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+enum a @1"A. { x = 1
+== expect ==
+@1 G01: this documentation is not closed

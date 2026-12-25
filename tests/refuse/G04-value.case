@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+enum a "A." { x = 3 "X." y = @13 "Y." }
+== expect ==
+@1 G04: the number 3 is used twice

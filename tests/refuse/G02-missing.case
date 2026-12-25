@@ -1,0 +1,8 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+== protocol/groups ==
+demo
+@1gone
+== expect ==
+@1 G02: there is no protocol/gone.hzn

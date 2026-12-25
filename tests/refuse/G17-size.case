@@ -1,0 +1,10 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+record a "R." { f0: u64 f1: u64 f2: u64 f3: u64 f4: u64 f5: u64 f6: u64 f7: u64 }
+record b "R." { f0: a f1: a f2: a f3: a f4: a f5: a f6: a f7: a }
+record c "R." { f0: b f1: b f2: b f3: b f4: b f5: b f6: b f7: b }
+record d "R." { f0: c f1: c f2: c f3: c f4: c f5: c f6: c f7: c }
+record @1e "R." { f0: d f1: d f2: d f3: d f4: d f5: d f6: d f7: d }
+== expect ==
+@1 G17: the smallest encoding is over 65536 bytes

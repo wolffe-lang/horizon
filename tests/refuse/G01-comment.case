@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+# a comment with a $ and a "
+enum a "A." { x @11 "X." } # another
+== expect ==
+@1 G01: expected "=", found "1"

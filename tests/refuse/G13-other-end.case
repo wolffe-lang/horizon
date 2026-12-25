@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+interface a made by client "A." { request end = 0 () ends "End." request b = 1 () @1ends "B." }
+== expect ==
+@1 G13: only "end" and "gone" may end an object

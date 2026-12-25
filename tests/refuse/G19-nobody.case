@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+interface @1a made by nobody "A." { }
+== expect ==
+@1 G19: only link may have an interface made by nobody

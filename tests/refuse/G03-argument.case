@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { request a = 1 (b: bool, @1b: bool) "A." }
+== expect ==
+@1 G03: the name "b" is used twice

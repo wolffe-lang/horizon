@@ -1,0 +1,7 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+enum a "A." { x = 0 "X." }
+record b "B." { x: ref @1a }
+== expect ==
+@1 G07: "a" is not an interface

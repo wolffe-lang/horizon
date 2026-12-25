@@ -1,0 +1,7 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+== protocol/bundles ==
+@1app demo
+== expect ==
+@1 G24: a bundle must hold link

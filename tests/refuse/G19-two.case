@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+interface @1other made by server root "O." { }
+== expect ==
+@1 G19: a group has one root interface

@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { request b = 1 () from @1c "B." }
+== expect ==
+@1 G08: "c" is not a state of this interface

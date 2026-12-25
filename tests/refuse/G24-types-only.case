@@ -1,0 +1,15 @@
+== protocol/link.hzn ==
+group link version 0 open "Link."
+interface link made by nobody "Link." { }
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+enum e "E." { x = 0 "X." }
+== protocol/side.hzn ==
+group side version 0 open "Side."
+interface top made by server root "Root." { request a = 1 (c: demo.e) "A." }
+== protocol/bundles ==
+app link side
+bad link @1none
+== expect ==
+@1 G24: there is no group "none"

@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { request b = 1 () faults @1c "B." }
+== expect ==
+@1 G09: this interface has no fault "c"

@@ -1,0 +1,4 @@
+== protocol/demo.hzn ==
+@1enum a "A." { }
+== expect ==
+@1 G01: expected "group", found "enum"

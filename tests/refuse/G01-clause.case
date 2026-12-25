@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface a made by client "A." { request b = 1 () @1often "B." }
+== expect ==
+@1 G01: expected a clause or documentation, found "often"

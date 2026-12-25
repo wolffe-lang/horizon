@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+record a "A." { x: @1top }
+== expect ==
+@1 G07: "top" is an interface: write "new top" or "ref top"

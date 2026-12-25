@@ -1,0 +1,8 @@
+# Rows
+
+`tools/test` runs every row and prints `PASS` or `FAIL` for each. A row's name says what it proves.
+
+A file in `refuse/` is one wrong description and what hzgen must say about it. It is cut into files at lines such as
+`== protocol/demo.hzn ==`. The mark `@1` stands before the word that is wrong and is taken out before hzgen reads the
+text; the last part, `== expect ==`, names the mark and the message. So the line and column a row expects come from the
+text and never from hzgen. Files a case does not give are empty, except that `protocol/groups` lists the case's groups.

@@ -1,0 +1,6 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { request a = 1 (@1width: u32, @2pool_bytes: u64, bytes: bytes max 3, x: fixed, y: i32 range 0..3, most: u32) "A." }
+== expect ==
+@1 G16: "width" needs a range
+@2 G16: "pool_bytes" needs a range

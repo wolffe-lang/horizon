@@ -1,0 +1,5 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface a made by @1us "A." { }
+== expect ==
+@1 G01: expected "client", "server" or "nobody", found "us"

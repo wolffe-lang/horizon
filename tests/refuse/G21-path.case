@@ -1,0 +1,10 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { states a, b }
+== protocol/paths ==
+demo.top b: by hand
+@1demo.tip b: by hand
+demo.top @2z: by hand
+== expect ==
+@1 G21: unknown interface "demo.tip"
+@2 G21: "z" is not a state of "demo.top"
