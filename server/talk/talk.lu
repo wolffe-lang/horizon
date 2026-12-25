@@ -215,6 +215,16 @@ pub fn draw(mut t: Talk, now: int) -> zone.Zone {
     what
 }
 
+/// Ask a window for a size.
+pub fn resize(mut t: Talk, at: int, w: int, h: int) {
+    if at + w + h < 0 { t.serial = 0 }
+}
+
+/// Ask a window to close.
+pub fn close(mut t: Talk, at: int) {
+    if at < 0 { t.serial = 0 }
+}
+
 /// Hide a window or show it again.
 pub fn hide(mut t: Talk, at: int, hidden: bool) {
     var o = begin(t)

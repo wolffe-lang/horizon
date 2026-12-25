@@ -1,0 +1,330 @@
+// Scenarios against the server's core, with the generated client on the
+// other side and no clock but the one told here.
+use app
+use control
+use input
+use pool
+use talk
+
+const MS: int = 1000000
+
+struct Stage {
+    t: talk.Talk,
+    c: app.Client,
+    s: app.SurfaceId,
+    w: app.WindowId,
+    pool: app.PoolId,
+    slot: int,
+    serial: u64,
+    told: str,
+}
+
+// What the client is told, a line for each event that a scenario causes.
+fn line(mut g: Stage, e: app.Event) -> str {
+    if e.kind == app.SURFACE_CONFIGURE {
+        let m = app.as_surface_configure(e) else return "bad"
+        g.serial = m.serial
+        return "size {m.width} {m.height}\n"
+    }
+    if e.kind == app.KEYBOARD_TEXT {
+        let m = app.as_keyboard_text(e) else return "bad"
+        return "text {m.text}\n"
+    }
+    if e.kind == app.KEYBOARD_KEY {
+        let m = app.as_keyboard_key(e) else return "bad"
+        return "key {m.key} {m.press} {m.modifiers}\n"
+    }
+    if e.kind == app.POINTER_ENTER {
+        let m = app.as_pointer_enter(e) else return "bad"
+        return "enter {m.x / 256} {m.y / 256}\n"
+    }
+    if e.kind == app.POINTER_MOTION {
+        let m = app.as_pointer_motion(e) else return "bad"
+        return "motion {m.x / 256} {m.y / 256}\n"
+    }
+    if e.kind == app.POINTER_BUTTON {
+        let m = app.as_pointer_button(e) else return "bad"
+        return "button {m.button} {m.down}\n"
+    }
+    if e.kind == app.WINDOW_CLOSE_WANTED then "close\n" else ""
+}
+
+fn hear(mut g: Stage) {
+    let up = app.output(g.c)
+    app.taken(mut g.c, up.len)
+    talk.hear(mut g.t, g.slot, up)
+    while talk.serve(mut g.t, g.slot, 7) {}
+    while pool.piece(g.t.desk.book).pool >= 0 { talk.wrote(mut g.t, pool.piece(g.t.desk.book)) }
+    talk.settle(mut g.t, 0)
+    let down = talk.to_send(g.t, g.slot)
+    talk.sent(mut g.t, g.slot, down.len)
+    app.feed(mut g.c, down)
+    loop {
+        let e = app.next(mut g.c)
+        if e.kind == app.NOTHING || e.kind == app.BROKEN { break }
+        g.told += line(mut g, e)
+    }
+}
+
+// Show a picture of this size.
+fn show(mut g: Stage, w: int, h: int) {
+    let b = app.pool_make_buffer(mut g.c, g.pool, 0, w, h, w * 4, 0)
+    let _x = app.surface_accept(mut g.c, g.s, g.serial)
+    let _y = app.surface_attach(mut g.c, g.s, b)
+    let _z = app.surface_commit(mut g.c, g.s)
+    hear(mut g)
+}
+
+// A client with a window of 100 by 80.
+fn stage() -> Stage {
+    var t = talk.talk(1200, 900, 20 * MS)
+    for i in 0..4 { talk.name_path(mut t, "/mem/{i}") }
+    let _a = talk.feel(mut t, 0, input.Input.KeyboardCame(1))
+    let _b = talk.feel(mut t, 0, input.Input.PointerCame(2))
+    let slot = talk.join(mut t)
+    var g = Stage {
+        t: t,
+        c: app.open("actor", ["core"]),
+        s: app.SurfaceId { id: 0 },
+        w: app.WindowId { id: 0 },
+        pool: app.PoolId { id: 0 },
+        slot: slot,
+        serial: 0,
+        told: "",
+    }
+    hear(mut g)
+    let d = app.root_desk(g.c)
+    g.s = app.desk_make_surface(mut g.c, d)
+    g.w = app.desk_make_window(mut g.c, d, g.s)
+    let _t = app.window_title(mut g.c, g.w, "one two")
+    let _i = app.window_app_id(mut g.c, g.w, "org.example.actor")
+    let _o = app.window_open(mut g.c, g.w)
+    g.pool = app.desk_make_pool(mut g.c, d, 4194304)
+    hear(mut g)
+    let _p = app.pool_opened(mut g.c, g.pool)
+    show(mut g, 100, 80)
+    show(mut g, 100, 80)
+    g
+}
+
+fn script(text: str) -> control.Run {
+    let r = control.read(text)
+    if r.wrong != "" { print(r.wrong) }
+    assert(r.wrong == "")
+    r
+}
+
+// A scenario that needs no time: it is over at once, and all is well.
+fn play(mut g: Stage, text: str) -> str {
+    g.told = ""
+    var r = script(text)
+    let said = control.turn(mut r, mut g.t, 1000 * MS)
+    if said.wrong != "" { print(said.wrong) }
+    assert(said.over && said.wrong == "" && control.due(r) == -1)
+    hear(mut g)
+    copy g.told
+}
+
+fn expect(got: str, want: str) {
+    if got != want { print("got:\n{got}\nwant:\n{want}") }
+    assert(got == want)
+}
+
+fn test_typing() {
+    var g = stage()
+    expect(
+        play(mut g, "# hello\n\ntype aB\\n"),
+        "key 4 1 64\ntext a\nkey 4 0 64\nkey 225 1 65\nkey 5 1 65\ntext B\nkey 5 0 65\nkey 225 0 64\nkey 40 1 64\nkey 40 0 64\n",
+    )
+    // Every character that the keyboard has.
+    var all = "type "
+    var want = ""
+    for c in 32..127 {
+        let one = str_from_utf8([c as byte]) else ""
+        all += if c == 92 then "\\\\" else one
+        want += one
+    }
+    var typed = ""
+    for l in play(mut g, all).split("\n") {
+        if l.starts_with("text ") { typed += l[5..l.len] }
+    }
+    expect(typed, want)
+}
+
+fn test_chords() {
+    var g = stage()
+    expect(play(mut g, "key ctrl+c"), "key 224 1 66\nkey 6 1 66\nkey 6 0 66\nkey 224 0 64\n")
+    expect(play(mut g, "key f12\nkey up"), "key 69 1 64\nkey 69 0 64\nkey 82 1 64\nkey 82 0 64\n")
+    expect(play(mut g, "down shift\nup shift"), "key 225 1 65\nkey 225 0 64\n")
+    assert(play(mut g, "key super+q").contains("close\n"))
+    let _e = play(mut g, "key super+enter")
+    assert(g.t.chores.starts == 1)
+}
+
+fn test_the_pointer() {
+    var g = stage()
+    expect(play(mut g, "point 10 20\nmove 1 2"), "enter 10 20\nmotion 11 22\n")
+    expect(play(mut g, "click"), "button 0 true\nbutton 0 false\n")
+    expect(play(mut g, "press right\nrelease right"), "button 1 true\nbutton 1 false\n")
+    let _s = play(mut g, "screen 1199 899")
+    assert(g.t.desk.x == 1199 && g.t.desk.y == 899)
+    expect(play(mut g, "point 5 6 1"), "enter 5 6\n")
+    // A window is dragged by its content with Super.
+    let was = copy g.t.desk.layout.spots[0].frame
+    let _d = play(mut g, "down super\npress left\nmove 30 40\nrelease left\nup super")
+    let now = copy g.t.desk.layout.spots[0].frame
+    assert(now.x == was.x + 30 && now.y == was.y + 40)
+}
+
+fn test_a_window_is_resized() {
+    var g = stage()
+    expect(play(mut g, "resize 200 150"), "size 200 150\n")
+    show(mut g, 200, 150)
+    let _s = play(mut g, "wait size 200 150")
+    // Asked and not answered yet, it is not forgotten when the state
+    // changes.
+    expect(play(mut g, "resize 300 100 1"), "size 300 100\n")
+    let _k = play(mut g, "hide 1")
+    show(mut g, 300, 100)
+    expect(play(mut g, "show 1\nwait size 300 100"), "size 300 100\n")
+    // Within the limits that the client gave.
+    let _l = app.window_limits(mut g.c, g.w, 50, 50, 400, 90)
+    show(mut g, 300, 100)
+    expect(play(mut g, "resize 1000 1000"), "size 400 90\n")
+    // The client takes the nearest size it likes, and that is its size.
+    show(mut g, 390, 85)
+    expect(play(mut g, "wait size 390 85\nhide 1"), "size 390 85\n")
+}
+
+fn test_a_window_is_asked_to_close() {
+    var g = stage()
+    expect(play(mut g, "close"), "close\n")
+    expect(play(mut g, "close 1"), "close\n")
+}
+
+fn test_what_can_be_waited_for() {
+    var g = stage()
+    let _w = play(
+        mut g,
+        "wait windows 1\nwait title one two\nwait app org.example.actor\nwait size 100 80",
+    )
+    var r = script("type x\nwait picture\nsay shown")
+    let first = control.turn(mut r, mut g.t, 1000 * MS)
+    assert(!first.over && first.lines.len == 0)
+    assert(control.due(r) == 6000 * MS)
+    show(mut g, 100, 80)
+    let next = control.turn(mut r, mut g.t, 1010 * MS)
+    assert(next.over && next.wrong == "" && next.lines.len == 1 && next.lines[0] == "shown")
+}
+
+fn test_time_passes() {
+    var g = stage()
+    var r = script("pause 30\nsay a\npause 0\nsay b")
+    assert(!control.turn(mut r, mut g.t, 1000 * MS).over && control.due(r) == 1030 * MS)
+    assert(!control.turn(mut r, mut g.t, 1029 * MS).over)
+    let last = control.turn(mut r, mut g.t, 1031 * MS)
+    assert(last.over && last.lines.len == 2)
+}
+
+fn failing(mut g: Stage, text: str, exited: int) -> str {
+    var r = script(text)
+    r.exited = exited
+    let first = control.turn(mut r, mut g.t, 1000 * MS)
+    if first.over then return copy first.wrong
+    let due = control.due(r)
+    assert(!control.turn(mut r, mut g.t, due - 1).over)
+    let last = control.turn(mut r, mut g.t, due)
+    assert(last.over && last.wrong != "")
+    copy last.wrong
+}
+
+fn test_what_fails() {
+    var g = stage()
+    expect(failing(mut g, "\nlimit 10\nwait windows 2", -1), "line 3: there are 1")
+    expect(failing(mut g, "wait title two", -1), "line 1: it is one two")
+    expect(failing(mut g, "wait size 1 1", -1), "line 1: it is 100 80")
+    expect(failing(mut g, "type a\nwait picture", -1), "line 2: there was none")
+    expect(
+        failing(mut g, "type a\nwait picture", 7),
+        "line 2: there was none, and the program ended with 7",
+    )
+    expect(failing(mut g, "wait exit 0", -1), "line 1: it runs")
+    // Nothing more can come after that.
+    expect(failing(mut g, "wait exit 0", 1), "line 1: it was 1")
+    expect(failing(mut g, "close 2", -1), "line 1: there is no window 2")
+    expect(failing(mut g, "unplug pointer\nmove 1 1", -1), "line 2: there is no pointer")
+    var h = stage()
+    expect(failing(mut h, "plug keyboard", -1), "line 1: there is one already")
+    expect(failing(mut h, "unplug keyboard\ntype a", -1), "line 2: there is no keyboard")
+}
+
+fn test_devices_go_and_come() {
+    var g = stage()
+    let told = play(
+        mut g,
+        "unplug keyboard\nplug keyboard\ntype a\nunplug pointer\nplug pointer\npoint 1 1",
+    )
+    assert(told.contains("text a\n") && told.contains("enter 1 1\n"))
+    assert(g.t.desk.keyboards.len == 1 && g.t.desk.pointers.len == 1)
+}
+
+// A line that is no step is named before anything is done.
+fn test_lines_that_are_no_steps() {
+    for l in [
+        "tipe a",
+        "type",
+        "type é",
+        "type \\x",
+        "type \\",
+        "key",
+        "key ctrl+",
+        "key f13",
+        "key ctrl c",
+        "press",
+        "click up",
+        "point 1",
+        "point 1 2 3 4",
+        "move 1 x",
+        "screen -1 0",
+        "resize 0 1",
+        "close 0",
+        "hide",
+        "plug mouse",
+        "pause -1",
+        "limit 0",
+        "wait",
+        "wait windows",
+        "wait picture 2",
+        "wait exit x",
+    ] {
+        let r = control.read("say a\n{l}\ntipe b\n")
+        if r.wrong != "line 2 is no step: {l}" { print("{l}: {r.wrong}") }
+        assert(r.wrong == "line 2 is no step: {l}")
+    }
+}
+
+fn another(mut g: Stage, w: int, h: int) -> app.WindowId {
+    let d = app.root_desk(g.c)
+    g.s = app.desk_make_surface(mut g.c, d)
+    let window = app.desk_make_window(mut g.c, d, g.s)
+    let _o = app.window_open(mut g.c, window)
+    hear(mut g)
+    show(mut g, w, h)
+    window
+}
+
+// Windows are counted as they appear, and a number is never given again.
+fn test_the_numbers_of_windows() {
+    var g = stage()
+    let second = another(mut g, 60, 50)
+    let _x = play(
+        mut g,
+        "wait windows 2\nwait size 60 50\nhide 2\nwait size 100 80\nwait windows 1\nshow 2",
+    )
+    let _e = app.window_end(mut g.c, second)
+    let _f = app.surface_end(mut g.c, g.s)
+    hear(mut g)
+    let _third = another(mut g, 70, 50)
+    let _y = play(mut g, "close 3")
+    expect(failing(mut g, "close 2", -1), "line 1: there is no window 2")
+}

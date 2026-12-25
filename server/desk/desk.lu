@@ -40,6 +40,13 @@ pub struct Face {
     /// The popup's number, or 0, and the face it belongs to, or -1.
     popup: int,
     parent: int,
+    /// The how manyth window this is of all that ever appeared, or 0.
+    number: int,
+    /// How many pictures were shown here. It goes on for the next surface.
+    pictures: int,
+    /// The width and height the user wants, until the client answers; or 0.
+    wish_w: int,
+    wish_h: int,
     opened: bool,
     hidden: bool,
     /// Least width and height, greatest width and height; 0 for no limit.
@@ -88,6 +95,8 @@ pub struct Desk {
     follow: follow.Follow,
     /// The pointer moved while a button was down.
     strayed: bool,
+    /// How many windows ever appeared.
+    windows: int,
 }
 
 /// An empty desk on a screen of this size. Frames are `interval` apart.
@@ -118,6 +127,7 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         grabbed: -1,
         follow: follow.follow(0),
         strayed: false,
+        windows: 0,
     }
     zone.add(mut d.damage, zone.rect(0, 0, w, h))
     d
@@ -154,6 +164,10 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
             window: 0,
             popup: 0,
             parent: -1,
+            number: 0,
+            pictures: 0,
+            wish_w: 0,
+            wish_h: 0,
             opened: false,
             hidden: false,
             limits: no_limits(),
@@ -172,6 +186,9 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
     d.faces[at].window = 0
     d.faces[at].popup = 0
     d.faces[at].parent = -1
+    d.faces[at].number = 0
+    d.faces[at].wish_w = 0
+    d.faces[at].wish_h = 0
     d.faces[at].opened = false
     d.faces[at].hidden = false
     d.faces[at].has_limits = false

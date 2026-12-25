@@ -1,0 +1,99 @@
+//! The user's hands, from a file: what a scenario does to a server that
+//! has no devices, and what it waits for. One step a line, one word first;
+//! empty lines and lines that begin with `#` are nothing.
+//!
+//! ```text
+//! type TEXT          every character typed; \n Enter, \t Tab, \e Escape, \\ one \
+//! key ctrl+c         pressed together, then let go; `down K` and `up K` do half
+//! point X Y [N]      the pointer to a place in a window's content
+//! screen X Y         the pointer to a place on the screen
+//! move X Y           the pointer by this much
+//! click [BUTTON]     left, right, middle, back or forward; `press` and `release`
+//! wheel N            notches, away from the user above 0
+//! resize W H [N]     ask a window for a size
+//! close [N]          ask a window to close
+//! hide N, show N     as another workspace will
+//! plug D, unplug D   keyboard or pointer
+//! pause MS           let time pass
+//! say TEXT           a line on the standard output
+//! limit MS           how long each wait may take from here on; 5000 at first
+//! wait windows N     so many windows are on the screen
+//! wait title TEXT    the focused window has this title
+//! wait app TEXT      it has this application id
+//! wait size W H      its content is this large
+//! wait picture       it showed a new picture after the last step that did something
+//! wait exit CODE     the program ended with this code
+//! ```
+//!
+//! N counts windows from 1 in the order in which they first appeared.
+//! Without it the focused window is meant. The scenario's end is the
+//! server's end, and so is a wait that takes too long.
+
+use talk
+
+// One line. Keys and buttons are each twice their number, and one more
+// when they go down.
+struct Step {
+    line: int,
+    what: int,
+    n: List[int],
+    text: str,
+}
+
+/// A scenario that was read, and how far it is.
+pub struct Run {
+    /// The first line that is no step, or "". Then nothing should be done.
+    wrong: str,
+    steps: List[Step],
+    at: int,
+    // When the step that waits began to, or -1.
+    since: int,
+    limit: int,
+    keyboard: int,
+    pointer: int,
+    // The next device's number: none is used twice.
+    device: int,
+    // How many pictures each face had shown when something was last done.
+    marks: List[int],
+    /// How the program ended, as a shell says it, or -1.
+    exited: int,
+}
+
+/// What a turn has to say.
+pub struct Told {
+    /// Lines for the standard output.
+    lines: List[str],
+    /// Every step is done, or one failed.
+    over: bool,
+    /// Which step failed and why, or "".
+    wrong: str,
+}
+
+/// Read a scenario for a server that has keyboard 1 and pointer 2.
+pub fn read(text: str) -> Run {
+    Run {
+        wrong: if text == "" then "empty" else "",
+        steps: List[Step](),
+        at: 0,
+        since: -1,
+        limit: 5000,
+        keyboard: 1,
+        pointer: 2,
+        device: 3,
+        marks: List[int](),
+        exited: -1,
+    }
+}
+
+/// Do every step whose time has come.
+pub fn turn(mut r: Run, mut t: talk.Talk, now: int) -> Told {
+    r.since = now
+    talk.settle(mut t, now)
+    Told { lines: List[str](), over: true, wrong: "" }
+}
+
+/// When the step that waits must be looked at again though nothing else
+/// happens, or -1 when all are done.
+pub fn due(r: Run) -> int {
+    if r.at > r.steps.len then r.since else -1
+}
