@@ -27,8 +27,8 @@ pub enum Effect {
     Button(int, int, int, int, bool, int),
     /// client, time, y in 1/256 pixels, notches
     Wheel(int, int, int, int),
-    /// client, surface, serial, width, height, state
-    Configure(int, int, int, int, int, int),
+    /// client, surface, serial, width, height, scale as a fraction, state
+    Configure(int, int, int, int, int, int, int, int),
     /// client, surface, time, interval
     Frame(int, int, int, int),
     /// client, buffer
@@ -37,6 +37,18 @@ pub enum Effect {
     CloseWanted(int, int),
     /// client, object, code: the client broke a rule and goes
     Fault(int, int, int),
+    /// client, pool, slot: its memory can be handed out
+    PoolReady(int, int, int),
+    /// client, pool, reason
+    PoolRefused(int, int, int),
+    /// slot: the name of the pool's file may go
+    PoolOpened(int),
+    /// slot: the pool's file may go
+    PoolGone(int),
+    /// whether there is any keyboard now
+    Keyboards(bool),
+    /// whether there is any pointer now
+    Pointers(bool),
     /// start the session's program once more
     StartProgram,
 }
