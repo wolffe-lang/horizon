@@ -1,0 +1,236 @@
+# Whether a choice reaches the program. README.md has the rules.
+
+case plain
+put 1 0 action enabled
+commit
+choose 1 1
+want chosen
+
+case kinds
+put 1 0 submenu enabled
+put 2 1 action enabled
+put 3 1 separator enabled
+put 4 1 check enabled+checked
+put 5 1 choice enabled
+commit
+choose 1 1
+want nothing
+choose 2 1
+want chosen
+choose 3 1
+want nothing
+choose 4 1
+want chosen
+choose 5 1
+want chosen
+
+case greyed
+put 1 0 action none
+commit
+choose 1 1
+want nothing
+
+case greyed-since
+put 1 0 action enabled
+commit
+put 1 0 action none
+commit
+choose 1 1
+want nothing
+choose 1 2
+want nothing
+
+case greyed-for-a-while
+put 1 0 action enabled
+commit
+put 1 0 action none
+commit
+put 1 0 action enabled
+commit
+choose 1 1
+want chosen
+
+case never-there
+put 1 0 action enabled
+commit
+choose 2 1
+want nothing
+
+case removed-since
+put 1 0 action enabled
+commit
+remove 1
+commit
+choose 1 1
+want nothing
+
+case not-committed
+put 1 0 action enabled
+commit
+remove 1
+put 2 0 action enabled
+choose 1 1
+want chosen
+choose 2 1
+want nothing
+
+case made-anew
+put 1 0 action enabled
+commit
+remove 1
+commit
+put 1 0 action enabled
+commit
+choose 1 1
+want nothing
+choose 1 2
+want nothing
+choose 1 3
+want chosen
+
+case made-anew-at-once
+put 1 0 action enabled
+commit
+remove 1
+put 1 0 action enabled
+commit
+choose 1 1
+want nothing
+choose 1 2
+want chosen
+
+case gone-with-its-submenu
+put 1 0 submenu enabled
+put 2 1 action enabled
+commit
+remove 1
+commit
+put 1 0 submenu enabled
+put 2 1 action enabled
+commit
+choose 2 2
+want nothing
+choose 2 3
+want chosen
+
+case moved
+put 1 0 submenu enabled
+put 2 0 action enabled
+commit
+put 2 1 action enabled
+commit
+choose 2 1
+want chosen
+
+case saved-by-moving
+put 1 0 submenu enabled
+put 2 1 action enabled
+commit
+put 2 0 action enabled
+remove 1
+commit
+choose 2 1
+want chosen
+
+case other-kind
+put 1 0 action enabled
+commit
+put 1 0 check enabled
+commit
+choose 1 1
+want nothing
+choose 1 2
+want chosen
+
+case other-kind-and-back
+put 1 0 action enabled
+commit
+put 1 0 check enabled
+commit
+put 1 0 action enabled
+commit
+choose 1 1
+want nothing
+choose 1 2
+want nothing
+choose 1 3
+want chosen
+
+case became-dangerous
+put 1 0 action enabled
+commit
+put 1 0 action enabled+dangerous
+commit
+choose 1 1
+want nothing
+choose 1 2
+want chosen
+
+case was-always-dangerous
+put 1 0 action enabled+dangerous
+commit
+put 2 0 action enabled
+commit
+choose 1 1
+want chosen
+
+case less-dangerous
+put 1 0 action enabled+dangerous
+commit
+put 1 0 action enabled
+commit
+choose 1 1
+want chosen
+
+case dangerous-for-a-while
+put 1 0 action enabled
+commit
+put 1 0 action enabled+dangerous
+commit
+put 1 0 action enabled
+commit
+choose 1 1
+want nothing
+choose 1 2
+want chosen
+
+# Only what a commit shows counts, not what was put on the way to it.
+case changed-twice-in-one-commit
+put 1 0 action enabled
+commit
+put 1 0 check enabled+dangerous
+put 1 0 action enabled
+commit
+choose 1 1
+want chosen
+
+case others-change
+put 1 0 action enabled
+commit
+put 2 0 action enabled
+commit
+put 2 0 check enabled
+commit
+choose 1 1
+want chosen
+choose 2 1
+want nothing
+choose 2 2
+want nothing
+
+case revision-not-given-yet
+put 1 0 action enabled
+commit
+choose 1 2
+want nothing
+choose 1 0
+want nothing
+
+case window-closed
+put 1 0 action enabled
+commit
+choose 1 1
+want chosen
+close
+choose 1 1
+want nothing

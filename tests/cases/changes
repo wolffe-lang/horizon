@@ -1,0 +1,191 @@
+# What a shell is sent when a menu changes. README.md has the rules.
+
+case nothing
+was
+item 1 0 action enabled Open
+now
+item 1 0 action enabled Open
+most 0 0
+
+case first
+was
+now
+item 1 0 submenu enabled File
+item 2 1 action enabled Open
+item 3 0 submenu enabled Edit
+most 3 0
+
+case all-gone
+was
+item 1 0 submenu enabled File
+item 2 1 action enabled Open
+now
+most 0 2
+
+case greyed
+was
+item 1 0 submenu enabled Edit
+item 2 1 action enabled Cut
+item 3 1 action enabled Copy
+item 4 1 action enabled Paste all
+now
+item 1 0 submenu enabled Edit
+item 2 1 action enabled Cut
+item 3 1 action none Copy
+item 4 1 action enabled Paste all
+most 1 0
+
+case other-words
+was
+item 1 0 action enabled Undo typing
+item 2 0 action enabled Redo
+now
+item 1 0 action enabled Undo
+item 2 0 action enabled Redo
+most 1 0
+
+case removed-in-the-middle
+was
+item 1 0 action enabled A
+item 2 0 action enabled B
+item 3 0 action enabled C
+now
+item 1 0 action enabled A
+item 3 0 action enabled C
+most 1 1
+
+case added-first
+was
+item 1 0 action enabled A
+item 2 0 action enabled B
+now
+item 3 0 action enabled C
+item 1 0 action enabled A
+item 2 0 action enabled B
+most 1 0
+
+case added-in-the-middle
+was
+item 1 0 action enabled A
+item 2 0 action enabled B
+now
+item 1 0 action enabled A
+item 3 0 action enabled C
+item 2 0 action enabled B
+most 2 0
+
+case first-becomes-last
+was
+item 1 0 action enabled A
+item 2 0 action enabled B
+item 3 0 action enabled C
+item 4 0 action enabled D
+now
+item 2 0 action enabled B
+item 3 0 action enabled C
+item 4 0 action enabled D
+item 1 0 action enabled A
+most 4 0
+
+case turned-round
+was
+item 1 0 action enabled A
+item 2 0 action enabled B
+item 3 0 action enabled C
+item 4 0 action enabled D
+now
+item 4 0 action enabled D
+item 3 0 action enabled C
+item 2 0 action enabled B
+item 1 0 action enabled A
+most 4 0
+
+case into-a-submenu
+was
+item 1 0 submenu enabled File
+item 2 0 action enabled Open
+now
+item 1 0 submenu enabled File
+item 2 1 action enabled Open
+most 2 0
+
+# The item must live on though what it was inside goes.
+case out-of-a-submenu-that-goes
+was
+item 1 0 submenu enabled File
+item 2 1 action enabled Open
+item 3 1 action enabled Save
+now
+item 2 0 action enabled Open
+most 1 2
+
+case submenu-becomes-action
+was
+item 1 0 submenu enabled File
+item 2 1 action enabled Open
+now
+item 1 0 action enabled File
+most 1 1
+
+case action-becomes-submenu
+was
+item 1 0 action enabled File
+item 2 0 action enabled Edit
+now
+item 1 0 submenu enabled File
+item 3 1 action enabled Open
+item 2 0 action enabled Edit
+most 2 0
+
+# Which is inside which changes places, so neither can simply be moved first.
+case inside-out
+was
+item 1 0 submenu enabled A
+item 2 1 submenu enabled B
+item 3 2 action enabled C
+now
+item 2 0 submenu enabled B
+item 1 2 submenu enabled A
+item 3 1 action enabled C
+most 3 3
+
+case another-window
+was
+item 1 0 submenu enabled File
+item 2 1 action enabled Open
+now
+item 1 0 submenu enabled Shell
+item 2 0 submenu enabled Edit
+item 3 2 action enabled Copy
+item 4 1 action enabled New
+most 4 2
+
+case more-than-one-message
+was
+now
+many 1 600 0 5
+most 600 0
+
+# 292 bytes an item: 224 fit in a message, not 256.
+case the-largest
+was
+now
+many 1 2048 0 256
+most 2048 0
+
+case the-largest-goes
+was
+many 1 2048 0 256
+now
+item 5000 0 action enabled Only
+most 1 2048
+
+# One of 2,048 changes, and only that is sent.
+case one-of-the-largest
+was
+item 5000 0 action enabled First
+many 1 2047 0 256
+now
+item 5000 0 action none First
+many 1 2047 0 256
+most 1 0
