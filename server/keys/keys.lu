@@ -48,6 +48,12 @@ pub struct Keys {
     surface: int,
     repeats: int,
     due: int,
+    also_symbol: int,
+    also_action: int,
+}
+
+fn nobody() -> int {
+    -1
 }
 
 /// No key down, Num Lock on, nobody listening.
@@ -57,29 +63,108 @@ pub fn keys(map: keymap.Keymap) -> Keys {
         down: List[Down](),
         kept: List[int](),
         bindings: List[Binding](),
-        locks: 0,
-        client: -1,
+        locks: keymap.NUM,
+        client: nobody(),
         surface: 0,
         repeats: -1,
-        due: 0,
+        due: -1,
+        also_symbol: -1,
+        also_action: 0,
     }
 }
 
 /// Keep a chord for the desktop: these modifiers exactly, locks aside, and
 /// the key with this symbol. Pressing it answers `action`, which is above 0.
 pub fn bind(mut k: Keys, modifiers: int, symbol: int, action: int) {
-    k.locks = 0
+    (mut k.bindings).push(Binding { modifiers: modifiers, symbol: symbol, action: action })
 }
 
 /// Keep one more key for the desktop for now, whatever modifiers are held;
 /// symbol -1 for none.
 pub fn also(mut k: Keys, symbol: int, action: int) {
-    k.locks = 0
+    k.also_symbol = symbol
+    k.also_action = action
 }
 
 /// The modifiers and locks in effect, as the protocol numbers them.
 pub fn modifiers(k: Keys) -> int {
+    var bits = k.locks
+    for d in k.down { bits = bits | keymap.held(k.map, d.key) }
+    bits
+}
+
+fn is_down(k: Keys, key: int) -> bool {
+    for d in k.down {
+        if d.key == key then return true
+    }
+    false
+}
+
+fn find(k: Keys, device: int, key: int) -> int {
+    for i in 0..k.down.len {
+        if k.down[i].device == device && k.down[i].key == key then return i
+    }
+    -1
+}
+
+fn is_kept(k: Keys, key: int) -> bool {
+    for x in k.kept {
+        if x == key then return true
+    }
+    false
+}
+
+// Remove a key from the desktop's own, answering whether it was there.
+fn unkeep(mut k: Keys, key: int) -> bool {
+    for i in 0..k.kept.len {
+        if k.kept[i] == key {
+            k.kept[i] = k.kept[k.kept.len - 1]
+            let _gone = (mut k.kept).pop() else 0
+            return true
+        }
+    }
+    false
+}
+
+fn chord(k: Keys, key: int) -> int {
+    let bits = modifiers(k) & !(keymap.CAPS | keymap.NUM)
+    let symbol = keymap.symbol(k.map, key)
+    if symbol == k.also_symbol then return k.also_action
+    for b in k.bindings {
+        if b.modifiers == bits && b.symbol == symbol then return b.action
+    }
     0
+}
+
+fn say_key(k: Keys, mut o: effect.Out, time: int, key: int, how: int) {
+    if k.client < 0 || keymap.held(k.map, key) == keymap.SUPER then return
+    let bits = modifiers(k)
+    let serial = effect.next(mut o)
+    effect.push(
+        mut o,
+        effect.Effect.Key(
+            k.client,
+            serial,
+            time,
+            key,
+            keymap.symbol(k.map, key),
+            keymap.shifted(k.map, key),
+            how,
+            bits,
+        ),
+    )
+    let character = if how == RELEASED then 0 else keymap.typed(k.map, key, bits)
+    if character != 0 then effect.push(mut o, effect.Effect.Text(k.client, serial, character))
+}
+
+fn say_modifiers(k: Keys, mut o: effect.Out, before: int) {
+    let bits = modifiers(k)
+    if k.client >= 0 && bits != before then effect.push(mut o, effect.Effect.Modifiers(k.client, bits))
+}
+
+fn stop_repeat(mut k: Keys) {
+    k.repeats = -1
+    k.due = -1
 }
 
 /// A key went down or up, by the clock at `now` and the keyboard's own
@@ -94,24 +179,90 @@ pub fn change(
     key: int,
     down: bool,
 ) -> int {
-    k.locks = 0
-    effect.push(mut o, effect.Effect.StartProgram)
+    let at = find(k, device, key)
+    if down {
+        if at >= 0 then return 0
+        let before = modifiers(k)
+        let again = is_down(k, key)
+        (mut k.down).push(Down { device: device, key: key })
+        if again then return 0
+        stop_repeat(mut k)
+        k.locks = k.locks ^ keymap.lock(k.map, key)
+        say_modifiers(k, mut o, before)
+        let action = chord(k, key)
+        if action > 0 {
+            (mut k.kept).push(key)
+            return action
+        }
+        say_key(k, mut o, time, key, PRESSED)
+        if k.client >= 0 && keymap.held(k.map, key) == 0 && keymap.lock(k.map, key) == 0 {
+            k.repeats = key
+            k.due = now + DELAY
+        }
+        return 0
+    }
+    if at < 0 then return 0
+    release(mut k, mut o, time, at)
     0
+}
+
+fn release(mut k: Keys, mut o: effect.Out, time: int, at: int) {
+    let key = k.down[at].key
+    let before = modifiers(k)
+    k.down[at] = k.down[k.down.len - 1]
+    let _gone = (mut k.down).pop() else Down { device: 0, key: 0 }
+    if is_down(k, key) then return
+    if k.repeats == key then stop_repeat(mut k)
+    if unkeep(mut k, key) then return
+    say_modifiers(k, mut o, before)
+    say_key(k, mut o, time, key, RELEASED)
 }
 
 /// What one keyboard says is down on it: after records were lost, when the
 /// screen is taken, or nothing when the keyboard is gone. Keys we believed
 /// down and that are not are released. Keys we did not know of type nothing,
-/// neither now nor when they go up.
+/// neither now nor when they go up; modifiers among them count.
 pub fn settle(mut k: Keys, mut o: effect.Out, time: int, device: int, held: List[int]) {
-    k.locks = 0
-    effect.push(mut o, effect.Effect.StartProgram)
+    var i: int = k.down.len
+    while i > 0 {
+        i -= 1
+        // A release moves the last entry here, which was looked at already.
+        if k.down[i].device == device && !listed(held, k.down[i].key) {
+            release(mut k, mut o, time, i)
+        }
+    }
+    for key in held {
+        if find(k, device, key) >= 0 { continue }
+        let before = modifiers(k)
+        let again = is_down(k, key)
+        (mut k.down).push(Down { device: device, key: key })
+        if !again && keymap.held(k.map, key) == 0 then (mut k.kept).push(key)
+        say_modifiers(k, mut o, before)
+    }
+}
+
+fn listed(keys: List[int], key: int) -> bool {
+    for x in keys {
+        if x == key then return true
+    }
+    false
 }
 
 /// Give the keyboard to a surface; client -1 for nobody.
 pub fn focus(mut k: Keys, mut o: effect.Out, client: int, surface: int) {
-    k.locks = 0
-    effect.push(mut o, effect.Effect.StartProgram)
+    if client == k.client && (client < 0 || surface == k.surface) then return
+    stop_repeat(mut k)
+    if k.client >= 0 then effect.push(mut o, effect.Effect.KeyboardLeave(k.client, k.surface))
+    k.client = client
+    k.surface = surface
+    if client < 0 then return
+    var held = List[int]()
+    for d in k.down {
+        let ours = is_kept(k, d.key) || keymap.held(k.map, d.key) == keymap.SUPER
+        if !ours && !listed(held, d.key) && held.len < LISTED then (mut held).push(d.key)
+    }
+    let serial = effect.next(mut o)
+    effect.push(mut o, effect.Effect.KeyboardEnter(client, surface, serial, held, modifiers(k)))
 }
 
 /// When `tick` is next needed, or -1.
@@ -122,6 +273,7 @@ pub fn due(k: Keys) -> int {
 /// Repeat the held key if its time has come. A client that has not taken
 /// its events yet is `busy`: it is not given more.
 pub fn tick(mut k: Keys, mut o: effect.Out, now: int, busy: bool) {
-    k.locks = 0
-    effect.push(mut o, effect.Effect.StartProgram)
+    if k.due < 0 || now < k.due then return
+    k.due = now + EVERY
+    if !busy then say_key(k, mut o, now, k.repeats, REPEATED)
 }
