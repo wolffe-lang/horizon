@@ -3664,7 +3664,7 @@ pub fn pool_opened(mut c: Client, pool_: PoolId) -> bool {
     write_pool_opened(mut c.out, pool_.id)
 }
 
-/// Describes one image in the pool. Images may overlap. The new object's id is 0 if nothing was sent.
+/// Describes one image in the pool. offset is a multiple of 64, stride a multiple of 4 and at least width times 4. Images may overlap. The new object's id is 0 if nothing was sent.
 pub fn pool_make_buffer(mut c: Client, pool_: PoolId, offset: int, width: int, height: int, stride: int, format: int) -> BufferId {
     if !may_ask(c, pool_.id, POOL, 0) then return BufferId { id: 0 }
     let fresh = BufferId { id: make(mut c, BUFFER) }

@@ -124,7 +124,7 @@ Allowed in state `usable`. Leads to state `open`.
 
 #### Request 2: `make_buffer`
 
-Describes one image in the pool. Images may overlap.
+Describes one image in the pool. offset is a multiple of 64, stride a multiple of 4 and at least width times 4. Images may overlap.
 Allowed in state `open`. Faults: `outside`.
 
 | Argument | Type |

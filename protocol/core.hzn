@@ -30,7 +30,7 @@ interface pool made by client "A block of shared memory." {
   states asked, usable, open, failed
   request end = 0 () ends "Memory stays until the last buffer in it is ended."
   request opened = 1 () from usable to open "The client has opened the memory; its name may go."
-  request make_buffer = 2 (buffer: new buffer, offset: u64 range 0..1073741824, width: u32 range 1..16384, height: u32 range 1..16384, stride: u32 range 4..65536, format: format) from open faults outside "Describes one image in the pool. Images may overlap."
+  request make_buffer = 2 (buffer: new buffer, offset: u64 range 0..1073741824, width: u32 range 1..16384, height: u32 range 1..16384, stride: u32 range 4..65536, format: format) from open faults outside "Describes one image in the pool. offset is a multiple of 64, stride a multiple of 4 and at least width times 4. Images may overlap."
   event ready = 1 (memory: memory) from asked to usable "Here is the memory. It is zeroed."
   event refused = 2 (reason: pool_problem) from asked to failed "No memory. End the object."
   fault outside = 100 "The image does not fit in the pool, or is misaligned."
