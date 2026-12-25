@@ -43,6 +43,29 @@ fn small(path: str) -> int {
     0
 }
 
+/// Where the images of a pool of 4,096 bytes and their areas begin.
+fn places() -> int {
+    let to = app.Image { offset: 64, stride: 32, width: 5, height: 4 }
+    let past = app.Image { offset: 4032, stride: 32, width: 5, height: 4 }
+    let thin = app.Image { offset: 0, stride: 16, width: 5, height: 4 }
+    for (what, image, x, y, w, h) in [
+        ("whole", copy to, 0, 0, 5, 4),
+        ("inner", copy to, 1, 2, 3, 2),
+        ("too wide", copy to, 3, 0, 3, 1),
+        ("too low", copy to, 0, 3, 1, 2),
+        ("negative", copy to, -1, 0, 1, 1),
+        ("past the pool", past, 0, 0, 1, 1),
+        ("rows too short", thin, 0, 0, 1, 1),
+    ] {
+        let at = app.first_byte(4096, image, x, y, w, h) else |e| {
+            say(what, "{e}")
+            continue
+        }
+        say(what, "{at}")
+    }
+    0
+}
+
 /// Rows that touch each other, more than go to the host at once: 512 by 200 pixels, all but the first and last row.
 fn joined(path: str) -> int {
     let black: int = 4278190080
@@ -80,6 +103,7 @@ fn screen(path: str, turns: int) -> int {
 fn main() -> int {
     let args = env_args()
     if args.len == 2 && args[0] == "small" then return small(args[1])
+    if args.len == 1 && args[0] == "places" then return places()
     if args.len == 2 && args[0] == "joined" then return joined(args[1])
     if args.len == 2 && args[0] == "screen" then return screen(args[1], 20)
     2

@@ -855,6 +855,15 @@ def _():
             need(f.read() == want, "rows that touch each other are written wrong")
 
 
+@row("memory.place")
+def _():
+    with Wired() as tree:
+        program = built(tree, "memory")
+        done = subprocess.run([program, "places"], capture_output=True, text=True, timeout=20)
+        need(done.stdout == f"whole: 64\ninner: {64 + 2 * 32 + 1 * 4}\ntoo wide: outside\ntoo low: outside\nnegative: outside\n"
+             "past the pool: outside\nrows too short: outside\n", done.stdout + done.stderr)
+
+
 @row("memory.open")
 def _():
     with Wired() as tree:
