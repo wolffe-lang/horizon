@@ -187,6 +187,55 @@ def choices(lines):
             yield "chosen" if good else "nothing"
 
 
+def into(at, low, high):
+    return max(low, min(at, high))
+
+
+def away(wanted, gap, length, anchor, size, low, high):
+    """Away from the anchor: where the popup begins, how long it is, and its side."""
+    before, after = ("left", "right") if wanted in SIDES else ("above", "below")
+    line = {before: into(anchor - gap, low, high), after: into(anchor + size + gap, low, high)}
+    space = {before: line[before] - low, after: high - line[after]}
+    whole = high - low
+    other = before if wanted == after else after
+    if length <= space[wanted]:
+        side = wanted
+    elif length <= space[other]:
+        side = other
+    else:
+        side = other if space[other] > space[wanted] else wanted
+        if 4 * space[side] < whole:
+            side, length = wanted, min(length, whole)
+        else:
+            length = space[side]
+    at = line[side] - length if side == before else line[side]
+    at = into(at, low, high - length)
+    return at, length, side
+
+
+def beside(align, breadth, anchor, size, low, high):
+    """Along the side: where the popup begins, and how broad it is."""
+    at = {"start": anchor, "end_edge": anchor + size - breadth, "centre": anchor + (size - breadth) // 2}[align]
+    breadth = min(breadth, high - low)
+    return into(at, low, high - breadth), breadth
+
+
+def popups(lines):
+    x0, y0, w0, h0 = map(int, lines[0].split()[1:])
+    parent = tuple(map(int, lines[1].split()[1:]))
+    for l in lines[2:]:
+        _, ax, ay, aw, ah, side, align, gap, w, h = l.split()
+        across = (int(ax) + parent[0], int(aw), x0, x0 + w0)
+        down = (int(ay) + parent[1], int(ah), y0, y0 + h0)
+        if side in SIDES:
+            x, w, side = away(side, int(gap), int(w), *across)
+            y, h = beside(align, int(h), *down)
+        else:
+            y, h, side = away(side, int(gap), int(h), *down)
+            x, w = beside(align, int(w), *across)
+        yield " ".join(map(str, (x - parent[0], y - parent[1], w, h, side)))
+
+
 def focus(lines):
     focused = int(lines[0].split()[1])
     on, due = focused, 0
@@ -213,7 +262,7 @@ def focus(lines):
 
 
 def main():
-    rule = {f.__name__: f for f in (spots, panels, sizes, changes, choices, focus)}[sys.argv[1]]
+    rule = {f.__name__: f for f in (spots, panels, sizes, changes, choices, popups, focus)}[sys.argv[1]]
     cases, lines = [], []
     with open(sys.argv[2]) as f:
         for l in f.read().split("\n"):
