@@ -1,0 +1,8 @@
+#!/bin/sh
+# check-fmt: `wolf fmt --check` over every wolf file written by hand.
+set -eu
+HORIZON_ROOT=$(cd "$(dirname "$0")/.." && pwd)
+export HORIZON_ROOT
+cd "$HORIZON_ROOT"
+. tools/lib-toolchain.sh
+"$WOLF" fmt --check hzgen

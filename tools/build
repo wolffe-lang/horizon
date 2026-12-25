@@ -1,0 +1,25 @@
+#!/bin/sh
+# build: compile hzgen.
+#   tools/build            the fast backend  -> target/native/hzgen
+#   tools/build --release  LLVM              -> target/release/hzgen
+# Every build denies warnings.
+set -eu
+HORIZON_ROOT=$(cd "$(dirname "$0")/.." && pwd)
+export HORIZON_ROOT
+cd "$HORIZON_ROOT"
+. tools/lib-toolchain.sh
+case "${1:-}" in
+"") tier=native ;;
+--release) tier=release ;;
+*)
+    echo "build: unknown option $1" >&2
+    exit 2
+    ;;
+esac
+mkdir -p "target/$tier"
+if [ "$tier" = release ]; then
+    "$WOLF" build --release --deny-warnings hzgen/hzgen.lu -o target/release/hzgen
+else
+    "$WOLF" build --deny-warnings hzgen/hzgen.lu -o target/native/hzgen
+fi
+echo "build: target/$tier/hzgen"
