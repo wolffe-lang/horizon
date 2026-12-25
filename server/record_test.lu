@@ -1,0 +1,192 @@
+// The records are built here, byte by byte, from the layout the devices
+// are described with.
+use backend.record
+use input
+
+fn put(mut b: List[byte], at: int, size: int, value: int) {
+    for i in 0..size { b[at + i] = (value >> 8 * i & 255) as byte }
+}
+
+fn head(time: int, device: int, kind: int, flags: int) -> List[byte] {
+    var b = List[byte]()
+    for _ in 0..32 { (mut b).push(0 as byte) }
+    put(mut b, 0, 8, time)
+    put(mut b, 8, 4, 1)
+    put(mut b, 12, 2, device)
+    put(mut b, 14, 1, kind)
+    put(mut b, 15, 1, flags)
+    b
+}
+
+fn mouse(
+    time: int,
+    device: int,
+    kind: int,
+    flags: int,
+    x: int,
+    y: int,
+    buttons: int,
+    wheel: int,
+) -> List[byte] {
+    var b = head(time, device, kind, flags)
+    put(mut b, 16, 4, x)
+    put(mut b, 20, 4, y)
+    put(mut b, 24, 2, buttons)
+    put(mut b, 26, 2, wheel)
+    b
+}
+
+fn key(time: int, device: int, flags: int, page: int, usage: int, pressed: int) -> List[byte] {
+    var b = head(time, device, 3, flags)
+    put(mut b, 16, 2, page)
+    put(mut b, 18, 2, usage)
+    put(mut b, 20, 4, pressed)
+    b
+}
+
+fn joined(records: List[List[byte]]) -> List[byte] {
+    var all = List[byte]()
+    for one in records {
+        for b in one { (mut all).push(b) }
+    }
+    all
+}
+
+fn say(all: List[input.Input]) -> str {
+    var text = ""
+    for one in all { text += "{one}\n" }
+    text
+}
+
+fn told(mut r: record.Reader, records: List[List[byte]]) -> str {
+    var got = List[input.Input]()
+    record.read(mut r, joined(records), mut got) else |_| { return "bad" }
+    say(got)
+}
+
+fn test_keys() {
+    var r = record.reader()
+    let got = told(
+        mut r,
+        [
+            key(10000151, 2, 16, 7, 0, 0),
+            key(20000302, 2, 1, 7, 4, 1),
+            key(30000453, 2, 1, 7, 227, 0),
+            key(40000604, 2, 4, 7, 0, 0),
+        ],
+    )
+    let want = say(
+        [
+            input.Input.KeyboardCame(2),
+            input.Input.KeyChanged(20000302, 2, 4, true),
+            input.Input.KeyChanged(30000453, 2, 227, false),
+            input.Input.KeyboardLeft(40000604, 2),
+        ],
+    )
+    assert(got == want)
+}
+
+// A key of another page, such as a media key, is not a keyboard key.
+fn test_other_pages_are_left_out() {
+    var r = record.reader()
+    assert(
+        told(mut r, [key(1, 1, 1, 12, 4, 1), key(2, 1, 1, 7, 5, 1)]) ==
+            say([input.Input.KeyChanged(2, 1, 5, true)]),
+    )
+}
+
+fn test_lost_keys_are_told_first() {
+    var r = record.reader()
+    assert(
+        told(mut r, [key(9, 1, 9, 7, 5, 1)]) ==
+            say([input.Input.KeysLost(1), input.Input.KeyChanged(9, 1, 5, true)]),
+    )
+}
+
+fn test_a_mouse() {
+    var r = record.reader()
+    let got = told(
+        mut r,
+        [
+            mouse(1, 3, 1, 16, 0, 0, 0, 0),
+            mouse(2, 3, 1, 0, -5, 7, 0, 0),
+            mouse(3, 3, 1, 1, 0, 0, 1, 0),
+            mouse(4, 3, 1, 1, 2, 0, 6, 0),
+            mouse(5, 3, 1, 0, 0, 0, 6, -2),
+            mouse(6, 3, 1, 5, 0, 0, 0, 0),
+        ],
+    )
+    let want = say(
+        [
+            input.Input.PointerCame(3),
+            input.Input.Moved(2, 3, -5, 7),
+            input.Input.ButtonChanged(3, 3, 0, true),
+            input.Input.Moved(4, 3, 2, 0),
+            input.Input.ButtonChanged(4, 3, 0, false),
+            input.Input.ButtonChanged(4, 3, 1, true),
+            input.Input.ButtonChanged(4, 3, 2, true),
+            input.Input.Wheeled(5, 3, -2),
+            input.Input.ButtonChanged(6, 3, 1, false),
+            input.Input.ButtonChanged(6, 3, 2, false),
+            input.Input.PointerLeft(6, 3),
+        ],
+    )
+    assert(got == want)
+}
+
+// A tablet says where it is with every record, (0, 0) included.
+fn test_a_tablet() {
+    var r = record.reader()
+    let got = told(
+        mut r,
+        [
+            mouse(1, 4, 2, 16, 0, 0, 0, 0),
+            mouse(2, 4, 2, 0, 0, 0, 0, 0),
+            mouse(3, 4, 2, 0, 32767, 16384, 0, 1),
+        ],
+    )
+    assert(
+        got ==
+            say(
+                [
+                    input.Input.PointerCame(4),
+                    input.Input.Placed(2, 4, 0, 0),
+                    input.Input.Placed(3, 4, 32767, 16384),
+                    input.Input.Wheeled(3, 4, 1),
+                ],
+            ),
+    )
+}
+
+// Buttons are each pointer's own, and remembered from one read to the next.
+fn test_two_mice_and_two_reads() {
+    var r = record.reader()
+    let _a = told(mut r, [mouse(1, 1, 1, 1, 0, 0, 1, 0), mouse(2, 2, 1, 1, 0, 0, 1, 0)])
+    assert(
+        told(mut r, [mouse(3, 1, 1, 1, 0, 0, 0, 0)]) ==
+            say([input.Input.ButtonChanged(3, 1, 0, false)]),
+    )
+    // What was lost shows in the buttons of the next record.
+    assert(
+        told(mut r, [mouse(4, 2, 1, 8, 0, 0, 2, 0)]) ==
+            say(
+                [
+                    input.Input.ButtonChanged(4, 2, 0, false),
+                    input.Input.ButtonChanged(4, 2, 1, true),
+                ],
+            ),
+    )
+}
+
+fn test_what_is_not_a_record() {
+    for flaw in 0..3 {
+        var r = record.reader()
+        var b = key(1, 1, 1, 7, 4, 1)
+        if flaw == 0 { (mut b).push(0 as byte) }
+        if flaw == 1 { b[14] = 9 as byte }
+        if flaw == 2 { b[7] = 255 as byte }
+        assert(told(mut r, [b]) == "bad")
+    }
+    var r = record.reader()
+    assert(told(mut r, []) == "")
+}
