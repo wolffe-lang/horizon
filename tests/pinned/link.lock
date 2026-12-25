@@ -1,0 +1,32 @@
+horizon-lock 1
+group link 1 open
+enum link.farewell
+enum link.refusal
+event link.link 1 group since 1 (name:string<32>,version:u32,root:new:root)
+event link.link 2 group_refused since 1 (name:string<32>,reason:link.refusal)
+event link.link 3 ready since 1 (allowance:link.allowance)
+event link.link 4 synced since 1 (token:u64)
+event link.link 5 ping since 1 (token:u64)
+event link.link 6 fault since 1 (sequence:u32,object:u32,code:u32,text:string<512>)
+event link.link 7 goodbye since 1 (reason:link.farewell)
+fault link.link 100 bad_ticket since 1
+field link.allowance 0 objects u32
+field link.allowance 1 pools u32
+field link.allowance 2 pool_bytes u64[0..1099511627776]
+field link.allowance 3 surfaces u32
+field link.allowance 4 unread_bytes u32[0..1073741824]
+field link.wish 0 name string<32>
+field link.wish 1 version u32[0..65535]
+field link.wish 2 digest u64
+interface link.link by nobody states new,admitted,greeted
+record link.allowance
+record link.wish
+request link.link 1 admit since 1 (ticket_high:u64,ticket_low:u64) from new to admitted
+request link.link 2 hello since 1 (name:string<64>,takes_descriptors:bool,wishes:list<32,link.wish>) from new,admitted to greeted
+request link.link 3 sync since 1 (token:u64) from greeted
+request link.link 4 pong since 1 (token:u64) from greeted
+value link.farewell 0 session_ending since 1
+value link.farewell 1 server_full since 1
+value link.refusal 0 unknown since 1
+value link.refusal 1 not_permitted since 1
+value link.refusal 2 different_build since 1
