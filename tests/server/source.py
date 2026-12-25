@@ -12,7 +12,7 @@ SERVER = os.path.join(ROOT, "server")
 # Only the program for PAX may come near the device calls: they do not build elsewhere.
 UNSAFE = {"backend/pax/device.lu"}
 # The directories that meet the world. Every other one is part of the core.
-WORLD = ("backend/", "conn/", "control/", "store/", "cases.lu", "headless.lu", "horizon.lu", "steady.lu")
+WORLD = ("backend/", "conn/", "control/", "start/", "store/", "cases.lu", "headless.lu", "horizon.lu", "steady.lu")
 # `os.users` only reads text that it is given.
 CORE_STD = {"math", "list", "map", "str", "option", "cmp", "os.users", "x.crypto.sha2"}
 REACH = re.compile(r"\b(fs|net|os|time|env|random)_[a-z_]+\s*\(")
@@ -70,7 +70,7 @@ def faults(files):
         for u in uses:
             if u.startswith("std.") and u[4:] not in CORE_STD:
                 found.append(f"{path}: the core may not use {u}")
-            if u.split(".")[0] in ("backend", "conn", "control", "store"):
+            if u.split(".")[0] in ("backend", "conn", "control", "start", "store"):
                 found.append(f"{path}: the core may not use {u}")
         call = REACH.search(body)
         if call:

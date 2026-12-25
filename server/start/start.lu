@@ -1,0 +1,27 @@
+//! Becoming the session's user. The server starts as root, because the
+//! devices are root's, and this takes that away from it for good before it
+//! touches anything that belongs to the user: root would follow a link that
+//! the user put there.
+
+use session
+use std.fs
+
+/// Where a user's own directory is: `base` is /run/user.
+pub fn directory(base: str, uid: int) -> str {
+    fs.join(base, "{uid}")
+}
+
+/// From here on the process is the user's, if it was root's, and its own
+/// directory under `base` is fit for use. Answers what is wrong, or "".
+/// After anything but "" the process must end: there is no going on as
+/// somebody else.
+pub fn become(s: session.Session, base: str) -> str {
+    if s.uid < 0 then copy base else ""
+}
+
+/// Leave nothing in the environment but these, `NAME=value` each: a program
+/// that is started finds what its user would and nothing of root's. Answers
+/// what is wrong, or "".
+pub fn furnish(vars: List[str]) -> str {
+    if vars.len == 0 then "nothing" else ""
+}

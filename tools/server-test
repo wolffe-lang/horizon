@@ -46,6 +46,8 @@ cases
 # The program itself, in real time. It must have been built on this tier.
 if [ "$tier" = --release ]; then
     python3 -I tests/server/real.py --release
+    python3 -I tests/server/session.py --release
 else
     python3 -I tests/server/real.py
+    python3 -I tests/server/session.py
 fi
