@@ -1,0 +1,8 @@
+screen 160 120
+cursor no_drop 20 20
+cursor resize_across 60 20
+cursor resize_down 100 20
+cursor resize_falling 20 70
+cursor resize_rising 60 70
+cursor arrow 159 119
+cursor busy 0 0

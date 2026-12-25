@@ -1,0 +1,3 @@
+# The content fills the screen and its border is outside.
+screen 80 60
+window 0 0 80 60 tiles 5 focused

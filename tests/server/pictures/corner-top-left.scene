@@ -1,0 +1,3 @@
+# Partly off the screen, border and all.
+screen 80 60
+window -15 -12 40 30 tiles 3 focused

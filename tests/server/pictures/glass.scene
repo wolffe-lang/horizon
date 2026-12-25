@@ -1,0 +1,4 @@
+# A window that can be seen through, over another and over the desk.
+screen 80 60
+window 5 5 40 30 tiles 1
+window 30 20 40 30 glass 2 focused

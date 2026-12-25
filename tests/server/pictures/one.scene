@@ -1,0 +1,3 @@
+# One window, with the keyboard.
+screen 80 60
+window 10 8 50 40 tiles 1 focused

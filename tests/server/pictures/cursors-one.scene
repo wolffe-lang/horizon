@@ -1,0 +1,9 @@
+# Six cursors at once, which no real screen shows.
+screen 160 120
+cursor arrow 20 20
+cursor text 60 20
+cursor hand 100 20
+cursor busy 20 70
+cursor cross 60 70
+cursor move 100 70
+cursor hidden 140 20

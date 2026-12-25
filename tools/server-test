@@ -1,7 +1,7 @@
 #!/bin/sh
 # server-test: every row of the display server.
 #   tools/server-test [--release] [MODULE...]
-# Without a module: the layout, the source checks and every module's rows.
+# Without a module: the layout, the source checks, the pictures and every module's rows.
 # With modules (`zone`, `input`): the rows of those modules only.
 set -eu
 HORIZON_ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -22,6 +22,8 @@ fi
 "$WOLF" fmt --check server
 python3 -I tests/server/source.py --self-test
 python3 -I tests/server/source.py
+python3 -I tests/server/draw.py --self-test
+python3 -I tests/server/draw.py --check
 if [ -n "$(ls server/*_test.lu 2>/dev/null)" ]; then
     "$WOLF" test --deny-warnings --error-limit=6 "$tier" server
 fi

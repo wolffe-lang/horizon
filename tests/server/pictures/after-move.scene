@@ -1,0 +1,3 @@
+# The window of the picture "one", dragged 23 to the right and 9 up, its border partly off the screen.
+screen 80 60
+window 33 -1 50 40 tiles 1 focused
