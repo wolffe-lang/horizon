@@ -123,9 +123,23 @@ pub fn patience(d: Door, now: int) -> int {
 /// signal that came, or 0, and tells `others` the keys that are ready and
 /// not a client's.
 pub fn wait(mut d: Door, signals: int, most: int, mut others: List[int]) -> int {
-    (mut others).push(signals + most)
-    d.first = 0
-    0
+    let due = patience(d, time.monotonic_ns())
+    let ms = if most < 0 || due >= 0 && due < most then due else most
+    let got = poll.wait(mut d.waiter, signals, ms) else |_| return 0
+    d.wakes += 1
+    for r in got.ready {
+        if r.key == d.listening {
+            accept(mut d)
+            continue
+        }
+        let slot = slot_of(d, r.key)
+        if slot < 0 {
+            (mut others).push(r.key)
+        } else if r.facts & (poll.READ | poll.HANGUP | poll.ERROR) != 0 {
+            read(mut d, slot)
+        }
+    }
+    got.meaning
 }
 
 fn slot_of(d: Door, key: int) -> int {
@@ -194,7 +208,16 @@ pub fn hang_up(mut d: Door, slot: int) {
 /// Carry out what the clients asked for, a part from each in turn, and
 /// everything that is left for the end of a turn, except drawing.
 pub fn work(mut d: Door) {
-    d.first = 0
+    for i in 0..d.plugs.len {
+        let slot = (d.first + i) % d.plugs.len
+        if d.plugs[slot].open && d.plugs[slot].more {
+            d.plugs[slot].more = talk.serve(mut d.talk, slot, REQUESTS)
+        }
+    }
+    if d.plugs.len > 0 { d.first = (d.first + 1) % d.plugs.len }
+    blank(mut d)
+    talk.settle(mut d.talk, time.monotonic_ns())
+    chores(mut d)
 }
 
 // One piece of zeros for a new pool.
@@ -232,7 +255,32 @@ pub fn draw(mut d: Door) -> zone.Zone {
 
 /// Send each client what its socket takes, and put out those who are over.
 pub fn send(mut d: Door) {
-    d.first = 0
+    for slot in 0..d.plugs.len {
+        if !d.plugs[slot].open { continue }
+        var gone = false
+        var full = false
+        var s = net.Socket { fd: d.plugs[slot].fd }
+        while !gone && !full && talk.waiting(d.talk, slot) > 0 {
+            let n = net.write_some(mut s, talk.to_send(d.talk, slot)) else |e| {
+                match e {
+                    busy => { full = true },
+                    _ => { gone = true },
+                }
+                0
+            }
+            talk.sent(mut d.talk, slot, n)
+        }
+        if gone || talk.is_over(d.talk, slot) {
+            hang_up(mut d, slot)
+            chores(mut d)
+            continue
+        }
+        if full != d.plugs[slot].writing {
+            let interest = if full then poll.READ | poll.WRITE else poll.READ
+            poll.modify(mut d.waiter, d.plugs[slot].key, interest) else |_| {}
+            d.plugs[slot].writing = full
+        }
+    }
 }
 
 /// The server ends: tell each client, close everything, and leave neither
