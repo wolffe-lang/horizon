@@ -59,6 +59,13 @@ fn show(mut d: desk.Desk, mut o: effect.Out, at: int, buffer: int) {
     assert(desk.commit(mut d, mut o, at) == 0)
 }
 
+fn answer(mut d: desk.Desk, mut o: effect.Out, at: int) {
+    while d.faces[at].s.asked.serial > 0 {
+        assert(surface.accept(mut d.faces[at].s, d.faces[at].s.asked.serial) == 0)
+        assert(desk.commit(mut d, mut o, at) == 0)
+    }
+}
+
 fn point(mut d: desk.Desk, mut o: effect.Out, time: int, x: int, y: int) {
     let _a = desk.hear(mut d, mut o, time, input.Input.Moved(time, 2, x - d.x, y - d.y))
     desk.settle(mut d, mut o)
@@ -187,6 +194,9 @@ fn test_a_click_raises_and_focuses() {
     let one = window(mut d, mut o, 1, 100, 80)
     let two = window(mut d, mut o, 2, 100, 80)
     assert(d.focused == two)
+    // Both have answered what they were asked, so the next change is sent.
+    answer(mut d, mut o, one)
+    answer(mut d, mut o, two)
     // Both are under (240, 190): the front one has the pointer.
     point(mut d, mut o, 10, 240, 190)
     assert(d.over == two)
