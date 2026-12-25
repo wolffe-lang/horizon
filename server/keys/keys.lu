@@ -255,14 +255,20 @@ pub fn focus(mut k: Keys, mut o: effect.Out, client: int, surface: int) {
     if k.client >= 0 then effect.push(mut o, effect.Effect.KeyboardLeave(k.client, k.surface))
     k.client = client
     k.surface = surface
-    if client < 0 then return
+    announce(k, mut o)
+}
+
+/// Say to the one who has the keyboard that it has it. This is also due
+/// when there is a keyboard again after there was none.
+pub fn announce(k: Keys, mut o: effect.Out) {
+    if k.client < 0 then return
     var held = List[int]()
     for d in k.down {
         let ours = is_kept(k, d.key) || keymap.held(k.map, d.key) == keymap.SUPER
         if !ours && !listed(held, d.key) && held.len < LISTED then (mut held).push(d.key)
     }
     let serial = effect.next(mut o)
-    effect.push(mut o, effect.Effect.KeyboardEnter(client, surface, serial, held, modifiers(k)))
+    effect.push(mut o, effect.Effect.KeyboardEnter(k.client, k.surface, serial, held, modifiers(k)))
 }
 
 /// When `tick` is next needed, or -1.
