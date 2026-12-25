@@ -7,7 +7,9 @@
 //! otherwise be trusted with this server's own lists.
 
 use desk
+use effect
 use input
+use keys
 use pool
 use wire
 use zone
@@ -72,99 +74,189 @@ pub fn talk(w: int, h: int, interval: int) -> Talk {
     }
 }
 
+fn room() -> wire.Allowance {
+    wire.Allowance {
+        objects: OBJECTS,
+        pools: pool.CLIENT_POOLS,
+        pool_bytes: pool.CLIENT_BYTES,
+        surfaces: SURFACES,
+        unread_bytes: UNREAD,
+    }
+}
+
 /// Somebody connected. Answers the slot, or -1 when all are taken.
 pub fn join(mut t: Talk) -> int {
-    t = copy t
-    -7
+    for i in 0..t.lines.len {
+        if !t.lines[i].used {
+            renew(mut t.lines[i].wire)
+            forget_all(mut t.lines[i].slots)
+            t.lines[i].used = true
+            t.lines[i].surfaces = 0
+            t.lines[i].seat = 0
+            t.lines[i].pointer = 0
+            t.lines[i].keyboard = 0
+            t.lines[i].output = 0
+            return i
+        }
+    }
+    if t.lines.len >= LINES then return -1
+    let line = Line {
+        used: true,
+        wire: wire.open(room(), []),
+        slots: Map[int, int](),
+        surfaces: 0,
+        seat: 0,
+        pointer: 0,
+        keyboard: 0,
+        output: 0,
+    }
+    (mut t.lines).push(copy line)
+    t.lines.len - 1
 }
 
 /// The client is gone, or put out. All it had goes in one step.
 pub fn part(mut t: Talk, slot: int) {
-    t = copy t
+    if !t.lines[slot].used then return
+    t.lines[slot].used = false
+    var o = begin(t)
+    desk.client_gone(mut t.desk, mut o, slot)
+    carry(mut t, o)
 }
 
 /// Bytes that were read from the client.
 pub fn hear(mut t: Talk, slot: int, bytes: List[byte]) {
-    t = copy t
+    wire.feed(mut t.lines[slot].wire, bytes)
 }
 
 /// Carry out at most `most` requests. Answers whether there may be more.
 pub fn serve(mut t: Talk, slot: int, most: int) -> bool {
-    t = copy t
-    false
+    for _ in 0..most {
+        let r = wire.next(mut t.lines[slot].wire)
+        match copy r {
+            wire.Request.More => { return false },
+            wire.Request.Broken(_b) => { return false },
+            _ => {},
+        }
+        var o = begin(t)
+        let wrong = act(mut t, mut o, slot, r)
+        carry(mut t, o)
+        if wrong.code != 0 {
+            wire.fault(mut t.lines[slot].wire, wrong.object, wrong.code, sentence(wrong.code))
+            return false
+        }
+    }
+    true
 }
 
 /// The bytes the client should get.
 pub fn to_send(t: Talk, slot: int) -> List[byte] {
-    List[byte]()
+    wire.output(t.lines[slot].wire)
 }
 
 /// How many bytes wait for the client.
 pub fn waiting(t: Talk, slot: int) -> int {
-    -7
+    wire.waiting(t.lines[slot].wire)
 }
 
 /// That many of them were sent.
 pub fn sent(mut t: Talk, slot: int, n: int) {
-    t = copy t
+    wire.taken(mut t.lines[slot].wire, n)
 }
 
 /// Whether the client is to be put out once its last bytes were tried.
 pub fn is_over(t: Talk, slot: int) -> bool {
-    false
+    wire.is_stopped(t.lines[slot].wire)
 }
 
 /// The desktop is ending: say so to the client, as the last thing.
 pub fn farewell(mut t: Talk, slot: int, reason: int) {
-    t = copy t
+    let _ = wire.send_link_goodbye(mut t.lines[slot].wire, 1, reason)
 }
 
 /// One thing an input device did. Answers the keyboard to ask which keys
 /// are down, or -1.
 pub fn feel(mut t: Talk, now: int, what: input.Input) -> int {
-    t = copy t
-    -7
+    var o = begin(t)
+    let ask = desk.hear(mut t.desk, mut o, now, what)
+    carry(mut t, o)
+    ask
 }
 
 /// Which keys that keyboard says are down.
 pub fn keys_down(mut t: Talk, now: int, device: int, held: List[int]) {
-    t = copy t
+    var o = begin(t)
+    desk.keys_down(mut t.desk, mut o, now, device, held)
+    carry(mut t, o)
 }
 
 /// The end of a turn: repeat a held key if it is time, settle the desk, and
 /// put out who has left too much unread.
 pub fn settle(mut t: Talk, now: int) {
-    t = copy t
+    var o = begin(t)
+    let to = t.desk.keys.client
+    let busy = to >= 0 && waiting(t, to) > 0
+    keys.tick(mut t.desk.keys, mut o, now, busy)
+    desk.settle(mut t.desk, mut o)
+    carry(mut t, o)
+    for i in 0..t.lines.len {
+        if t.lines[i].used && !is_over(t, i) && waiting(t, i) > UNREAD {
+            wire.fault(mut t.lines[i].wire, 1, NOT_READING, sentence(NOT_READING))
+        }
+    }
 }
 
 /// A frame starts now; the pixels it needs have been read. Answers what
 /// must be drawn.
 pub fn draw(mut t: Talk, now: int) -> zone.Zone {
-    t = copy t
-    zone.empty()
+    var o = begin(t)
+    let what = desk.draw(mut t.desk, mut o, now)
+    carry(mut t, o)
+    what
 }
 
 /// Hide a window or show it again.
 pub fn hide(mut t: Talk, at: int, hidden: bool) {
-    t = copy t
+    var o = begin(t)
+    desk.hide(mut t.desk, mut o, at, hidden)
+    carry(mut t, o)
 }
 
 /// Zeros were written to a pool's file.
 pub fn wrote(mut t: Talk, p: pool.Piece) {
-    t = copy t
+    var o = begin(t)
+    pool.wrote(mut t.desk.book, mut o, p)
+    carry(mut t, o)
 }
 
 /// There is no room for a pool.
 pub fn failed(mut t: Talk, slot: int) {
-    t = copy t
+    var o = begin(t)
+    pool.failed(mut t.desk.book, mut o, slot)
+    carry(mut t, o)
 }
 
 /// The path of the file in a pool slot, told once for each slot.
 pub fn name_path(mut t: Talk, path: str) {
-    t = copy t
+    (mut t.paths).push(copy path)
 }
 
 /// The loop has done its chores.
 pub fn chores_done(mut t: Talk) {
-    t = copy t
+    (mut t.chores.unname).reset()
+    (mut t.chores.drop).reset()
+    t.chores.starts = 0
+}
+
+fn begin(t: Talk) -> effect.Out {
+    var o = effect.out()
+    o.serial = t.serial
+    o
+}
+
+fn sentence(code: int) -> str {
+    match code {
+        9 => "more than the limits in ready and limits allow",
+        10 => "too many events were left unread",
+        _ => "this request breaks a rule of its interface",
+    }
 }

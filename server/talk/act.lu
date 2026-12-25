@@ -1,0 +1,470 @@
+use std.map
+use desk
+use effect
+use pool
+use surface
+use wire
+use zone
+
+// A rule that was broken: the object and the fault's code; 0 for none.
+struct Wrong {
+    object: int,
+    code: int,
+}
+
+const BAD_TICKET: int = 100
+
+const RETIRED: int = 4
+
+// The largest serial that is compared as a number of ours.
+const SERIALS: u64 = 4611686018427387904
+
+fn fine() -> Wrong {
+    Wrong { object: 0, code: 0 }
+}
+
+fn wrong(object: int, code: int) -> Wrong {
+    Wrong { object: object, code: code }
+}
+
+fn find(t: Talk, slot: int, object: int) -> int {
+    t.lines[slot].slots[object] else -1
+}
+
+fn keep(mut t: Talk, slot: int, object: int, at: int) {
+    t.lines[slot].slots[object] = at
+}
+
+fn lose(mut t: Talk, slot: int, object: int) {
+    let _ = map.remove(mut t.lines[slot].slots, object) else -1
+}
+
+fn rect(r: wire.Rect) -> zone.Rect {
+    zone.rect(r.x, r.y, r.width, r.height)
+}
+
+// Carry out one request.
+fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
+    match r {
+        wire.Request.LinkAdmit(m) => { return wrong(m.object, BAD_TICKET) },
+        wire.Request.LinkHello(_m) => greet(mut t, slot),
+        wire.Request.DeskMakeSurface(m) => {
+            if t.lines[slot].surfaces >= SURFACES then return wrong(m.object, OVER_LIMIT)
+            t.lines[slot].surfaces += 1
+            let at = desk.make_surface(mut t.desk, slot, m.surface)
+            keep(mut t, slot, m.surface, at)
+        },
+        wire.Request.DeskMakePool(m) => {
+            let at = pool.ask(mut t.desk.book, mut o, slot, m.pool, m.bytes)
+            if at >= 0 then keep(mut t, slot, m.pool, at)
+        },
+        wire.Request.DeskMakeWindow(m) => {
+            let at = find(t, slot, m.surface)
+            if at >= 0 {
+                desk.make_window(mut t.desk, at, m.window)
+                keep(mut t, slot, m.window, at)
+            }
+        },
+        wire.Request.PoolEnd(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 then pool.end_pool(mut t.desk.book, mut o, at)
+            lose(mut t, slot, m.object)
+        },
+        wire.Request.PoolOpened(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 then pool.opened(mut t.desk.book, mut o, at)
+        },
+        wire.Request.PoolMakeBuffer(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 {
+                let b = pool.describe(
+                    mut t.desk.book,
+                    at,
+                    m.buffer,
+                    m.offset,
+                    m.width,
+                    m.height,
+                    m.stride,
+                    m.format,
+                )
+                if b < 0 then return wrong(m.object, 0 - b)
+                keep(mut t, slot, m.buffer, b)
+            }
+        },
+        wire.Request.BufferEnd(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 then pool.end_buffer(mut t.desk.book, mut o, at)
+            lose(mut t, slot, m.object)
+        },
+        wire.Request.SurfaceEnd(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 {
+                desk.end_surface(mut t.desk, at)
+                t.lines[slot].surfaces -= 1
+            }
+            lose(mut t, slot, m.object)
+        },
+        wire.Request.SurfaceAttach(m) => {
+            let at = find(t, slot, m.object)
+            let b = find(t, slot, m.buffer)
+            if at >= 0 && b >= 0 then desk.attach(mut t.desk, mut o, at, b)
+        },
+        wire.Request.SurfaceDamage(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 {
+                for one in m.rects { surface.harm(mut t.desk.faces[at].s, rect(one)) }
+            }
+        },
+        wire.Request.SurfaceOpaque(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 {
+                surface.uncover(mut t.desk.faces[at].s)
+                for one in m.rects { surface.cover(mut t.desk.faces[at].s, rect(one)) }
+            }
+        },
+        wire.Request.SurfaceInput(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 {
+                surface.numb(mut t.desk.faces[at].s, m.everywhere)
+                for one in m.rects { surface.feel(mut t.desk.faces[at].s, rect(one)) }
+            }
+        },
+        wire.Request.SurfaceAccept(m) => {
+            let at = find(t, slot, m.object)
+            let serial = if m.serial < SERIALS then m.serial as int else 0
+            let code = if at >= 0 then surface.accept(mut t.desk.faces[at].s, serial) else 0
+            if code != 0 then return wrong(m.object, code)
+        },
+        wire.Request.SurfaceWantFrame(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 then surface.want_frame(mut t.desk.faces[at].s)
+        },
+        wire.Request.SurfaceCommit(m) => {
+            let at = find(t, slot, m.object)
+            let code = if at >= 0 then desk.commit(mut t.desk, mut o, at) else 0
+            if code != 0 then return wrong(m.object, code)
+        },
+        wire.Request.WindowEnd(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 {
+                let s = t.desk.faces[at].s.object
+                desk.end_window(mut t.desk, mut o, at)
+                wire.move_to(mut t.lines[slot].wire, s, RETIRED)
+            }
+            lose(mut t, slot, m.object)
+        },
+        wire.Request.WindowTitle(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 then desk.entitle(mut t.desk, at, m.text)
+        },
+        wire.Request.WindowAppId(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 then desk.identify(mut t.desk, at, m.id)
+        },
+        wire.Request.WindowLimits(m) => {
+            let at = find(t, slot, m.object)
+            let code = if at >= 0 {
+                desk.limit(mut t.desk, at, m.min_width, m.min_height, m.max_width, m.max_height)
+            } else {
+                0
+            }
+            if code != 0 then return wrong(m.object, code)
+        },
+        wire.Request.WindowBackground(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 then desk.background(mut t.desk, at, m.rgb)
+        },
+        wire.Request.WindowOpen(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 then desk.open_window(mut t.desk, mut o, at)
+        },
+        wire.Request.PointerCursorShape(m) => {
+            if m.serial < SERIALS then desk.cursor(mut t.desk, slot, m.serial as int, m.shape)
+        },
+        // Accepted, and nothing done about them yet.
+        wire.Request.WindowParent(_m) => {},
+        wire.Request.WindowAskState(_m) => {},
+        wire.Request.WindowAskAttention(_m) => {},
+        // Answered already, or nothing to answer.
+        wire.Request.LinkSync(_m) => {},
+        wire.Request.LinkPong(_m) => {},
+        wire.Request.More => {},
+        wire.Request.Broken(_m) => {},
+    }
+    fine()
+}
+
+// A client that has `core` learns its limits, the screen and the devices.
+fn greet(mut t: Talk, slot: int) {
+    let desk_ = wire.root(t.lines[slot].wire, "core")
+    if desk_ == 0 then return
+    let _ = wire.send_desk_limits(mut t.lines[slot].wire, desk_, desk.IMAGE_BYTES, pool.ALL_BYTES)
+    let output = wire.create(mut t.lines[slot].wire, wire.OUTPUT)
+    let _ = wire.send_desk_output(mut t.lines[slot].wire, desk_, output)
+    t.lines[slot].output = output
+    say_output(mut t, slot)
+    let seat = wire.create(mut t.lines[slot].wire, wire.SEAT)
+    let _ = wire.send_desk_seat(mut t.lines[slot].wire, desk_, seat)
+    t.lines[slot].seat = seat
+    if t.desk.pointers.len > 0 then give_pointer(mut t, slot)
+    if t.desk.keyboards.len > 0 then give_keyboard(mut t, slot)
+}
+
+fn say_output(mut t: Talk, slot: int) {
+    let _ = wire.send_output_info(
+        mut t.lines[slot].wire,
+        t.lines[slot].output,
+        "screen",
+        "",
+        t.desk.screen.w,
+        t.desk.screen.h,
+        t.desk.scale_num,
+        t.desk.scale_den,
+        0,
+        0,
+        0,
+    )
+}
+
+fn give_pointer(mut t: Talk, slot: int) {
+    let id = wire.create(mut t.lines[slot].wire, wire.POINTER)
+    let _ = wire.send_seat_pointer(mut t.lines[slot].wire, t.lines[slot].seat, id)
+    t.lines[slot].pointer = id
+}
+
+fn give_keyboard(mut t: Talk, slot: int) {
+    let id = wire.create(mut t.lines[slot].wire, wire.KEYBOARD)
+    let _ = wire.send_seat_keyboard(mut t.lines[slot].wire, t.lines[slot].seat, id)
+    t.lines[slot].keyboard = id
+}
+
+// Whether the slot is a client that can be told something.
+fn listens(t: Talk, slot: int) -> bool {
+    slot >= 0 && slot < t.lines.len && t.lines[slot].used && t.lines[slot].seat != 0
+}
+
+// Turn what the desk wants into messages and chores, in its order.
+fn carry(mut t: Talk, o: effect.Out) {
+    t.serial = o.serial
+    for e in o.todo { tell(mut t, e) }
+}
+
+fn tell(mut t: Talk, e: effect.Effect) {
+    match e {
+        effect.Effect.KeyboardEnter(c, s, n, held, m) => {
+            if listens(t, c) {
+                let _ = wire.send_keyboard_enter(
+                    mut t.lines[c].wire,
+                    t.lines[c].keyboard,
+                    n as u64,
+                    s,
+                    held,
+                    m,
+                )
+            }
+        },
+        effect.Effect.KeyboardLeave(c, s) => {
+            if listens(t, c) {
+                let _ = wire.send_keyboard_leave(mut t.lines[c].wire, t.lines[c].keyboard, s)
+            }
+        },
+        effect.Effect.Key(c, n, time, k, a, b, press, m) => {
+            if listens(t, c) {
+                let _ = wire.send_keyboard_key(
+                    mut t.lines[c].wire,
+                    t.lines[c].keyboard,
+                    n as u64,
+                    time as u64,
+                    k,
+                    a,
+                    b,
+                    press,
+                    m,
+                )
+            }
+        },
+        effect.Effect.Text(c, n, character) => {
+            if listens(t, c) {
+                let _ = wire.send_keyboard_text(
+                    mut t.lines[c].wire,
+                    t.lines[c].keyboard,
+                    n as u64,
+                    "{character as char}",
+                )
+            }
+        },
+        effect.Effect.Modifiers(c, m) => {
+            if listens(t, c) {
+                let _ = wire.send_keyboard_modifiers(mut t.lines[c].wire, t.lines[c].keyboard, m)
+            }
+        },
+        effect.Effect.PointerEnter(c, s, n, x, y) => {
+            if listens(t, c) {
+                let _ = wire.send_pointer_enter(
+                    mut t.lines[c].wire,
+                    t.lines[c].pointer,
+                    n as u64,
+                    s,
+                    x,
+                    y,
+                )
+            }
+        },
+        effect.Effect.PointerLeave(c, s) => {
+            if listens(t, c) {
+                let _ = wire.send_pointer_leave(mut t.lines[c].wire, t.lines[c].pointer, s)
+            }
+        },
+        effect.Effect.Motion(c, time, x, y) => {
+            // A motion that was not sent yet is replaced by a newer one.
+            if listens(t, c) &&
+                !wire.replace_pointer_motion(
+                    mut t.lines[c].wire,
+                    t.lines[c].pointer,
+                    time as u64,
+                    x,
+                    y,
+                ) {
+                let _ = wire.send_pointer_motion(
+                    mut t.lines[c].wire,
+                    t.lines[c].pointer,
+                    time as u64,
+                    x,
+                    y,
+                )
+            }
+        },
+        effect.Effect.Button(c, n, time, b, down, m) => {
+            if listens(t, c) {
+                let _ = wire.send_pointer_button(
+                    mut t.lines[c].wire,
+                    t.lines[c].pointer,
+                    n as u64,
+                    time as u64,
+                    b,
+                    down,
+                    m,
+                )
+            }
+        },
+        effect.Effect.Wheel(c, time, y, notches) => {
+            if listens(t, c) {
+                let _ = wire.send_pointer_scroll(
+                    mut t.lines[c].wire,
+                    t.lines[c].pointer,
+                    time as u64,
+                    wire.SCROLL_KIND_WHEEL,
+                    0,
+                    y,
+                    0,
+                    notches,
+                )
+            }
+        },
+        effect.Effect.Configure(c, s, n, w, h, num, den, state) => {
+            if listens(t, c) {
+                let _ = wire.send_surface_configure(
+                    mut t.lines[c].wire,
+                    s,
+                    n as u64,
+                    w,
+                    h,
+                    num,
+                    den,
+                    state,
+                    t.lines[c].output,
+                )
+            }
+        },
+        effect.Effect.Frame(c, s, time, interval) => {
+            if listens(t, c) {
+                let _ = wire.send_surface_frame(
+                    mut t.lines[c].wire,
+                    s,
+                    time as u64,
+                    interval as u64,
+                )
+            }
+        },
+        effect.Effect.Release(c, b) => {
+            if listens(t, c) { let _ = wire.send_buffer_release(mut t.lines[c].wire, b) }
+        },
+        effect.Effect.CloseWanted(c, w) => {
+            if listens(t, c) { let _ = wire.send_window_close_wanted(mut t.lines[c].wire, w) }
+        },
+        effect.Effect.Fault(c, object, code) => {
+            if listens(t, c) then wire.fault(mut t.lines[c].wire, object, code, sentence(code))
+        },
+        effect.Effect.PoolReady(c, p, at) => {
+            if listens(t, c) && at < t.paths.len {
+                let _ = wire.send_pool_ready(mut t.lines[
+                    c,
+                ].wire, p, wire.Memory { kind: 0, path: t.paths[at] })
+            }
+        },
+        effect.Effect.PoolRefused(c, p, reason) => {
+            if listens(t, c) {
+                let _ = wire.send_pool_refused(mut t.lines[c].wire, p, reason)
+                // The slot may be another client's from now on.
+                lose(mut t, c, p)
+            }
+        },
+        effect.Effect.PoolOpened(at) => (mut t.chores.unname).push(at),
+        effect.Effect.PoolGone(at) => (mut t.chores.drop).push(at),
+        effect.Effect.Keyboards(any) => {
+            for i in 0..t.lines.len {
+                if !listens(t, i) { continue }
+                if any {
+                    give_keyboard(mut t, i)
+                } else {
+                    let _ = wire.send_keyboard_gone(mut t.lines[i].wire, t.lines[i].keyboard)
+                }
+            }
+        },
+        effect.Effect.Pointers(any) => {
+            for i in 0..t.lines.len {
+                if !listens(t, i) { continue }
+                if any {
+                    give_pointer(mut t, i)
+                } else {
+                    let _ = wire.send_pointer_gone(mut t.lines[i].wire, t.lines[i].pointer)
+                }
+            }
+        },
+        effect.Effect.StartProgram => { t.chores.starts += 1 },
+    }
+}
+
+fn forget_all(mut m: Map[int, int]) {
+    for k in map.keys(m) { let _ = map.remove(mut m, k) else 0 }
+}
+
+// Make a used connection's state a new one's, in the storage it has: what
+// is stored anew in a server that runs for days is never given back.
+fn renew(mut s: wire.Server) {
+    (mut s.inbox).reset()
+    s.start = 0
+    s.sequence = 1
+    (mut s.out.bytes).reset()
+    (mut s.out.tail).reset()
+    s.out.size = 0
+    s.out.taken = 0
+    s.out.start = 0
+    s.out.sequence = 1
+    s.out.bad = false
+    s.out.last_object = 0
+    s.out.last_kind = 0
+    forget_all(mut s.interfaces)
+    forget_all(mut s.states)
+    for k in map.keys(s.gone) { let _ = map.remove(mut s.gone, k) else false }
+    for k in map.keys(s.inert) { let _ = map.remove(mut s.inert, k) else false }
+    s.highest = 1
+    s.fresh = 2147483648
+    s.objects = 0
+    forget_all(mut s.agreed)
+    for k in map.keys(s.roots) { let _ = map.remove(mut s.roots, k) else 0 }
+    s.stopped = false
+    s.interfaces[1] = wire.LINK
+    s.states[1] = 0
+    s.agreed[wire.LINK] = 1
+}
