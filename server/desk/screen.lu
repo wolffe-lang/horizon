@@ -1,0 +1,28 @@
+use effect
+use zone
+
+/// Where the window stands, border included; empty when it has no place.
+pub fn frame_of(d: Desk, at: int) -> zone.Rect {
+    zone.rect(0, 0, 0, 0)
+}
+
+/// Where the window's content stands.
+pub fn content_of(d: Desk, at: int) -> zone.Rect {
+    zone.rect(0, 0, 0, 0)
+}
+
+/// The end of a turn: whatever changed, the pointer is in the right window,
+/// and a frame is asked for if there is something to draw or to answer.
+pub fn settle(mut d: Desk, mut o: effect.Out) {
+    d = copy d
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// A frame starts now. Every visible window's new pixels have been read:
+/// what they change is added to the damage, buffers no longer needed go,
+/// and those who asked are told when to draw again. Answers what to draw.
+pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> zone.Zone {
+    d = copy d
+    effect.push(mut o, effect.Effect.StartProgram)
+    zone.empty()
+}

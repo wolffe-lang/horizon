@@ -1,0 +1,448 @@
+// Stories of a whole desk: a screen of 1200 by 900, clients 1 and 2, and
+// a mouse and a keyboard. What the clients are told is compared line by
+// line; what must be drawn again is compared pixel by pixel in `pictures`.
+use desk
+use effect
+use input
+use keys
+use pool
+use surface
+use zone
+
+const MS: int = 1000000
+
+const SUPER: int = 227
+
+const ESCAPE: int = 41
+
+fn expect(mut o: effect.Out, want: str) {
+    let got = effect.drain(mut o)
+    if got != want { print("got:\n{got}want:\n{want}") }
+    assert(got == want)
+}
+
+fn start(mut o: effect.Out) -> desk.Desk {
+    var d = desk.desk(1200, 900, 20 * MS)
+    let _a = desk.hear(mut d, mut o, 0, input.Input.KeyboardCame(1))
+    let _b = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
+    expect(mut o, "keyboards true\npointers true\n")
+    d
+}
+
+// A pool of `client` with four buffers of this size, 40 to 43.
+fn supplies(mut d: desk.Desk, mut o: effect.Out, client: int, w: int, h: int) {
+    let p = pool.ask(mut d.book, mut o, client, 30, w * h * 16 + 4096)
+    while pool.piece(d.book).pool >= 0 { pool.wrote(mut d.book, mut o, pool.piece(d.book)) }
+    pool.opened(mut d.book, mut o, p)
+    for i in 0..4 {
+        let offset = (i * w * h * 4 + 63) / 64 * 64
+        assert(pool.describe(mut d.book, p, 40 + i, offset, w, h, w * 4, 0) >= 0)
+    }
+}
+
+// A window of `client` with content of this size, on the screen, drawn.
+fn window(mut d: desk.Desk, mut o: effect.Out, client: int, w: int, h: int) -> int {
+    supplies(mut d, mut o, client, w, h)
+    let at = desk.make_surface(mut d, client, 5)
+    desk.make_window(mut d, at, 6)
+    desk.open_window(mut d, mut o, at)
+    assert(surface.accept(mut d.faces[at].s, o.serial) == 0)
+    show(mut d, mut o, at, 40)
+    desk.settle(mut d, mut o)
+    let _drawn = desk.draw(mut d, mut o, 0)
+    let _told = effect.drain(mut o)
+    at
+}
+
+fn show(mut d: desk.Desk, mut o: effect.Out, at: int, buffer: int) {
+    desk.attach(mut d, mut o, at, pool.find(d.book, d.faces[at].s.client, buffer))
+    assert(desk.commit(mut d, mut o, at) == 0)
+}
+
+fn point(mut d: desk.Desk, mut o: effect.Out, time: int, x: int, y: int) {
+    let _a = desk.hear(mut d, mut o, time, input.Input.Moved(time, 2, x - d.x, y - d.y))
+    desk.settle(mut d, mut o)
+}
+
+fn button(mut d: desk.Desk, mut o: effect.Out, time: int, n: int, down: bool) {
+    let _a = desk.hear(mut d, mut o, time, input.Input.ButtonChanged(time, 2, n, down))
+    desk.settle(mut d, mut o)
+}
+
+fn key(mut d: desk.Desk, mut o: effect.Out, time: int, k: int, down: bool) {
+    let _a = desk.hear(mut d, mut o, time, input.Input.KeyChanged(time, 1, k, down))
+    desk.settle(mut d, mut o)
+}
+
+fn test_the_first_window() {
+    var o = effect.out()
+    var d = start(mut o)
+    supplies(mut d, mut o, 1, 796, 596)
+    let _s = effect.drain(mut o)
+    let at = desk.make_surface(mut d, 1, 5)
+    assert(desk.find(d, 1, 5) == at && desk.find(d, 2, 5) == -1)
+    desk.make_window(mut d, at, 6)
+    assert(desk.find_window(d, 1, 6) == at)
+    desk.open_window(mut d, mut o, at)
+    // Two thirds of the screen, less the border.
+    expect(mut o, "configure 1/5 #1 796x596 at 1/1 state=4\n")
+    assert(!desk.is_visible(d, at))
+    assert(surface.accept(mut d.faces[at].s, 1) == 0)
+    show(mut d, mut o, at, 40)
+    desk.settle(mut d, mut o)
+    assert(desk.is_visible(d, at))
+    // The keyboard, the state that says so, and the pointer, which stood
+    // in the middle of the screen already.
+    expect(
+        mut o,
+        "keyboard-enter 1/5 #2 held=[] mods=64\nconfigure 1/5 #3 796x596 at 1/1 state=5\npointer-enter 1/5 #4 101888,76288\n",
+    )
+    assert(zone.same(desk.content_of(d, at), zone.rect(202, 152, 796, 596)))
+}
+
+fn test_content_of_another_size_moves_the_border() {
+    var o = effect.out()
+    var d = start(mut o)
+    let at = window(mut d, mut o, 1, 100, 80)
+    assert(zone.same(desk.frame_of(d, at), zone.rect(200, 150, 104, 84)))
+}
+
+fn test_limits() {
+    var o = effect.out()
+    var d = start(mut o)
+    let at = desk.make_surface(mut d, 1, 5)
+    desk.make_window(mut d, at, 6)
+    assert(desk.limit(mut d, at, 10, 10, 9, 0) == desk.BAD_LIMITS)
+    assert(desk.limit(mut d, at, 10, 10, 300, 200) == 0)
+    desk.open_window(mut d, mut o, at)
+    expect(mut o, "configure 1/5 #1 300x200 at 1/1 state=4\n")
+    // Once open, new limits wait for the commit.
+    assert(desk.limit(mut d, at, 1, 2, 3, 4) == 0)
+    assert(d.faces[at].limits[2] == 300)
+    supplies(mut d, mut o, 1, 300, 200)
+    assert(surface.accept(mut d.faces[at].s, 1) == 0)
+    show(mut d, mut o, at, 40)
+    assert(d.faces[at].limits[2] == 3)
+}
+
+fn test_the_pointer_enters_moves_and_leaves() {
+    var o = effect.out()
+    var d = start(mut o)
+    let at = window(mut d, mut o, 1, 100, 80)
+    point(mut d, mut o, 10, 210, 160)
+    expect(mut o, "pointer-enter 1/5 #{o.serial} 2048,2048\n")
+    point(mut d, mut o, 20, 211, 162)
+    expect(mut o, "motion 1 t=20 2304,2560\n")
+    // Over the border it is nobody's.
+    point(mut d, mut o, 30, 201, 162)
+    expect(mut o, "pointer-leave 1/5\n")
+    point(mut d, mut o, 40, 202, 152)
+    expect(mut o, "pointer-enter 1/5 #{o.serial} 0,0\n")
+    let _w = desk.hear(mut d, mut o, 50, input.Input.Wheeled(50, 2, 2))
+    expect(mut o, "wheel 1 t=50 -24576 notches=-2\n")
+    // It cannot leave the screen.
+    point(mut d, mut o, 60, -500, 5000)
+    assert(d.x == 0 && d.y == 899)
+    expect(mut o, "pointer-leave 1/5\n")
+    let _p = desk.hear(mut d, mut o, 70, input.Input.Placed(70, 2, 16384, 32767))
+    assert(d.x == 600 && d.y == 899)
+    assert(desk.is_visible(d, at))
+}
+
+fn test_where_the_client_feels_the_pointer() {
+    var o = effect.out()
+    var d = start(mut o)
+    let at = window(mut d, mut o, 1, 100, 80)
+    surface.numb(mut d.faces[at].s, false)
+    surface.feel(mut d.faces[at].s, zone.rect(0, 0, 10, 10))
+    point(mut d, mut o, 10, 250, 200)
+    let _t = effect.drain(mut o)
+    // The pointer stands still; the area under it changes.
+    assert(desk.commit(mut d, mut o, at) == 0)
+    desk.settle(mut d, mut o)
+    expect(mut o, "pointer-leave 1/5\n")
+}
+
+fn test_a_held_button_keeps_the_pointer() {
+    var o = effect.out()
+    var d = start(mut o)
+    let _at = window(mut d, mut o, 1, 100, 80)
+    point(mut d, mut o, 10, 210, 160)
+    let _t = effect.drain(mut o)
+    button(mut d, mut o, 20, 0, true)
+    expect(mut o, "button 1 #{o.serial} t=20 0 down=true mods=64\n")
+    point(mut d, mut o, 30, 190, 160)
+    expect(mut o, "motion 1 t=30 -3072,2048\n")
+    button(mut d, mut o, 40, 1, true)
+    button(mut d, mut o, 50, 0, false)
+    let told = effect.drain(mut o)
+    assert(told.count("button") == 2 && !told.contains("leave"))
+    button(mut d, mut o, 60, 1, false)
+    expect(mut o, "button 1 #{o.serial} t=60 1 down=false mods=64\npointer-leave 1/5\n")
+}
+
+fn test_a_click_raises_and_focuses() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 1, 100, 80)
+    let two = window(mut d, mut o, 2, 100, 80)
+    assert(d.focused == two)
+    // Both are under (240, 190): the front one has the pointer.
+    point(mut d, mut o, 10, 240, 190)
+    assert(d.over == two)
+    point(mut d, mut o, 20, 210, 160)
+    assert(d.over == one)
+    let _t = effect.drain(mut o)
+    button(mut d, mut o, 30, 0, true)
+    let told = effect.drain(mut o)
+    assert(told.starts_with("keyboard-leave 2/5\nkeyboard-enter 1/5 "))
+    assert(told.contains("state=4") && told.contains("state=5") && told.contains("button 1 "))
+    button(mut d, mut o, 40, 0, false)
+    point(mut d, mut o, 50, 240, 190)
+    assert(d.over == one && d.focused == one)
+}
+
+fn test_dragging() {
+    var o = effect.out()
+    var d = start(mut o)
+    let at = window(mut d, mut o, 1, 100, 80)
+    point(mut d, mut o, 10, 210, 160)
+    key(mut d, mut o, 11, SUPER, true)
+    let _t = effect.drain(mut o)
+    button(mut d, mut o, 20, 0, true)
+    expect(mut o, "pointer-leave 1/5\n")
+    assert(d.shape == desk.MOVE)
+    // Not a word to the client, however far it goes.
+    for i in 0..30 { point(mut d, mut o, 30 + i, 210 + i * 10, 160 + i * 5) }
+    let _w = desk.hear(mut d, mut o, 61, input.Input.Wheeled(61, 2, 1))
+    button(mut d, mut o, 62, 1, true)
+    button(mut d, mut o, 63, 1, false)
+    expect(mut o, "")
+    assert(zone.same(desk.content_of(d, at), zone.rect(202 + 290, 152 + 145, 100, 80)))
+    // Letting go of Super does not end it, and the client hears of Super.
+    key(mut d, mut o, 64, SUPER, false)
+    expect(mut o, "modifiers 1 64\n")
+    point(mut d, mut o, 65, 210, 160)
+    button(mut d, mut o, 66, 0, false)
+    expect(mut o, "pointer-enter 1/5 #{o.serial} 2048,2048\n")
+    assert(d.shape == desk.ARROW && zone.same(desk.content_of(d, at), zone.rect(202, 152, 100, 80)))
+    point(mut d, mut o, 70, 220, 160)
+    expect(mut o, "motion 1 t=70 4608,2048\n")
+}
+
+fn test_a_drag_by_the_border_and_escape() {
+    var o = effect.out()
+    var d = start(mut o)
+    let at = window(mut d, mut o, 1, 100, 80)
+    point(mut d, mut o, 10, 200, 150)
+    key(mut d, mut o, 11, SUPER, true)
+    let _t = effect.drain(mut o)
+    button(mut d, mut o, 20, 0, true)
+    point(mut d, mut o, 30, 500, 500)
+    key(mut d, mut o, 40, ESCAPE, true)
+    key(mut d, mut o, 41, ESCAPE, false)
+    assert(zone.same(desk.frame_of(d, at), zone.rect(200, 150, 104, 84)))
+    expect(mut o, "")
+    // The button is still down, and goes up unnoticed.
+    point(mut d, mut o, 42, 210, 160)
+    button(mut d, mut o, 43, 0, false)
+    expect(mut o, "pointer-enter 1/5 #{o.serial} 2048,2048\n")
+    // Escape is the client's again.
+    key(mut d, mut o, 50, ESCAPE, true)
+    assert(effect.drain(mut o).contains("key=41"))
+}
+
+// Super and the button move nothing while another button is held.
+fn test_what_is_not_a_drag() {
+    var o = effect.out()
+    var d = start(mut o)
+    let _at = window(mut d, mut o, 1, 100, 80)
+    point(mut d, mut o, 10, 210, 160)
+    button(mut d, mut o, 11, 1, true)
+    key(mut d, mut o, 12, SUPER, true)
+    button(mut d, mut o, 13, 0, true)
+    assert(d.layout.dragged == 0)
+    assert(effect.drain(mut o).contains("button 1 #{o.serial} t=13 0 down=true mods=72"))
+    button(mut d, mut o, 14, 0, false)
+    button(mut d, mut o, 15, 1, false)
+    // The right button with Super is the client's; Super alone on the empty
+    // desk does nothing.
+    button(mut d, mut o, 16, 1, true)
+    button(mut d, mut o, 17, 1, false)
+    assert(effect.drain(mut o).contains("t=16 1 down=true"))
+    point(mut d, mut o, 20, 900, 800)
+    button(mut d, mut o, 21, 0, true)
+    assert(d.layout.dragged == 0)
+}
+
+fn test_the_dragged_window_ends() {
+    var o = effect.out()
+    var d = start(mut o)
+    let at = window(mut d, mut o, 1, 100, 80)
+    let two = window(mut d, mut o, 2, 100, 80)
+    point(mut d, mut o, 10, 240, 190)
+    key(mut d, mut o, 11, SUPER, true)
+    button(mut d, mut o, 12, 0, true)
+    assert(d.layout.dragged == two + 1)
+    let _t = effect.drain(mut o)
+    desk.client_gone(mut d, mut o, 2)
+    desk.settle(mut d, mut o)
+    // The other has the keyboard now, and nothing went to the dead one.
+    let told = effect.drain(mut o)
+    assert(
+        told.starts_with("pool-gone") &&
+            told.contains("keyboard-enter 1/5 ") &&
+            !told.contains(" 2/") &&
+            !told.contains(" 2 "),
+    )
+    assert(d.layout.dragged == 0 && d.shape == desk.ARROW && d.focused == at)
+    button(mut d, mut o, 20, 0, false)
+    assert(d.over == at)
+}
+
+fn test_the_desktops_chords() {
+    var o = effect.out()
+    var d = start(mut o)
+    let _at = window(mut d, mut o, 1, 100, 80)
+    key(mut d, mut o, 1, SUPER, true)
+    let _t = effect.drain(mut o)
+    key(mut d, mut o, 2, 40, true)
+    key(mut d, mut o, 3, 40, false)
+    expect(mut o, "start-program\n")
+    key(mut d, mut o, 4, 20, true)
+    key(mut d, mut o, 5, 20, false)
+    expect(mut o, "close-wanted 1/6\n")
+}
+
+fn test_cursor_shapes() {
+    var o = effect.out()
+    var d = start(mut o)
+    let _at = window(mut d, mut o, 1, 100, 80)
+    point(mut d, mut o, 10, 210, 160)
+    let old = d.entered
+    desk.cursor(mut d, 1, old, 2)
+    assert(d.shape == 2)
+    point(mut d, mut o, 20, 900, 800)
+    assert(d.shape == desk.ARROW)
+    point(mut d, mut o, 30, 210, 160)
+    desk.cursor(mut d, 1, old, 2)
+    assert(d.shape == desk.ARROW)
+    desk.cursor(mut d, 2, d.entered, 2)
+    assert(d.shape == desk.ARROW)
+    desk.cursor(mut d, 1, d.entered, 0)
+    assert(d.shape == 0)
+}
+
+fn test_a_window_ends() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 1, 100, 80)
+    let two = window(mut d, mut o, 2, 100, 80)
+    point(mut d, mut o, 10, 240, 190)
+    let _t = effect.drain(mut o)
+    desk.end_window(mut d, mut o, two)
+    desk.settle(mut d, mut o)
+    let told = effect.drain(mut o)
+    assert(
+        told.contains("pointer-leave 2/5\n") &&
+            told.contains("keyboard-leave 2/5\n") &&
+            told.contains("release 2/40\n"),
+    )
+    assert(told.contains("keyboard-enter 1/5 ") && told.contains("pointer-enter 1/5 "))
+    assert(!desk.is_visible(d, two) && desk.find_window(d, 2, 6) == -1 && desk.find(d, 2, 5) == two)
+    desk.end_surface(mut d, two)
+    assert(desk.find(d, 2, 5) == -1)
+    assert(d.focused == one)
+    desk.end_window(mut d, mut o, one)
+    assert(d.focused == -1)
+}
+
+fn test_a_hidden_window_gets_no_frame() {
+    var o = effect.out()
+    var d = start(mut o)
+    let at = window(mut d, mut o, 1, 100, 80)
+    desk.hide(mut d, mut o, at, true)
+    assert(d.focused == -1)
+    let _drawn = desk.draw(mut d, mut o, 100 * MS)
+    surface.want_frame(mut d.faces[at].s)
+    show(mut d, mut o, at, 41)
+    let _t = effect.drain(mut o)
+    desk.settle(mut d, mut o)
+    // Nothing to see, so nothing is due, and the server can sleep.
+    assert(!d.pace.due)
+    desk.hide(mut d, mut o, at, false)
+    desk.settle(mut d, mut o)
+    assert(d.pace.due && d.focused == at)
+    let _again = desk.draw(mut d, mut o, 200 * MS)
+    let told = effect.drain(mut o)
+    assert(
+        told.contains("frame 1/5 t=220000000 every=20000000\n") && told.contains("release 1/40\n"),
+    )
+}
+
+fn test_the_images_of_a_client_have_a_limit() {
+    var o = effect.out()
+    var d = start(mut o)
+    let p = pool.ask(mut d.book, mut o, 1, 30, 64 * 1048576)
+    while pool.piece(d.book).pool >= 0 { pool.wrote(mut d.book, mut o, pool.piece(d.book)) }
+    pool.opened(mut d.book, mut o, p)
+    // One buffer of 64 MiB on many surfaces: the fifth is one too many.
+    let b = pool.describe(mut d.book, p, 40, 0, 4096, 4096, 16384, 0)
+    for i in 0..5 {
+        let at = desk.make_surface(mut d, 1, 50 + i)
+        desk.make_window(mut d, at, 60 + i)
+        surface.configure(mut d.faces[
+            at,
+        ].s, mut o, surface.Wanted { w: 0, h: 0, scale_num: 1, scale_den: 1, state: 4 })
+        assert(surface.accept(mut d.faces[at].s, o.serial) == 0)
+        desk.attach(mut d, mut o, at, b)
+        assert(desk.commit(mut d, mut o, at) == (if i < 4 then 0 else desk.OVER_LIMIT))
+    }
+}
+
+fn test_the_screen_changes() {
+    var o = effect.out()
+    var d = start(mut o)
+    let at = window(mut d, mut o, 1, 100, 80)
+    let _drawn = desk.draw(mut d, mut o, 100 * MS)
+    // The answer to the last request is due first.
+    assert(surface.accept(mut d.faces[at].s, d.faces[at].s.asked.serial) == 0)
+    assert(desk.commit(mut d, mut o, at) == 0)
+    let _t = effect.drain(mut o)
+    desk.set_screen(mut d, mut o, 640, 480, 3, 2)
+    expect(mut o, "configure 1/5 #{o.serial} 100x80 at 3/2 state=5\n")
+    assert(zone.total(d.damage) == 640 * 480 && d.x == 600 && d.y == 450)
+}
+
+fn test_lost_keys_are_asked_for() {
+    var o = effect.out()
+    var d = start(mut o)
+    assert(desk.hear(mut d, mut o, 1, input.Input.KeysLost(1)) == 1)
+    assert(desk.hear(mut d, mut o, 1, input.Input.KeyChanged(1, 1, 4, true)) == -1)
+    desk.keys_down(mut d, mut o, 2, 1, [])
+    assert(keys.due(d.keys) == -1)
+}
+
+fn test_devices_come_and_go() {
+    var o = effect.out()
+    var d = start(mut o)
+    let _at = window(mut d, mut o, 1, 100, 80)
+    point(mut d, mut o, 10, 210, 160)
+    let _t = effect.drain(mut o)
+    let _a = desk.hear(mut d, mut o, 1, input.Input.PointerCame(3))
+    let _b = desk.hear(mut d, mut o, 1, input.Input.PointerLeft(1, 2))
+    expect(mut o, "")
+    let _c = desk.hear(mut d, mut o, 1, input.Input.PointerLeft(1, 3))
+    let _e = desk.hear(mut d, mut o, 1, input.Input.KeyboardLeft(1, 1))
+    desk.settle(mut d, mut o)
+    expect(mut o, "pointer-leave 1/5\npointers false\nkeyboards false\n")
+}
+
+fn test_an_idle_desk_wants_nothing() {
+    var o = effect.out()
+    var d = start(mut o)
+    let _at = window(mut d, mut o, 1, 100, 80)
+    let _drawn = desk.draw(mut d, mut o, 100 * MS)
+    desk.settle(mut d, mut o)
+    assert(!d.pace.due && keys.due(d.keys) == -1 && zone.is_clear(d.damage))
+}
