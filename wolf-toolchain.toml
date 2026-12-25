@@ -1,0 +1,30 @@
+# horizon's toolchain, pinned. The release archives are pinned by their published
+# digests (read 2026-12-24 from the GitHub release assets, and the macOS and
+# x86-64 Linux ones hashed again after download); tools/fetch-toolchain refuses
+# an archive whose sha256 differs, and tools/lib-toolchain.sh refuses a binary
+# whose first `--version` line is not `version_line`. `rev` is the commit the
+# release tag names, for information. The std tree is the one wolf 0.2.48
+# bundles. A bump is its own commit, with every gate green at the new pin.
+# Windows is out of scope, so its archive is not pinned.
+
+[wolf]
+version = "0.2.48"
+repo = "wolffe-lang/wolf-lang"
+rev = "0962f61a369908a77fffa76163e9b9538c5e3355"
+version_line = "wolf 0.2.48 (wolfgang, pin 0962f61)"
+aarch64-apple-darwin = "8e181bafdcd24606f6854feb36d29a397551b4f43aeacfa706595444300a736e"
+x86_64-unknown-linux-gnu = "1014260c459db67110a3f6973a50772313cb972e0bb02b2c4c764ca676fd89bf"
+aarch64-unknown-linux-gnu = "cdcaa5a45bf2bf209f43648cf961d9ed7df2a3438e5c7368b31fa69494d04da8"
+
+[lupin]
+version = "0.1.64"
+repo = "wolffe-lang/wolf-interp"
+rev = "2c8aa5ec48552e3b2fd4039cad1f23aca50f3bdd"
+version_line = "lupin 0.1.64 (wolf-interp, reference interpreter at pin 5f1f1c9)"
+aarch64-apple-darwin = "b8c153dcc3e0f88d53de905cb9b89604ed5ff0de2e057a5056ee9b08a8ac586d"
+x86_64-unknown-linux-gnu = "4a88f2af64298e8972f65052ddf438ac4e9a5dbd52cd0423b32de88267aea882"
+aarch64-unknown-linux-gnu = "6cd048c0d73dafb63403a4409157ebff476c7a2738d81b1a04406b8fe023f329"
+
+[std]
+repo = "wolffe-lang/wolf-std"
+rev = "20e8daba49745fa56d92bfd3d6a3c76de0457f4d"
