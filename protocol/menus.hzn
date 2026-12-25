@@ -1,0 +1,51 @@
+group menus version 0 open "Applications describe their menus; the shell draws them."
+
+enum item_kind "What a menu item is." {
+  action = 0 "Does something."
+  submenu = 1 "Contains items."
+  separator = 2 "A line."
+  check = 3 "On or off."
+  choice = 4 "One of its neighbouring choices."
+}
+
+flags item_state "How it appears." {
+  enabled = 0 "Can be chosen."
+  checked = 1 "Has a mark."
+  dangerous = 2 "Destroys something."
+}
+
+enum item_role "Well-known items the shell may place or style." {
+  none = 0 "Nothing special."
+  about = 1 "About this application."
+  settings = 2 "Its settings."
+  quit = 3 "Quit."
+  help = 4 "The help menu."
+  windows = 5 "The window menu."
+}
+
+record item "One menu item." {
+  id: u32 range 1..2147483647
+  inside: u32 range 0..2147483647
+  before: u32 range 0..2147483647
+  kind: item_kind
+  role: item_role
+  state: item_state
+  label: string max 256
+  shortcut_symbol: u32 range 0..1114367
+  shortcut_modifiers: core.modifiers
+}
+
+interface menus made by server root "The root of menus." {
+  request make_menu = 1 (menu: new menu, window: ref core.window) faults has_menu "The menu bar shown while the window or its dialogs are focused."
+  fault has_menu = 100 "The window already has a menu."
+}
+
+interface menu made by client "One window's tree of menus." {
+  request end = 0 () ends "The window has no menus."
+  request put = 1 (items: list max 256 of item) pending "Adds, replaces or moves items by id."
+  request remove = 2 (ids: list max 1024 of u32) pending "Removes items and everything inside them."
+  request commit = 3 () applies faults bad_tree "Makes the pending changes visible together."
+  event chosen = 1 (id: u32, serial: u64) "The user chose this item."
+  event opening = 2 (id: u32) "A submenu is about to be shown; a chance to refresh it."
+  fault bad_tree = 100 "A parent is missing or not a submenu, before names an item that is not there, there is a loop, or there are too many items."
+}
