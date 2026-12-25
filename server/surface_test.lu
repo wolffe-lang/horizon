@@ -9,7 +9,7 @@ fn all(p: surface.Picture) -> zone.Rect {
 }
 
 fn picture(slot: int, w: int, h: int) -> surface.Picture {
-    surface.Picture { slot: slot, w: w, h: h }
+    surface.Picture { slot: slot, w: w, h: h, bytes: w * h * 4 }
 }
 
 fn size(w: int, h: int, state: int) -> surface.Wanted {
