@@ -6,7 +6,7 @@ interface desk made by server root "The root of core." {
   request make_window = 3 (window: new window, surface: ref surface) moves surface from bare to waiting "Makes the surface a window."
   event output = 1 (output: new output) "A monitor exists."
   event seat = 2 (seat: new seat) "The user's input devices."
-  event limits = 3 (image_bytes: u64 range 0..1099511627776, server_pool_bytes: u64 range 0..1099511627776) "What all the client's buffers may add up to, counted as stride times height, and what the pools of all clients together may. Sent before anything else in core."
+  event limits = 3 (image_bytes: u64 range 0..1099511627776, server_pool_bytes: u64 range 0..1099511627776) "What the images on all the client's surfaces may add up to, each counted as stride times height, and what the pools of all clients together may. Sent before anything else in core."
 }
 
 interface output made by server "One monitor." {
@@ -27,11 +27,10 @@ interface pool made by client "A block of shared memory." {
   states asked, usable, open, failed
   request end = 0 () ends "Memory stays until the last buffer in it is ended."
   request opened = 1 () from usable to open "The client has opened the memory; its name may go."
-  request make_buffer = 2 (buffer: new buffer, offset: u64 range 0..1073741824, width: u32 range 1..16384, height: u32 range 1..16384, stride: u32 range 4..65536, format: format) from open faults outside, too_much "Describes one image in the pool. Images may overlap."
+  request make_buffer = 2 (buffer: new buffer, offset: u64 range 0..1073741824, width: u32 range 1..16384, height: u32 range 1..16384, stride: u32 range 4..65536, format: format) from open faults outside "Describes one image in the pool. Images may overlap."
   event ready = 1 (memory: memory) from asked to usable "Here is the memory. It is zeroed."
   event refused = 2 (reason: pool_problem) from asked to failed "No memory. End the object."
   fault outside = 100 "The image does not fit in the pool, or is misaligned."
-  fault too_much = 102 "The client's buffers would add up to more than limits allows."
   fault shrunk = 101 unprompted "The pool's file became shorter than promised."
 }
 
@@ -67,12 +66,13 @@ interface surface made by client "A rectangle of pixels." {
   request input = 4 (everywhere: bool, rects: list max 64 of rect) from waiting, sized, shown pending "Where the pointer can hit. Replaces."
   request accept = 5 (serial: u64) from sized, shown pending faults bad_serial "The next content answers this configure."
   request want_frame = 6 () from sized, shown pending "Send frame when it is time to draw again."
-  request commit = 7 () from sized, shown to shown applies faults nothing_to_show, bad_size "Makes everything pending take effect together."
+  request commit = 7 () from sized, shown to shown applies faults nothing_to_show, bad_size, too_much "Makes everything pending take effect together."
   event configure = 1 (serial: u64, width: u32 range 0..16384, height: u32 range 0..16384, scale_num: u32 range 1..1024, scale_den: u32 range 1..1024, state: state, output: ref output or none) from waiting, sized, shown enters sized from waiting "Draw at this size, scale and state."
   event frame = 2 (time: u64, interval: u64) "Draw now for the next refresh."
   fault bad_serial = 100 "accept does not name the configure that is unanswered."
   fault nothing_to_show = 101 "The first commit needs both accept and attach."
   fault bad_size = 102 "The buffer does not have the size the accepted configure demands."
+  fault too_much = 103 "The images on the client's surfaces would add up to more than limits allows."
 }
 enum wanted_state "What a window may ask to be." {
   normal = 0 "Neither of the below; the server chooses tiled or floating."
