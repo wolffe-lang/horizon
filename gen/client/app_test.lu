@@ -124,20 +124,20 @@ fn golden_link_pong(mut t: Tally) {
 }
 
 fn golden_link_group(mut t: Tally) {
-    var c0 = cursor(take unhex("20000000 01000000 01000000 09000000 00000000 00000000 05000080 00000000"))
+    var c0 = cursor(take unhex("20000000 01000000 01000000 09000000 00000000 00000000 65000080 00000000"))
     let got0 = read_link_group(mut c0, 1)
     finished(mut c0)
-    let want0 = LinkGroup { object: 1, name: "", version: 0, root: 2147483653 }
+    let want0 = LinkGroup { object: 1, name: "", version: 0, root: 2147483749 }
     read_back(mut t, "link.group smallest", c0.fault, "{got0}", "{want0}")
-    var c1 = cursor(take unhex("40000000 01000000 01000000 09000000 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFFFFFF 05000080 00000000"))
+    var c1 = cursor(take unhex("40000000 01000000 01000000 09000000 20000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 98806161 FFFFFFFF 65000080 00000000"))
     let got1 = read_link_group(mut c1, 1)
     finished(mut c1)
-    let want1 = LinkGroup { object: 1, name: filled(32), version: 4294967295, root: 2147483653 }
+    let want1 = LinkGroup { object: 1, name: filled(32), version: 4294967295, root: 2147483749 }
     read_back(mut t, "link.group largest", c1.fault, "{got1}", "{want1}")
-    var c2 = cursor(take unhex("28000000 01000000 01000000 09000000 07000000 436166C3 A92F3100 07000000 05000080 00000000"))
+    var c2 = cursor(take unhex("28000000 01000000 01000000 09000000 07000000 436166C3 A92F3100 07000000 65000080 00000000"))
     let got2 = read_link_group(mut c2, 1)
     finished(mut c2)
-    let want2 = LinkGroup { object: 1, name: "Café/1", version: 7, root: 2147483653 }
+    let want2 = LinkGroup { object: 1, name: "Café/1", version: 7, root: 2147483749 }
     read_back(mut t, "link.group ordinary", c2.fault, "{got2}", "{want2}")
 }
 
@@ -251,73 +251,73 @@ fn golden_link_goodbye(mut t: Tally) {
 
 fn golden_desk_make_surface(mut t: Tally) {
     var w0 = ninth()
-    let ok0 = write_desk_make_surface(mut w0, 2147483653, SurfaceId { id: 5 })
-    wrote(mut t, "desk.make_surface smallest", ok0, w0, "18000000 05000080 01000000 09000000 05000000 00000000")
+    let ok0 = write_desk_make_surface(mut w0, 2147483653, SurfaceId { id: 101 })
+    wrote(mut t, "desk.make_surface smallest", ok0, w0, "18000000 05000080 01000000 09000000 65000000 00000000")
     var w1 = ninth()
-    let ok1 = write_desk_make_surface(mut w1, 2147483653, SurfaceId { id: 5 })
-    wrote(mut t, "desk.make_surface largest", ok1, w1, "18000000 05000080 01000000 09000000 05000000 00000000")
+    let ok1 = write_desk_make_surface(mut w1, 2147483653, SurfaceId { id: 101 })
+    wrote(mut t, "desk.make_surface largest", ok1, w1, "18000000 05000080 01000000 09000000 65000000 00000000")
     var w2 = ninth()
-    let ok2 = write_desk_make_surface(mut w2, 2147483653, SurfaceId { id: 5 })
-    wrote(mut t, "desk.make_surface ordinary", ok2, w2, "18000000 05000080 01000000 09000000 05000000 00000000")
+    let ok2 = write_desk_make_surface(mut w2, 2147483653, SurfaceId { id: 101 })
+    wrote(mut t, "desk.make_surface ordinary", ok2, w2, "18000000 05000080 01000000 09000000 65000000 00000000")
 }
 
 fn golden_desk_make_pool(mut t: Tally) {
     var w0 = ninth()
-    let ok0 = write_desk_make_pool(mut w0, 2147483653, PoolId { id: 5 }, 4096)
-    wrote(mut t, "desk.make_pool smallest", ok0, w0, "20000000 05000080 02000000 09000000 05000000 00000000 00100000 00000000")
+    let ok0 = write_desk_make_pool(mut w0, 2147483653, PoolId { id: 101 }, 4096)
+    wrote(mut t, "desk.make_pool smallest", ok0, w0, "20000000 05000080 02000000 09000000 65000000 00000000 00100000 00000000")
     var w1 = ninth()
-    let ok1 = write_desk_make_pool(mut w1, 2147483653, PoolId { id: 5 }, 1073741824)
-    wrote(mut t, "desk.make_pool largest", ok1, w1, "20000000 05000080 02000000 09000000 05000000 00000000 00000040 00000000")
+    let ok1 = write_desk_make_pool(mut w1, 2147483653, PoolId { id: 101 }, 1073741824)
+    wrote(mut t, "desk.make_pool largest", ok1, w1, "20000000 05000080 02000000 09000000 65000000 00000000 00000040 00000000")
     var w2 = ninth()
-    let ok2 = write_desk_make_pool(mut w2, 2147483653, PoolId { id: 5 }, 357916672)
-    wrote(mut t, "desk.make_pool ordinary", ok2, w2, "20000000 05000080 02000000 09000000 05000000 00000000 00605515 00000000")
+    let ok2 = write_desk_make_pool(mut w2, 2147483653, PoolId { id: 101 }, 357916672)
+    wrote(mut t, "desk.make_pool ordinary", ok2, w2, "20000000 05000080 02000000 09000000 65000000 00000000 00605515 00000000")
 }
 
 fn golden_desk_make_window(mut t: Tally) {
     var w0 = ninth()
-    let ok0 = write_desk_make_window(mut w0, 2147483653, WindowId { id: 5 }, SurfaceId { id: 5 })
-    wrote(mut t, "desk.make_window smallest", ok0, w0, "18000000 05000080 03000000 09000000 05000000 05000000")
+    let ok0 = write_desk_make_window(mut w0, 2147483653, WindowId { id: 101 }, SurfaceId { id: 7 })
+    wrote(mut t, "desk.make_window smallest", ok0, w0, "18000000 05000080 03000000 09000000 65000000 07000000")
     var w1 = ninth()
-    let ok1 = write_desk_make_window(mut w1, 2147483653, WindowId { id: 5 }, SurfaceId { id: 5 })
-    wrote(mut t, "desk.make_window largest", ok1, w1, "18000000 05000080 03000000 09000000 05000000 05000000")
+    let ok1 = write_desk_make_window(mut w1, 2147483653, WindowId { id: 101 }, SurfaceId { id: 7 })
+    wrote(mut t, "desk.make_window largest", ok1, w1, "18000000 05000080 03000000 09000000 65000000 07000000")
     var w2 = ninth()
-    let ok2 = write_desk_make_window(mut w2, 2147483653, WindowId { id: 5 }, SurfaceId { id: 5 })
-    wrote(mut t, "desk.make_window ordinary", ok2, w2, "18000000 05000080 03000000 09000000 05000000 05000000")
+    let ok2 = write_desk_make_window(mut w2, 2147483653, WindowId { id: 101 }, SurfaceId { id: 7 })
+    wrote(mut t, "desk.make_window ordinary", ok2, w2, "18000000 05000080 03000000 09000000 65000000 07000000")
 }
 
 fn golden_desk_output(mut t: Tally) {
-    var c0 = cursor(take unhex("18000000 05000080 01000000 09000000 05000080 00000000"))
+    var c0 = cursor(take unhex("18000000 05000080 01000000 09000000 65000080 00000000"))
     let got0 = read_desk_output(mut c0, 2147483653)
     finished(mut c0)
-    let want0 = DeskOutput { object: 2147483653, output: OutputId { id: 2147483653 } }
+    let want0 = DeskOutput { object: 2147483653, output: OutputId { id: 2147483749 } }
     read_back(mut t, "desk.output smallest", c0.fault, "{got0}", "{want0}")
-    var c1 = cursor(take unhex("18000000 05000080 01000000 09000000 05000080 00000000"))
+    var c1 = cursor(take unhex("18000000 05000080 01000000 09000000 65000080 00000000"))
     let got1 = read_desk_output(mut c1, 2147483653)
     finished(mut c1)
-    let want1 = DeskOutput { object: 2147483653, output: OutputId { id: 2147483653 } }
+    let want1 = DeskOutput { object: 2147483653, output: OutputId { id: 2147483749 } }
     read_back(mut t, "desk.output largest", c1.fault, "{got1}", "{want1}")
-    var c2 = cursor(take unhex("18000000 05000080 01000000 09000000 05000080 00000000"))
+    var c2 = cursor(take unhex("18000000 05000080 01000000 09000000 65000080 00000000"))
     let got2 = read_desk_output(mut c2, 2147483653)
     finished(mut c2)
-    let want2 = DeskOutput { object: 2147483653, output: OutputId { id: 2147483653 } }
+    let want2 = DeskOutput { object: 2147483653, output: OutputId { id: 2147483749 } }
     read_back(mut t, "desk.output ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_desk_seat(mut t: Tally) {
-    var c0 = cursor(take unhex("18000000 05000080 02000000 09000000 05000080 00000000"))
+    var c0 = cursor(take unhex("18000000 05000080 02000000 09000000 65000080 00000000"))
     let got0 = read_desk_seat(mut c0, 2147483653)
     finished(mut c0)
-    let want0 = DeskSeat { object: 2147483653, seat: SeatId { id: 2147483653 } }
+    let want0 = DeskSeat { object: 2147483653, seat: SeatId { id: 2147483749 } }
     read_back(mut t, "desk.seat smallest", c0.fault, "{got0}", "{want0}")
-    var c1 = cursor(take unhex("18000000 05000080 02000000 09000000 05000080 00000000"))
+    var c1 = cursor(take unhex("18000000 05000080 02000000 09000000 65000080 00000000"))
     let got1 = read_desk_seat(mut c1, 2147483653)
     finished(mut c1)
-    let want1 = DeskSeat { object: 2147483653, seat: SeatId { id: 2147483653 } }
+    let want1 = DeskSeat { object: 2147483653, seat: SeatId { id: 2147483749 } }
     read_back(mut t, "desk.seat largest", c1.fault, "{got1}", "{want1}")
-    var c2 = cursor(take unhex("18000000 05000080 02000000 09000000 05000080 00000000"))
+    var c2 = cursor(take unhex("18000000 05000080 02000000 09000000 65000080 00000000"))
     let got2 = read_desk_seat(mut c2, 2147483653)
     finished(mut c2)
-    let want2 = DeskSeat { object: 2147483653, seat: SeatId { id: 2147483653 } }
+    let want2 = DeskSeat { object: 2147483653, seat: SeatId { id: 2147483749 } }
     read_back(mut t, "desk.seat ordinary", c2.fault, "{got2}", "{want2}")
 }
 
@@ -401,14 +401,14 @@ fn golden_pool_opened(mut t: Tally) {
 
 fn golden_pool_make_buffer(mut t: Tally) {
     var w0 = ninth()
-    let ok0 = write_pool_make_buffer(mut w0, 5, BufferId { id: 5 }, 0, 1, 1, 4, 0)
-    wrote(mut t, "pool.make_buffer smallest", ok0, w0, "30000000 05000000 02000000 09000000 05000000 00000000*3 01000000 01000000 04000000 00000000")
+    let ok0 = write_pool_make_buffer(mut w0, 5, BufferId { id: 101 }, 0, 1, 1, 4, 0)
+    wrote(mut t, "pool.make_buffer smallest", ok0, w0, "30000000 05000000 02000000 09000000 65000000 00000000*3 01000000 01000000 04000000 00000000")
     var w1 = ninth()
-    let ok1 = write_pool_make_buffer(mut w1, 5, BufferId { id: 5 }, 1073741824, 16384, 16384, 65536, 1)
-    wrote(mut t, "pool.make_buffer largest", ok1, w1, "30000000 05000000 02000000 09000000 05000000 00000000 00000040 00000000 00400000 00400000 00000100 01000000")
+    let ok1 = write_pool_make_buffer(mut w1, 5, BufferId { id: 101 }, 1073741824, 16384, 16384, 65536, 1)
+    wrote(mut t, "pool.make_buffer largest", ok1, w1, "30000000 05000000 02000000 09000000 65000000 00000000 00000040 00000000 00400000 00400000 00000100 01000000")
     var w2 = ninth()
-    let ok2 = write_pool_make_buffer(mut w2, 5, BufferId { id: 5 }, 357913941, 5462, 5462, 21848, 1)
-    wrote(mut t, "pool.make_buffer ordinary", ok2, w2, "30000000 05000000 02000000 09000000 05000000 00000000 55555515 00000000 56150000 56150000 58550000 01000000")
+    let ok2 = write_pool_make_buffer(mut w2, 5, BufferId { id: 101 }, 357913941, 5462, 5462, 21848, 1)
+    wrote(mut t, "pool.make_buffer ordinary", ok2, w2, "30000000 05000000 02000000 09000000 65000000 00000000 55555515 00000000 56150000 56150000 58550000 01000000")
 }
 
 fn golden_pool_ready(mut t: Tally) {
@@ -491,14 +491,14 @@ fn golden_surface_end(mut t: Tally) {
 
 fn golden_surface_attach(mut t: Tally) {
     var w0 = ninth()
-    let ok0 = write_surface_attach(mut w0, 5, BufferId { id: 5 })
-    wrote(mut t, "surface.attach smallest", ok0, w0, "18000000 05000000 01000000 09000000 05000000 00000000")
+    let ok0 = write_surface_attach(mut w0, 5, BufferId { id: 6 })
+    wrote(mut t, "surface.attach smallest", ok0, w0, "18000000 05000000 01000000 09000000 06000000 00000000")
     var w1 = ninth()
-    let ok1 = write_surface_attach(mut w1, 5, BufferId { id: 5 })
-    wrote(mut t, "surface.attach largest", ok1, w1, "18000000 05000000 01000000 09000000 05000000 00000000")
+    let ok1 = write_surface_attach(mut w1, 5, BufferId { id: 6 })
+    wrote(mut t, "surface.attach largest", ok1, w1, "18000000 05000000 01000000 09000000 06000000 00000000")
     var w2 = ninth()
-    let ok2 = write_surface_attach(mut w2, 5, BufferId { id: 5 })
-    wrote(mut t, "surface.attach ordinary", ok2, w2, "18000000 05000000 01000000 09000000 05000000 00000000")
+    let ok2 = write_surface_attach(mut w2, 5, BufferId { id: 6 })
+    wrote(mut t, "surface.attach ordinary", ok2, w2, "18000000 05000000 01000000 09000000 06000000 00000000")
 }
 
 fn golden_surface_damage(mut t: Tally) {
@@ -579,15 +579,15 @@ fn golden_surface_configure(mut t: Tally) {
     finished(mut c0)
     let want0 = SurfaceConfigure { object: 5, serial: 0, width: 0, height: 0, scale_num: 1, scale_den: 1, state: 0, output: OutputId { id: 0 } }
     read_back(mut t, "surface.configure smallest", c0.fault, "{got0}", "{want0}")
-    var c1 = cursor(take unhex("30000000 05000000 01000000 09000000 FFFFFFFF FFFFFFFF 00400000 00400000 00040000 00040000 FF010000 05000080"))
+    var c1 = cursor(take unhex("30000000 05000000 01000000 09000000 FFFFFFFF FFFFFFFF 00400000 00400000 00040000 00040000 FF010000 06000080"))
     let got1 = read_surface_configure(mut c1, 5)
     finished(mut c1)
-    let want1 = SurfaceConfigure { object: 5, serial: 18446744073709551615, width: 16384, height: 16384, scale_num: 1024, scale_den: 1024, state: 511, output: OutputId { id: 2147483653 } }
+    let want1 = SurfaceConfigure { object: 5, serial: 18446744073709551615, width: 16384, height: 16384, scale_num: 1024, scale_den: 1024, state: 511, output: OutputId { id: 2147483654 } }
     read_back(mut t, "surface.configure largest", c1.fault, "{got1}", "{want1}")
-    var c2 = cursor(take unhex("30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 05000080"))
+    var c2 = cursor(take unhex("30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080"))
     let got2 = read_surface_configure(mut c2, 5)
     finished(mut c2)
-    let want2 = SurfaceConfigure { object: 5, serial: 1000000000007, width: 5461, height: 5461, scale_num: 342, scale_den: 342, state: 341, output: OutputId { id: 2147483653 } }
+    let want2 = SurfaceConfigure { object: 5, serial: 1000000000007, width: 5461, height: 5461, scale_num: 342, scale_den: 342, state: 341, output: OutputId { id: 2147483654 } }
     read_back(mut t, "surface.configure ordinary", c2.fault, "{got2}", "{want2}")
 }
 
@@ -662,11 +662,11 @@ fn golden_window_parent(mut t: Tally) {
     let ok0 = write_window_parent(mut w0, 5, WindowId { id: 0 })
     wrote(mut t, "window.parent smallest", ok0, w0, "18000000 05000000 04000000 09000000 00000000 00000000")
     var w1 = ninth()
-    let ok1 = write_window_parent(mut w1, 5, WindowId { id: 5 })
-    wrote(mut t, "window.parent largest", ok1, w1, "18000000 05000000 04000000 09000000 05000000 00000000")
+    let ok1 = write_window_parent(mut w1, 5, WindowId { id: 6 })
+    wrote(mut t, "window.parent largest", ok1, w1, "18000000 05000000 04000000 09000000 06000000 00000000")
     var w2 = ninth()
-    let ok2 = write_window_parent(mut w2, 5, WindowId { id: 5 })
-    wrote(mut t, "window.parent ordinary", ok2, w2, "18000000 05000000 04000000 09000000 05000000 00000000")
+    let ok2 = write_window_parent(mut w2, 5, WindowId { id: 6 })
+    wrote(mut t, "window.parent ordinary", ok2, w2, "18000000 05000000 04000000 09000000 06000000 00000000")
 }
 
 fn golden_window_background(mut t: Tally) {
@@ -754,38 +754,38 @@ fn golden_seat_gone(mut t: Tally) {
 }
 
 fn golden_seat_pointer(mut t: Tally) {
-    var c0 = cursor(take unhex("18000000 05000080 01000000 09000000 05000080 00000000"))
+    var c0 = cursor(take unhex("18000000 05000080 01000000 09000000 65000080 00000000"))
     let got0 = read_seat_pointer(mut c0, 2147483653)
     finished(mut c0)
-    let want0 = SeatPointer { object: 2147483653, pointer: PointerId { id: 2147483653 } }
+    let want0 = SeatPointer { object: 2147483653, pointer: PointerId { id: 2147483749 } }
     read_back(mut t, "seat.pointer smallest", c0.fault, "{got0}", "{want0}")
-    var c1 = cursor(take unhex("18000000 05000080 01000000 09000000 05000080 00000000"))
+    var c1 = cursor(take unhex("18000000 05000080 01000000 09000000 65000080 00000000"))
     let got1 = read_seat_pointer(mut c1, 2147483653)
     finished(mut c1)
-    let want1 = SeatPointer { object: 2147483653, pointer: PointerId { id: 2147483653 } }
+    let want1 = SeatPointer { object: 2147483653, pointer: PointerId { id: 2147483749 } }
     read_back(mut t, "seat.pointer largest", c1.fault, "{got1}", "{want1}")
-    var c2 = cursor(take unhex("18000000 05000080 01000000 09000000 05000080 00000000"))
+    var c2 = cursor(take unhex("18000000 05000080 01000000 09000000 65000080 00000000"))
     let got2 = read_seat_pointer(mut c2, 2147483653)
     finished(mut c2)
-    let want2 = SeatPointer { object: 2147483653, pointer: PointerId { id: 2147483653 } }
+    let want2 = SeatPointer { object: 2147483653, pointer: PointerId { id: 2147483749 } }
     read_back(mut t, "seat.pointer ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_seat_keyboard(mut t: Tally) {
-    var c0 = cursor(take unhex("18000000 05000080 02000000 09000000 05000080 00000000"))
+    var c0 = cursor(take unhex("18000000 05000080 02000000 09000000 65000080 00000000"))
     let got0 = read_seat_keyboard(mut c0, 2147483653)
     finished(mut c0)
-    let want0 = SeatKeyboard { object: 2147483653, keyboard: KeyboardId { id: 2147483653 } }
+    let want0 = SeatKeyboard { object: 2147483653, keyboard: KeyboardId { id: 2147483749 } }
     read_back(mut t, "seat.keyboard smallest", c0.fault, "{got0}", "{want0}")
-    var c1 = cursor(take unhex("18000000 05000080 02000000 09000000 05000080 00000000"))
+    var c1 = cursor(take unhex("18000000 05000080 02000000 09000000 65000080 00000000"))
     let got1 = read_seat_keyboard(mut c1, 2147483653)
     finished(mut c1)
-    let want1 = SeatKeyboard { object: 2147483653, keyboard: KeyboardId { id: 2147483653 } }
+    let want1 = SeatKeyboard { object: 2147483653, keyboard: KeyboardId { id: 2147483749 } }
     read_back(mut t, "seat.keyboard largest", c1.fault, "{got1}", "{want1}")
-    var c2 = cursor(take unhex("18000000 05000080 02000000 09000000 05000080 00000000"))
+    var c2 = cursor(take unhex("18000000 05000080 02000000 09000000 65000080 00000000"))
     let got2 = read_seat_keyboard(mut c2, 2147483653)
     finished(mut c2)
-    let want2 = SeatKeyboard { object: 2147483653, keyboard: KeyboardId { id: 2147483653 } }
+    let want2 = SeatKeyboard { object: 2147483653, keyboard: KeyboardId { id: 2147483749 } }
     read_back(mut t, "seat.keyboard ordinary", c2.fault, "{got2}", "{want2}")
 }
 
@@ -820,38 +820,38 @@ fn golden_pointer_cursor_shape(mut t: Tally) {
 }
 
 fn golden_pointer_enter(mut t: Tally) {
-    var c0 = cursor(take unhex("28000000 05000080 01000000 09000000 00000000 00000000 05000000 00000080 00000080 00000000"))
+    var c0 = cursor(take unhex("28000000 05000080 01000000 09000000 00000000 00000000 06000000 00000080 00000080 00000000"))
     let got0 = read_pointer_enter(mut c0, 2147483653)
     finished(mut c0)
-    let want0 = PointerEnter { object: 2147483653, serial: 0, surface: SurfaceId { id: 5 }, x: -2147483648, y: -2147483648 }
+    let want0 = PointerEnter { object: 2147483653, serial: 0, surface: SurfaceId { id: 6 }, x: -2147483648, y: -2147483648 }
     read_back(mut t, "pointer.enter smallest", c0.fault, "{got0}", "{want0}")
-    var c1 = cursor(take unhex("28000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 05000000 FFFFFF7F FFFFFF7F 00000000"))
+    var c1 = cursor(take unhex("28000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 06000000 FFFFFF7F FFFFFF7F 00000000"))
     let got1 = read_pointer_enter(mut c1, 2147483653)
     finished(mut c1)
-    let want1 = PointerEnter { object: 2147483653, serial: 18446744073709551615, surface: SurfaceId { id: 5 }, x: 2147483647, y: 2147483647 }
+    let want1 = PointerEnter { object: 2147483653, serial: 18446744073709551615, surface: SurfaceId { id: 6 }, x: 2147483647, y: 2147483647 }
     read_back(mut t, "pointer.enter largest", c1.fault, "{got1}", "{want1}")
-    var c2 = cursor(take unhex("28000000 05000080 01000000 09000000 0710A5D4 E8000000 05000000 800A0000 800A0000 00000000"))
+    var c2 = cursor(take unhex("28000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 00000000"))
     let got2 = read_pointer_enter(mut c2, 2147483653)
     finished(mut c2)
-    let want2 = PointerEnter { object: 2147483653, serial: 1000000000007, surface: SurfaceId { id: 5 }, x: 2688, y: 2688 }
+    let want2 = PointerEnter { object: 2147483653, serial: 1000000000007, surface: SurfaceId { id: 6 }, x: 2688, y: 2688 }
     read_back(mut t, "pointer.enter ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_pointer_leave(mut t: Tally) {
-    var c0 = cursor(take unhex("18000000 05000080 02000000 09000000 05000000 00000000"))
+    var c0 = cursor(take unhex("18000000 05000080 02000000 09000000 06000000 00000000"))
     let got0 = read_pointer_leave(mut c0, 2147483653)
     finished(mut c0)
-    let want0 = PointerLeave { object: 2147483653, surface: SurfaceId { id: 5 } }
+    let want0 = PointerLeave { object: 2147483653, surface: SurfaceId { id: 6 } }
     read_back(mut t, "pointer.leave smallest", c0.fault, "{got0}", "{want0}")
-    var c1 = cursor(take unhex("18000000 05000080 02000000 09000000 05000000 00000000"))
+    var c1 = cursor(take unhex("18000000 05000080 02000000 09000000 06000000 00000000"))
     let got1 = read_pointer_leave(mut c1, 2147483653)
     finished(mut c1)
-    let want1 = PointerLeave { object: 2147483653, surface: SurfaceId { id: 5 } }
+    let want1 = PointerLeave { object: 2147483653, surface: SurfaceId { id: 6 } }
     read_back(mut t, "pointer.leave largest", c1.fault, "{got1}", "{want1}")
-    var c2 = cursor(take unhex("18000000 05000080 02000000 09000000 05000000 00000000"))
+    var c2 = cursor(take unhex("18000000 05000080 02000000 09000000 06000000 00000000"))
     let got2 = read_pointer_leave(mut c2, 2147483653)
     finished(mut c2)
-    let want2 = PointerLeave { object: 2147483653, surface: SurfaceId { id: 5 } }
+    let want2 = PointerLeave { object: 2147483653, surface: SurfaceId { id: 6 } }
     read_back(mut t, "pointer.leave ordinary", c2.fault, "{got2}", "{want2}")
 }
 
@@ -928,38 +928,38 @@ fn golden_keyboard_gone(mut t: Tally) {
 }
 
 fn golden_keyboard_enter(mut t: Tally) {
-    var c0 = cursor(take unhex("28000000 05000080 01000000 09000000 00000000 00000000 05000000 00000000*3"))
+    var c0 = cursor(take unhex("28000000 05000080 01000000 09000000 00000000 00000000 06000000 00000000*3"))
     let got0 = read_keyboard_enter(mut c0, 2147483653)
     finished(mut c0)
-    let want0 = KeyboardEnter { object: 2147483653, serial: 0, surface: SurfaceId { id: 5 }, held: [], modifiers: 0 }
+    let want0 = KeyboardEnter { object: 2147483653, serial: 0, surface: SurfaceId { id: 6 }, held: [], modifiers: 0 }
     read_back(mut t, "keyboard.enter smallest", c0.fault, "{got0}", "{want0}")
-    var c1 = cursor(take unhex("A8000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 05000000 20000000 FFFFFFFF*32 7F000000 00000000"))
+    var c1 = cursor(take unhex("A8000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 06000000 20000000 FFFFFFFF*32 7F000000 00000000"))
     let got1 = read_keyboard_enter(mut c1, 2147483653)
     finished(mut c1)
-    let want1 = KeyboardEnter { object: 2147483653, serial: 18446744073709551615, surface: SurfaceId { id: 5 }, held: [4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295], modifiers: 127 }
+    let want1 = KeyboardEnter { object: 2147483653, serial: 18446744073709551615, surface: SurfaceId { id: 6 }, held: [4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295, 4294967295], modifiers: 127 }
     read_back(mut t, "keyboard.enter largest", c1.fault, "{got1}", "{want1}")
-    var c2 = cursor(take unhex("30000000 05000080 01000000 09000000 0710A5D4 E8000000 05000000 02000000 07000000 07000000 55000000 00000000"))
+    var c2 = cursor(take unhex("30000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 02000000 07000000 07000000 55000000 00000000"))
     let got2 = read_keyboard_enter(mut c2, 2147483653)
     finished(mut c2)
-    let want2 = KeyboardEnter { object: 2147483653, serial: 1000000000007, surface: SurfaceId { id: 5 }, held: [7, 7], modifiers: 85 }
+    let want2 = KeyboardEnter { object: 2147483653, serial: 1000000000007, surface: SurfaceId { id: 6 }, held: [7, 7], modifiers: 85 }
     read_back(mut t, "keyboard.enter ordinary", c2.fault, "{got2}", "{want2}")
 }
 
 fn golden_keyboard_leave(mut t: Tally) {
-    var c0 = cursor(take unhex("18000000 05000080 02000000 09000000 05000000 00000000"))
+    var c0 = cursor(take unhex("18000000 05000080 02000000 09000000 06000000 00000000"))
     let got0 = read_keyboard_leave(mut c0, 2147483653)
     finished(mut c0)
-    let want0 = KeyboardLeave { object: 2147483653, surface: SurfaceId { id: 5 } }
+    let want0 = KeyboardLeave { object: 2147483653, surface: SurfaceId { id: 6 } }
     read_back(mut t, "keyboard.leave smallest", c0.fault, "{got0}", "{want0}")
-    var c1 = cursor(take unhex("18000000 05000080 02000000 09000000 05000000 00000000"))
+    var c1 = cursor(take unhex("18000000 05000080 02000000 09000000 06000000 00000000"))
     let got1 = read_keyboard_leave(mut c1, 2147483653)
     finished(mut c1)
-    let want1 = KeyboardLeave { object: 2147483653, surface: SurfaceId { id: 5 } }
+    let want1 = KeyboardLeave { object: 2147483653, surface: SurfaceId { id: 6 } }
     read_back(mut t, "keyboard.leave largest", c1.fault, "{got1}", "{want1}")
-    var c2 = cursor(take unhex("18000000 05000080 02000000 09000000 05000000 00000000"))
+    var c2 = cursor(take unhex("18000000 05000080 02000000 09000000 06000000 00000000"))
     let got2 = read_keyboard_leave(mut c2, 2147483653)
     finished(mut c2)
-    let want2 = KeyboardLeave { object: 2147483653, surface: SurfaceId { id: 5 } }
+    let want2 = KeyboardLeave { object: 2147483653, surface: SurfaceId { id: 6 } }
     read_back(mut t, "keyboard.leave ordinary", c2.fault, "{got2}", "{want2}")
 }
 

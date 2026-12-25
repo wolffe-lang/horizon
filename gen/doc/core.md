@@ -55,7 +55,7 @@ The user's input devices.
 
 #### Event 3: `limits`
 
-What all the client's buffers may add up to, counted as stride times height, and what the pools of all clients together may. Sent before anything else in core.
+What the images on all the client's surfaces may add up to, each counted as stride times height, and what the pools of all clients together may. Sent before anything else in core.
 
 | Argument | Type |
 |---|---|
@@ -107,7 +107,7 @@ Allowed in state `usable`. Leads to state `open`.
 #### Request 2: `make_buffer`
 
 Describes one image in the pool. Images may overlap.
-Allowed in state `open`. Faults: `outside`, `too_much`.
+Allowed in state `open`. Faults: `outside`.
 
 | Argument | Type |
 |---|---|
@@ -139,7 +139,6 @@ Allowed in state `asked`. Leads to state `failed`.
 | Fault | Name | Meaning |
 |---|---|---|
 | 100 | `outside` | The image does not fit in the pool, or is misaligned. |
-| 102 | `too_much` | The client's buffers would add up to more than limits allows. |
 | 101 | `shrunk` | The pool's file became shorter than promised. |
 
 ## Interface `buffer`
@@ -221,7 +220,7 @@ Allowed in state `sized`, `shown`. Takes effect at the next applying request.
 #### Request 7: `commit`
 
 Makes everything pending take effect together.
-Allowed in state `sized`, `shown`. Leads to state `shown`. Applies everything pending. Faults: `nothing_to_show`, `bad_size`.
+Allowed in state `sized`, `shown`. Leads to state `shown`. Applies everything pending. Faults: `nothing_to_show`, `bad_size`, `too_much`.
 
 #### Event 1: `configure`
 
@@ -252,6 +251,7 @@ Draw now for the next refresh.
 | 100 | `bad_serial` | accept does not name the configure that is unanswered. |
 | 101 | `nothing_to_show` | The first commit needs both accept and attach. |
 | 102 | `bad_size` | The buffer does not have the size the accepted configure demands. |
+| 103 | `too_much` | The images on the client's surfaces would add up to more than limits allows. |
 
 ## Interface `window`
 

@@ -113,9 +113,6 @@ pub const POOL_STATE_FAILED: int = 3
 /// The image does not fit in the pool, or is misaligned.
 pub const POOL_FAULT_OUTSIDE: int = 100
 
-/// The client's buffers would add up to more than limits allows.
-pub const POOL_FAULT_TOO_MUCH: int = 102
-
 /// The pool's file became shorter than promised.
 pub const POOL_FAULT_SHRUNK: int = 101
 
@@ -184,6 +181,9 @@ pub const SURFACE_FAULT_NOTHING_TO_SHOW: int = 101
 
 /// The buffer does not have the size the accepted configure demands.
 pub const SURFACE_FAULT_BAD_SIZE: int = 102
+
+/// The images on the client's surfaces would add up to more than limits allows.
+pub const SURFACE_FAULT_TOO_MUCH: int = 103
 
 /// The interface window: An ordinary application window.
 pub const WINDOW: int = 7
@@ -677,7 +677,7 @@ fn known_group(name: str) -> Known {
         "core" => Known {
             interface: 2,
             version: 0,
-            digest: 17417510744569939757,
+            digest: 2908119889450572845,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -1674,7 +1674,7 @@ pub fn send_desk_seat(mut s: Server, object: int, seat: int) -> bool {
     true
 }
 
-/// What all the client's buffers may add up to, counted as stride times height, and what the pools of all clients together may. Sent before anything else in core. The answer is false if it could not be sent.
+/// What the images on all the client's surfaces may add up to, each counted as stride times height, and what the pools of all clients together may. Sent before anything else in core. The answer is false if it could not be sent.
 pub fn send_desk_limits(mut s: Server, object: int, image_bytes: int, server_pool_bytes: int) -> bool {
     if !may_send(s, object, DESK, 0) then return false
     if !write_desk_limits(mut s.out, object, image_bytes, server_pool_bytes) then return false
