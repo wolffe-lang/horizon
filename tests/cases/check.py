@@ -130,6 +130,29 @@ def wrong_changes(lines, said):
         return f"{puts} put and {removes} removed, more than {' '.join(most[0])}"
 
 
+def wrong_popups(lines, said):
+    """What can never be right in an answer to `popups`, whatever the reference says, or nothing."""
+    x, y, w, h = map(int, lines[0].split()[1:])
+    left, top = map(int, lines[1].split()[1:])
+    wishes = [l.split()[1:] for l in lines if l.startswith("popup ")]
+    if len(wishes) != len(said):
+        return f"{len(said)} answers for {len(wishes)} popups"
+    for wish, answer in zip(wishes, said):
+        *box, side = answer.split()
+        px, py, pw, ph = map(int, box)
+        ax, ay, aw, ah = map(int, wish[:4])
+        gap, ww, wh = map(int, wish[6:])
+        px, py, ax, ay = px + left, py + top, ax + left, ay + top
+        if pw < 1 or ph < 1 or pw > ww or ph > wh:
+            return f"{answer}: a size of 0, or more than was asked for"
+        if px < x or py < y or px + pw > x + w or py + ph > y + h:
+            return f"{answer}: not inside the area"
+        space = {"below": y + h - max(y, ay + ah + gap), "above": min(y + h, ay - gap) - y,
+                 "right": x + w - max(x, ax + aw + gap), "left": min(x + w, ax - gap) - x}[wish[4]]
+        if side != wish[4] and (wh if side in ("below", "above") else ww) <= space:
+            return f"{answer}: it fits on the side that was wanted"
+
+
 def made_up(table, count, seed=1):
     """Cases made by chance, the same ones for the same seed."""
     r = random.Random(f"{table} {seed}")
@@ -197,6 +220,15 @@ def made_up(table, count, seed=1):
                     out.append(f"choose {r.randint(1, 4)} {r.randint(0, revision + 1)}")
                 else:
                     out.append("close")
+        elif table == "popups":
+            w, h = r.randint(1, 3000), r.randint(1, 2000)
+            x, y = r.randint(-3000, 3000), r.randint(-2000, 2000)
+            out = [f"area {x} {y} {w} {h}", f"parent {x + r.randint(-w, 2 * w)} {y + r.randint(-h, 2 * h)}"]
+            for _ in range(5):
+                anchor = [r.randint(-w, w), r.randint(-h, h), pick([0, r.randint(0, 100), r.randint(0, 2 * w)]), pick([0, r.randint(0, 100), r.randint(0, 2 * h)])]
+                size = [pick([r.randint(1, w), r.randint(1, 2 * w), 16384]), pick([r.randint(1, h), r.randint(1, 2 * h), 16384])]
+                out.append(" ".join(map(str, ["popup", *anchor, pick(["below", "above", "right", "left"]), pick(["start", "centre", "end_edge"]),
+                                              pick([0, r.randint(-20, 20), r.randint(-1024, 1024)]), *size])))
         elif table == "focus":
             out, t, on = ["focused 1"], 1000, 1
             for _ in range(r.randint(1, 12)):
@@ -233,6 +265,8 @@ def check(path, program, count=0):
                 wrong.append(f"{name}: {bad}")
         elif (want := [l[5:] for l in lines if l.startswith("want ")]) != said[name]:
             wrong.append(f"{name}: wanted {want}, got {said[name]}")
+        elif table == "popups" and (bad := wrong_popups(lines, said[name])):
+            wrong.append(f"{name}: {bad}")
     return len(cases), wrong
 
 

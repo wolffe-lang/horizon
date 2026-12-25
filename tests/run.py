@@ -1065,7 +1065,7 @@ def _():
 
 
 CASES = os.path.join(ROOT, "tests", "cases")
-TABLES = ["spots", "panels", "sizes", "changes", "choices", "focus"]
+TABLES = ["spots", "panels", "sizes", "changes", "choices", "popups", "focus"]
 
 
 def against(table, program, *more):
@@ -1078,8 +1078,9 @@ def against(table, program, *more):
 def _():
     """The answers worked out by hand are those of the reference, which was written from the rules."""
     said = []
-    # Changes are judged by what they lead to, so there made-up cases try the reference too. Elsewhere it would only agree with itself.
-    made_up = {"changes": ["--random", "1000"]}
+    # Changes are judged by what they lead to, and popups by what can never be right, so there made-up cases try the reference too.
+    # Elsewhere it would only agree with itself.
+    made_up = {"changes": ["--random", "1000"], "popups": ["--random", "3000"]}
     for table in TABLES:
         status, text = against(table, [sys.executable, "-I", os.path.join(CASES, "reference.py"), table], *made_up.get(table, []))
         need(status == 0, f"{table}: {text}")
@@ -1113,6 +1114,26 @@ MISTAKES = [
     ("choices", "or danger and not old[3]", "or danger != old[3]"),
     ("choices", "since <= asked <= revision", "since <= asked"),
     ("choices", "since <= asked <= revision", "asked <= revision"),
+    ("popups", "length <= space[wanted]", "length < space[wanted]"),
+    ("popups", "length <= space[other]", "False"),
+    ("popups", "space[other] > space[wanted]", "space[other] >= space[wanted]"),
+    ("popups", "space[other] > space[wanted]", "False"),
+    ("popups", "4 * space[side] < whole", "4 * space[side] <= whole"),
+    ("popups", "4 * space[side] < whole", "4 * space[side] < whole - 4"),
+    ("popups", "4 * space[side] < whole", "False"),
+    ("popups", "if length <= space[wanted]:", "if length <= space[wanted] and 4 * space[wanted] >= whole:"),
+    ("popups", "side, length = wanted, min(length, whole)", "length = min(length, whole)"),
+    ("popups", "side, length = wanted, min(length, whole)", "side = wanted"),
+    ("popups", "length = space[side]", "pass"),
+    ("popups", "into(anchor + size + gap, low, high)", "anchor + size + gap"),
+    ("popups", "into(anchor - gap, low, high)", "anchor - gap"),
+    ("popups", "into(anchor - gap, low, high)", "into(anchor + gap, low, high)"),
+    ("popups", "anchor + (size - breadth) // 2", "anchor + int((size - breadth) / 2)"),
+    ("popups", "anchor + size - breadth", "anchor + size"),
+    ("popups", "breadth = min(breadth, high - low)", "pass"),
+    ("popups", "at = into(at, low, high - length)", "pass"),
+    ("popups", "return into(at, low, high - breadth), breadth", "return at, breadth"),
+    ("popups", "x - parent[0], y - parent[1]", "x, y"),
     ("focus", "due = t + 100", "due = t + 101"),
     ("focus", 'elif what == "move" and due:', "elif False:"),
     ("focus", "if due and due <= t:", "if due and due < t:"),
