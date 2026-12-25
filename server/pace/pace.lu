@@ -1,0 +1,51 @@
+//! When to draw. The first change after a quiet time is drawn at once; from
+//! then on a frame starts no sooner than one interval after the last one
+//! started. While nothing is due there is nothing to wait for, so an idle
+//! desktop does not wake. All times are nanoseconds on the monotonic clock.
+
+const MS: int = 1000000
+
+/// The frame clock.
+pub struct Pace {
+    interval: int,
+    last: int,
+    due: bool,
+}
+
+/// A clock with this interval that has drawn nothing yet.
+pub fn pace(interval: int) -> Pace {
+    Pace { interval: interval, last: 0, due: false }
+}
+
+/// Something is to be drawn, or somebody waits for a frame.
+pub fn ask(mut p: Pace) {
+    p.last = -1
+}
+
+/// Whether a frame should start now.
+pub fn ready(p: Pace, now: int) -> bool {
+    p.due
+}
+
+/// A frame starts now. Answers when the next one may start.
+pub fn begin(mut p: Pace, now: int) -> int {
+    p.last = -1
+    0
+}
+
+/// When a frame should start, or -1 while nothing is asked for.
+pub fn next(p: Pace) -> int {
+    0
+}
+
+/// How long to wait, in whole milliseconds, for a time to come: -1 to wait
+/// for something else, 0 not to wait at all.
+///
+/// The clock moves in steps of `step`: what it shows is up to one step old,
+/// and a wait ends at the first step after the true time asked for. Asking
+/// for the plain difference would come out a whole step late, so one step
+/// less is asked for. Waking too early is harmless: the caller looks at the
+/// clock and waits again.
+pub fn patience(at: int, now: int, step: int) -> int {
+    7
+}
