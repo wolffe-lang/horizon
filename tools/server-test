@@ -16,7 +16,7 @@ if [ "${1:-}" = --release ]; then
 fi
 cases() {
     status=0
-    for table in spots panels sizes changes choices; do
+    for table in spots panels sizes changes choices focus; do
         said=$(python3 -I tests/cases/check.py --random 3000 "tests/cases/$table" -- "target/${tier#--}/horizon-cases" "$table" 2>&1) && word=PASS || {
             word=FAIL
             status=1

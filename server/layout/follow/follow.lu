@@ -1,0 +1,43 @@
+//! When the window under the pointer gets the focus: not when it is only
+//! crossed. The rule is in tests/cases/README.md, and its table is the row.
+
+/// How long the pointer must rest on a window, in nanoseconds.
+pub const REST: int = 100000000
+
+/// The focused window, the one under the pointer, and when that gets the
+/// focus. Windows are numbers above 0; 0 is a panel or nothing.
+pub struct Follow {
+    focused: int,
+    on: int,
+    /// When the focus moves if nothing happens before, or -1.
+    due: int,
+}
+
+/// The pointer is on the focused window, or nowhere that matters.
+pub fn follow(focused: int) -> Follow {
+    Follow { focused: focused, on: focused, due: -1 }
+}
+
+/// Whether the focus moves because the time has come. To be asked before
+/// anything that happened at `now` is told.
+pub fn tick(mut f: Follow, now: int) -> bool {
+    f.due = now
+    false
+}
+
+/// The pointer came onto a window, a panel or nothing.
+pub fn over(mut f: Follow, now: int, window: int) {
+    f.on = window
+    f.due = now
+}
+
+/// It moved on the same window.
+pub fn moved(mut f: Follow, now: int) {
+    f.due = now
+}
+
+/// A button or a key was pressed. Answers whether the focus moves at once.
+pub fn press(mut f: Follow) -> bool {
+    f.due = -1
+    false
+}
