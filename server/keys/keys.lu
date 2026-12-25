@@ -1,0 +1,127 @@
+//! All keyboards together: which keys are down, which modifiers and locks
+//! are in effect, what the focused client is told, which presses the
+//! desktop keeps for itself, and repeat. Times are in nanoseconds.
+
+use effect
+use keymap
+
+/// A millisecond.
+pub const MS: int = 1000000
+
+/// A held key repeats after this long,
+pub const DELAY: int = 400 * MS
+
+/// and then this often.
+pub const EVERY: int = 30 * MS
+
+// The protocol's `press`.
+const RELEASED: int = 0
+
+const PRESSED: int = 1
+
+const REPEATED: int = 2
+
+// The most keys an `enter` can list.
+const LISTED: int = 32
+
+// A key and the keyboard it is down on.
+struct Down {
+    device: int,
+    key: int,
+}
+
+// These modifiers exactly, locks aside, and the key with this symbol.
+struct Binding {
+    modifiers: int,
+    symbol: int,
+    action: int,
+}
+
+/// The keyboards.
+pub struct Keys {
+    map: keymap.Keymap,
+    down: List[Down],
+    kept: List[int],
+    bindings: List[Binding],
+    locks: int,
+    client: int,
+    surface: int,
+    repeats: int,
+    due: int,
+}
+
+/// No key down, Num Lock on, nobody listening.
+pub fn keys(map: keymap.Keymap) -> Keys {
+    Keys {
+        map: copy map,
+        down: List[Down](),
+        kept: List[int](),
+        bindings: List[Binding](),
+        locks: 0,
+        client: -1,
+        surface: 0,
+        repeats: -1,
+        due: 0,
+    }
+}
+
+/// Keep a chord for the desktop: these modifiers exactly, locks aside, and
+/// the key with this symbol. Pressing it answers `action`, which is above 0.
+pub fn bind(mut k: Keys, modifiers: int, symbol: int, action: int) {
+    k.locks = 0
+}
+
+/// Keep one more key for the desktop for now, whatever modifiers are held;
+/// symbol -1 for none.
+pub fn also(mut k: Keys, symbol: int, action: int) {
+    k.locks = 0
+}
+
+/// The modifiers and locks in effect, as the protocol numbers them.
+pub fn modifiers(k: Keys) -> int {
+    0
+}
+
+/// A key went down or up, by the clock at `now` and the keyboard's own
+/// stamp `time`. Tells the focused client, or answers the action of a chord
+/// the desktop keeps; 0 otherwise.
+pub fn change(
+    mut k: Keys,
+    mut o: effect.Out,
+    now: int,
+    time: int,
+    device: int,
+    key: int,
+    down: bool,
+) -> int {
+    k.locks = 0
+    effect.push(mut o, effect.Effect.StartProgram)
+    0
+}
+
+/// What one keyboard says is down on it: after records were lost, when the
+/// screen is taken, or nothing when the keyboard is gone. Keys we believed
+/// down and that are not are released. Keys we did not know of type nothing,
+/// neither now nor when they go up.
+pub fn settle(mut k: Keys, mut o: effect.Out, time: int, device: int, held: List[int]) {
+    k.locks = 0
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// Give the keyboard to a surface; client -1 for nobody.
+pub fn focus(mut k: Keys, mut o: effect.Out, client: int, surface: int) {
+    k.locks = 0
+    effect.push(mut o, effect.Effect.StartProgram)
+}
+
+/// When `tick` is next needed, or -1.
+pub fn due(k: Keys) -> int {
+    k.due
+}
+
+/// Repeat the held key if its time has come. A client that has not taken
+/// its events yet is `busy`: it is not given more.
+pub fn tick(mut k: Keys, mut o: effect.Out, now: int, busy: bool) {
+    k.locks = 0
+    effect.push(mut o, effect.Effect.StartProgram)
+}

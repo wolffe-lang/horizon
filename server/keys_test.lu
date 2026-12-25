@@ -1,0 +1,277 @@
+// Each row is a short story: what the keyboards did, and exactly what the
+// clients were told, in order.
+use effect
+use keymap
+use keys
+
+const A: int = 4
+
+const Q: int = 20
+
+const ENTER: int = 40
+
+const CAPS: int = 57
+
+const F1: int = 58
+
+const CTRL: int = 224
+
+const SHIFT: int = 225
+
+const SUPER: int = 227
+
+const RIGHT_SHIFT: int = 229
+
+fn start() -> keys.Keys {
+    keys.keys(keymap.us())
+}
+
+// Client 7 has the keyboard and has been told so.
+fn listening(mut o: effect.Out) -> keys.Keys {
+    var k = start()
+    keys.focus(mut k, mut o, 7, 3)
+    let _told = effect.drain(mut o)
+    k
+}
+
+fn expect(mut o: effect.Out, want: str) {
+    let got = effect.drain(mut o)
+    if got != want { print("got:\n{got}want:\n{want}") }
+    assert(got == want)
+}
+
+fn press(mut k: keys.Keys, mut o: effect.Out, now: int, key: int) -> int {
+    keys.change(mut k, mut o, now, now, 1, key, true)
+}
+
+fn lift(mut k: keys.Keys, mut o: effect.Out, now: int, key: int) -> int {
+    keys.change(mut k, mut o, now, now, 1, key, false)
+}
+
+fn test_a_key_and_its_text() {
+    var o = effect.out()
+    var k = start()
+    keys.focus(mut k, mut o, 7, 3)
+    expect(mut o, "keyboard-enter 7/3 #1 held=[] mods=64\n")
+    assert(keys.change(mut k, mut o, 900, 500, 1, A, true) == 0)
+    expect(mut o, "key 7 #2 t=500 key=4 97/65 press=1 mods=64\ntext 7 #2 97\n")
+    assert(keys.change(mut k, mut o, 901, 501, 1, A, false) == 0)
+    expect(mut o, "key 7 #3 t=501 key=4 97/65 press=0 mods=64\n")
+    // A key that types nothing.
+    assert(press(mut k, mut o, 10, F1) == 0)
+    expect(mut o, "key 7 #4 t=10 key=58 1114170/1114170 press=1 mods=64\n")
+}
+
+fn test_modifiers_come_first() {
+    var o = effect.out()
+    var k = listening(mut o)
+    let _a = press(mut k, mut o, 1, SHIFT)
+    let _b = press(mut k, mut o, 2, A)
+    let _c = lift(mut k, mut o, 3, SHIFT)
+    expect(
+        mut o,
+        "modifiers 7 65\nkey 7 #2 t=1 key=225 1114337/1114337 press=1 mods=65\nkey 7 #3 t=2 key=4 97/65 press=1 mods=65\ntext 7 #3 65\nmodifiers 7 64\nkey 7 #4 t=3 key=225 1114337/1114337 press=0 mods=64\n",
+    )
+    let _d = lift(mut k, mut o, 4, A)
+    let _e = press(mut k, mut o, 5, CTRL)
+    let _f = press(mut k, mut o, 6, A)
+    expect(
+        mut o,
+        "key 7 #5 t=4 key=4 97/65 press=0 mods=64\nmodifiers 7 66\nkey 7 #6 t=5 key=224 1114336/1114336 press=1 mods=66\nkey 7 #7 t=6 key=4 97/65 press=1 mods=66\n",
+    )
+}
+
+fn test_two_shifts_are_one_modifier() {
+    var o = effect.out()
+    var k = listening(mut o)
+    let _a = press(mut k, mut o, 1, SHIFT)
+    let _b = press(mut k, mut o, 2, RIGHT_SHIFT)
+    let _c = lift(mut k, mut o, 3, SHIFT)
+    assert(keys.modifiers(k) == 65)
+    let _d = lift(mut k, mut o, 4, RIGHT_SHIFT)
+    assert(keys.modifiers(k) == 64)
+    let told = effect.drain(mut o)
+    assert(told.count("modifiers") == 2)
+}
+
+fn test_locks() {
+    var o = effect.out()
+    var k = listening(mut o)
+    let _a = press(mut k, mut o, 1, CAPS)
+    let _b = lift(mut k, mut o, 2, CAPS)
+    assert(keys.modifiers(k) == 96)
+    expect(
+        mut o,
+        "modifiers 7 96\nkey 7 #2 t=1 key=57 1114169/1114169 press=1 mods=96\nkey 7 #3 t=2 key=57 1114169/1114169 press=0 mods=96\n",
+    )
+    let _c = press(mut k, mut o, 3, A)
+    expect(mut o, "key 7 #4 t=3 key=4 97/65 press=1 mods=96\ntext 7 #4 65\n")
+    let _d = press(mut k, mut o, 4, CAPS)
+    assert(keys.modifiers(k) == 64)
+}
+
+// Super is the desktop's: a client learns of it by `modifiers` alone.
+fn test_super_is_not_a_key_for_clients() {
+    var o = effect.out()
+    var k = listening(mut o)
+    let _a = press(mut k, mut o, 1, SUPER)
+    let _b = press(mut k, mut o, 2, A)
+    let _c = lift(mut k, mut o, 3, SUPER)
+    expect(mut o, "modifiers 7 72\nkey 7 #2 t=2 key=4 97/65 press=1 mods=72\nmodifiers 7 64\n")
+}
+
+fn test_a_kept_chord_never_reaches_the_client() {
+    var o = effect.out()
+    var k = listening(mut o)
+    keys.bind(mut k, keymap.SUPER, 'q' as int, 5)
+    keys.bind(mut k, keymap.SUPER, keymap.NAMED + ENTER, 6)
+    let _a = press(mut k, mut o, 1, SUPER)
+    assert(press(mut k, mut o, 2, Q) == 5)
+    // Super goes up first: the release is still ours.
+    let _b = lift(mut k, mut o, 3, SUPER)
+    assert(lift(mut k, mut o, 4, Q) == 0)
+    expect(mut o, "modifiers 7 72\nmodifiers 7 64\n")
+    // The same key alone is the client's again.
+    assert(press(mut k, mut o, 5, Q) == 0)
+    expect(mut o, "key 7 #2 t=5 key=20 113/81 press=1 mods=64\ntext 7 #2 113\n")
+    let _c = lift(mut k, mut o, 6, Q)
+    // More modifiers than the chord names is another chord.
+    let _d = press(mut k, mut o, 7, SUPER)
+    let _e = press(mut k, mut o, 8, SHIFT)
+    assert(press(mut k, mut o, 9, Q) == 0)
+    let _f = lift(mut k, mut o, 10, SHIFT)
+    assert(press(mut k, mut o, 11, ENTER) == 6)
+    // A kept key does not repeat.
+    assert(keys.due(k) == -1)
+}
+
+fn test_two_keyboards_are_one() {
+    var o = effect.out()
+    var k = listening(mut o)
+    let _a = keys.change(mut k, mut o, 1, 1, 1, A, true)
+    let _b = keys.change(mut k, mut o, 2, 2, 2, A, true)
+    let _c = keys.change(mut k, mut o, 3, 3, 1, A, false)
+    let _d = keys.change(mut k, mut o, 4, 4, 2, A, false)
+    expect(
+        mut o,
+        "key 7 #2 t=1 key=4 97/65 press=1 mods=64\ntext 7 #2 97\nkey 7 #3 t=4 key=4 97/65 press=0 mods=64\n",
+    )
+}
+
+fn test_a_release_of_nothing_is_dropped() {
+    var o = effect.out()
+    var k = listening(mut o)
+    assert(lift(mut k, mut o, 1, A) == 0)
+    assert(press(mut k, mut o, 2, A) == 0)
+    assert(press(mut k, mut o, 3, A) == 0)
+    expect(mut o, "key 7 #2 t=2 key=4 97/65 press=1 mods=64\ntext 7 #2 97\n")
+}
+
+// The Enter that started the server is still down when the screen is taken.
+fn test_keys_held_at_the_start_type_nothing() {
+    var o = effect.out()
+    var k = start()
+    keys.settle(mut k, mut o, 1, 1, [ENTER, SHIFT])
+    keys.focus(mut k, mut o, 7, 3)
+    expect(mut o, "keyboard-enter 7/3 #1 held=[225] mods=65\n")
+    assert(keys.due(k) == -1)
+    let _a = lift(mut k, mut o, 2, ENTER)
+    expect(mut o, "")
+    let _b = lift(mut k, mut o, 3, SHIFT)
+    expect(mut o, "modifiers 7 64\nkey 7 #2 t=3 key=225 1114337/1114337 press=0 mods=64\n")
+    let _c = press(mut k, mut o, 4, ENTER)
+    expect(mut o, "key 7 #3 t=4 key=40 1114152/1114152 press=1 mods=64\n")
+}
+
+fn test_lost_records() {
+    var o = effect.out()
+    var k = listening(mut o)
+    let _a = press(mut k, mut o, 1, A)
+    let _b = press(mut k, mut o, 2, SHIFT)
+    let _t = effect.drain(mut o)
+    // A went up unseen, and Q went down unseen.
+    keys.settle(mut k, mut o, 9, 1, [SHIFT, Q])
+    expect(mut o, "key 7 #4 t=9 key=4 97/65 press=0 mods=65\n")
+    let _c = lift(mut k, mut o, 10, Q)
+    expect(mut o, "")
+    // The keyboard is pulled out.
+    keys.settle(mut k, mut o, 11, 1, [])
+    expect(mut o, "modifiers 7 64\nkey 7 #5 t=11 key=225 1114337/1114337 press=0 mods=64\n")
+}
+
+fn test_focus_moves() {
+    var o = effect.out()
+    var k = listening(mut o)
+    let _a = press(mut k, mut o, 1, A)
+    let _b = press(mut k, mut o, 1, SUPER)
+    let _t = effect.drain(mut o)
+    keys.focus(mut k, mut o, 8, 5)
+    expect(mut o, "keyboard-leave 7/3\nkeyboard-enter 8/5 #3 held=[4] mods=72\n")
+    assert(keys.due(k) == -1)
+    keys.focus(mut k, mut o, 8, 5)
+    expect(mut o, "")
+    let _c = lift(mut k, mut o, 2, A)
+    expect(mut o, "key 8 #4 t=2 key=4 97/65 press=0 mods=72\n")
+    keys.focus(mut k, mut o, -1, 0)
+    expect(mut o, "keyboard-leave 8/5\n")
+    let _d = lift(mut k, mut o, 3, SUPER)
+    let _e = press(mut k, mut o, 3, A)
+    expect(mut o, "")
+    assert(keys.due(k) == -1)
+}
+
+fn test_repeat() {
+    var o = effect.out()
+    var k = listening(mut o)
+    assert(keys.due(k) == -1)
+    let _a = press(mut k, mut o, 1000 * keys.MS, A)
+    let _t = effect.drain(mut o)
+    assert(keys.due(k) == 1400 * keys.MS)
+    keys.tick(mut k, mut o, 1399 * keys.MS, false)
+    expect(mut o, "")
+    keys.tick(mut k, mut o, 1400 * keys.MS, false)
+    expect(mut o, "key 7 #3 t=1400000000 key=4 97/65 press=2 mods=64\ntext 7 #3 97\n")
+    assert(keys.due(k) == 1430 * keys.MS)
+    // A wake 200 ms late gives one, and the next is counted from it.
+    keys.tick(mut k, mut o, 1630 * keys.MS, false)
+    assert(effect.drain(mut o).count("press=2") == 1)
+    assert(keys.due(k) == 1660 * keys.MS)
+    // A client that does not take its events is skipped, not queued.
+    keys.tick(mut k, mut o, 1660 * keys.MS, true)
+    expect(mut o, "")
+    assert(keys.due(k) == 1690 * keys.MS)
+    let _b = lift(mut k, mut o, 1670 * keys.MS, A)
+    assert(keys.due(k) == -1)
+}
+
+fn test_what_stops_a_repeat() {
+    var o = effect.out()
+    var k = listening(mut o)
+    let _a = press(mut k, mut o, 0, A)
+    // Another key takes over; a modifier only stops it.
+    let _b = press(mut k, mut o, 100 * keys.MS, Q)
+    assert(keys.due(k) == 500 * keys.MS)
+    let _c = lift(mut k, mut o, 110 * keys.MS, A)
+    assert(keys.due(k) == 500 * keys.MS)
+    let _d = press(mut k, mut o, 120 * keys.MS, SHIFT)
+    assert(keys.due(k) == -1)
+    let _e = press(mut k, mut o, 130 * keys.MS, A)
+    assert(keys.due(k) == 530 * keys.MS)
+    keys.settle(mut k, mut o, 140 * keys.MS, 1, [])
+    assert(keys.due(k) == -1)
+}
+
+fn test_one_more_key_for_now() {
+    var o = effect.out()
+    var k = listening(mut o)
+    keys.also(mut k, 'a' as int, 9)
+    let _a = press(mut k, mut o, 1, SHIFT)
+    let _t = effect.drain(mut o)
+    assert(press(mut k, mut o, 2, A) == 9 && press(mut k, mut o, 3, Q) == 0)
+    keys.also(mut k, -1, 0)
+    let _q = effect.drain(mut o)
+    assert(lift(mut k, mut o, 4, A) == 0)
+    expect(mut o, "")
+    assert(press(mut k, mut o, 5, A) == 0)
+    assert(effect.drain(mut o).contains("key=4"))
+}
