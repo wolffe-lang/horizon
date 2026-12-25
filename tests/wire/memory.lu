@@ -27,7 +27,8 @@ fn small(path: str) -> int {
         return 0
     }
     var pixels = List[u32]()
-    for i in 0..20 { (mut pixels).push((4278190080 + i * 65793) as u32) }
+    let black: int = 4278190080
+    for i in 0..20 { (mut pixels).push((black + i * 65793) as u32) }
     let to = app.Image { offset: 64, stride: 32, width: 5, height: 4 }
     say("inner", rect(mut f, to, pixels, 1, 1, 3, 2))
     say("row", rect(mut f, to, pixels, 0, 3, 5, 1))
@@ -42,21 +43,33 @@ fn small(path: str) -> int {
     0
 }
 
+/// Rows that touch each other, more than go to the host at once: 512 by 200 pixels, all but the first and last row.
+fn joined(path: str) -> int {
+    let black: int = 4278190080
+    var f = app.open_memory(app.Memory { kind: 0, path: path }, 409600) else return 3
+    var pixels = List[u32]()
+    for i in 0..512 * 200 { (mut pixels).push((black + i) as u32) }
+    let to = app.Image { offset: 0, stride: 2048, width: 512, height: 200 }
+    say("joined", rect(mut f, to, pixels, 0, 1, 512, 198))
+    0
+}
+
 /// A whole screen, `turns` times, and the time for one.
 fn screen(path: str, turns: int) -> int {
+    let black: int = 4278190080
     let width = 2560
     let height = 1440
     var f = app.open_memory(app.Memory { kind: 0, path: path }, width * height * 4) else return 3
     var pixels = List[u32]()
     (mut pixels).reserve(width * height)
-    for i in 0..width * height { (mut pixels).push((i * 7 + 4278190080) as u32) }
+    for i in 0..width * height { (mut pixels).push((black + i % 16777216) as u32) }
     let to = app.Image { offset: 0, stride: width * 4, width: width, height: height }
     for (w, h) in [(width, height), (width, 20), (1200, 800)] {
         var best = 1000000000
         for _ in 0..turns {
-            let before = os_clock_ns(1) else 0
+            let before = os_clock_ns()
             app.write_pixels(mut f, to, pixels, 0, 0, w, h) else return 4
-            let took = (os_clock_ns(1) else 0) - before
+            let took = os_clock_ns() - before
             if took < best { best = took }
         }
         print("{w} by {h}: {best / 1000} us")
@@ -67,6 +80,7 @@ fn screen(path: str, turns: int) -> int {
 fn main() -> int {
     let args = env_args()
     if args.len == 2 && args[0] == "small" then return small(args[1])
+    if args.len == 2 && args[0] == "joined" then return joined(args[1])
     if args.len == 2 && args[0] == "screen" then return screen(args[1], 20)
     2
 }

@@ -748,6 +748,13 @@ def _():
         need(len(got) == 4096, f"the pool is {len(got)} bytes long now")
         wrong = [i for i in range(4096) if got[i] != want[i]]
         need(not wrong, f"{len(wrong)} bytes are wrong, the first at {wrong[:1]}")
+        with open(pool, "wb") as f:
+            f.write(b"\xEE" * 409600)
+        done = subprocess.run([program, "joined", pool], capture_output=True, text=True, timeout=20)
+        need(done.stdout == "joined: ok\n", done.stdout + done.stderr)
+        want = b"\xEE" * 2048 + b"".join(struct.pack("<I", 0xFF000000 + i) for i in range(512, 512 * 199)) + b"\xEE" * 2048
+        with open(pool, "rb") as f:
+            need(f.read() == want, "rows that touch each other are written wrong")
 
 
 @row("memory.open")
