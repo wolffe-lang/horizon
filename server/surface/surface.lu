@@ -17,6 +17,9 @@ pub const NOTHING_TO_SHOW: int = 101
 /// The buffer is not the size the server demanded.
 pub const BAD_SIZE: int = 102
 
+/// The images on the client's surfaces would add up to too much.
+pub const TOO_MUCH: int = 103
+
 /// The state bit that makes a size a demand.
 pub const EXACT: int = 2
 
@@ -25,6 +28,8 @@ pub struct Picture {
     slot: int,
     w: int,
     h: int,
+    /// Stride times height, which is what counts against the limit.
+    bytes: int,
 }
 
 /// A size, scale and state the server asks for.
@@ -76,7 +81,7 @@ pub struct Surface {
 
 /// No buffer.
 pub fn nothing() -> Picture {
-    Picture { slot: -1, w: 0, h: 0 }
+    Picture { slot: -1, w: 0, h: 0, bytes: 0 }
 }
 
 fn no_wish() -> Wanted {

@@ -406,7 +406,7 @@ fn test_the_images_of_a_client_have_a_limit() {
         ].s, mut o, surface.Wanted { w: 0, h: 0, scale_num: 1, scale_den: 1, state: 4 })
         assert(surface.accept(mut d.faces[at].s, o.serial) == 0)
         desk.attach(mut d, mut o, at, b)
-        assert(desk.commit(mut d, mut o, at) == (if i < 4 then 0 else desk.OVER_LIMIT))
+        assert(desk.commit(mut d, mut o, at) == (if i < 4 then 0 else surface.TOO_MUCH))
     }
 }
 

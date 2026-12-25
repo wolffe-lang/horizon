@@ -19,8 +19,8 @@ use zone
 /// The width of the border drawn around each window.
 pub const BORDER: int = 2
 
-/// The protocol's general fault for a limit that was passed.
-pub const OVER_LIMIT: int = 9
+/// What the images on all of a client's surfaces may add up to: 256 MiB.
+pub const IMAGE_BYTES: int = 268435456
 
 /// The protocol's fault for a least size above the greatest.
 pub const BAD_LIMITS: int = 100
@@ -43,6 +43,10 @@ pub struct Face {
     next_limits: List[int],
     has_limits: bool,
     rgb: int,
+    /// The title and the application's name, as bytes in storage that is
+    /// used again: a title may change every second for days.
+    title: List[byte],
+    app: List[byte],
 }
 
 // A button and the pointer it is down on.
@@ -54,6 +58,7 @@ struct Pressed {
 /// Everything the server knows.
 pub struct Desk {
     faces: List[Face],
+    images: Map[int, int],
     book: pool.Book,
     keys: keys.Keys,
     layout: floating.Floating,
@@ -84,6 +89,7 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
     keys.bind(mut k, keymap.SUPER, 'q' as int, CLOSE)
     var d = Desk {
         faces: List[Face](),
+        images: Map[int, int](),
         book: pool.book(),
         keys: k,
         layout: floating.floating(zone.rect(0, 0, w, h)),
@@ -142,6 +148,8 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
             next_limits: no_limits(),
             has_limits: false,
             rgb: 0,
+            title: List[byte](),
+            app: List[byte](),
         }
         (mut d.faces).push(copy face)
         return at
@@ -154,6 +162,8 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
     d.faces[at].hidden = false
     d.faces[at].has_limits = false
     d.faces[at].rgb = 0
+    (mut d.faces[at].title).reset()
+    (mut d.faces[at].app).reset()
     for i in 0..4 {
         d.faces[at].limits[i] = 0
         d.faces[at].next_limits[i] = 0
@@ -188,6 +198,18 @@ pub fn background(mut d: Desk, at: int, rgb: int) {
     harm_window(mut d, at)
 }
 
+/// The window's title.
+pub fn entitle(mut d: Desk, at: int, text: str) {
+    (mut d.faces[at].title).reset()
+    for b in text.bytes() { (mut d.faces[at].title).push(b) }
+}
+
+/// Which application the window is of, as its client says.
+pub fn identify(mut d: Desk, at: int, id: str) {
+    (mut d.faces[at].app).reset()
+    for b in id.bytes() { (mut d.faces[at].app).push(b) }
+}
+
 /// The window's properties are set: give it a place and a size.
 pub fn open_window(mut d: Desk, mut o: effect.Out, at: int) {
     d.faces[at].opened = true
@@ -220,12 +242,17 @@ pub fn attach(mut d: Desk, mut o: effect.Out, at: int, buffer: int) {
     pool.hold(mut d.book, buffer)
     let b = copy d.book.buffers[buffer]
     var gone = List[int]()
-    surface.attach(mut d.faces[at].s, surface.Picture { slot: buffer, w: b.w, h: b.h }, mut gone)
+    surface.attach(mut d.faces[at].s, surface.Picture { slot: buffer, w: b.w, h: b.h, bytes: b.stride * b.h }, mut gone)
     let_go(mut d, mut o, gone)
 }
 
 fn let_go(mut d: Desk, mut o: effect.Out, gone: List[int]) {
     for slot in gone { pool.let_go(mut d.book, mut o, slot) }
+}
+
+// What the pictures of all of a client's surfaces come to, in bytes.
+fn images_of(d: Desk, client: int) -> int {
+    d.images[client] else 0
 }
 
 /// Everything the client collected takes effect together.
@@ -235,18 +262,14 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
     let next = if d.faces[at].s.next.slot >= 0 then copy d.faces[at].s.next else copy old
     // The server keeps a copy of what each surface shows. One buffer may be
     // on many surfaces, so the copies are counted and not the buffers.
-    var bytes: int = next.w * next.h * 4
-    for i in 0..d.faces.len {
-        let f = copy d.faces[i].s.now
-        if i != at && d.faces[i].used && d.faces[i].s.client == d.faces[at].s.client {
-            bytes += f.w * f.h * 4
-        }
-    }
-    if bytes > pool.IMAGE_BYTES then return OVER_LIMIT
+    let client = d.faces[at].s.client
+    let grows = next.bytes - old.bytes
+    if images_of(d, client) + grows > IMAGE_BYTES then return surface.TOO_MUCH
     var gone = List[int]()
     let fault = surface.commit(mut d.faces[at].s, mut o, mut gone)
     let_go(mut d, mut o, gone)
     if fault != 0 then return fault
+    d.images[client] = images_of(d, client) + grows
     if d.faces[at].has_limits {
         for i in 0..4 { d.faces[at].limits[i] = d.faces[at].next_limits[i] }
         d.faces[at].has_limits = false
@@ -266,6 +289,9 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
 /// The window goes from the screen at once; its surface can only be ended.
 pub fn end_window(mut d: Desk, mut o: effect.Out, at: int) {
     withdraw(mut d, mut o, at)
+    let now = copy d.faces[at].s.now
+    let client = d.faces[at].s.client
+    d.images[client] = images_of(d, client) - now.bytes
     var gone = List[int]()
     surface.finish(mut d.faces[at].s, mut gone)
     let_go(mut d, mut o, gone)
@@ -299,6 +325,7 @@ pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
         lose_pointer(mut d, mut quiet, i)
         d.faces[i].used = false
     }
+    d.images[client] = 0
     pool.client_gone(mut d.book, mut o, client)
     if d.focused >= 0 && !d.faces[d.focused].used {
         d.focused = -1
