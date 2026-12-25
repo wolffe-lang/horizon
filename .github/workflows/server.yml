@@ -28,9 +28,13 @@ jobs:
       - name: the start of a session with mistakes that must be found
         run: python3 -I tests/server/session.py --plants
       - name: the start of a session as root, and mistakes there
+        # Also after a row that failed, so that one run shows everything.
+        if: ${{ !cancelled() }}
         run: sudo -n "$(command -v python3)" -I tests/server/session.py --root --plants
       - run: tools/server-build --release
       - name: every row again with the release build
         run: tools/server-test --release
       - name: the start of a session as root with the release build
+        # Also after a row that failed, so that one run shows everything.
+        if: ${{ !cancelled() }}
         run: sudo -n "$(command -v python3)" -I tests/server/session.py --root --release
