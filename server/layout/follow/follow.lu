@@ -21,23 +21,27 @@ pub fn follow(focused: int) -> Follow {
 /// Whether the focus moves because the time has come. To be asked before
 /// anything that happened at `now` is told.
 pub fn tick(mut f: Follow, now: int) -> bool {
-    f.due = now
-    false
+    if f.due < 0 || f.due > now then return false
+    f.focused = f.on
+    f.due = -1
+    true
 }
 
 /// The pointer came onto a window, a panel or nothing.
 pub fn over(mut f: Follow, now: int, window: int) {
     f.on = window
-    f.due = now
+    f.due = if window == 0 || window == f.focused then -1 else now + REST
 }
 
 /// It moved on the same window.
 pub fn moved(mut f: Follow, now: int) {
-    f.due = now
+    if f.due >= 0 { f.due = now + REST }
 }
 
 /// A button or a key was pressed. Answers whether the focus moves at once.
 pub fn press(mut f: Follow) -> bool {
+    if f.due < 0 then return false
+    f.focused = f.on
     f.due = -1
-    false
+    true
 }
