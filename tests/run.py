@@ -911,6 +911,124 @@ def _():
         need(os.path.getsize(short) == 100, "a file of the wrong size was changed")
 
 
+class Desktop(Wired):
+    """The real server without a screen, as a process of its own, and tests/wire/window.lu with the client's own files."""
+
+    def __init__(self):
+        super().__init__()
+        self.program = built(self.path, "window", *(["--release"] if "--release" in sys.argv else []))
+        server = os.path.join(os.path.dirname(HZGEN), "horizon-headless")
+        need(os.path.exists(server), "there is no horizon-headless: run tools/server-build")
+        self.dir = tempfile.mkdtemp(prefix="hz", dir="/tmp")
+        self.at = os.path.join(self.dir, "display-1")
+        self.said = open(os.path.join(self.path, "said"), "w+")
+        self.server = subprocess.Popen([server, self.dir], stdin=subprocess.DEVNULL, stdout=self.said, stderr=self.said, env={"PATH": "/usr/bin:/bin"})
+        self.running = [self.server]
+
+    def __enter__(self):
+        end = time.monotonic() + 20
+        while not os.path.exists(self.at):
+            need(self.server.poll() is None and time.monotonic() < end, "the server does not listen")
+            time.sleep(0.02)
+        return self
+
+    def __exit__(self, *_):
+        for p in self.running:
+            if p.poll() is None:
+                p.kill()
+            p.wait()
+        self.said.close()
+        shutil.rmtree(self.dir)
+        shutil.rmtree(self.path)
+
+    def start(self, *args):
+        p = subprocess.Popen([self.program, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             env={"HORIZON_SOCKET": self.at}, text=True)
+        self.running.append(p)
+        return p
+
+    def whole(self, *args):
+        """Runs the program to its end. The server must still be there afterwards, and hold no memory for it."""
+        got = finish(self.start(*args))
+        need(self.server.poll() is None, f"the server ended: {got}")
+        end = time.monotonic() + 5
+        while self.pools() and time.monotonic() < end:
+            time.sleep(0.02)
+        need(not self.pools(), f"pools are left behind: {self.pools()}")
+        return got
+
+    def pools(self):
+        return os.listdir(os.path.join(self.dir, "mem"))
+
+
+@row("real.window")
+def _():
+    """From the first word to the last: connect, window, pool, pictures, frames, release, end."""
+    with Desktop() as d:
+        got = d.whole("life")
+        need(got == (0, "connected\nsized\nmemory\nfirst frame\nsecond frame\nfirst picture released\n100 frames more\nended\n"), str(got))
+
+
+@row("real.hold")
+def _():
+    """A window that nothing happens to: its pool has no name any more, and its program sleeps."""
+    with Desktop() as d:
+        p = d.start("hold")
+        need([p.stdout.readline() for _ in range(4)] == ["connected\n", "sized\n", "memory\n", "first frame\n"], "it shows its window")
+        need(p.stdout.readline() == "holding\n", "it holds")
+        need(not d.pools(), f"the pool still has a name: {d.pools()}")
+        def used():
+            return subprocess.run(["ps", "-o", "time=", "-p", str(p.pid)], capture_output=True, text=True).stdout.strip()
+        time.sleep(0.5)
+        before = used()
+        time.sleep(3)
+        need(used() == before != "", f"three idle seconds took processor time: {before} to {used()}")
+        need(finish(p) == (0, "ended\n"), "it ends")
+
+
+@row("real.sync")
+def _():
+    """The answer to sync does not wait for the zeros of a large pool, and neither does the window."""
+    with Desktop() as d:
+        got = d.whole("large")
+        need(got == (0, "connected\nsized\nmemory\nfirst frame\nsynced before the large pool\nthe large pool is all zeros\nended\n"), str(got))
+
+
+@row("real.pools")
+def _():
+    with Desktop() as d:
+        got = d.whole("pools")
+        need(got == (0, "connected\n16 pools given\n1 refused\nstill connected\nended\n"), str(got))
+
+
+@row("real.fault")
+def _():
+    """A broken rule ends this program and no other."""
+    with Desktop() as d:
+        other = d.start("hold")
+        while (line := other.stdout.readline()) != "holding\n":
+            need(line, "the other program ended")
+        got = finish(d.start("fault"))
+        need(got[0] == 0 and re.fullmatch(r"connected\nsized\nfault 7 on the surface: \S.*\nclosed\n", got[1]), str(got))
+        need(other.poll() is None and finish(other) == (0, "ended\n"), "the other program goes on")
+
+
+@row("real.gone")
+def _():
+    """A killed program takes only its own with it, and a server that goes is noticed by a program that sleeps."""
+    with Desktop() as d:
+        one, two = d.start("hold"), d.start("hold")
+        for p in (one, two):
+            while (line := p.stdout.readline()) != "holding\n":
+                need(line, "a program ended")
+        one.kill()
+        got = d.whole("life")
+        need(got[0] == 0 and got[1].endswith("ended\n"), f"after the kill: {got}")
+        d.server.kill()
+        # Its standard input stays open: only the server's end can wake it.
+        need(two.wait(timeout=20) == 0 and two.stdout.read() == "the server is gone\n", "it notices")
+
+
 CASES = os.path.join(ROOT, "tests", "cases")
 TABLES = ["spots", "panels", "sizes", "changes", "choices", "focus"]
 

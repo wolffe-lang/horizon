@@ -1,0 +1,15 @@
+//! member: false
+
+// A small real program, for the rows that run it against the real server: a window with two pictures in shared memory.
+// The first argument says what it does. It prints what it reached, never in an order that the server may choose.
+use app
+
+fn main() -> int {
+    let k = app.connect("window", ["core"]) else |e| {
+        print("no connection: {e}")
+        return 1
+    }
+    print("connected")
+    app.close(take k)
+    0
+}
