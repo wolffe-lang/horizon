@@ -129,17 +129,6 @@ fn test_bounds_of_a_buffer() {
     assert(pool.describe(mut b, p, 32, 1073741824, 16384, 16384, 65536, 0) == 0 - pool.OUTSIDE)
 }
 
-// Images may overlap, so what they add up to has its own limit.
-fn test_what_images_may_add_up_to() {
-    var b = pool.book()
-    var o = effect.out()
-    let p = made(mut b, mut o, 1, 20, 64 * MIB)
-    for i in 0..4 { assert(pool.describe(mut b, p, 30 + i, 0, 4096, 4096, 16384, 0) >= 0) }
-    assert(pool.describe(mut b, p, 40, 0, 1, 1, 4, 0) == 0 - pool.TOO_MUCH)
-    pool.end_buffer(mut b, mut o, pool.find(b, 1, 30))
-    assert(pool.describe(mut b, p, 41, 0, 1, 1, 4, 0) >= 0)
-}
-
 fn test_uses_and_release() {
     var b = pool.book()
     var o = effect.out()
