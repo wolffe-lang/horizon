@@ -81,46 +81,123 @@ pub struct Piece {
     bytes: int,
 }
 
+fn no_pool() -> Block {
+    Block { client: -1, object: 0, bytes: 0, zeroed: 0, named: false, ended: false, buffers: 0 }
+}
+
+fn no_buffer() -> Buffer {
+    Buffer {
+        client: -1,
+        object: 0,
+        pool: -1,
+        offset: 0,
+        w: 0,
+        h: 0,
+        stride: 0,
+        format: 0,
+        uses: 0,
+        ended: false,
+    }
+}
+
 /// A client asks for a pool. Answers its slot, or -1 when it was refused
 /// and told so.
 pub fn ask(mut b: Book, mut o: effect.Out, client: int, object: int, bytes: int) -> int {
-    b = copy b
-    effect.push(mut o, effect.Effect.StartProgram)
-    -7
+    var free: int = b.pools.len
+    var mine: int = 0
+    var my_bytes: int = bytes
+    var all: int = 0
+    var all_bytes: int = bytes
+    for i in 0..b.pools.len {
+        let p = copy b.pools[i]
+        if p.client < 0 {
+            if free == b.pools.len { free = i }
+            continue
+        }
+        all += 1
+        all_bytes += p.bytes
+        if p.client == client {
+            mine += 1
+            my_bytes += p.bytes
+        }
+    }
+    if mine >= CLIENT_POOLS || my_bytes > CLIENT_BYTES {
+        effect.push(mut o, effect.Effect.PoolRefused(client, object, OVER_ALLOWANCE))
+        return -1
+    }
+    if all >= ALL_POOLS || all_bytes > ALL_BYTES {
+        effect.push(mut o, effect.Effect.PoolRefused(client, object, NO_MEMORY))
+        return -1
+    }
+    if free == b.pools.len then (mut b.pools).push(no_pool())
+    b.pools[free] = Block {
+        client: client,
+        object: object,
+        bytes: bytes,
+        zeroed: 0,
+        named: true,
+        ended: false,
+        buffers: 0,
+    }
+    free
 }
 
 /// The next piece of a new pool that needs its zeros, the least finished
 /// pool first; its pool is -1 when there is none.
 pub fn piece(b: Book) -> Piece {
-    Piece { pool: 0, offset: 0, bytes: 7 }
+    var at: int = -1
+    for i in 0..b.pools.len {
+        let p = copy b.pools[i]
+        let waits = p.client >= 0 && p.zeroed < p.bytes
+        if waits && (at < 0 || p.zeroed < b.pools[at].zeroed) { at = i }
+    }
+    if at < 0 then return Piece { pool: -1, offset: 0, bytes: 0 }
+    let left = b.pools[at].bytes - b.pools[at].zeroed
+    Piece { pool: at, offset: b.pools[at].zeroed, bytes: if left < PIECE then left else PIECE }
 }
 
 /// The piece was written. After the last one the client gets its memory.
 pub fn wrote(mut b: Book, mut o: effect.Out, done: Piece) {
-    b = copy b
-    effect.push(mut o, effect.Effect.StartProgram)
+    var p = copy b.pools[done.pool]
+    p.zeroed = done.offset + done.bytes
+    b.pools[done.pool] = p
+    if p.zeroed == p.bytes then effect.push(mut o, effect.Effect.PoolReady(p.client, p.object, done.pool))
 }
 
 /// The machine has no room for the pool's zeros, or no file for it.
 pub fn failed(mut b: Book, mut o: effect.Out, slot: int) {
-    b = copy b
-    effect.push(mut o, effect.Effect.StartProgram)
+    effect.push(
+        mut o,
+        effect.Effect.PoolRefused(b.pools[slot].client, b.pools[slot].object, NO_MEMORY),
+    )
+    b.pools[slot] = no_pool()
+    effect.push(mut o, effect.Effect.PoolGone(slot))
 }
 
 /// The client has opened the memory: its name may go.
 pub fn opened(mut b: Book, mut o: effect.Out, slot: int) {
-    b = copy b
-    effect.push(mut o, effect.Effect.StartProgram)
+    var p = copy b.pools[slot]
+    p.named = false
+    b.pools[slot] = p
+    effect.push(mut o, effect.Effect.PoolOpened(slot))
 }
 
 /// The slot of a client's pool, or -1.
 pub fn find_pool(b: Book, client: int, object: int) -> int {
-    -7
+    for i in 0..b.pools.len {
+        let p = copy b.pools[i]
+        if p.client == client && p.object == object && !p.ended then return i
+    }
+    -1
 }
 
 /// The slot of a client's buffer, or -1.
 pub fn find(b: Book, client: int, object: int) -> int {
-    -7
+    for i in 0..b.buffers.len {
+        let x = copy b.buffers[i]
+        if x.client == client && x.object == object && !x.ended then return i
+    }
+    -1
 }
 
 /// Describe an image in a pool. Answers its slot, or a fault code below 0.
@@ -134,36 +211,105 @@ pub fn describe(
     stride: int,
     format: int,
 ) -> int {
-    b = copy b
-    -7
+    let p = copy b.pools[slot]
+    let fits = offset % 64 == 0 &&
+        stride % 4 == 0 &&
+        stride >= w * 4 &&
+        offset + stride * h <= p.bytes
+    if !fits then return 0 - OUTSIDE
+    var free: int = b.buffers.len
+    var sum: int = stride * h
+    for i in 0..b.buffers.len {
+        let x = copy b.buffers[i]
+        if x.client < 0 {
+            if free == b.buffers.len { free = i }
+        } else if x.client == p.client {
+            sum += x.stride * x.h
+        }
+    }
+    if sum > IMAGE_BYTES then return 0 - TOO_MUCH
+    if free == b.buffers.len then (mut b.buffers).push(no_buffer())
+    b.buffers[free] = Buffer {
+        client: p.client,
+        object: object,
+        pool: slot,
+        offset: offset,
+        w: w,
+        h: h,
+        stride: stride,
+        format: format,
+        uses: 0,
+        ended: false,
+    }
+    var q = copy p
+    q.buffers += 1
+    b.pools[slot] = q
+    free
 }
 
 /// A surface uses the buffer.
 pub fn hold(mut b: Book, slot: int) {
-    b = copy b
+    var x = copy b.buffers[slot]
+    x.uses += 1
+    b.buffers[slot] = x
 }
 
 /// A surface no longer does. The last use gone, the client may write to it.
 pub fn let_go(mut b: Book, mut o: effect.Out, slot: int) {
-    b = copy b
-    effect.push(mut o, effect.Effect.StartProgram)
+    var x = copy b.buffers[slot]
+    x.uses -= 1
+    b.buffers[slot] = x
+    if x.uses > 0 then return
+    if x.ended {
+        forget(mut b, mut o, slot)
+    } else {
+        effect.push(mut o, effect.Effect.Release(x.client, x.object))
+    }
 }
 
 /// The client ends its buffer. The pixels stay while they are in use.
 pub fn end_buffer(mut b: Book, mut o: effect.Out, slot: int) {
-    b = copy b
-    effect.push(mut o, effect.Effect.StartProgram)
+    var x = copy b.buffers[slot]
+    x.ended = true
+    b.buffers[slot] = x
+    if x.uses == 0 then forget(mut b, mut o, slot)
 }
 
 /// The client ends its pool. The memory stays until its last buffer goes.
 pub fn end_pool(mut b: Book, mut o: effect.Out, slot: int) {
-    b = copy b
-    effect.push(mut o, effect.Effect.StartProgram)
+    var p = copy b.pools[slot]
+    p.ended = true
+    // Zeros nobody will see need not be written.
+    p.zeroed = p.bytes
+    b.pools[slot] = p
+    close(mut b, mut o, slot)
+}
+
+fn forget(mut b: Book, mut o: effect.Out, slot: int) {
+    let at = b.buffers[slot].pool
+    b.buffers[slot] = no_buffer()
+    var p = copy b.pools[at]
+    p.buffers -= 1
+    b.pools[at] = p
+    close(mut b, mut o, at)
+}
+
+fn close(mut b: Book, mut o: effect.Out, slot: int) {
+    if !b.pools[slot].ended || b.pools[slot].buffers > 0 then return
+    b.pools[slot] = no_pool()
+    effect.push(mut o, effect.Effect.PoolGone(slot))
 }
 
 /// A client is gone, and with it everything of its. Its surfaces must not
 /// let anything go afterwards.
 pub fn client_gone(mut b: Book, mut o: effect.Out, client: int) {
-    b = copy b
-    effect.push(mut o, effect.Effect.StartProgram)
+    for i in 0..b.buffers.len {
+        if b.buffers[i].client == client { b.buffers[i] = no_buffer() }
+    }
+    for i in 0..b.pools.len {
+        if b.pools[i].client == client {
+            b.pools[i] = no_pool()
+            effect.push(mut o, effect.Effect.PoolGone(i))
+        }
+    }
 }
