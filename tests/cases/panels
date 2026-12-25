@@ -1,0 +1,177 @@
+# Where panels are, and the room left for windows. README.md has the rules.
+
+case nothing
+output 2560 1440
+want room 0 0 2560 1440
+
+case bar
+output 2560 1440
+panel bar top start 0 0 0 28 28
+want bar 0 0 2560 28
+want room 0 28 2560 1412
+
+case bar-then-dock
+output 2560 1440
+panel bar top start 0 0 0 28 28
+panel dock bottom centre 8 0 800 64 80
+want bar 0 0 2560 28
+want dock 880 1368 800 64
+want room 0 28 2560 1332
+
+case bar-then-left-dock
+output 2560 1440
+panel bar top start 0 0 0 28 28
+panel dock left start 0 0 64 0 64
+want bar 0 0 2560 28
+want dock 0 28 64 1412
+want room 64 28 2496 1412
+
+case left-dock-then-bar
+output 2560 1440
+panel dock left start 0 0 64 0 64
+panel bar top start 0 0 0 28 28
+want dock 0 0 64 1440
+want bar 64 0 2496 28
+want room 64 28 2496 1412
+
+case two-at-one-edge
+output 1000 800
+panel a top start 0 0 0 20 20
+panel b top start 5 0 0 20 30
+want a 0 0 1000 20
+want b 0 25 1000 20
+want room 0 50 1000 750
+
+case right-dock
+output 1000 800
+panel dock right end_edge 4 10 50 200 60
+want dock 946 590 50 200
+want room 0 0 940 800
+
+# The search panel was opened first and still sits in the room that is left at the end.
+case middle-of-the-room
+output 1000 800
+panel search middle centre 0 0 400 100 0
+panel bar top start 0 0 0 40 40
+want search 300 370 400 100
+want bar 0 0 1000 40
+want room 0 40 1000 760
+
+case middle-moved
+output 1000 800
+panel search middle end_edge -150 7 400 100 0
+want search 307 200 400 100
+want room 0 0 1000 800
+
+case notices
+output 2560 1440
+panel bar top start 0 0 0 28 28
+panel notice top end_edge 12 12 360 90 0
+want bar 0 0 2560 28
+want notice 2188 40 360 90
+want room 0 28 2560 1412
+
+case everywhere
+output 1000 800
+panel wall everywhere centre 9 9 0 0 0
+panel bar top start 0 0 0 40 40
+want wall 0 0 1000 800
+want bar 0 0 1000 40
+want room 0 40 1000 760
+
+case stretched-with-inset
+output 1000 800
+panel bar top centre 0 12 0 28 0
+want bar 12 0 976 28
+want room 0 0 1000 800
+
+case stretched-over-the-ends
+output 1000 800
+panel bar bottom end_edge -6 -10 0 40 0
+want bar -10 766 1020 40
+want room 0 0 1000 800
+
+case stretched-to-nothing
+output 1000 800
+panel dock left start 0 500 30 0 0
+want dock 0 500 30 1
+want room 0 0 1000 800
+
+# 1000 - 401 is 599: 299 at the left. 800 - 33 is 767: 383 above.
+case half-a-pixel
+output 1000 800
+panel p middle centre 0 0 401 33 0
+want p 299 383 401 33
+want room 0 0 1000 800
+
+# 100 - 105 is -5, and half of it goes left: -3, not -2.
+case larger-than-the-room
+output 100 80
+panel p bottom centre 0 0 105 10 0
+want p -3 70 105 10
+want room 0 0 100 80
+
+case centre-moved
+output 1000 800
+panel dock left centre 0 -20 50 200 0
+want dock 0 280 50 200
+want room 0 0 1000 800
+
+case end-of-a-side
+output 1000 800
+panel bar top start 0 0 0 40 40
+panel dock right end_edge 0 0 50 200 0
+want bar 0 0 1000 40
+want dock 950 600 50 200
+want room 0 40 1000 760
+
+case start-of-a-side
+output 1000 800
+panel bar top start 0 0 0 40 40
+panel dock right start 0 6 50 200 0
+want bar 0 0 1000 40
+want dock 950 46 50 200
+want room 0 40 1000 760
+
+# keep says what is taken, not the panel's own height.
+case keeps-more-than-it-shows
+output 1000 800
+panel dock bottom centre 10 0 300 60 90
+want dock 350 730 300 60
+want room 0 0 1000 710
+
+case keeps-less-than-it-shows
+output 1000 800
+panel dock bottom centre 0 0 300 60 1
+want dock 350 740 300 60
+want room 0 0 1000 799
+
+case half-stays
+output 1000 800
+panel big top start 0 0 0 600 600
+want big 0 0 1000 600
+want room 0 400 1000 400
+
+case half-stays-of-two
+output 1000 800
+panel a top start 0 0 0 300 300
+panel b bottom start 0 0 0 200 200
+want a 0 0 1000 300
+want b 0 600 1000 200
+want room 0 300 1000 400
+
+case half-stays-odd
+output 1441 801
+panel a left start 0 0 900 0 900
+panel b top start 0 0 0 500 500
+want a 0 0 900 801
+want b 720 0 721 500
+want room 720 400 721 401
+
+case nothing-left-to-keep
+output 1000 800
+panel a left start 0 0 500 0 500
+panel b right start 0 0 100 0 100
+want a 0 0 500 800
+want b 900 0 100 800
+want room 500 0 500 800

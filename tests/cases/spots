@@ -1,0 +1,109 @@
+# Which places a panel may ask for. README.md has the rules.
+
+case top
+spot top 0 0 0
+want bad_spot
+spot top 0 0 5
+want bad_spot
+spot top 0 9 0
+want ok
+spot top 0 9 5
+want ok
+spot top 9 0 0
+want bad_spot
+spot top 9 0 5
+want bad_spot
+spot top 9 9 0
+want ok
+spot top 9 9 5
+want ok
+
+case bottom
+spot bottom 0 0 0
+want bad_spot
+spot bottom 0 0 5
+want bad_spot
+spot bottom 0 9 0
+want ok
+spot bottom 0 9 5
+want ok
+spot bottom 9 0 0
+want bad_spot
+spot bottom 9 0 5
+want bad_spot
+spot bottom 9 9 0
+want ok
+spot bottom 9 9 5
+want ok
+
+case left
+spot left 0 0 0
+want bad_spot
+spot left 0 0 5
+want bad_spot
+spot left 0 9 0
+want bad_spot
+spot left 0 9 5
+want bad_spot
+spot left 9 0 0
+want ok
+spot left 9 0 5
+want ok
+spot left 9 9 0
+want ok
+spot left 9 9 5
+want ok
+
+case right
+spot right 0 0 0
+want bad_spot
+spot right 0 0 5
+want bad_spot
+spot right 0 9 0
+want bad_spot
+spot right 0 9 5
+want bad_spot
+spot right 9 0 0
+want ok
+spot right 9 0 5
+want ok
+spot right 9 9 0
+want ok
+spot right 9 9 5
+want ok
+
+case middle
+spot middle 0 0 0
+want bad_spot
+spot middle 0 0 5
+want bad_spot
+spot middle 0 9 0
+want bad_spot
+spot middle 0 9 5
+want bad_spot
+spot middle 9 0 0
+want bad_spot
+spot middle 9 0 5
+want bad_spot
+spot middle 9 9 0
+want ok
+spot middle 9 9 5
+want bad_spot
+
+case everywhere
+spot everywhere 0 0 0
+want ok
+spot everywhere 0 0 5
+want bad_spot
+spot everywhere 0 9 0
+want bad_spot
+spot everywhere 0 9 5
+want bad_spot
+spot everywhere 9 0 0
+want bad_spot
+spot everywhere 9 0 5
+want bad_spot
+spot everywhere 9 9 0
+want bad_spot
+spot everywhere 9 9 5
+want bad_spot

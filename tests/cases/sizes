@@ -1,0 +1,177 @@
+# Which picture a panel may show. README.md has the rules.
+
+case first-picture
+place 0 28
+pending none
+accepted 0 0
+accepts 2560 28
+picture 2560 28
+want ok
+
+case same-again
+place 0 28
+pending none
+accepted 2560 28
+accepts none
+picture 2560 28
+want ok
+
+case stretched-too-short
+place 0 28
+pending none
+accepted 2560 28
+accepts none
+picture 2559 28
+want bad_size
+
+case stretched-too-long
+place 0 28
+pending none
+accepted 2560 28
+accepts none
+picture 2561 28
+want bad_size
+
+case chosen-too-low
+place 0 28
+pending none
+accepted 2560 28
+accepts none
+picture 2560 27
+want bad_size
+
+case chosen-too-high
+place 0 28
+pending none
+accepted 2560 28
+accepts none
+picture 2560 29
+want bad_size
+
+case grows-with-its-place
+place 800 64
+pending 864 64
+accepted 800 64
+accepts none
+picture 864 64
+want ok
+
+case grows-without-its-place
+place 800 64
+pending none
+accepted 800 64
+accepts none
+picture 864 64
+want bad_size
+
+case place-without-its-picture
+place 800 64
+pending 864 64
+accepted 800 64
+accepts none
+picture 800 64
+want bad_size
+
+case one-length-grows
+place 0 28
+pending 0 40
+accepted 2560 28
+accepts none
+picture 2560 40
+want ok
+
+case new-output-size
+place 0 28
+pending none
+accepted 2560 28
+accepts 1920 28
+picture 1920 28
+want ok
+
+case new-output-old-picture
+place 0 28
+pending none
+accepted 2560 28
+accepts 1920 28
+picture 2560 28
+want bad_size
+
+case new-scale
+place 0 28
+pending 0 56
+accepted 2560 28
+accepts 5120 28
+picture 5120 56
+want ok
+
+case new-scale-old-place
+place 0 28
+pending none
+accepted 2560 28
+accepts 5120 28
+picture 5120 56
+want bad_size
+
+case chosen-wins-over-configure
+place 800 64
+pending 900 64
+accepted 800 64
+accepts 800 64
+picture 900 64
+want ok
+
+case from-chosen-to-stretched
+place 800 64
+pending 0 64
+accepted 800 64
+accepts none
+picture 800 64
+want ok
+
+case from-chosen-to-stretched-early
+place 800 64
+pending 0 64
+accepted 800 64
+accepts none
+picture 2560 64
+want bad_size
+
+case from-stretched-to-chosen
+place 0 64
+pending 700 64
+accepted 2560 64
+accepts none
+picture 700 64
+want ok
+
+case at-a-side
+place 64 0
+pending none
+accepted 64 1412
+accepts none
+picture 64 1412
+want ok
+
+case at-a-side-turned
+place 64 0
+pending none
+accepted 64 1412
+accepts none
+picture 1412 64
+want bad_size
+
+case everywhere
+place 0 0
+pending none
+accepted 0 0
+accepts 2560 1440
+picture 2560 1440
+want ok
+
+case everywhere-one-short
+place 0 0
+pending none
+accepted 0 0
+accepts 2560 1440
+picture 2560 1439
+want bad_size
