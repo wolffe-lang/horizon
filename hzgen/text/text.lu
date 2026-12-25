@@ -23,9 +23,12 @@ pub fn line(mut t: Text, s: str) {
 
 /// Words joined by `between`.
 pub fn join(words: List[str], between: str) -> str {
-    var out = ""
-    for i in 0..words.len { out = if i == 0 then words[i] else "{out}{between}{words[i]}" }
-    out
+    var out = new()
+    for i in 0..words.len {
+        if i > 0 { add(mut out, between) }
+        add(mut out, words[i])
+    }
+    str_from_utf8(out.bytes) else ""
 }
 
 /// `surface_commit` as `SurfaceCommit`.
