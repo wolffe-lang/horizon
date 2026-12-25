@@ -1,0 +1,92 @@
+//! The files behind the pools. The server makes each one, writes its zeros,
+//! and removes its name when the client has opened it. A name is used again
+//! by the next pool in the same slot, and nobody can guess it: it comes from
+//! bytes drawn once from the system.
+
+use std.fs
+use std.hex
+use std.x.crypto.sha2
+
+/// The files of all pools.
+pub struct Store {
+    dir: str,
+    secret: List[byte],
+    /// The file being zeroed in each slot, or -1.
+    writing: List[int],
+    /// Whether the file in each slot still has its name.
+    named: List[bool],
+    zeros: List[byte],
+}
+
+/// Use this directory, which is emptied: nothing in it outlives a server.
+/// `zeros` is how many bytes are written at a time.
+pub fn store(dir: str, secret: List[byte], zeros: int) -> Store ! {io} {
+    for e in fs.entries(dir) else |_| return io {
+        let name = str_from_utf8(e.name) else |_| { continue }
+        fs.remove(fs.join(dir, name)) else |_| {}
+    }
+    var blank = List[byte]()
+    (mut blank).reserve(zeros)
+    for _ in 0..zeros { (mut blank).push(0 as byte) }
+    Store {
+        dir: copy dir,
+        secret: copy secret,
+        writing: List[int](),
+        named: List[bool](),
+        zeros: blank,
+    }
+}
+
+/// The path of the file in a slot. It is always the same for a slot.
+pub fn path(s: Store, slot: int) -> str {
+    var seed = copy s.secret
+    for i in 0..4 { (mut seed).push((slot >> 8 * i) as byte) }
+    let name = hex.encode(sha2.sum256(seed))
+    fs.join(s.dir, name[0..32])
+}
+
+fn grow(mut s: Store, slot: int) {
+    while s.writing.len <= slot {
+        (mut s.writing).push(-1)
+        (mut s.named).push(false)
+    }
+}
+
+/// Write zeros into a slot's file from `offset` on, making it at 0 and
+/// closing it after the last. `full` when there is no room, or no file.
+pub fn zero(mut s: Store, slot: int, offset: int, bytes: int, last: bool) -> () ! {full} {
+    grow(mut s, slot)
+    if offset == 0 {
+        let at = path(s, slot)
+        let f = fs.create_new_with_mode(at, 0o600) else |_| return full
+        s.writing[slot] = f.fd
+        s.named[slot] = true
+    }
+    var f = fs.File { fd: s.writing[slot] }
+    if bytes == s.zeros.len {
+        fs.write_chunk(mut f, s.zeros) else |_| return full
+    } else {
+        fs.write_chunk(mut f, s.zeros[0..bytes]) else |_| return full
+    }
+    if last then stop_writing(mut s, slot)
+}
+
+fn stop_writing(mut s: Store, slot: int) {
+    if s.writing[slot] < 0 then return
+    fs.close(take fs.File { fd: s.writing[slot] }) else |_| {}
+    s.writing[slot] = -1
+}
+
+/// The file's name may go.
+pub fn unname(mut s: Store, slot: int) {
+    grow(mut s, slot)
+    if !s.named[slot] then return
+    fs.remove(path(s, slot)) else |_| {}
+    s.named[slot] = false
+}
+
+/// The file may go.
+pub fn drop(mut s: Store, slot: int) {
+    unname(mut s, slot)
+    stop_writing(mut s, slot)
+}

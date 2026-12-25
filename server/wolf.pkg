@@ -1,7 +1,8 @@
 // The display server. No dependency but wolf's standard library so far.
+// `exec` is for signals, waiting and starting the session's program.
 pkg {
     name: "horizon",
     version: "0.0.1",
     edition: "1",
-    capabilities: [env, fs],
+    capabilities: [env, exec, fs, net],
 }
