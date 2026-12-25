@@ -42,8 +42,87 @@ pub struct Place {
     side: int,
 }
 
+// A stretch of one axis.
+struct Span {
+    from: int,
+    size: int,
+}
+
+fn clamp(n: int, low: int, high: int) -> int {
+    if n < low then low else if n > high then high else n
+}
+
+// The stretch moved into another that is not shorter, by the least.
+fn into(from: int, size: int, room: Span) -> Span {
+    Span { from: clamp(from, room.from, room.from + room.size - size), size: size }
+}
+
+fn least(a: int, b: int) -> int {
+    if a < b then a else b
+}
+
+// Half, the odd half pixel to the left or up, below 0 too.
+fn half(n: int) -> int {
+    if n < 0 then (n - 1) / 2 else n / 2
+}
+
+// Along the side: lined up with the whole wish, then cut and moved in.
+fn along(anchor: Span, align: int, size: int, area: Span) -> Span {
+    var from: int = anchor.from
+    if align == CENTRE { from += half(anchor.size - size) }
+    if align == END { from += anchor.size - size }
+    into(from, least(size, area.size), area)
+}
+
+// Away from the anchor. `after` is below or right. Answers the stretch, and
+// whether it is after the anchor.
+fn across(anchor: Span, after: bool, gap: int, size: int, area: Span) -> (Span, bool) {
+    let end = area.from + area.size
+    // Where each side begins, and how much of the area is beyond.
+    let later = clamp(anchor.from + anchor.size + gap, area.from, end)
+    let before = clamp(anchor.from - gap, area.from, end)
+    let here = if after then end - later else before - area.from
+    let there = if after then before - area.from else end - later
+    // Where it fits there is always more space than where it does not.
+    var side = after
+    if size > here && there > here { side = !after }
+    let space = if side == after then here else there
+    if size > space && space * 4 < area.size {
+        // A sliver beside the anchor is of no use: over it, then.
+        let all = least(size, area.size)
+        return (into(if after then later else before - all, all, area), after)
+    }
+    let length = least(size, space)
+    (Span { from: if side then later else before - length, size: length }, side)
+}
+
 /// The place of a popup in `area`, the part of its parent's output that
 /// popups may use, at least 1 by 1. The same wish has the same place.
 pub fn place(area: zone.Rect, wish: Wish) -> Place {
-    Place { at: copy area, side: wish.side }
+    let flat = Span { from: area.x, size: area.w }
+    let tall = Span { from: area.y, size: area.h }
+    let a = copy wish.anchor
+    if wish.side == BELOW || wish.side == ABOVE {
+        let (y, below) = across(
+            Span { from: a.y, size: a.h },
+            wish.side == BELOW,
+            wish.gap,
+            wish.h,
+            tall,
+        )
+        let x = along(Span { from: a.x, size: a.w }, wish.align, wish.w, flat)
+        return Place {
+            at: zone.rect(x.from, y.from, x.size, y.size),
+            side: if below then BELOW else ABOVE,
+        }
+    }
+    let (x, right) = across(
+        Span { from: a.x, size: a.w },
+        wish.side == RIGHT,
+        wish.gap,
+        wish.w,
+        flat,
+    )
+    let y = along(Span { from: a.y, size: a.h }, wish.align, wish.h, tall)
+    Place { at: zone.rect(x.from, y.from, x.size, y.size), side: if right then RIGHT else LEFT }
 }
