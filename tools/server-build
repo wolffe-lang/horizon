@@ -22,3 +22,6 @@ echo "server-build: target/$tier/horizon-headless"
 # A client that the rows in real time use.
 "$WOLF" build ${flag:+"$flag"} --deny-warnings server/steady.lu -o "target/$tier/horizon-steady"
 echo "server-build: target/$tier/horizon-steady"
+# The server's rules behind the tables in tests/cases/.
+"$WOLF" build ${flag:+"$flag"} --deny-warnings server/cases.lu -o "target/$tier/horizon-cases"
+echo "server-build: target/$tier/horizon-cases"

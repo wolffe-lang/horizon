@@ -3,6 +3,7 @@
 #   tools/server-test [--release] [MODULE...]
 # Build first. Without a module: the layout, the source checks, the pictures and every module's rows.
 # With modules (`zone`, `input`): the rows of those modules only.
+# `cases` is the server's rules against tests/cases/, with 3,000 made-up cases for each table.
 set -eu
 HORIZON_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export HORIZON_ROOT
@@ -13,8 +14,23 @@ if [ "${1:-}" = --release ]; then
     tier=--release
     shift
 fi
+cases() {
+    status=0
+    for table in spots panels sizes changes choices; do
+        said=$(python3 -I tests/cases/check.py --random 3000 "tests/cases/$table" -- "target/${tier#--}/horizon-cases" "$table" 2>&1) && word=PASS || {
+            word=FAIL
+            status=1
+        }
+        echo "$word cases.$table $said"
+    done
+    return $status
+}
 if [ $# -gt 0 ]; then
     for module; do
+        if [ "$module" = cases ]; then
+            cases
+            continue
+        fi
         "$WOLF" test --deny-warnings --error-limit=6 "$tier" "server/${module}_test.lu"
     done
     exit 0
@@ -26,6 +42,7 @@ python3 -I tests/server/source.py
 python3 -I tests/server/draw.py --self-test
 python3 -I tests/server/draw.py --check
 "$WOLF" test --deny-warnings --error-limit=6 "$tier" server/*_test.lu
+cases
 # The program itself, in real time. It must have been built on this tier.
 if [ "$tier" = --release ]; then
     python3 -I tests/server/real.py --release

@@ -1,0 +1,36 @@
+// What the tables in tests/cases/ cannot say about menus.
+use menu
+
+fn item(id: int, label: str) -> menu.Item {
+    menu.Item { id: id, inside: 0, kind: menu.ACTION, state: menu.ENABLED, label: label }
+}
+
+// A label counts by its bytes, not its letters: 128 letters of two bytes
+// take 256, and 224 such items fit in a message.
+fn test_labels_are_counted_in_bytes() {
+    var label = ""
+    for _ in 0..128 { label += "é" }
+    var now = List[menu.Item]()
+    for i in 1..301 { (mut now).push(item(i, label)) }
+    let c = menu.changes(List[menu.Item](), now)
+    assert(c.puts.len == 300 && c.removes.len == 0)
+    assert(c.messages.len == 2 && c.messages[0] == 224 && c.messages[1] == 76)
+}
+
+// A menu that changes for days needs no more room than its largest.
+fn test_room_is_used_again() {
+    var b = menu.book()
+    for round in 0..500 {
+        let id = round * 2 + 1
+        menu.put(mut b, id, 0, menu.SUBMENU, menu.ENABLED)
+        menu.put(mut b, id + 1, id, menu.ACTION, menu.ENABLED)
+        menu.commit(mut b)
+        assert(menu.is_chosen(b, id + 1, b.revision) && !menu.is_chosen(b, id + 1, b.revision - 1))
+        menu.remove(mut b, id)
+        // It still counts until the commit.
+        assert(menu.is_chosen(b, id + 1, b.revision))
+        menu.commit(mut b)
+        assert(!menu.is_chosen(b, id + 1, b.revision))
+    }
+    assert(b.entries.len == 2)
+}

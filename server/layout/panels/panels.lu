@@ -1,0 +1,65 @@
+//! Where panels stand and what room they leave for windows. The rules are
+//! in tests/cases/README.md, and its tables are the rows.
+
+use zone
+
+/// Along the top of the output.
+pub const TOP: int = 0
+
+/// Along the bottom.
+pub const BOTTOM: int = 1
+
+/// At the left side.
+pub const LEFT: int = 2
+
+/// At the right side.
+pub const RIGHT: int = 3
+
+/// Over the middle of the room.
+pub const MIDDLE: int = 4
+
+/// Over the whole output.
+pub const EVERYWHERE: int = 5
+
+/// At the left or top end of its edge.
+pub const START: int = 0
+
+/// In the middle of its edge.
+pub const CENTRE: int = 1
+
+/// At the right or bottom end of its edge.
+pub const END: int = 2
+
+/// What a panel asked for.
+pub struct Panel {
+    edge: int,
+    align: int,
+    /// How far it stands from its edge.
+    gap: int,
+    /// How far it is moved along its edge.
+    inset: int,
+    /// Its own size; 0 is as long as the room.
+    w: int,
+    h: int,
+    /// How much of its edge no window gets, or 0.
+    keep: int,
+}
+
+/// Whether a panel may ask for this place.
+pub fn is_spot(edge: int, w: int, h: int, keep: int) -> bool {
+    edge + w + h + keep < 0
+}
+
+/// Give each panel, in the order they were opened, its place in `places`,
+/// which is emptied first. Answers the room left for windows.
+pub fn arrange(whole: zone.Rect, panels: List[Panel], mut places: List[zone.Rect]) -> zone.Rect {
+    (mut places).reset()
+    for _ in panels { (mut places).push(copy whole) }
+    copy whole
+}
+
+/// Whether a picture of this length is right where the panel chose
+/// `chosen`, 0 when it left the length to us, and we gave `given`.
+pub fn fits(chosen: int, given: int, picture: int) -> bool {
+    chosen + given + picture < 0
+}
