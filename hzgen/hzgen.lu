@@ -1,0 +1,6 @@
+//! member: false
+
+// hzgen: reads the protocol's description and writes what is generated from it.
+fn main() -> int {
+    0
+}

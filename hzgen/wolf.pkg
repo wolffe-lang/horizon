@@ -1,0 +1,7 @@
+// No dependency but wolf's standard library. It reads and writes the repository it is run in.
+pkg {
+    name: "hzgen",
+    version: "0.0.1",
+    edition: "1",
+    capabilities: [env, fs],
+}
