@@ -4,11 +4,48 @@
 //! the user put there.
 
 use session
+use std.env
 use std.fs
+use std.process
+use store
+
+/// Close every descriptor that this process was started with but the three
+/// standard ones, or the session's program would have them too. It must
+/// come before the server opens anything it means to hand on.
+pub fn shed() {
+    // What the server opens itself is never handed on and is refused here.
+    for n in 3..1024 { shut(n) }
+    let all = fs.entries("/dev/fd") else |_| return
+    for e in all {
+        let name = str_from_utf8(e.name) else ""
+        let n = name.to_int() else 0
+        if n >= 1024 then shut(n)
+    }
+}
+
+fn shut(n: int) {
+    let f = fs.adopt(n) else |_| return
+    fs.close(take f) else |_| {}
+}
 
 /// Where a user's own directory is: `base` is /run/user.
 pub fn directory(base: str, uid: int) -> str {
     fs.join(base, "{uid}")
+}
+
+// Make the user's directory where the system has not, as login does. An
+// existing name, whatever it is, is left alone and judged later.
+fn provide(at: str, s: session.Session) -> str {
+    fs.create_dir_mode(at, 0o700) else |e| {
+        match e {
+            exists => return "",
+            _ => return "{at} cannot be made: {e}",
+        }
+    }
+    var held = fs.open_dir(at) else |e| return "{at} cannot be opened: {e}"
+    fs.set_file_owner(mut held, s.uid, s.gid) else |e| return "{at} cannot be given away: {e}"
+    fs.close(take held) else |_| {}
+    ""
 }
 
 /// From here on the process is the user's, if it was root's, and its own
@@ -16,12 +53,58 @@ pub fn directory(base: str, uid: int) -> str {
 /// After anything but "" the process must end: there is no going on as
 /// somebody else.
 pub fn become(s: session.Session, base: str) -> str {
-    if s.uid < 0 then copy base else ""
+    let at = directory(base, s.uid)
+    if s.changes {
+        // Only root may be able to put a name there.
+        let open = store.unfit(base, 0, 0o022)
+        if open != "" then return open
+        let made = provide(at, s)
+        if made != "" then return made
+        process.set_ids(s.uid, s.gid, s.groups) else |e| return "cannot become {s.name}: {e}"
+    }
+    // Neither a core file nor another program of the same user may see what
+    // the user types. A change of user can undo this, so it comes after.
+    process.core_off() else |e| return "core files cannot be turned off: {e}"
+    let _mask = env.umask(0o022) else |_| 0
+    let wrong = store.unfit(at, s.uid, 0o077)
+    if wrong != "" then return wrong
+    env.set_cwd(s.home) else |_| { env.set_cwd("/") else |_| {} }
+    ""
+}
+
+// The names of all variables. std leaves out those whose value is no text,
+// so the system is asked too, where it can be.
+fn names() -> List[str] ! {odd} {
+    var all = List[str]()
+    for line in env.vars() { (mut all).push(copy line.split("=")[0]) }
+    let raw = fs.read_bytes("/proc/self/environ") else |_| return all
+    var name = List[byte]()
+    var in_name = true
+    for b in raw {
+        if b as int == 0 {
+            in_name = true
+            (mut name).reset()
+        } else if in_name && b as int == 61 {
+            in_name = false
+            let text = str_from_utf8(name) else |_| return odd
+            if text != "" then (mut all).push(text)
+        } else if in_name {
+            (mut name).push(b)
+        }
+    }
+    all
 }
 
 /// Leave nothing in the environment but these, `NAME=value` each: a program
 /// that is started finds what its user would and nothing of root's. Answers
 /// what is wrong, or "".
 pub fn furnish(vars: List[str]) -> str {
-    if vars.len == 0 then "nothing" else ""
+    for name in names() else |_| return "the environment has a name that is no text" {
+        env.unset(name) else |_| {}
+    }
+    for one in vars {
+        let name = copy one.split("=")[0]
+        env.set(name, one[name.len + 1..one.len]) else |_| return "{name} cannot be set"
+    }
+    if env.vars().len != vars.len then "the environment cannot be emptied" else ""
 }

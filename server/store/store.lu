@@ -18,6 +18,16 @@ pub struct Store {
     zeros: List[byte],
 }
 
+/// Why a directory is not one that only `uid` can have made and filled, or
+/// "". `others` are the mode bits that must not be set.
+pub fn unfit(path: str, uid: int, others: int) -> str {
+    let i = fs.lstat(path) else |e| return "{path}: {e}"
+    if i.kind == 3 then return "{path} is a link"
+    if i.kind != 1 then return "{path} is no directory"
+    if i.uid != uid then return "{path} belongs to another user"
+    if i.mode & others != 0 then "{path} is open to others" else ""
+}
+
 /// Use this directory, which is emptied: nothing in it outlives a server.
 /// `zeros` is how many bytes are written at a time.
 pub fn store(dir: str, secret: List[byte], zeros: int) -> Store ! {io} {

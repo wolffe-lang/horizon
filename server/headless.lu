@@ -147,6 +147,7 @@ fn main() -> int {
     var dir = copy args[0]
     var vars = List[str]()
     if is_session {
+        start.shed()
         let s = settle(name, accounts) else |_| return 1
         let wrong = start.become(s, args[0])
         if wrong != "" {
@@ -161,7 +162,8 @@ fn main() -> int {
         vars = session.environment(s, path, own, fs.join(dir, "display-1"), rc)
     }
     var d = conn.open(take talk.talk(1280, 800, 20 * MS), dir, uid, secret, 1) else |e| {
-        say("{e}")
+        let wrong = conn.trouble(dir)
+        say(if wrong != "" then wrong else "{e}")
         return 1
     }
     let _k = talk.feel(mut d.talk, 0, input.Input.KeyboardCame(1))
