@@ -117,7 +117,7 @@ enum align "How the popup lines up along that side." {
   end_edge = 2 "Right edges, or bottom edges, meet."
 }
 
-record placement "Where a popup goes." {
+record placement "Where a popup goes. anchor is in pixels of the parent, may be empty and may reach outside it. gap is the distance from the anchor, below 0 to overlap it. width and height are the box that is seen, without its shadow, which the server draws; they may be cut to the room there is." {
   anchor: rect
   side: side
   align: align
@@ -129,7 +129,7 @@ record placement "Where a popup goes." {
 interface popup made by client "A menu, list or hint attached to a parent surface." {
   states live, dismissed
   request end = 0 () faults not_topmost ends "Newest first."
-  request place = 1 (place: placement) "Asks for a new position; answered by placed and configure."
+  request place = 1 (place: placement) "Asks for a new position; answered by placed and configure. A popup that does not fit on the side goes to the opposite one, then slides along it, then is made smaller."
   event placed = 1 (x: i32 range -65536..65536, y: i32 range -65536..65536, side: side) from live "Position relative to the parent. Belongs to the configure that follows."
   event dismissed = 2 () from live to dismissed "It is no longer shown. End it."
   fault not_topmost = 100 "A popup of this popup still exists."

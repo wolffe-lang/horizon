@@ -371,7 +371,7 @@ Ends the object. Faults: `not_topmost`.
 
 #### Request 1: `place`
 
-Asks for a new position; answered by placed and configure.
+Asks for a new position; answered by placed and configure. A popup that does not fit on the side goes to the opposite one, then slides along it, then is made smaller.
 
 | Argument | Type |
 |---|---|
@@ -585,7 +585,7 @@ A rectangle in surface pixels.
 
 ## Record `placement`
 
-Where a popup goes.
+Where a popup goes. anchor is in pixels of the parent, may be empty and may reach outside it. gap is the distance from the anchor, below 0 to overlap it. width and height are the box that is seen, without its shadow, which the server draws; they may be cut to the room there is.
 
 | Field | Type |
 |---|---|

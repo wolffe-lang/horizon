@@ -635,7 +635,7 @@ pub struct Rect {
     height: int,
 }
 
-/// Where a popup goes.
+/// Where a popup goes. anchor is in pixels of the parent, may be empty and may reach outside it. gap is the distance from the anchor, below 0 to overlap it. width and height are the box that is seen, without its shadow, which the server draws; they may be cut to the room there is.
 pub struct Placement {
     anchor: Rect,
     side: int,
@@ -2722,7 +2722,7 @@ pub fn popup_end(mut c: Client, popup_: PopupId) -> bool {
     write_popup_end(mut c.out, popup_.id)
 }
 
-/// Asks for a new position; answered by placed and configure. The answer is false if nothing was sent.
+/// Asks for a new position; answered by placed and configure. A popup that does not fit on the side goes to the opposite one, then slides along it, then is made smaller. The answer is false if nothing was sent.
 pub fn popup_place(mut c: Client, popup_: PopupId, place: Placement) -> bool {
     if !may_ask(c, popup_.id, POPUP, 0) then return false
     write_popup_place(mut c.out, popup_.id, place)
