@@ -72,8 +72,8 @@ class Place:
         """Runs the server until its program ends. Gives its status, and what was written on both outputs without its last word."""
         done = subprocess.run(self.command(*program, **more), env={"PATH": "/usr/bin:/bin", "HOME": "/", **(env or {})}, cwd="/",
                               stdin=subprocess.DEVNULL, capture_output=True, timeout=60, pass_fds=fds, umask=0)
-        err = "".join(l + "\n" for l in done.stderr.decode().splitlines() if not l.startswith("horizon-headless: woke "))
-        return done.returncode, done.stdout.decode(), err
+        err = "".join(l + "\n" for l in done.stderr.decode(errors="backslashreplace").splitlines() if not l.startswith("horizon-headless: woke "))
+        return done.returncode, done.stdout.decode(errors="backslashreplace"), err
 
     def client(self, *args):
         """A client of the user's."""
@@ -278,8 +278,10 @@ PLANTS = [
     ("start/start.lu", "let wrong = store.unfit(at, s.uid, 0o077)", 'let wrong = ""', "session.link"),
     ("conn/conn.lu", 'if store.unfit(d, env.euid() else -1, 0o022) != ""', "if false", "session.link"),
     ("start/start.lu", "env.unset(name) else |_| {}", "", "session.environment"),
-    ("headless.lu", "start.shed()", "", "session.inherit"),
+    ("start/start.lu", "for n in 3..1024 { shut(n) }", "", "session.inherit"),
     ("start/start.lu", "let _mask = env.umask(0o022) else |_| 0", "", "session.environment"),
+    # Only Linux has the list that this leaves unread.
+    *([("start/start.lu", '"/proc/self/environ"', '"/proc/self/nothing"', "session.environment")] if LINUX else []),
 ]
 
 
@@ -289,7 +291,7 @@ def run(rows, programs, uid, gid):
         place = Place(uid, gid, programs)
         try:
             row(place)
-        except (AssertionError, OSError, subprocess.SubprocessError, KeyError) as e:
+        except (AssertionError, OSError, subprocess.SubprocessError, LookupError, ValueError) as e:
             bad[name] = repr(e)
         finally:
             shutil.rmtree(place.dir)

@@ -9,18 +9,22 @@ use std.fs
 use std.process
 use store
 
-/// Close every descriptor that this process was started with but the three
-/// standard ones, or the session's program would have them too. It must
-/// come before the server opens anything it means to hand on.
-pub fn shed() {
+/// Let go of what the server was started with: every descriptor but the
+/// three standard ones and the whole environment, or the session's program
+/// would have them too. It comes before anything else. Answers what is
+/// wrong, or "".
+pub fn shed() -> str {
     // What the server opens itself is never handed on and is refused here.
     for n in 3..1024 { shut(n) }
-    let all = fs.entries("/dev/fd") else |_| return
+    let all = fs.entries("/dev/fd") else |_| List[fs.Entry]()
     for e in all {
         let name = str_from_utf8(e.name) else ""
         let n = name.to_int() else 0
         if n >= 1024 then shut(n)
     }
+    let known = names() else |_| return "the environment cannot be read"
+    for name in known { env.unset(name) else |_| {} }
+    if env.vars().len > 0 then "the environment cannot be emptied" else ""
 }
 
 fn shut(n: int) {
@@ -73,11 +77,17 @@ pub fn become(s: session.Session, base: str) -> str {
 }
 
 // The names of all variables. std leaves out those whose value is no text,
-// so the system is asked too, where it can be.
-fn names() -> List[str] ! {odd} {
+// so the system is asked too, where it can be. That works only until the
+// process is hidden from others: then it may not look at itself either.
+fn names() -> List[str] ! {unreadable} {
     var all = List[str]()
     for line in env.vars() { (mut all).push(copy line.split("=")[0]) }
-    let raw = fs.read_bytes("/proc/self/environ") else |_| return all
+    let raw = fs.read_bytes("/proc/self/environ") else |e| {
+        match e {
+            not_found => return all,
+            _ => return unreadable,
+        }
+    }
     var name = List[byte]()
     var in_name = true
     for b in raw {
@@ -86,7 +96,7 @@ fn names() -> List[str] ! {odd} {
             (mut name).reset()
         } else if in_name && b as int == 61 {
             in_name = false
-            let text = str_from_utf8(name) else |_| return odd
+            let text = str_from_utf8(name) else |_| return unreadable
             if text != "" then (mut all).push(text)
         } else if in_name {
             (mut name).push(b)
@@ -95,16 +105,12 @@ fn names() -> List[str] ! {odd} {
     all
 }
 
-/// Leave nothing in the environment but these, `NAME=value` each: a program
-/// that is started finds what its user would and nothing of root's. Answers
-/// what is wrong, or "".
+/// Give the environment these variables, `NAME=value` each. Answers what is
+/// wrong, or "".
 pub fn furnish(vars: List[str]) -> str {
-    for name in names() else |_| return "the environment has a name that is no text" {
-        env.unset(name) else |_| {}
-    }
     for one in vars {
         let name = copy one.split("=")[0]
         env.set(name, one[name.len + 1..one.len]) else |_| return "{name} cannot be set"
     }
-    if env.vars().len != vars.len then "the environment cannot be emptied" else ""
+    if env.vars().len != vars.len then "the environment holds something else" else ""
 }

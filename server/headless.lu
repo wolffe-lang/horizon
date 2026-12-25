@@ -147,7 +147,11 @@ fn main() -> int {
     var dir = copy args[0]
     var vars = List[str]()
     if is_session {
-        start.shed()
+        let left = start.shed()
+        if left != "" {
+            say(left)
+            return 1
+        }
         let s = settle(name, accounts) else |_| return 1
         let wrong = start.become(s, args[0])
         if wrong != "" {
