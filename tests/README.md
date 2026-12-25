@@ -8,3 +8,5 @@ text; the last part, `== expect ==`, names the mark and the message. So the line
 text and never from hzgen. Files a case does not give are empty, except that `protocol/groups` lists the case's groups.
 
 `cases/` holds rules of the server as tables that any implementation can be run against; its own README has the rules.
+
+The rows `real.*` run `wire/window.lu`, a small client, against the headless server, each a process of its own. Build it first with `tools/server-build`.
