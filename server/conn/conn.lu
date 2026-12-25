@@ -20,6 +20,9 @@ pub error ListenErrors = {
     running,
     /// The directory or the socket cannot be made.
     unusable,
+    /// The directory's path is so long that a pool's would not fit in the
+    /// message that names it.
+    deep,
     /// A directory is a link, or another user's, or others may write in it:
     /// `trouble` says which.
     foreign,

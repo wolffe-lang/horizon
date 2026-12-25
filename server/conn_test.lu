@@ -483,3 +483,28 @@ fn test_a_resting_pointer_wakes_the_server_once() {
     assert(d.wakes == before + 1 && time.monotonic_ns() - now >= 300 * MS)
     stop(take d, "rest")
 }
+
+// In the deepest directory that will do, a client gets its pool. In one a
+// byte deeper the server does not start, and makes nothing.
+fn test_a_directory_that_is_too_deep() {
+    let above = base("deep")
+    fs.remove_dir_all(above) else |_| {}
+    fs.create_dir_mode(above, 0o700) else |_| {}
+    var dir = above + "/"
+    // DIR/mem/ and 32 characters in 108 bytes.
+    while dir.len < 71 { dir += "d" }
+    var d = serve_at(dir, user()) else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    rest(mut d, mut f)
+    let _g = heard(mut f)
+    let _p = pool_of(mut d, mut f, 4096)
+    assert(heard(mut f) == "pool.ready\n" && fs.join(d.store.dir, files(d)[0]).len == 108)
+    conn.close(take d)
+    let why = refusal(dir + "d")
+    if why != "deep" { print(why) }
+    assert(why == "deep" && !fs.exists(dir + "d"))
+    fs.remove_dir_all(above) else |_| {}
+}

@@ -158,8 +158,17 @@ def scenario_fails():
     assert got[0] == 2 and "not-there" in got[2], got
 
 
+def deep():
+    """A directory whose pools could not be named: the server says so and does not start."""
+    with tempfile.TemporaryDirectory(prefix="hz-", dir="/tmp") as there:
+        path = os.path.join(there, "d" * (72 - len(there) - 1))
+        done = subprocess.run([SERVER, path, "--", "/bin/echo", "started"], env={}, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=20)
+        assert (done.returncode, done.stdout) == (1, "") and "too long" in done.stderr and done.stderr.count("\n") == 1, done
+        assert os.listdir(there) == [], "something is left behind"
+
+
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scenario", scenario), ("real.scenario_fails", scenario_fails)]
+        ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep)]
 
 
 def main():

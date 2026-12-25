@@ -826,3 +826,52 @@ fn test_a_cursor_image_is_given_back() {
         }
     }
 }
+
+// A path of so many bytes.
+fn path(length: int) -> str {
+    var p = "/"
+    while p.len < length { p += "p" }
+    p
+}
+
+// How a request for one pool is answered on a desk where it gets this path,
+// or none with "": everything that the client is told of pools.
+fn answer(where: str, bytes: int, room: bool) -> str {
+    var t = talk.talk(1200, 900, 20 * MS)
+    if where != "" then talk.name_path(mut t, where)
+    var p = peer(mut t, ["core"])
+    let _g = hear(mut t, mut p)
+    let m = app.desk_make_pool(mut p.c, app.root_desk(p.c), bytes)
+    let up = app.output(p.c)
+    app.taken(mut p.c, up.len)
+    talk.hear(mut t, p.slot, up)
+    while talk.serve(mut t, p.slot, 7) {}
+    while pool.piece(t.desk.book).pool >= 0 {
+        let next = pool.piece(t.desk.book)
+        if room then talk.wrote(mut t, next) else talk.failed(mut t, next.pool)
+    }
+    let told = names(mut t, mut p)
+    // A refused pool leaves nothing behind, and the client goes on.
+    let refused = told == "pool.refused\n"
+    assert(refused == (pool.find_pool(t.desk.book, p.slot, m.id) < 0))
+    assert(!talk.is_over(t, p.slot))
+    if refused { assert(t.chores.drop.len <= 1) }
+    let _s = app.link_sync(mut p.c, 1)
+    expect(names(mut t, mut p), "link.synced\n")
+    told
+}
+
+// pool.answered: whoever asks for a pool hears of it, and once.
+fn test_every_pool_is_answered_once() {
+    expect(answer("/mem/a", 4096, true), "pool.ready\n")
+    expect(answer("/mem/a", 67108864, true), "pool.ready\n")
+    // More than a client may have.
+    expect(answer("/mem/a", 268435457, true), "pool.refused\n")
+    // The machine has no room, at the first piece.
+    expect(answer("/mem/a", 4096, false), "pool.refused\n")
+    // The longest path that fits in the message, and one byte more.
+    expect(answer(path(108), 4096, true), "pool.ready\n")
+    expect(answer(path(109), 4096, true), "pool.refused\n")
+    // Nobody named a path.
+    expect(answer("", 4096, true), "pool.refused\n")
+}
