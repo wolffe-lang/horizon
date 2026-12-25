@@ -2,6 +2,8 @@
 //! root and becomes the session's user; this decides which one, or why not.
 //! It is given the text of the account files and opens nothing itself.
 
+use std.os.users
+
 /// The user whose desktop it is.
 pub struct Session {
     name: str,
@@ -30,40 +32,116 @@ pub struct Request {
     wrong: str,
 }
 
+const USAGE: str = "usage: horizon [--session NAME] -- PROGRAM [ARGUMENT...]"
+
 /// Read the command line.
 pub fn arguments(args: List[str]) -> Request {
-    Request { name: "?", program: copy args, wrong: "" }
+    var name = ""
+    var at: int = 0
+    if args.len > 1 && args[0] == "--session" {
+        name = copy args[1]
+        at = 2
+        if name == "" || name.starts_with("-") { at = args.len }
+    }
+    if at + 1 >= args.len || args[at] != "--" || args[at + 1] == "" {
+        return Request { name: "", program: List[str](), wrong: USAGE }
+    }
+    Request { name: name, program: args[at + 1..args.len], wrong: "" }
+}
+
+fn refuse(why: str) -> Choice {
+    let nobody = Session {
+        name: "",
+        uid: -1,
+        gid: -1,
+        groups: List[int](),
+        home: "",
+        shell: "",
+        changes: false,
+    }
+    Choice { session: nobody, wrong: why }
+}
+
+// A path from an account line, or what login takes when it is none.
+fn path_or(text: str, other: str) -> str {
+    if text.starts_with("/") then copy text else other
 }
 
 /// Whose desktop it is, for a process of these user ids that was asked for
 /// `name`, or for nobody with "". `passwd` and `group` are the texts of the
 /// account files.
 pub fn choose(passwd: str, group: str, real: int, effective: int, name: str) -> Choice {
+    if real != effective then return refuse("horizon must not be set-user-id")
+    let root = real == 0
+    // A desktop of root's is never an accident.
+    if root && name == "" {
+        return refuse("started as root: say whose desktop it is, with --session NAME")
+    }
+    let user = if name == "" {
+        users.user_by_id(passwd, real) else |_| return refuse("user {real} has no account")
+    } else {
+        users.user_named(passwd, name) else |_| return refuse("there is no account {name}")
+    }
+    if !root && user.uid != real {
+        let who = if name == "root" then "root" else "{name} and root"
+        return refuse("only {who} can start {name}'s desktop")
+    }
+    if user.uid == 0 && user.name != "root" {
+        return refuse("{user.name} is root by another name: say root")
+    }
+    // As at boot, which gives such an account no directory for a session.
+    if user.shell.ends_with("/false") || user.shell.ends_with("/nologin") {
+        return refuse("{user.name} is an account that does not log in")
+    }
     let s = Session {
-        name: name + passwd,
-        uid: real - effective - 2,
-        gid: -1,
-        groups: List[int](),
-        home: "",
-        shell: group,
-        changes: false,
+        name: copy user.name,
+        uid: user.uid,
+        gid: user.gid,
+        groups: users.groups_of(group, user.name, user.gid),
+        home: path_or(user.home, "/"),
+        shell: path_or(user.shell, "/bin/sh"),
+        changes: root,
     }
     Choice { session: s, wrong: "" }
 }
 
 /// Where a user's sockets and shared memory go.
 pub fn runtime(uid: int) -> str {
-    "{uid}"
+    "/run/user/{uid}"
 }
 
 /// PATH for a user, from the text of /etc/login.defs, or what login takes
 /// when that says nothing.
 pub fn search_path(defs: str, uid: int) -> str {
-    "{uid}{defs}"
+    let key = if uid == 0 then "ENV_SUPATH" else "ENV_PATH"
+    for line in defs.lines() {
+        if !line.starts_with(key) { continue }
+        let rest = line[key.len..line.len]
+        if !rest.starts_with(" ") && !rest.starts_with("\t") { continue }
+        let value = rest.trim()
+        let path = if value.starts_with("PATH=") then value[5..value.len] else value
+        if path != "" then return copy path
+    }
+    if uid == 0 {
+        "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    } else {
+        "/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games"
+    }
 }
 
 /// Everything the session's program finds in its environment. Nothing of
 /// the server's own goes there. `rc` is the shells' start file, or "".
 pub fn environment(s: Session, path: str, socket: str, rc: str) -> List[str] {
-    [s.name + path + socket + rc]
+    var all = [
+        "HOME={s.home}",
+        "SHELL={s.shell}",
+        "PATH={path}",
+        "LOGNAME={s.name}",
+        "USER={s.name}",
+        "MAIL=/var/mail/{s.name}",
+        "XDG_RUNTIME_DIR={runtime(s.uid)}",
+        "HORIZON_SOCKET={socket}",
+    ]
+    if rc != "" then (mut all).push("ENV={rc}")
+    all
 }
