@@ -1448,9 +1448,9 @@ fn write_window_open(mut w: Writer, object: int) -> bool {
     end_message(mut w, object, WINDOW_OPEN)
 }
 
-fn write_window_ask_state(mut w: Writer, object: int, state: int) -> bool {
+fn write_window_ask_state(mut w: Writer, object: int, state_: int) -> bool {
     begin(mut w, object, 7)
-    put_enum_wanted_state(mut w, state)
+    put_enum_wanted_state(mut w, state_)
     end_message(mut w, object, WINDOW_ASK_STATE)
 }
 
@@ -2013,9 +2013,9 @@ pub fn window_open(mut c: Client, window_: WindowId) -> bool {
 }
 
 /// The answer, if granted, is a configure. The answer is false if nothing was sent.
-pub fn window_ask_state(mut c: Client, window_: WindowId, state: int) -> bool {
+pub fn window_ask_state(mut c: Client, window_: WindowId, state_: int) -> bool {
     if !may_ask(c, window_.id, WINDOW, 0) then return false
-    write_window_ask_state(mut c.out, window_.id, state)
+    write_window_ask_state(mut c.out, window_.id, state_)
 }
 
 /// Something here wants the user. Never moves focus. The answer is false if nothing was sent.

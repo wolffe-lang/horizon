@@ -1314,14 +1314,14 @@ fn read_surface_commit(object: int) -> SurfaceCommit {
     }
 }
 
-fn write_surface_configure(mut w: Writer, object: int, serial: u64, width: int, height: int, scale_num: int, scale_den: int, state: int, output: int) -> bool {
+fn write_surface_configure(mut w: Writer, object: int, serial: u64, width: int, height: int, scale_num: int, scale_den: int, state_: int, output: int) -> bool {
     begin(mut w, object, 1)
     put_u64(mut w, serial)
     put_u32(mut w, width, 0, 16384)
     put_u32(mut w, height, 0, 16384)
     put_u32(mut w, scale_num, 1, 1024)
     put_u32(mut w, scale_den, 1, 1024)
-    put_flags_state(mut w, state)
+    put_flags_state(mut w, state_)
     put_id(mut w, output, true)
     end_message(mut w, object, SURFACE_CONFIGURE)
 }
@@ -1738,11 +1738,11 @@ pub fn send_buffer_release(mut s: Server, object: int) -> bool {
 }
 
 /// Draw at this size, scale and state. The answer is false if it could not be sent.
-pub fn send_surface_configure(mut s: Server, object: int, serial: u64, width: int, height: int, scale_num: int, scale_den: int, state: int, output: int) -> bool {
+pub fn send_surface_configure(mut s: Server, object: int, serial: u64, width: int, height: int, scale_num: int, scale_den: int, state_: int, output: int) -> bool {
     if !may_send(s, object, SURFACE, 0) then return false
     let state = state_of(s, object)
     if !(state == 1 || state == 2 || state == 3) then return false
-    if !write_surface_configure(mut s.out, object, serial, width, height, scale_num, scale_den, state, output) then return false
+    if !write_surface_configure(mut s.out, object, serial, width, height, scale_num, scale_den, state_, output) then return false
     s.states[object] = if state == 1 then 2 else state
     true
 }
