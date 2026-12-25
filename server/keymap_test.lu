@@ -1,0 +1,136 @@
+// The expected characters are written here from the keyboard page of the
+// USB HID Usage Tables and a US keyboard, not from the table under test.
+use keymap
+
+fn points(s: str) -> List[int] {
+    var out = List[int]()
+    for c in s.chars() { (mut out).push(c as int) }
+    out
+}
+
+// The keys from `first` on type `plain` alone and `other` with Shift.
+fn row(map: keymap.Keymap, first: int, plain: str, other: str) {
+    let a = points(plain)
+    let b = points(other)
+    assert(a.len == b.len)
+    for i in 0..a.len {
+        let key = first + i
+        assert(keymap.symbol(map, key) == a[i])
+        assert(keymap.shifted(map, key) == b[i])
+        assert(keymap.typed(map, key, keymap.NUM) == a[i])
+        assert(keymap.typed(map, key, keymap.NUM + keymap.SHIFT) == b[i])
+        for m in [keymap.CTRL, keymap.ALT, keymap.SUPER] {
+            assert(keymap.typed(map, key, m + keymap.NUM) == 0)
+            assert(keymap.typed(map, key, m + keymap.NUM + keymap.SHIFT) == 0)
+        }
+        assert(keymap.held(map, key) == 0 && keymap.lock(map, key) == 0)
+    }
+}
+
+fn test_us_characters() {
+    let map = keymap.us()
+    row(map, 4, "abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+    row(map, 30, "1234567890", "!@#$%^&*()")
+    row(map, 44, " -=[]\\\\;'`,./", " _+{{}}||:\"~<>?")
+    row(map, 84, "/*-+", "/*-+")
+    row(map, 89, "1234567890.", "1234567890.")
+    row(map, 100, "\\", "|")
+    row(map, 103, "=", "=")
+}
+
+// Every number that types nothing: control keys, function keys, the
+// arrows, Print Screen, Pause, the keypad's Enter, Menu, and all unknown.
+fn test_us_names() {
+    let map = keymap.us()
+    var count: int = 0
+    for key in 0..256 {
+        let types = key >= 4 && key <= 39 ||
+            key >= 44 && key <= 56 ||
+            key >= 84 && key <= 87 ||
+            key >= 89 && key <= 100 ||
+            key == 103
+        if types { continue }
+        count += 1
+        assert(keymap.symbol(map, key) == 1114112 + key)
+        assert(keymap.shifted(map, key) == 1114112 + key)
+        for m in 0..128 { assert(keymap.typed(map, key, m) == 0) }
+    }
+    assert(count == 256 - 36 - 13 - 4 - 12 - 1)
+    assert(keymap.symbol(map, 256) == 1114112 + 256 && keymap.symbol(map, 65535) == 1114112 + 65535)
+    assert(
+        keymap.typed(map, 65535, 0) == 0 &&
+            keymap.held(map, 65535) == 0 &&
+            keymap.lock(map, 65535) == 0,
+    )
+}
+
+fn test_us_modifiers_and_locks() {
+    let map = keymap.us()
+    let order = [2, 1, 4, 8]
+    for key in 0..256 {
+        let want = if key >= 224 && key <= 231 then order[(key - 224) % 4] else 0
+        assert(keymap.held(map, key) == want)
+        let lock = if key == 57 then 32 else if key == 83 then 64 else 0
+        assert(keymap.lock(map, key) == lock)
+    }
+}
+
+fn test_caps_lock_is_for_letters() {
+    let map = keymap.us()
+    assert(keymap.typed(map, 4, keymap.CAPS) == 'A' as int)
+    assert(keymap.typed(map, 4, keymap.CAPS + keymap.SHIFT) == 'a' as int)
+    assert(keymap.typed(map, 30, keymap.CAPS) == '1' as int)
+    assert(keymap.typed(map, 30, keymap.CAPS + keymap.SHIFT) == '!' as int)
+}
+
+fn test_the_keypad_needs_num_lock() {
+    let map = keymap.us()
+    for key in 89..100 {
+        assert(keymap.typed(map, key, 0) == 0)
+        assert(keymap.typed(map, key, keymap.NUM) != 0)
+    }
+    assert(keymap.typed(map, 87, 0) == '+' as int)
+}
+
+fn test_a_third_level() {
+    let map = keymap.read(
+        ["14 letter q Q @", "08 letter e E € ¢", "05 letter b B", "e6 held level3"],
+    ) else |_| keymap.us()
+    let alt = keymap.LEVEL3
+    assert(keymap.held(map, 230) == alt)
+    assert(keymap.typed(map, 20, alt) == '@' as int)
+    assert(keymap.typed(map, 20, 0) == 'q' as int)
+    // What has no fourth character gives the third, and what has no third
+    // gives none, so that a wrong chord never types something else.
+    assert(keymap.typed(map, 20, alt + keymap.SHIFT) == '@' as int)
+    assert(keymap.typed(map, 8, alt) == '€' as int)
+    assert(keymap.typed(map, 8, alt + keymap.SHIFT) == '¢' as int)
+    assert(keymap.typed(map, 5, alt) == 0)
+}
+
+fn accepted(lines: List[str]) -> bool {
+    let map = keymap.read(lines) else |_| { return false }
+    keymap.symbol(map, 4) == 'a' as int
+}
+
+fn test_bad_lines_are_refused() {
+    assert(accepted(["04 letter a A"]))
+    for line in [
+        "",
+        "05",
+        "05 letter",
+        "05 letter b",
+        "05 letter bb B",
+        "05 letter b B c d e",
+        "zz letter b B",
+        "05 word b B",
+        "100 text b B",
+        "e0 held",
+        "e0 held hyper",
+        "e0 held ctrl alt",
+        "39 lock scroll",
+        "04 letter b B",
+    ] {
+        assert(!accepted(["04 letter a A", line]))
+    }
+}
