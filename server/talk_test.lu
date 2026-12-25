@@ -732,3 +732,97 @@ fn test_a_held_key_repeats() {
     let _r = hear(mut t, mut a.p)
     assert(keys.due(t.desk.keys) == -1)
 }
+
+fn below() -> app.Placement {
+    app.Placement {
+        anchor: app.Rect { x: 0, y: 0, width: 10, height: 10 },
+        side: app.SIDE_BELOW,
+        align: app.ALIGN_START,
+        gap: 0,
+        width: 50,
+        height: 40,
+    }
+}
+
+// Until popups are built, each is dismissed at once. What was sent before
+// the client read that is no fault.
+fn test_a_popup_is_dismissed_at_once() {
+    var t = start()
+    var a = shown(mut t)
+    let d = app.root_desk(a.p.c)
+    let s = app.desk_make_surface(mut a.p.c, d)
+    let p = app.desk_make_popup(mut a.p.c, d, s, a.s, app.POPUP_KIND_MENU, below(), 1)
+    let s2 = app.desk_make_surface(mut a.p.c, d)
+    let p2 = app.desk_make_popup(mut a.p.c, d, s2, s, app.POPUP_KIND_HINT, below(), 0)
+    let _p = app.popup_place(mut a.p.c, p2, below())
+    expect(names(mut t, mut a.p), "popup.dismissed\npopup.dismissed\n")
+    // Newest first, and each surface after its popup.
+    let _a = app.popup_end(mut a.p.c, p2)
+    let _b = app.surface_end(mut a.p.c, s2)
+    let _c = app.popup_end(mut a.p.c, p)
+    let _d = app.surface_end(mut a.p.c, s)
+    expect(names(mut t, mut a.p), "")
+    assert(t.lines[a.p.slot].surfaces == 1 && t.desk.layout.spots.len == 1)
+}
+
+fn test_faults_of_popups() {
+    for which in 0..2 {
+        var t = start()
+        var a = shown(mut t)
+        let d = app.root_desk(a.p.c)
+        let s = app.desk_make_surface(mut a.p.c, d)
+        let s2 = app.desk_make_surface(mut a.p.c, d)
+        var want = "{d.id} 100"
+        if which == 0 {
+            // Its parent shows nothing.
+            let _p = app.desk_make_popup(mut a.p.c, d, s2, s, app.POPUP_KIND_HINT, below(), 0)
+        } else {
+            let p = app.desk_make_popup(mut a.p.c, d, s, a.s, app.POPUP_KIND_HINT, below(), 0)
+            let _q = app.desk_make_popup(mut a.p.c, d, s2, s, app.POPUP_KIND_HINT, below(), 0)
+            // The older one first.
+            let _e = app.popup_end(mut a.p.c, p)
+            want = "{p.id} 100"
+        }
+        let told = hear(mut t, mut a.p)
+        let last = told.lines()[told.lines().len - 1]
+        if !last.ends_with(" {want}") { print("{which}: {last} want {want}") }
+        assert(last.starts_with("link.fault ") && last.ends_with(" {want}"))
+    }
+}
+
+// Cursor images are not drawn yet; the client gets its buffer back. One
+// that breaks the rules is a fault all the same.
+fn test_a_cursor_image_is_given_back() {
+    for which in 0..3 {
+        var t = start()
+        var a = shown(mut t)
+        let _in = talk.feel(mut t, 1, input.Input.Moved(1, 2, 210 - t.desk.x, 160 - t.desk.y))
+        talk.settle(mut t, 1)
+        push(mut t, mut a.p)
+        app.feed(mut a.p.c, talk.to_send(t, a.p.slot))
+        talk.sent(mut t, a.p.slot, talk.waiting(t, a.p.slot))
+        var serial: u64 = 0
+        var pointer = app.PointerId { id: 0 }
+        loop {
+            let e = app.next(mut a.p.c)
+            if e.kind == app.NOTHING || e.kind == app.BROKEN { break }
+            if e.kind == app.POINTER_ENTER {
+                let m = app.as_pointer_enter(e) else { continue }
+                serial = m.serial
+                pointer = app.PointerId { id: m.object }
+            }
+        }
+        assert(serial > 0)
+        let w = if which == 1 then 257 else 32
+        let b = app.pool_make_buffer(mut a.p.c, a.pool, 0, w, 4, w * 4, 0)
+        let hot = if which == 2 then 4 else 3
+        let _i = app.pointer_cursor_image(mut a.p.c, pointer, serial, b, 31, hot)
+        let told = hear(mut t, mut a.p)
+        if which == 0 {
+            expect(told, "buffer.release\n")
+        } else {
+            if !told.ends_with(" {pointer.id} 100\n") { print("{which}: {told}") }
+            assert(told.starts_with("link.fault ") && told.ends_with(" {pointer.id} 100\n"))
+        }
+    }
+}
