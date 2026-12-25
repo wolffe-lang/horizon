@@ -1,0 +1,21 @@
+#!/bin/sh
+# server-build: compile the display server's programs.
+#   tools/server-build            the fast backend  -> target/native/
+#   tools/server-build --release  LLVM              -> target/release/
+# Every build denies warnings.
+set -eu
+HORIZON_ROOT=$(cd "$(dirname "$0")/.." && pwd)
+export HORIZON_ROOT
+cd "$HORIZON_ROOT"
+. tools/lib-toolchain.sh
+case "${1:-}" in
+"") tier=native flag= ;;
+--release) tier=release flag=--release ;;
+*)
+    echo "server-build: unknown option $1" >&2
+    exit 2
+    ;;
+esac
+mkdir -p "target/$tier"
+"$WOLF" build ${flag:+"$flag"} --deny-warnings server/headless.lu -o "target/$tier/horizon-headless"
+echo "server-build: target/$tier/horizon-headless"

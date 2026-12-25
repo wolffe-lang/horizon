@@ -1,0 +1,7 @@
+// The display server. No dependency but wolf's standard library so far.
+pkg {
+    name: "horizon",
+    version: "0.0.1",
+    edition: "1",
+    capabilities: [env, fs],
+}
