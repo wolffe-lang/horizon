@@ -66,39 +66,149 @@ pub struct Keymap {
     keys: List[Key],
 }
 
-/// Read a layout. `bad_line` for a line that is not as described above.
+fn blank() -> Key {
+    Key { class: NAME, plain: 0, shifted: 0, third: 0, fourth: 0, bit: 0 }
+}
+
+fn digit(c: byte) -> int {
+    let n = c as int
+    if n >= 48 && n <= 57 then return n - 48
+    if n >= 97 && n <= 102 then return n - 87
+    -1
+}
+
+// Two hexadecimal digits, or -1.
+fn number(word: str) -> int {
+    if word.len != 2 then return -1
+    let high = digit(word.bytes()[0])
+    let low = digit(word.bytes()[1])
+    if high < 0 || low < 0 then -1 else high * 16 + low
+}
+
+// One character, or -1.
+fn character(word: str) -> int {
+    if word == "space" then return 32
+    var found: int = -1
+    for c in word.chars() {
+        if found >= 0 then return -1
+        found = c as int
+    }
+    found
+}
+
+fn modifier_bit(word: str) -> int {
+    match word {
+        "shift" => SHIFT,
+        "ctrl" => CTRL,
+        "alt" => ALT,
+        "super" => SUPER,
+        "level3" => LEVEL3,
+        _ => 0,
+    }
+}
+
+fn lock_bit(word: str) -> int {
+    match word {
+        "caps" => CAPS,
+        "num" => NUM,
+        _ => 0,
+    }
+}
+
+fn read_key(words: List[str]) -> Key ! {bad_line} {
+    if words.len < 3 then return bad_line
+    var key = blank()
+    if words[1] == "held" || words[1] == "lock" {
+        let holds = words[1] == "held"
+        key.class = if holds then HELD else LOCK
+        key.bit = if holds then modifier_bit(words[2]) else lock_bit(words[2])
+        if key.bit == 0 || words.len != 3 then return bad_line
+        return key
+    }
+    key.class = match words[1] {
+        "text" => TEXT,
+        "letter" => LETTER,
+        "pad" => PAD,
+        _ => NAME,
+    }
+    if key.class == NAME || words.len < 4 || words.len > 6 then return bad_line
+    for i in 2..words.len {
+        if character(words[i]) < 0 then return bad_line
+    }
+    key.plain = character(words[2])
+    key.shifted = character(words[3])
+    if words.len > 4 { key.third = character(words[4]) }
+    if words.len > 5 { key.fourth = character(words[5]) }
+    key
+}
+
+/// Read a layout. `bad_line` for a line that is not as described above, or
+/// a key given twice.
 pub fn read(lines: List[str]) -> Keymap ! {bad_line} {
-    if lines.len == 0 then return bad_line
-    Keymap { keys: List[Key]() }
+    var keys = List[Key]()
+    for _ in 0..KEYS { (mut keys).push(blank()) }
+    for line in lines {
+        let words = line.words()
+        let usage = if words.len > 0 then number(words[0]) else -1
+        if usage < 0 || keys[usage].class != NAME then return bad_line
+        keys[usage] = read_key(words)?
+    }
+    Keymap { keys: keys }
 }
 
 /// The US layout.
 pub fn us() -> Keymap {
-    Keymap { keys: List[Key]() }
+    // The table is part of the program, so a bad line is a mistake here.
+    read(us_table()) else |_| {
+        assert(false)
+        Keymap { keys: List[Key]() }
+    }
+}
+
+fn key_at(map: Keymap, usage: int) -> Key {
+    if usage >= 0 && usage < map.keys.len then map.keys[usage] else blank()
+}
+
+fn types(key: Key) -> bool {
+    key.class == TEXT || key.class == LETTER || key.class == PAD
 }
 
 /// What the key means without any modifier.
 pub fn symbol(map: Keymap, usage: int) -> int {
-    0
+    let key = key_at(map, usage)
+    if types(key) then key.plain else NAMED + usage
 }
 
 /// What the key means with Shift.
 pub fn shifted(map: Keymap, usage: int) -> int {
-    0
+    let key = key_at(map, usage)
+    if types(key) then key.shifted else NAMED + usage
 }
 
 /// The character the key types with these modifiers and locks, or 0. With
 /// Ctrl, Alt or Super held no key types anything.
 pub fn typed(map: Keymap, usage: int, modifiers: int) -> int {
-    1
+    let key = key_at(map, usage)
+    if !types(key) || modifiers & (CTRL | ALT | SUPER) != 0 then return 0
+    if key.class == PAD && modifiers & NUM == 0 then return 0
+    let shift = modifiers & SHIFT != 0
+    let swap = key.class == LETTER && modifiers & CAPS != 0
+    let upper = shift != swap
+    if modifiers & LEVEL3 != 0 {
+        if upper && key.fourth != 0 then return key.fourth
+        return key.third
+    }
+    if upper then key.shifted else key.plain
 }
 
 /// The modifier this key holds down, as a bit, or 0.
 pub fn held(map: Keymap, usage: int) -> int {
-    0
+    let key = key_at(map, usage)
+    if key.class == HELD then key.bit else 0
 }
 
 /// The lock this key switches, as a bit, or 0.
 pub fn lock(map: Keymap, usage: int) -> int {
-    0
+    let key = key_at(map, usage)
+    if key.class == LOCK then key.bit else 0
 }
