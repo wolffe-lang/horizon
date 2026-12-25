@@ -1,0 +1,69 @@
+# Case tables
+
+Rules of the server that can be tried without a server: each is a function from what a case says to an answer. Any
+implementation, in any language, can be run against them:
+
+    python3 -I tests/cases/check.py [--random N] TABLE -- PROGRAM [ARGUMENT...]
+
+The program is started with the path of a table as its last argument. **That copy holds no answers:** `want` and `most`
+lines are taken out. For each case it prints `case NAME` and then its answers, one a line. `--random N` adds N made-up cases, answered by
+`reference.py`. The exit status is 0 if everything agrees. The tables' answers were worked out by hand; `reference.py` computes them
+independently, and the row `cases.hand` holds the two against each other.
+
+A table is lines of words with one space between. `#` starts a comment line. A case begins with `case NAME` and ends at the next.
+Rectangles are x, y, width, height in pixels, from the top left of the output.
+
+## spots: which places a panel may ask for
+`spot EDGE WIDTH HEIGHT KEEP`, one answer for each: `ok` or `bad_spot`.
+
+A length of 0 means the whole edge. It is allowed for the width at `top` and `bottom` and for the height at `left` and `right`. `middle` takes
+no 0. `everywhere` takes only 0 and 0. `keep` above 0 needs one of the four edges.
+
+## panels: where panels are, and the room left for windows
+`output WIDTH HEIGHT`, then the panels in the order they were opened: `panel NAME EDGE ALIGN GAP INSET WIDTH HEIGHT KEEP`.
+Answers: `NAME X Y WIDTH HEIGHT` for each in the same order, then `room X Y WIDTH HEIGHT`.
+
+1. The room begins as the whole output. Each panel with `keep` is placed in the room as it is at its turn, and then takes its strip off that
+   edge of the room. A strip is cut so that at least half of the output's width, or height, stays: 720 of 1440, 721 of 1441.
+2. The panels without `keep` are placed in the room that is left. `everywhere` is the whole output, and its `gap` and `inset` count for nothing.
+3. Across its edge a panel is `gap` away from it. Along the edge, `start` is `inset` from the left or top end, `end_edge` is `inset` from the other
+   end, and `centre` is in the middle, moved right or down by `inset`. A length of 0 is the room's less `inset` at both ends, at least 1, whatever `align` says.
+4. In the `middle`, `inset` moves right and `gap` moves down; `align` counts for nothing.
+5. A half pixel goes left and up, also when the panel is larger than the room.
+
+## sizes: which picture a panel may show
+`place W H` is the place in force, `pending W H` the one this commit brings or `pending none`, `accepted W H` the configure accepted before,
+`accepts W H` the one this commit accepts or `accepts none`, `picture W H` the picture shown after the commit. Answer: `ok` or `bad_size`.
+
+Each length by itself: if the newest place gives it, the picture has exactly that. If it is 0 there, the picture has the length of the newest accepted configure.
+
+## changes: what a shell is sent when a menu changes
+`was` and `now` each start a list of `item ID INSIDE KIND STATE LABEL`, in order: items inside the same one stand in the order they are shown, and
+an item comes after the one it is inside. `many FIRST LAST INSIDE BYTES` stands for that many enabled actions with labels of so many `x`.
+
+The answer is any list of messages that makes the second menu from the first:
+
+    items                                       a message menu_items begins
+    put ID INSIDE BEFORE KIND STATE LABEL       BEFORE is the item it stands before, or 0 for last
+    removed                                     a message menu_removed begins
+    remove ID                                   with everything inside it
+
+They are carried out in order. An item that exists is replaced and moved. INSIDE must be a submenu that is there (0 is the bar) and BEFORE an item there. No message has more than 256 items, 1,024 ids or
+65,536 bytes: a message is 20 bytes and its items, rounded up to 8; an item is 36 bytes and its label rounded up to 4. `most PUTS REMOVES` in the table says how many may be sent; there is room for a simple way.
+
+## choices: whether a choice reaches the program
+`put ID INSIDE KIND STATE` and `remove ID` collect, `commit` makes them count; the first commit is revision 1. `close` ends the window.
+`choose ID REVISION` is answered `chosen` or `nothing`.
+
+An item is new at a revision if that commit made it, changed its kind, or made it dangerous when it was not. Removing it and putting it again makes it
+new, in one commit too. It is chosen only if the window and the item are there, it is enabled and an action, check or choice, and it is not newer than REVISION. A
+revision that has not been given yet chooses nothing.
+
+## focus: when a crossed window gets the focus
+**This rule is proposed and not decided.** The table is here so that it can be tried.
+
+`focused WINDOW` comes first. Then, with times in milliseconds: `over T WINDOW` (the pointer moves onto it; 0 is a panel or nothing), `move T` (it
+moves on the same one), `press T` and `key T`. `until T` ends the case. Answers: `focus T WINDOW` for each change.
+
+A window the pointer has come onto gets the focus when the pointer has not moved for 100 ms, or at once with a press or a key. Coming onto a panel, onto nothing or back
+onto the focused window ends the waiting.
