@@ -1,0 +1,88 @@
+//! member: false
+
+// A message that is wrong in two ways gives the fault of the earlier check. Each case breaks two neighbouring checks,
+// in the order of the generator's documentation: frame, object, number, values, what is left over, new ids, how many
+// objects, objects that are gone, references, states.
+fn ready() -> Server {
+    let room = Allowance { objects: 4, pools: 4, pool_bytes: 1, surfaces: 4, unread_bytes: 1 }
+    var s = open(room, List[str]())
+    for i in 1..32 { s.agreed[interface_group(i)] = 65535 }
+    s.interfaces[2147483653] = DESK
+    s.interfaces[5] = POOL
+    s.states[5] = POOL_STATE_OPEN
+    s.interfaces[6] = SURFACE
+    s.objects = 2
+    s.highest = 100
+    s
+}
+
+/// pool.make_buffer with everything right, but for what is given.
+fn make_buffer(object: int, number: int, id: int, width: int, extra: bool) -> List[byte] {
+    var w = writer()
+    begin(mut w, object, number)
+    put_raw(mut w, id)
+    put_u64(mut w, 0)
+    put_raw(mut w, width)
+    put_raw(mut w, 5)
+    put_raw(mut w, 64)
+    put_raw(mut w, 0)
+    if extra then put_u64(mut w, 0)
+    let _ = end_message(mut w, object, 1)
+    w.bytes
+}
+
+/// desk.make_window.
+fn make_window(id: int, surface: int) -> List[byte] {
+    var w = writer()
+    begin(mut w, 2147483653, 3)
+    put_raw(mut w, id)
+    put_raw(mut w, surface)
+    let _ = end_message(mut w, 1, 1)
+    w.bytes
+}
+
+fn judge(name: str, take s: Server, bytes: List[byte], want: int) -> int {
+    var it = s
+    feed(mut it, bytes)
+    let got = match next(mut it) {
+        Request.Broken(b) => b.code,
+        _ => 0,
+    }
+    if got == want then return 0
+    print("{name}: fault {got}, not {want}")
+    1
+}
+
+fn main() -> int {
+    var bad = 0
+    bad += judge("all right", take ready(), make_buffer(5, 2, 101, 5, false), 0)
+    var late = ready()
+    late.sequence = 7
+    bad += judge("sequence and object", take late, make_buffer(77, 2, 101, 5, false), 1)
+    bad += judge("object and number", take ready(), make_buffer(1000, 99, 101, 5, false), 3)
+    bad += judge("ended and number", take ready(), make_buffer(77, 99, 101, 5, false), 4)
+    bad += judge("number and value", take ready(), make_buffer(5, 99, 101, 0, false), 6)
+    bad += judge("value and left over", take ready(), make_buffer(5, 2, 101, 0, true), 2)
+    bad += judge("left over and new id", take ready(), make_buffer(5, 2, 100, 5, true), 1)
+    var full = ready()
+    full.objects = 4
+    bad += judge("new id and limit", take full, make_buffer(5, 2, 100, 5, false), 8)
+    full = ready()
+    full.objects = 4
+    bad += judge("limit and reference", take full, make_window(101, 1000), 9)
+    var gone = ready()
+    gone.gone[2147483653] = true
+    bad += judge("gone and reference", take gone, make_window(101, 1000), 0)
+    full = ready()
+    full.objects = 4
+    full.gone[2147483653] = true
+    bad += judge("limit and gone", take full, make_window(101, 6), 9)
+    // The surface is not bare, so a wrong reference and a wrong state meet in one request.
+    var used = ready()
+    used.states[6] = SURFACE_STATE_SHOWN
+    bad += judge("reference and state", take used, make_window(101, 5), 5)
+    used = ready()
+    used.states[6] = SURFACE_STATE_SHOWN
+    bad += judge("state alone", take used, make_window(101, 6), 7)
+    if bad > 0 then 1 else 0
+}

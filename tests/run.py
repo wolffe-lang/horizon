@@ -1,5 +1,6 @@
 """Every row of hzgen. Run by tools/test."""
 import hashlib
+import importlib.util
 import os
 import re
 import shutil
@@ -512,7 +513,8 @@ def _():
         if path.endswith(".lu"):
             code = re.sub(r"//[^\n]*", "", body.decode())
             need(not re.search(r"\b(unsafe|extern|spawn)\b", code), f"{path} holds unsafe, extern or spawn")
-            need(not re.search(r"\b(fs|net|os|env|time)_[a-z]", code), f"{path} reaches the system")
+            # A test program may read its arguments; what a program imports may reach nothing.
+            need(path.endswith("_test.lu") or not re.search(r"\b(fs|net|os|env|time)_[a-z]", code), f"{path} reaches the system")
             need(not re.findall(r"^use (?!std\.)", code, flags=re.M), f"{path} imports more than std")
     need(any(p.endswith(".lu") for p in files(ROOT)), "no wolf file is generated")
 
@@ -543,6 +545,74 @@ def _():
         got = run("wolf", tree, "talk.lu")
     wanted = get(ROOT, "tests/wire/talk.expected")
     need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
+
+
+def groups():
+    return [get(ROOT, f"protocol/{g}.hzn") for g in get(ROOT, "protocol/groups").split()]
+
+
+@row("gen.bad.count")
+def _():
+    spec = importlib.util.spec_from_file_location("count", os.path.join(ROOT, "tests", "count.py"))
+    counter = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(counter)
+    wanted = counter.count(groups())
+    text = get(ROOT, "gen/fixtures/bad")
+    said = {m[1]: int(m[2]) for m in re.finditer(r"^# (\w+) (\d+)$", text, flags=re.M)}
+    there = {}
+    for m in re.finditer(r"^bad \S+ (\w+)", text, flags=re.M):
+        there[m[1]] = there.get(m[1], 0) + 1
+    need(there == wanted, "cases " + str({k: (there.get(k), wanted.get(k)) for k in {*there, *wanted} if there.get(k) != wanted.get(k)}))
+    need(said == wanted, f"the file says {said}")
+    return f"{sum(wanted.values())} cases in {len(wanted)} classes"
+
+
+@row("wire.bad")
+def _():
+    text = get(ROOT, "gen/fixtures/bad")
+    cases = len(re.findall(r"^bad ", text, flags=re.M))
+    done = 0
+    with Wired() as tree:
+        for name in ("server", "app"):
+            said = run("wolf", tree, f"{name}/{name}_bad_test.lu")
+            m = re.fullmatch(r"(\d+) cases\n", said)
+            need(m, f"{name}: {said[:3000]}")
+            done += int(m[1])
+    need(done == cases, f"{done} of {cases} cases were tried")
+    return f"{cases} cases"
+
+
+@row("wire.order")
+def _():
+    with Wired() as tree:
+        run("wolf", tree, "server/server_order_test.lu")
+
+
+@row("wire.replace")
+def _():
+    with Wired() as tree:
+        run("wolf", tree, "server/server_replace_test.lu")
+
+
+@row("wire.trap")
+def _():
+    turns = 500000 if "--release" in sys.argv else 50000
+    out = []
+    with Wired() as tree:
+        for name in ("server", "app"):
+            path = os.path.join(tree, name, f"{name}_bad_test")
+            flags = ["--release"] if "--release" in sys.argv else []
+            done = subprocess.run([WOLF, "build", "--deny-warnings", *flags, path + ".lu", "-o", path],
+                                  env=dict(os.environ, WOLF_STD=os.path.join(ROOT, ".wolf-bin", "std")), capture_output=True, timeout=300)
+            need(done.returncode == 0, done.stderr.decode()[:2000])
+            ran = subprocess.run([path, "trap", str(turns)], capture_output=True, text=True, timeout=300)
+            m = re.fullmatch(r"random (\d+) taken (\d+) refused (\d+) waiting\ndamaged (\d+) taken (\d+) refused (\d+) waiting\n", ran.stdout)
+            need(ran.returncode == 0 and m, f"{name}: exit {ran.returncode}: {(ran.stdout + ran.stderr)[:600]}")
+            n = [int(x) for x in m.groups()]
+            need(sum(n[:3]) == sum(n[3:]) == turns, f"{name}: {n} for {turns} turns")
+            need(min(n[0], n[1], n[3], n[4]) > turns // 100, f"{name}: some outcome hardly happens: {n}")
+            out.append(f"{name} {n}")
+    return ", ".join(out)
 
 
 @row("gen.interp")
