@@ -1,0 +1,473 @@
+// Whole conversations, with the generated client on one side and the server
+// on the other, and nothing between them but bytes in memory.
+use app
+use desk
+use input
+use pool
+use talk
+use zone
+
+const MS: int = 1000000
+
+struct Peer {
+    c: app.Client,
+    slot: int,
+}
+
+fn start() -> talk.Talk {
+    var t = talk.talk(1200, 900, 20 * MS)
+    for i in 0..40 { talk.name_path(mut t, "/mem/{i}") }
+    let _a = talk.feel(mut t, 0, input.Input.KeyboardCame(1))
+    let _b = talk.feel(mut t, 0, input.Input.PointerCame(2))
+    t
+}
+
+fn peer(mut t: talk.Talk, groups: List[str]) -> Peer {
+    Peer { c: app.open("peer", groups), slot: talk.join(mut t) }
+}
+
+// Carry out everything the client has said.
+fn push(mut t: talk.Talk, mut p: Peer) {
+    let up = app.output(p.c)
+    app.taken(mut p.c, up.len)
+    talk.hear(mut t, p.slot, up)
+    finish(mut t, p.slot)
+}
+
+fn finish(mut t: talk.Talk, slot: int) {
+    while talk.serve(mut t, slot, 7) {}
+    while pool.piece(t.desk.book).pool >= 0 { talk.wrote(mut t, pool.piece(t.desk.book)) }
+    talk.settle(mut t, 0)
+}
+
+// The same, and then what the client is told, a line for each event.
+fn hear(mut t: talk.Talk, mut p: Peer) -> str {
+    push(mut t, mut p)
+    let down = talk.to_send(t, p.slot)
+    talk.sent(mut t, p.slot, down.len)
+    app.feed(mut p.c, down)
+    var text = ""
+    loop {
+        let e = app.next(mut p.c)
+        if e.kind == app.NOTHING { break }
+        text += line(e) + "\n"
+        if e.kind == app.BROKEN { break }
+    }
+    text
+}
+
+fn line(e: app.Event) -> str {
+    let name = app.name_of(e.kind)
+    if e.kind == app.SURFACE_CONFIGURE {
+        let m = app.as_surface_configure(e) else { return "bad" }
+        return "{name} #{m.serial} {m.width}x{m.height} {m.scale_num}/{m.scale_den} {m.state}"
+    }
+    if e.kind == app.POOL_READY {
+        let m = app.as_pool_ready(e) else { return "bad" }
+        return "{name} {m.memory.path}"
+    }
+    if e.kind == app.LINK_FAULT {
+        let m = app.as_link_fault(e) else { return "bad" }
+        return "{name} {m.sequence} {m.object} {m.code}"
+    }
+    if e.kind == app.DESK_LIMITS {
+        let m = app.as_desk_limits(e) else { return "bad" }
+        return "{name} {m.image_bytes} {m.server_pool_bytes}"
+    }
+    if e.kind == app.OUTPUT_INFO {
+        let m = app.as_output_info(e) else { return "bad" }
+        return "{name} {m.width}x{m.height} {m.scale_num}/{m.scale_den} {m.refresh_mhz}"
+    }
+    if e.kind == app.KEYBOARD_TEXT {
+        let m = app.as_keyboard_text(e) else { return "bad" }
+        return "{name} {m.cause} {m.text}"
+    }
+    if e.kind == app.KEYBOARD_KEY {
+        let m = app.as_keyboard_key(e) else { return "bad" }
+        return "{name} {m.key} {m.symbol} {m.press} {m.modifiers} {m.time}"
+    }
+    if e.kind == app.POINTER_ENTER {
+        let m = app.as_pointer_enter(e) else { return "bad" }
+        return "{name} {m.x} {m.y}"
+    }
+    if e.kind == app.POINTER_MOTION {
+        let m = app.as_pointer_motion(e) else { return "bad" }
+        return "{name} {m.time} {m.x} {m.y}"
+    }
+    if e.kind == app.SURFACE_FRAME {
+        let m = app.as_surface_frame(e) else { return "bad" }
+        return "{name} {m.time} {m.interval}"
+    }
+    name
+}
+
+fn expect(got: str, want: str) {
+    if got != want { print("got:\n{got}want:\n{want}") }
+    assert(got == want)
+}
+
+// A client with a window of 100 by 80 on the screen, and its objects.
+struct Shown {
+    p: Peer,
+    s: app.SurfaceId,
+    w: app.WindowId,
+    pool: app.PoolId,
+}
+
+fn shown(mut t: talk.Talk) -> Shown {
+    var p = peer(mut t, ["core"])
+    let _hello = hear(mut t, mut p)
+    let d = app.root_desk(p.c)
+    let s = app.desk_make_surface(mut p.c, d)
+    let w = app.desk_make_window(mut p.c, d, s)
+    let _o = app.window_open(mut p.c, w)
+    let m = app.desk_make_pool(mut p.c, d, 65536)
+    let told = hear(mut t, mut p)
+    assert(told.contains("surface.configure"))
+    let _p = app.pool_opened(mut p.c, m)
+    let a = app.pool_make_buffer(mut p.c, m, 0, 100, 80, 400, 0)
+    let _b = app.pool_make_buffer(mut p.c, m, 32000, 100, 80, 400, 0)
+    let serial = told.split("#")[1].split(" ")[0].to_int() else 0
+    let _x = app.surface_accept(mut p.c, s, serial as u64)
+    let _y = app.surface_attach(mut p.c, s, a)
+    let _z = app.surface_commit(mut p.c, s)
+    let _t = hear(mut t, mut p)
+    Shown { p: copy p, s: s, w: w, pool: m }
+}
+
+fn test_the_greeting() {
+    var t = start()
+    var p = peer(mut t, ["core", "nothing"])
+    expect(
+        hear(mut t, mut p),
+        "link.group\nlink.group_refused\nlink.ready\ndesk.limits 268435456 1073741824\ndesk.output\noutput.info 1200x900 1/1 0\ndesk.seat\nseat.pointer\nseat.keyboard\n",
+    )
+    // Without core there is nothing more to say.
+    var q = peer(mut t, ["nothing"])
+    expect(hear(mut t, mut q), "link.group_refused\nlink.ready\n")
+}
+
+fn test_a_window_from_start_to_end() {
+    var t = start()
+    var p = peer(mut t, ["core"])
+    let _hello = hear(mut t, mut p)
+    let d = app.root_desk(p.c)
+    let s = app.desk_make_surface(mut p.c, d)
+    let w = app.desk_make_window(mut p.c, d, s)
+    let _a = app.window_app_id(mut p.c, w, "hollow")
+    let _t = app.window_title(mut p.c, w, "höllow")
+    let _o = app.window_open(mut p.c, w)
+    expect(hear(mut t, mut p), "surface.configure #1 796x596 1/1 4\n")
+    let m = app.desk_make_pool(mut p.c, d, 4194304)
+    expect(hear(mut t, mut p), "pool.ready /mem/0\n")
+    let _p = app.pool_opened(mut p.c, m)
+    let x = app.pool_make_buffer(mut p.c, m, 0, 796, 596, 3184, 0)
+    let y = app.pool_make_buffer(mut p.c, m, 1897728, 796, 596, 3184, 0)
+    let _b = app.surface_accept(mut p.c, s, 1)
+    let _c = app.surface_attach(mut p.c, s, x)
+    let _e = app.surface_commit(mut p.c, s)
+    expect(
+        hear(mut t, mut p),
+        "keyboard.enter\nsurface.configure #3 796x596 1/1 5\npointer.enter 101888 76288\n",
+    )
+    assert(t.chores.unname.len == 1 && t.chores.unname[0] == 0)
+    let _drawn = talk.draw(mut t, 1000 * MS)
+    // The next picture lets the first one go, once it has been read.
+    let _f = app.surface_attach(mut p.c, s, y)
+    let _g = app.surface_damage(mut p.c, s, [app.Rect { x: 0, y: 0, width: 8, height: 16 }])
+    let _h = app.surface_want_frame(mut p.c, s)
+    let _i = app.surface_commit(mut p.c, s)
+    expect(hear(mut t, mut p), "")
+    let what = talk.draw(mut t, 1020 * MS)
+    assert(zone.total(what) == 128 && zone.holds(what, 202, 152))
+    expect(hear(mut t, mut p), "surface.frame 1040000000 20000000\nbuffer.release\n")
+    // A key, its text, and its release.
+    let _k = talk.feel(mut t, 5 * MS, input.Input.KeyChanged(4 * MS, 1, 4, true))
+    let _l = talk.feel(mut t, 6 * MS, input.Input.KeyChanged(6 * MS, 1, 4, false))
+    expect(
+        hear(mut t, mut p),
+        "keyboard.key 4 97 1 64 4000000\nkeyboard.text 5 a\nkeyboard.key 4 97 0 64 6000000\n",
+    )
+    let _q = app.window_end(mut p.c, w)
+    let _r = app.surface_end(mut p.c, s)
+    let _s = app.pool_end(mut p.c, m)
+    let _told = hear(mut t, mut p)
+    assert(t.desk.layout.spots.len == 0 && t.lines[p.slot].surfaces == 0)
+    // The memory stays for the buffers, and goes with the last.
+    assert(t.chores.drop.len == 0)
+    let _u = app.buffer_end(mut p.c, x)
+    let _v = app.buffer_end(mut p.c, y)
+    let _more = hear(mut t, mut p)
+    assert(t.chores.drop.len == 1 && !talk.is_over(t, p.slot))
+}
+
+fn test_a_waiting_motion_is_replaced() {
+    var t = start()
+    var a = shown(mut t)
+    let _in = talk.feel(mut t, 1, input.Input.Moved(1, 2, 210 - t.desk.x, 160 - t.desk.y))
+    talk.settle(mut t, 1)
+    let _t = hear(mut t, mut a.p)
+    for i in 2..50 { let _m = talk.feel(mut t, i, input.Input.Moved(i, 2, 1, 0)) }
+    let _w = talk.feel(mut t, 60, input.Input.Wheeled(60, 2, 1))
+    let _n = talk.feel(mut t, 61, input.Input.Moved(61, 2, 1, 0))
+    expect(
+        hear(mut t, mut a.p),
+        "pointer.motion 49 14336 2048\npointer.scroll\npointer.motion 61 14592 2048\n",
+    )
+}
+
+// What the client does wrong, and the object and code it is told.
+fn misbehave(mut t: talk.Talk, mut a: Shown, which: int) -> str {
+    let d = app.root_desk(a.p.c)
+    let s = copy a.s
+    let m = copy a.pool
+    let w = copy a.w
+    if which == 0 {
+        let _x = app.surface_accept(mut a.p.c, s, 99)
+        return "{s.id} 100"
+    }
+    if which == 1 {
+        let _x = app.surface_accept(mut a.p.c, s, 18446744073709551615)
+        return "{s.id} 100"
+    }
+    if which == 2 {
+        let _x = app.pool_make_buffer(mut a.p.c, m, 64, 100, 164, 400, 0)
+        return "{m.id} 100"
+    }
+    if which == 3 {
+        // One buffer of 64 MiB, shown on one surface after another: with the
+        // window that is there already, the fourth is too much.
+        let big = app.desk_make_pool(mut a.p.c, d, 67108864)
+        let _r = hear(mut t, mut a.p)
+        let _p = app.pool_opened(mut a.p.c, big)
+        let b = app.pool_make_buffer(mut a.p.c, big, 0, 4096, 4096, 16384, 0)
+        var last: int = 0
+        for _ in 0..4 {
+            let q = app.desk_make_surface(mut a.p.c, d)
+            let v = app.desk_make_window(mut a.p.c, d, q)
+            let _o = app.window_open(mut a.p.c, v)
+            let told = hear(mut t, mut a.p)
+            assert(!talk.is_over(t, a.p.slot))
+            let serial = told.split("#")[1].split(" ")[0].to_int() else 0
+            let _x = app.surface_accept(mut a.p.c, q, serial as u64)
+            let _y = app.surface_attach(mut a.p.c, q, b)
+            let _z = app.surface_commit(mut a.p.c, q)
+            last = q.id
+        }
+        return "{last} 103"
+    }
+    if which == 4 {
+        let _x = app.window_limits(mut a.p.c, w, 10, 0, 9, 0)
+        return "{w.id} 100"
+    }
+    if which == 5 {
+        let q = app.desk_make_surface(mut a.p.c, d)
+        let v = app.desk_make_window(mut a.p.c, d, q)
+        let _o = app.window_open(mut a.p.c, v)
+        let _n = hear(mut t, mut a.p)
+        let _x = app.surface_commit(mut a.p.c, q)
+        return "{q.id} 101"
+    }
+    for _ in 0..256 { let _q = app.desk_make_surface(mut a.p.c, d) }
+    "{d.id} 9"
+}
+
+// Each rule that the server finds broken by itself is told by its object
+// and its code, and ends the conversation, but nobody else's.
+fn test_faults() {
+    for which in 0..7 {
+        var t = start()
+        var a = shown(mut t)
+        var other = shown(mut t)
+        let want = misbehave(mut t, mut a, which)
+        let told = hear(mut t, mut a.p)
+        let last = told.lines()[told.lines().len - 1]
+        if !last.ends_with(" {want}") { print("{which}: {last} want {want}") }
+        assert(last.starts_with("link.fault ") && last.ends_with(" {want}"))
+        assert(talk.is_over(t, a.p.slot) && !talk.is_over(t, other.p.slot))
+        talk.part(mut t, a.p.slot)
+        let _quiet = hear(mut t, mut other.p)
+        assert(t.desk.layout.spots.len == 1)
+    }
+}
+
+// Rubbish of every kind: whatever the reader makes of it, the server lives
+// and the other client's window stays.
+fn test_rubbish() {
+    var t = start()
+    var other = shown(mut t)
+    var seed: int = 7
+    for round in 0..400 {
+        var p = peer(mut t, ["core"])
+        if round % 2 == 0 { push(mut t, mut p) }
+        var bytes = List[byte]()
+        for i in 0..256 {
+            seed = (seed * 1103515245 + 12345) % 2147483648
+            let most = if i % 3 == 0 then 256 else 3
+            (mut bytes).push((seed / 65536 % most) as byte)
+        }
+        talk.hear(mut t, p.slot, bytes)
+        finish(mut t, p.slot)
+        talk.part(mut t, p.slot)
+    }
+    assert(t.lines.len == 2 && t.desk.layout.spots.len == 1)
+    let _w = app.window_title(mut other.p.c, other.w, "still here")
+    let _t = hear(mut t, mut other.p)
+    assert(!talk.is_over(t, other.p.slot) && t.desk.faces[0].title.len == 10)
+}
+
+// The bytes of a client's whole life, and where each of its four turns ends.
+struct Life {
+    bytes: List[byte],
+    ends: List[int],
+}
+
+fn a_life() -> Life {
+    var t = start()
+    var p = peer(mut t, ["core"])
+    var bytes = List[byte]()
+    var ends = List[int]()
+    for step in 0..4 {
+        let d = app.root_desk(p.c)
+        if step == 1 {
+            let s = app.desk_make_surface(mut p.c, d)
+            let w = app.desk_make_window(mut p.c, d, s)
+            let _o = app.window_open(mut p.c, w)
+            let _m = app.desk_make_pool(mut p.c, d, 65536)
+        }
+        if step == 2 {
+            let m = app.PoolId { id: 4 }
+            let s = app.SurfaceId { id: 2 }
+            let _n = app.pool_opened(mut p.c, m)
+            let a = app.pool_make_buffer(mut p.c, m, 0, 100, 80, 400, 0)
+            let _x = app.surface_accept(mut p.c, s, 1)
+            let _y = app.surface_attach(mut p.c, s, a)
+            let _z = app.surface_want_frame(mut p.c, s)
+            let _q = app.surface_commit(mut p.c, s)
+        }
+        if step == 3 { let _e = app.window_end(mut p.c, app.WindowId { id: 3 }) }
+        for b in app.output(p.c) { (mut bytes).push(b) }
+        let _t = hear(mut t, mut p)
+        assert(!talk.is_over(t, p.slot))
+        (mut ends).push(bytes.len)
+    }
+    assert(t.desk.layout.spots.len == 0)
+    Life { bytes: bytes, ends: ends }
+}
+
+// A client dies after any number of bytes of its life. The other's window
+// is where it was, nothing is left behind, and the slot is as new.
+fn test_a_client_dies_anywhere() {
+    let life = a_life()
+    var t = start()
+    var other = shown(mut t)
+    let place = desk.frame_of(t.desk, 0)
+    for cut in 0..=life.bytes.len {
+        let slot = talk.join(mut t)
+        assert(slot == 1)
+        // The serials of the life count from 1.
+        t.serial = 0
+        var at: int = 0
+        for end in life.ends {
+            let to = if end < cut then end else cut
+            if to > at {
+                talk.hear(mut t, slot, life.bytes[at..to])
+                at = to
+            }
+            finish(mut t, slot)
+            assert(!talk.is_over(t, slot))
+        }
+        talk.part(mut t, slot)
+        talk.settle(mut t, 0)
+        assert(t.desk.layout.spots.len == 1 && t.desk.focused == 0)
+        assert(zone.same(desk.frame_of(t.desk, 0), place))
+        var pools: int = 0
+        for q in t.desk.book.pools {
+            if q.client >= 0 { pools += 1 }
+        }
+        assert(pools == 1 && t.desk.book.buffers.len - t.desk.book.spare.len == 2)
+        talk.chores_done(mut t)
+    }
+    let _more = hear(mut t, mut other.p)
+    assert(!talk.is_over(t, other.p.slot))
+}
+
+fn test_who_does_not_read() {
+    var t = start()
+    var quiet = shown(mut t)
+    var other = shown(mut t)
+    // A click gives the keyboard back to the first one, which then sleeps.
+    let _f = talk.feel(mut t, 1, input.Input.Moved(1, 2, 205 - t.desk.x, 155 - t.desk.y))
+    let _c = talk.feel(mut t, 2, input.Input.ButtonChanged(2, 2, 0, true))
+    let _d = talk.feel(mut t, 3, input.Input.ButtonChanged(3, 2, 0, false))
+    assert(t.desk.focused == 0)
+    var time: int = 10
+    while !talk.is_over(t, quiet.p.slot) && time < 100000 {
+        let _k = talk.feel(mut t, time, input.Input.KeyChanged(time, 1, 4, true))
+        let _l = talk.feel(mut t, time, input.Input.KeyChanged(time, 1, 4, false))
+        talk.settle(mut t, time)
+        time += 1
+    }
+    assert(talk.is_over(t, quiet.p.slot) && talk.waiting(t, quiet.p.slot) < talk.UNREAD + 4096)
+    talk.part(mut t, quiet.p.slot)
+    let _t = hear(mut t, mut other.p)
+    assert(!talk.is_over(t, other.p.slot) && t.desk.focused == 1)
+}
+
+// A pool that could not be made must not leave its client a way into the
+// pool that takes its slot next.
+fn test_a_failed_pool_is_forgotten() {
+    var t = start()
+    var p = peer(mut t, ["core"])
+    var q = peer(mut t, ["core"])
+    let _a = hear(mut t, mut p)
+    let _b = hear(mut t, mut q)
+    let m = app.desk_make_pool(mut p.c, app.root_desk(p.c), 65536)
+    let up = app.output(p.c)
+    app.taken(mut p.c, up.len)
+    talk.hear(mut t, p.slot, up)
+    while talk.serve(mut t, p.slot, 7) {}
+    talk.failed(mut t, 0)
+    expect(hear(mut t, mut p), "pool.refused\n")
+    let n = app.desk_make_pool(mut q.c, app.root_desk(q.c), 65536)
+    expect(hear(mut t, mut q), "pool.ready /mem/0\n")
+    let _e = app.pool_end(mut p.c, m)
+    let _c = hear(mut t, mut p)
+    assert(t.desk.book.pools[0].client == q.slot && !t.desk.book.pools[0].ended)
+    let _d = app.pool_opened(mut q.c, n)
+    let _g = hear(mut t, mut q)
+    assert(!talk.is_over(t, p.slot) && !talk.is_over(t, q.slot))
+}
+
+fn test_devices_that_come_and_go() {
+    var t = start()
+    var a = shown(mut t)
+    let _in = talk.feel(mut t, 1, input.Input.Moved(1, 2, 210 - t.desk.x, 160 - t.desk.y))
+    let _s = hear(mut t, mut a.p)
+    let _x = talk.feel(mut t, 1, input.Input.PointerLeft(1, 2))
+    let _y = talk.feel(mut t, 1, input.Input.KeyboardLeft(1, 1))
+    expect(hear(mut t, mut a.p), "pointer.leave\npointer.gone\nkeyboard.gone\n")
+    let _z = talk.feel(mut t, 2, input.Input.PointerCame(3))
+    talk.settle(mut t, 2)
+    let _w = talk.feel(mut t, 2, input.Input.KeyboardCame(4))
+    let told = hear(mut t, mut a.p)
+    assert(
+        told.starts_with("seat.pointer\npointer.enter ") &&
+            told.contains("seat.keyboard\nkeyboard.enter\n"),
+    )
+}
+
+fn test_every_slot_taken() {
+    var t = start()
+    for i in 0..talk.LINES { assert(talk.join(mut t) == i) }
+    assert(talk.join(mut t) == -1)
+    talk.part(mut t, 40)
+    assert(talk.join(mut t) == 40)
+}
+
+fn test_the_last_word() {
+    var t = start()
+    var a = shown(mut t)
+    talk.farewell(mut t, a.p.slot, 0)
+    expect(hear(mut t, mut a.p), "link.goodbye\n")
+}

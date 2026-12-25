@@ -242,7 +242,11 @@ pub fn attach(mut d: Desk, mut o: effect.Out, at: int, buffer: int) {
     pool.hold(mut d.book, buffer)
     let b = copy d.book.buffers[buffer]
     var gone = List[int]()
-    surface.attach(mut d.faces[at].s, surface.Picture { slot: buffer, w: b.w, h: b.h, bytes: b.stride * b.h }, mut gone)
+    surface.attach(
+        mut d.faces[at].s,
+        surface.Picture { slot: buffer, w: b.w, h: b.h, bytes: b.stride * b.h },
+        mut gone,
+    )
     let_go(mut d, mut o, gone)
 }
 
