@@ -4,9 +4,10 @@
 //! prints ours.
 //!
 //! ```text
-//! horizon-cases spots|panels|sizes|changes|choices PATH
+//! horizon-cases spots|panels|sizes|changes|choices|focus PATH
 //! ```
 
+use layout.follow
 use layout.panels
 use menu
 use std.env
@@ -177,6 +178,22 @@ fn choices_case(lines: List[str]) {
     }
 }
 
+fn focus_case(lines: List[str]) {
+    let ms = follow.REST / 100
+    var f = follow.follow(number(lines[0].split(" ")[1]))
+    for l in lines[1..] {
+        let w = l.split(" ")
+        let now = number(w[1]) * ms
+        let due = f.due
+        if follow.tick(mut f, now) { print("focus {due / ms} {f.focused}") }
+        if w[0] == "over" { follow.over(mut f, now, number(w[2])) }
+        if w[0] == "move" { follow.moved(mut f, now) }
+        if (w[0] == "press" || w[0] == "key") && follow.press(mut f) {
+            print("focus {now / ms} {f.focused}")
+        }
+    }
+}
+
 fn answer(table: str, lines: List[str]) {
     if table == "spots" {
         for l in lines {
@@ -189,6 +206,7 @@ fn answer(table: str, lines: List[str]) {
     if table == "sizes" { sizes_case(lines) }
     if table == "changes" { changes_case(lines) }
     if table == "choices" { choices_case(lines) }
+    if table == "focus" { focus_case(lines) }
 }
 
 fn main() -> int {
