@@ -29,7 +29,8 @@ pub struct SharedFile {
     band: List[byte],
 }
 
-/// Where an image lies in a pool: what `pool_make_buffer` was told.
+/// Where an image lies in a pool: what `pool_make_buffer` was told. The server takes only an `offset` that is a multiple of
+/// 64 and a `stride` that is a multiple of 4; anything else ends the connection.
 pub struct Image {
     offset: int,
     stride: int,
