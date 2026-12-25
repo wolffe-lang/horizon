@@ -1,0 +1,444 @@
+//! Tokens to a group. The first thing that does not fit the grammar stops a file.
+
+use lex
+use model
+
+struct Parser {
+    file: str,
+    tokens: List[lex.Token],
+    at: int,
+    problems: List[model.Problem],
+}
+
+/// A file read whole, or the problem that stopped it. `groups` holds one group, or none.
+pub struct Parsed {
+    groups: List[model.Group],
+    problems: List[model.Problem],
+}
+
+fn peek(p: Parser) -> lex.Token {
+    copy p.tokens[p.at]
+}
+
+fn next(mut p: Parser) -> lex.Token {
+    let t = copy p.tokens[p.at]
+    // The end stays the end.
+    if p.at + 1 < p.tokens.len { p.at += 1 }
+    t
+}
+
+fn is_name(t: lex.Token, text: str) -> bool {
+    match t.kind {
+        lex.Kind.Name => t.text == text,
+        _ => false,
+    }
+}
+
+fn is_mark(t: lex.Token, text: str) -> bool {
+    match t.kind {
+        lex.Kind.Mark => t.text == text,
+        _ => false,
+    }
+}
+
+fn shown(t: lex.Token) -> str {
+    match t.kind {
+        lex.Kind.End => "the end of the file",
+        lex.Kind.Doc => "documentation",
+        _ => "\"{t.text}\"",
+    }
+}
+
+fn refuse(mut p: Parser, t: lex.Token, what: str) {
+    (mut p.problems).push(model.
+        Problem { file: p.file, line: t.line, col: t.col, text: "G01: {what}" })
+}
+
+fn expected(mut p: Parser, t: lex.Token, what: str) {
+    refuse(mut p, t, "expected {what}, found {shown(t)}")
+}
+
+fn word_of(t: lex.Token) -> model.Word {
+    model.Word { text: t.text, line: t.line, col: t.col }
+}
+
+fn mark(mut p: Parser, text: str) -> () ! {bad} {
+    let t = next(mut p)
+    if !is_mark(t, text) {
+        expected(mut p, t, "\"{text}\"")
+        return bad
+    }
+}
+
+fn keyword(mut p: Parser, text: str) -> () ! {bad} {
+    let t = next(mut p)
+    if !is_name(t, text) {
+        expected(mut p, t, "\"{text}\"")
+        return bad
+    }
+}
+
+fn name(mut p: Parser, what: str) -> model.Word ! {bad} {
+    let t = next(mut p)
+    match t.kind {
+        lex.Kind.Name => word_of(t),
+        _ => {
+            expected(mut p, t, what)
+            return bad
+        },
+    }
+}
+
+fn number(mut p: Parser) -> model.Number ! {bad} {
+    let t = next(mut p)
+    match t.kind {
+        lex.Kind.Number => model.Number { value: t.value, line: t.line, col: t.col },
+        _ => {
+            expected(mut p, t, "a number")
+            return bad
+        },
+    }
+}
+
+fn doc(mut p: Parser, what: str) -> model.Word ! {bad} {
+    let t = next(mut p)
+    match t.kind {
+        lex.Kind.Doc => word_of(t),
+        _ => {
+            expected(mut p, t, what)
+            return bad
+        },
+    }
+}
+
+fn names(mut p: Parser) -> List[model.Word] ! {bad} {
+    var out = List[model.Word]()
+    (mut out).push(name(mut p, "a name")?)
+    while is_mark(peek(p), ",") {
+        next(mut p)
+        (mut out).push(name(mut p, "a name")?)
+    }
+    out
+}
+
+/// A name, or a group's name, a dot and a name.
+fn qualified(mut p: Parser) -> model.Word ! {bad} {
+    let first = name(mut p, "a name")?
+    if !is_mark(peek(p), ".") then return first
+    next(mut p)
+    let second = name(mut p, "a name")?
+    model.Word { text: "{first.text}.{second.text}", line: first.line, col: first.col }
+}
+
+fn since(mut p: Parser) -> model.Number ! {bad} {
+    if !is_name(peek(p), "since") then return model.no_number()
+    next(mut p)
+    number(mut p)?
+}
+
+fn kind(mut p: Parser) -> model.Type ! {bad} {
+    var t = model.Type {
+        lists: List[int](),
+        base: "named",
+        ranged: false,
+        low: model.no_number(),
+        high: model.no_number(),
+        most: 0,
+        name: model.no_word(),
+        optional: false,
+    }
+    while is_name(peek(p), "list") {
+        next(mut p)
+        keyword(mut p, "max")?
+        (mut t.lists).push(number(mut p)?.value)
+        keyword(mut p, "of")?
+    }
+    let first = peek(p)
+    match first.kind {
+        lex.Kind.Name => {},
+        _ => {
+            expected(mut p, first, "a type")
+            return bad
+        },
+    }
+    match first.text {
+        "u32" | "i32" | "u64" | "i64" => {
+            next(mut p)
+            t.base = first.text
+            if is_name(peek(p), "range") {
+                next(mut p)
+                t.ranged = true
+                t.low = number(mut p)?
+                mark(mut p, "..")?
+                t.high = number(mut p)?
+            }
+        },
+        "bool" | "fixed" | "memory" => {
+            next(mut p)
+            t.base = first.text
+        },
+        "string" | "bytes" => {
+            next(mut p)
+            t.base = first.text
+            keyword(mut p, "max")?
+            t.most = number(mut p)?.value
+        },
+        "new" => {
+            next(mut p)
+            t.base = "new"
+            t.name = name(mut p, "a name")?
+        },
+        "ref" => {
+            next(mut p)
+            t.base = "ref"
+            t.name = qualified(mut p)?
+            if is_name(peek(p), "or") {
+                next(mut p)
+                keyword(mut p, "none")?
+                t.optional = true
+            }
+        },
+        _ => { t.name = qualified(mut p)? },
+    }
+    t
+}
+
+fn field(mut p: Parser, what: str) -> model.Field ! {bad} {
+    let n = name(mut p, what)?
+    mark(mut p, ":")?
+    model.Field { name: n, kind: kind(mut p)? }
+}
+
+fn arguments(mut p: Parser) -> List[model.Field] ! {bad} {
+    var out = List[model.Field]()
+    mark(mut p, "(")?
+    if is_mark(peek(p), ")") {
+        next(mut p)
+        return out
+    }
+    loop {
+        (mut out).push(field(mut p, "a name")?)
+        let t = next(mut p)
+        if is_mark(t, ")") then return out
+        if !is_mark(t, ",") {
+            expected(mut p, t, "\",\" or \")\"")
+            return bad
+        }
+    }
+}
+
+fn clauses(mut p: Parser) -> model.Clauses ! {bad} {
+    var c = model.Clauses {
+        since: model.no_number(),
+        allowed: List[model.Word](),
+        next: model.no_word(),
+        enters: model.no_word(),
+        enters_from: model.no_word(),
+        moved: model.no_word(),
+        moved_from: model.no_word(),
+        moved_to: model.no_word(),
+        pending: model.no_word(),
+        pending_in: model.no_word(),
+        applies: false,
+        ends: model.no_word(),
+        faults: List[model.Word](),
+    }
+    var seen = List[str]()
+    loop {
+        let t = peek(p)
+        match t.kind {
+            lex.Kind.Doc => { return c },
+            _ => {},
+        }
+        next(mut p)
+        for s in seen {
+            if is_name(t, s) {
+                refuse(mut p, t, "\"{s}\" is given twice")
+                return bad
+            }
+        }
+        let clause = match t.kind {
+            lex.Kind.Name => t.text,
+            _ => "",
+        }
+        match clause {
+            "since" => { c.since = number(mut p)? },
+            "from" => { c.allowed = names(mut p)? },
+            "to" => { c.next = name(mut p, "a name")? },
+            "enters" => {
+                c.enters = name(mut p, "a name")?
+                keyword(mut p, "from")?
+                c.enters_from = name(mut p, "a name")?
+            },
+            "moves" => {
+                c.moved = name(mut p, "a name")?
+                keyword(mut p, "from")?
+                c.moved_from = name(mut p, "a name")?
+                keyword(mut p, "to")?
+                c.moved_to = name(mut p, "a name")?
+            },
+            "pending" => {
+                c.pending = word_of(t)
+                if is_name(peek(p), "in") {
+                    next(mut p)
+                    c.pending_in = qualified(mut p)?
+                }
+            },
+            "applies" => { c.applies = true },
+            "ends" => { c.ends = word_of(t) },
+            "faults" => { c.faults = names(mut p)? },
+            _ => {
+                expected(mut p, t, "a clause or documentation")
+                return bad
+            },
+        }
+        (mut seen).push(clause)
+    }
+}
+
+/// `NAME = NUMBER`, with `since`, `unprompted` where it may stand, and documentation.
+fn value(mut p: Parser, fault: bool) -> model.Value ! {bad} {
+    let n = name(mut p, if fault then "a name" else "a name or \"}}\"")?
+    mark(mut p, "=")?
+    let number = number(mut p)?
+    let from = since(mut p)?
+    var unprompted = false
+    if fault && is_name(peek(p), "unprompted") {
+        next(mut p)
+        unprompted = true
+    }
+    let text = doc(mut p, "documentation")?
+    model.Value { name: n, number: number, since: from, doc: text, unprompted: unprompted }
+}
+
+fn message(mut p: Parser, request: bool) -> model.Message ! {bad} {
+    let n = name(mut p, "a name")?
+    mark(mut p, "=")?
+    let number = number(mut p)?
+    let args = arguments(mut p)?
+    let c = clauses(mut p)?
+    let text = doc(mut p, "documentation")?
+    model.Message { request: request, name: n, number: number, args: args, clauses: c, doc: text }
+}
+
+fn declaration(mut p: Parser) -> model.Decl ! {bad} {
+    let t = next(mut p)
+    let what = match t.kind {
+        lex.Kind.Name => t.text,
+        _ => "",
+    }
+    if what != "enum" && what != "flags" && what != "record" && what != "interface" {
+        expected(mut p, t, "\"enum\", \"flags\", \"record\" or \"interface\"")
+        return bad
+    }
+    var d = model.Decl {
+        kind: what,
+        name: name(mut p, "a name")?,
+        doc: model.no_word(),
+        values: List[model.Value](),
+        fields: List[model.Field](),
+        maker: "",
+        root: false,
+        texted: false,
+        states: List[model.Word](),
+        messages: List[model.Message](),
+        faults: List[model.Value](),
+    }
+    if what == "interface" {
+        keyword(mut p, "made")?
+        keyword(mut p, "by")?
+        let maker = next(mut p)
+        if !is_name(maker, "client") && !is_name(maker, "server") && !is_name(maker, "nobody") {
+            expected(mut p, maker, "\"client\", \"server\" or \"nobody\"")
+            return bad
+        }
+        d.maker = maker.text
+        if is_name(peek(p), "root") {
+            next(mut p)
+            d.root = true
+        }
+        if is_name(peek(p), "text") {
+            next(mut p)
+            d.texted = true
+        }
+    }
+    d.doc = doc(mut p, "documentation")?
+    mark(mut p, "{{")?
+    if what == "interface" {
+        if is_name(peek(p), "states") {
+            next(mut p)
+            d.states = names(mut p)?
+        }
+        loop {
+            let t = next(mut p)
+            if is_mark(t, "}}") then return d
+            let member = match t.kind {
+                lex.Kind.Name => t.text,
+                _ => "",
+            }
+            match member {
+                "request" => (mut d.messages).push(message(mut p, true)?),
+                "event" => (mut d.messages).push(message(mut p, false)?),
+                "fault" => (mut d.faults).push(value(mut p, true)?),
+                _ => {
+                    expected(mut p, t, "\"request\", \"event\", \"fault\" or \"}}\"")
+                    return bad
+                },
+            }
+        }
+    }
+    while !is_mark(peek(p), "}}") {
+        if what == "record" {
+            (mut d.fields).push(field(mut p, "a name or \"}}\"")?)
+        } else {
+            (mut d.values).push(value(mut p, false)?)
+        }
+    }
+    next(mut p)
+    d
+}
+
+fn group(mut p: Parser) -> model.Group ! {bad} {
+    let start = word_of(peek(p))
+    keyword(mut p, "group")?
+    let n = name(mut p, "a name")?
+    keyword(mut p, "version")?
+    let version = number(mut p)?
+    let grant = next(mut p)
+    if !is_name(grant, "open") && !is_name(grant, "granted") {
+        expected(mut p, grant, "\"open\" or \"granted\"")
+        return bad
+    }
+    var g = model.Group {
+        file: p.file,
+        start: start,
+        name: n,
+        version: version,
+        grant: grant.text,
+        doc: doc(mut p, "documentation")?,
+        decls: List[model.Decl](),
+    }
+    loop {
+        match peek(p).kind {
+            lex.Kind.End => { return g },
+            _ => {},
+        }
+        (mut g.decls).push(declaration(mut p)?)
+    }
+}
+
+/// Reads one file.
+pub fn read(file: str, text: str) -> Parsed {
+    let cut = lex.tokens(file, text)
+    var p = Parser {
+        file: file,
+        tokens: copy cut.tokens,
+        at: 0,
+        problems: List[model.Problem](),
+    }
+    var groups = List[model.Group]()
+    if cut.problems.len > 0 { return Parsed { groups: groups, problems: copy cut.problems } }
+    let g = group(mut p) else |_| { return Parsed { groups: groups, problems: copy p.problems } }
+    (mut groups).push(g)
+    Parsed { groups: groups, problems: List[model.Problem]() }
+}
