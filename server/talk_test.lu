@@ -68,7 +68,7 @@ fn line(e: app.Event) -> str {
     }
     if e.kind == app.LINK_FAULT {
         let m = app.as_link_fault(e) else { return "bad" }
-        return "{name} {m.sequence} {m.object} {m.code}"
+        return "{name} {m.sequence} {m.object_} {m.code}"
     }
     if e.kind == app.DESK_LIMITS {
         let m = app.as_desk_limits(e) else { return "bad" }
@@ -248,7 +248,9 @@ fn misbehave(mut t: talk.Talk, mut a: Shown, which: int) -> str {
             let _o = app.window_open(mut a.p.c, v)
             let told = hear(mut t, mut a.p)
             assert(!talk.is_over(t, a.p.slot))
-            let serial = told.split("#")[1].split(" ")[0].to_int() else 0
+            // The newest request is this window's; the one before it lost the focus.
+            let asked = told.split("#")
+            let serial = asked[asked.len - 1].split(" ")[0].to_int() else 0
             let _x = app.surface_accept(mut a.p.c, q, serial as u64)
             let _y = app.surface_attach(mut a.p.c, q, b)
             let _z = app.surface_commit(mut a.p.c, q)
