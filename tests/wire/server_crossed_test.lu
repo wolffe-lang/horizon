@@ -1,0 +1,82 @@
+//! member: false
+
+// Requests that crossed on the way with the end of a server's object, and the rules of ids.
+fn ready() -> Server {
+    let room = Allowance { objects: 50, pools: 4, pool_bytes: 1, surfaces: 4, unread_bytes: 1 }
+    var s = open(room, List[str]())
+    for i in 1..32 { s.agreed[interface_group(i)] = 65535 }
+    s.interfaces[2147483653] = DESK
+    s
+}
+
+/// A request whose arguments are plain numbers.
+fn ask(mut s: Server, object: int, number: int, args: List[int]) -> str {
+    var w = writer()
+    w.sequence = s.sequence
+    begin(mut w, object, number)
+    for a in args { put_raw(mut w, a) }
+    let _ = end_message(mut w, object, 1)
+    feed(mut s, w.bytes)
+    match next(mut s) {
+        Request.Broken(b) => "fault {b.code}",
+        Request.More => "nothing",
+        _ => "taken",
+    }
+}
+
+fn check(name: str, got: str, want: str) -> int {
+    if got == want then return 0
+    print("{name}: {got}, not {want}")
+    1
+}
+
+fn main() -> int {
+    var bad = 0
+    let desk: int = 2147483653
+    // desk.make_surface is request 1, surface.end request 0, surface.input request 4, desk.make_window request 3.
+    var s = ready()
+    bad += check("the first id", ask(mut s, desk, 1, [2]), "taken")
+    bad += check("a gap", ask(mut s, desk, 1, [40]), "taken")
+    bad += check("an id is ended", ask(mut s, 40, 0, List[int]()), "taken")
+    bad += check("and is not given again", ask(mut s, desk, 1, [40]), "fault 8")
+
+    s = ready()
+    s.gone[desk] = true
+    bad += check("a request to an object that is gone", ask(mut s, desk, 1, [2]), "nothing")
+    bad += check("its new object ignores requests", ask(mut s, 2, 4, [1, 0]), "nothing")
+    bad += check("and its state is not looked at", ask(mut s, 2, 7, List[int]()), "nothing")
+    bad += check("but a damaged request is a fault", ask(mut s, 2, 4, [2, 0]), "fault 2")
+
+    s = ready()
+    s.gone[desk] = true
+    bad += check("an ignored request", ask(mut s, desk, 1, [2]), "nothing")
+    bad += check("its object can be ended", ask(mut s, 2, 0, List[int]()), "nothing")
+    bad += check("and then it is dead", ask(mut s, 2, 4, [1, 0]), "fault 4")
+
+    s = ready()
+    s.gone[desk] = true
+    bad += check("an ignored request uses its id", ask(mut s, desk, 1, [9]), "nothing")
+    s.gone[desk] = false
+    bad += check("so a lower one is refused", ask(mut s, desk, 1, [8]), "fault 8")
+
+    // A reference to an object that ignores everything makes the request nothing, too.
+    s = ready()
+    s.gone[desk] = true
+    let _ = ask(mut s, desk, 1, [2])
+    s.gone[desk] = false
+    bad += check("a window for an inert surface", ask(mut s, desk, 3, [3, 2]), "nothing")
+    bad += check("is inert as well", ask(mut s, 3, 6, List[int]()), "nothing")
+
+    // Events to an object that the client has ended are not sent, and use no number.
+    s = ready()
+    let _ = ask(mut s, desk, 1, [2])
+    let _ = ask(mut s, 2, 0, List[int]())
+    let sent = send_surface_frame(mut s, 2, 1, 1)
+    bad += check("an event for an ended surface", "{sent}", "false")
+    bad += check("leaves nothing behind", "{waiting(s)} {s.out.sequence}", "0 1")
+    let out = create(mut s, OUTPUT)
+    let once = send_output_gone(mut s, out)
+    let twice = send_output_gone(mut s, out)
+    bad += check("gone is sent once", "{once} {twice}", "true false")
+    if bad > 0 then 1 else 0
+}

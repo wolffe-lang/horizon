@@ -1,0 +1,87 @@
+//! member: false
+
+// Events that crossed on the way with the end of a client's object.
+fn ready() -> Client {
+    var c = open("crossed", ["core"])
+    for i in 1..32 { c.agreed[interface_group(i)] = 65535 }
+    c.interfaces[2147483653] = POINTER
+    c.interfaces[2147483654] = KEYBOARD
+    c.interfaces[2147483655] = OUTPUT
+    c.highest = 2147483660
+    c.interfaces[3] = SURFACE
+    c.interfaces[4] = SURFACE
+    // 2 was a surface and is ended.
+    c.fresh = 5
+    c
+}
+
+/// Gives an event whose arguments are plain numbers, and names what comes out.
+fn hear(mut c: Client, object: int, number: int, args: List[int]) -> str {
+    var w = writer()
+    w.sequence = c.sequence
+    begin(mut w, object, number)
+    for a in args { put_raw(mut w, a) }
+    let _ = end_message(mut w, object, 1)
+    feed(mut c, w.bytes)
+    let e = next(mut c)
+    if e.kind == BROKEN then return "broken {code_of(c)}"
+    if e.kind == SURFACE_CONFIGURE {
+        let g = as_surface_configure(e) else return "damaged"
+        return "configure on output {g.output.id}"
+    }
+    name_of(e.kind)
+}
+
+fn check(name: str, got: str, want: str) -> int {
+    if got == want then return 0
+    print("{name}: {got}, not {want}")
+    1
+}
+
+fn main() -> int {
+    var bad = 0
+    let pointer: int = 2147483653
+    let keys: int = 2147483654
+    let output: int = 2147483655
+    // surface.frame is event 2, surface.configure 1; pointer.enter 1, leave 2, motion 3; keyboard.key 3, enter 1.
+    var c = ready()
+    bad += check("an event for an ended surface", hear(mut c, 2, 2, [1, 0, 1, 0]), "nothing")
+    bad += check("one for a living surface", hear(mut c, 3, 2, [1, 0, 1, 0]), "surface.frame")
+    bad += check("one for an object never made", hear(mut c, 5, 2, [1, 0, 1, 0]), "broken 3")
+
+    c = ready()
+    bad += check(
+        "the pointer enters an ended surface",
+        hear(mut c, pointer, 1, [1, 0, 2, 5, 5]),
+        "nothing",
+    )
+    bad += check("so it does not move", hear(mut c, pointer, 3, [1, 0, 5, 5]), "nothing")
+    bad += check("the keyboard is not concerned", hear(mut c, keys, 5, [0]), "keyboard.modifiers")
+    bad += check("leaving is for the same surface", hear(mut c, pointer, 2, [2]), "nothing")
+    bad += check(
+        "it enters a living one",
+        hear(mut c, pointer, 1, [2, 0, 3, 5, 5]),
+        "pointer.enter",
+    )
+    bad += check("and moves again", hear(mut c, pointer, 3, [1, 0, 5, 5]), "pointer.motion")
+
+    // The surface ends while the pointer is over it: what follows is still for the client to sort out.
+    c = ready()
+    bad += check("it enters", hear(mut c, pointer, 1, [1, 0, 3, 5, 5]), "pointer.enter")
+    forget(mut c, 3)
+    bad += check("leave names the ended surface", hear(mut c, pointer, 2, [3]), "nothing")
+
+    c = ready()
+    let size: List[int] = [1, 0, 640, 400, 1, 1, 0]
+    var on = copy size
+    (mut on).push(output)
+    bad += check("an output that is there", hear(mut c, 3, 1, on), "configure on output {output}")
+    // A server's object that is gone cannot be named again: the server ended it itself.
+    bad += check("the output goes", hear(mut c, output, 0, List[int]()), "output.gone")
+    bad += check("naming it breaks the rules", hear(mut c, 3, 1, on), "broken 3")
+    c = ready()
+    var off = copy size
+    (mut off).push(0)
+    bad += check("no output", hear(mut c, 3, 1, off), "configure on output 0")
+    if bad > 0 then 1 else 0
+}

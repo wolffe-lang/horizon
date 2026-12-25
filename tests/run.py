@@ -588,6 +588,14 @@ def _():
         run("wolf", tree, "server/server_order_test.lu")
 
 
+@row("id.crossed")
+def _():
+    with Wired() as tree:
+        run("wolf", tree, "server/server_crossed_test.lu")
+        run("wolf", tree, "app/app_crossed_test.lu")
+        run("lupin", tree, "app/app_crossed_test.lu")
+
+
 @row("wire.replace")
 def _():
     with Wired() as tree:
