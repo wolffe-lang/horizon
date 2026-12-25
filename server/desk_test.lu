@@ -643,3 +643,22 @@ fn test_what_moves_under_a_still_pointer_gets_nothing() {
     rest(mut t, 6000 * MS)
     assert(t.d.focused == t.at[2])
 }
+
+// A window comes back over the one that is waited on, and is pressed: the
+// other one gets nothing afterwards.
+fn test_a_press_ends_the_wait_for_another_window() {
+    var t = three()
+    desk.hide(mut t.d, mut t.o, t.at[1], true)
+    onto(mut t, 1000 * MS, 1)
+    assert(t.d.follow.on == t.at[0] + 1 && t.d.follow.due == 1100 * MS)
+    desk.hide(mut t.d, mut t.o, t.at[1], false)
+    button(mut t.d, mut t.o, 1050 * MS, 0, true)
+    assert(t.d.focused == t.at[1] && t.d.follow.due == -1)
+}
+
+fn test_no_wait_without_a_pointer() {
+    var t = three()
+    onto(mut t, 1000 * MS, 0)
+    let _l = desk.hear(mut t.d, mut t.o, 1010 * MS, input.Input.PointerLeft(1010 * MS, 2))
+    assert(t.d.follow.due == -1 && t.d.focused == t.at[2])
+}
