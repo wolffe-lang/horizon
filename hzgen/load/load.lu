@@ -1,0 +1,181 @@
+//! Reads protocol/: the list of groups, their files, the bundles and the paths.
+
+use lex
+use model
+use parse
+
+/// What was read. The rules are for a book without problems.
+pub struct Loaded {
+    book: model.Book,
+    problems: List[model.Problem],
+    /// A file that could not be read, or empty.
+    unread: str,
+}
+
+fn is_name(t: lex.Token) -> bool {
+    match t.kind {
+        lex.Kind.Name => true,
+        _ => false,
+    }
+}
+
+fn is_end(t: lex.Token) -> bool {
+    match t.kind {
+        lex.Kind.End => true,
+        _ => false,
+    }
+}
+
+fn word(t: lex.Token) -> model.Word {
+    model.Word { text: t.text, line: t.line, col: t.col }
+}
+
+/// The names in a file that holds nothing else.
+fn all_names(file: str, text: str, mut problems: List[model.Problem]) -> List[model.Word] {
+    let cut = lex.tokens(file, text)
+    var out = List[model.Word]()
+    for p in cut.problems { (mut problems).push(copy p) }
+    for t in cut.tokens {
+        if is_name(t) {
+            (mut out).push(word(t))
+        } else if !is_end(t) {
+            (mut problems).push(model.at(file, word(t), "G01: expected a name, found \"{t.text}\""))
+        }
+    }
+    out
+}
+
+fn bundles(file: str, text: str, mut problems: List[model.Problem]) -> List[model.Bundle] {
+    let names = all_names(file, text, mut problems)
+    var out = List[model.Bundle]()
+    var line = 0
+    for n in names {
+        if n.line != line {
+            (mut out).push(model.Bundle { name: copy n, groups: List[model.Word]() })
+            line = n.line
+        } else {
+            let last = out.len - 1
+            (mut out[last].groups).push(copy n)
+        }
+    }
+    out
+}
+
+/// Lines of `GROUP.INTERFACE STATE: HOW`.
+fn paths(file: str, text: str, mut problems: List[model.Problem]) -> List[model.Path] {
+    let cut = lex.tokens(file, text)
+    for p in cut.problems { (mut problems).push(copy p) }
+    var out = List[model.Path]()
+    var i = 0
+    while !is_end(cut.tokens[i]) {
+        let line = cut.tokens[i].line
+        var end = i
+        while !is_end(cut.tokens[end]) && cut.tokens[end].line == line { end += 1 }
+        let owned = end - i >= 3 &&
+            is_name(cut.tokens[i]) &&
+            cut.tokens[i + 1].text == "." &&
+            is_name(cut.tokens[i + 2])
+        if !owned {
+            (mut problems).push(
+                model.at(
+                    file,
+                    word(cut.tokens[i]),
+                    "G01: expected a group, a dot and an interface",
+                ),
+            )
+        } else if end - i < 6 || !is_name(cut.tokens[i + 3]) || cut.tokens[i + 4].text != ":" {
+            let at = if end - i > 3 then i + 3 else i
+            (mut problems).push(
+                model.at(
+                    file,
+                    word(cut.tokens[at]),
+                    "G01: expected a state, a colon and how it is reached",
+                ),
+            )
+        } else {
+            let group = copy cut.tokens[i]
+            let owner = model.Word {
+                text: "{group.text}.{cut.tokens[i + 2].text}",
+                line: group.line,
+                col: group.col,
+            }
+            (mut out).push(model.Path { owner: owner, state: word(cut.tokens[i + 3]) })
+        }
+        i = end
+    }
+    out
+}
+
+fn listed(names: List[model.Word], name: str) -> bool {
+    for n in names {
+        if n.text == name then return true
+    }
+    false
+}
+
+fn nothing(unread: str) -> Loaded {
+    Loaded {
+        book: model.Book {
+            groups: List[model.Group](),
+            bundles: List[model.Bundle](),
+            paths: List[model.Path](),
+        },
+        problems: List[model.Problem](),
+        unread: unread,
+    }
+}
+
+/// Reads everything under protocol/ in the current directory.
+pub fn all() -> Loaded {
+    var problems = List[model.Problem]()
+    let list = "protocol/groups"
+    let names = all_names(list, fs_read_text(list) else return nothing(list), mut problems)
+    let present = fs_read_dir("protocol") else return nothing("protocol")
+    for entry in present.sorted_by(fn(a: str, b: str) { a < b }) {
+        if entry.ends_with(".hzn") && !listed(names, entry[0..entry.len - 4]) {
+            (mut problems).push(model.Problem {
+                file: "protocol/{entry}",
+                line: 1,
+                col: 1,
+                text: "G02: this group is not listed in protocol/groups",
+            })
+        }
+    }
+    var groups = List[model.Group]()
+    for i in 0..names.len {
+        let name = names[i].text
+        let file = "protocol/{name}.hzn"
+        var again = false
+        for j in 0..i {
+            if names[j].text == name { again = true }
+        }
+        if again {
+            (mut problems).push(model.at(list, names[i], "G02: \"{name}\" is listed twice"))
+            continue
+        }
+        var here = false
+        for entry in present {
+            if entry == "{name}.hzn" { here = true }
+        }
+        if !here {
+            (mut problems).push(model.at(list, names[i], "G02: there is no {file}"))
+            continue
+        }
+        let read = parse.read(file, fs_read_text(file) else return nothing(file))
+        for p in read.problems { (mut problems).push(copy p) }
+        for g in read.groups { (mut groups).push(copy g) }
+    }
+    let of_bundles = "protocol/bundles"
+    let of_paths = "protocol/paths"
+    let b = bundles(
+        of_bundles,
+        fs_read_text(of_bundles) else return nothing(of_bundles),
+        mut problems,
+    )
+    let p = paths(of_paths, fs_read_text(of_paths) else return nothing(of_paths), mut problems)
+    Loaded {
+        book: model.Book { groups: groups, bundles: b, paths: p },
+        problems: problems,
+        unread: "",
+    }
+}

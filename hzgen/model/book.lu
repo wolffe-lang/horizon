@@ -1,0 +1,56 @@
+/// A bundle: which groups one client file holds.
+pub struct Bundle {
+    name: Word,
+    groups: List[Word],
+}
+
+/// A state that no message leads to, and who says how it is reached.
+pub struct Path {
+    owner: Word,
+    state: Word,
+}
+
+/// Everything under protocol/.
+pub struct Book {
+    groups: List[Group],
+    bundles: List[Bundle],
+    paths: List[Path],
+}
+
+/// Where a declaration is: its group and its place in it. Both are -1 when there is none.
+pub struct Place {
+    group: int,
+    decl: int,
+}
+
+/// The number of the group with this name, or -1.
+pub fn group_named(b: Book, name: str) -> int {
+    for i in 0..b.groups.len {
+        if b.groups[i].name.text == name then return i
+    }
+    -1
+}
+
+/// Finds what a name means when it is written in group `home`: `name`, or `group.name`.
+pub fn find(b: Book, home: int, name: str) -> Place {
+    var g = home
+    var rest = name
+    let dot = name.find(".") else -1
+    if dot >= 0 {
+        g = group_named(b, name[0..dot])
+        rest = name[dot + 1..name.len]
+    }
+    if g < 0 then return Place { group: -1, decl: -1 }
+    for i in 0..b.groups[g].decls.len {
+        if b.groups[g].decls[i].name.text == rest then return Place { group: g, decl: i }
+    }
+    Place { group: -1, decl: -1 }
+}
+
+/// Whether the interface has this state.
+pub fn has_state(d: Decl, state: str) -> bool {
+    for s in d.states {
+        if s.text == state then return true
+    }
+    false
+}
