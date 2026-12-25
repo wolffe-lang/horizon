@@ -22,7 +22,7 @@ pub error WriteErrors = {
     io,
 }
 
-/// An open pool.
+/// A pool opened for `write_pixels`. A program that maps the pool does not need this.
 pub struct SharedFile {
     file: fs.File,
     size: int,
@@ -55,6 +55,23 @@ pub fn open_memory(m: Memory, size: int) -> SharedFile ! MemoryErrors {
     SharedFile { file: file, size: size, band: List[byte]() }
 }
 
+/// The byte of the pool at which an area of an image begins, for a program that maps the pool and stores pixels itself.
+/// Its rows are `to.stride` bytes apart. `size` is the pool's.
+pub fn first_byte(
+    size: int,
+    to: Image,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+) -> int ! WriteErrors {
+    if x < 0 || y < 0 || width < 0 || height < 0 then return outside
+    if x + width > to.width || y + height > to.height then return outside
+    if to.offset < 0 || to.width < 0 || to.stride < to.width * 4 then return outside
+    if to.offset + to.stride * to.height > size then return outside
+    to.offset + y * to.stride + x * 4
+}
+
 /// Writes an area of an image. `pixels` is the whole image, row by row with nothing between, each 0xAARRGGBB. Write only
 /// to a buffer that the server does not hold.
 pub fn write_pixels(
@@ -66,10 +83,7 @@ pub fn write_pixels(
     width: int,
     height: int,
 ) -> () ! WriteErrors {
-    if x < 0 || y < 0 || width < 0 || height < 0 then return outside
-    if x + width > to.width || y + height > to.height then return outside
-    if to.offset < 0 || to.width < 0 || to.stride < to.width * 4 then return outside
-    if to.offset + to.stride * to.height > f.size then return outside
+    let first = first_byte(f.size, to, x, y, width, height)?
     if pixels.len < to.width * to.height then return outside
     if width == 0 || height == 0 then return
     // Rows that touch each other in the file go together.
@@ -84,7 +98,7 @@ pub fn write_pixels(
         for r in row..last {
             put_row(mut f.band, (r - row) * width * 4, pixels, r * to.width + x, width)
         }
-        let _ = fs.seek(mut f.file, to.offset + row * to.stride + x * 4) else return io
+        let _ = fs.seek(mut f.file, first + (row - y) * to.stride) else return io
         if bytes == f.band.len {
             fs.write_chunk(mut f.file, f.band) else return io
         } else {
