@@ -321,6 +321,27 @@ sequence 9
 arg seat 2147483653
 hex 18000000 05000080 02000000 09000000 05000080 00000000
 
+golden desk.limits smallest
+object 2147483653
+sequence 9
+arg image_bytes 0
+arg server_pool_bytes 0
+hex 20000000 05000080 03000000 09000000 00000000*4
+
+golden desk.limits largest
+object 2147483653
+sequence 9
+arg image_bytes 1099511627776
+arg server_pool_bytes 1099511627776
+hex 20000000 05000080 03000000 09000000 00000000 00010000 00000000 00010000
+
+golden desk.limits ordinary
+object 2147483653
+sequence 9
+arg image_bytes 366503875925
+arg server_pool_bytes 366503875925
+hex 20000000 05000080 03000000 09000000 55555555 55000000 55555555 55000000
+
 golden output.gone smallest
 object 2147483653
 sequence 9

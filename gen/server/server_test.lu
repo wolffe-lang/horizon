@@ -330,6 +330,18 @@ fn golden_desk_seat(mut t: Tally) {
     wrote(mut t, "desk.seat ordinary", ok2, w2, "18000000 05000080 02000000 09000000 05000080 00000000")
 }
 
+fn golden_desk_limits(mut t: Tally) {
+    var w0 = ninth()
+    let ok0 = write_desk_limits(mut w0, 2147483653, 0, 0)
+    wrote(mut t, "desk.limits smallest", ok0, w0, "20000000 05000080 03000000 09000000 00000000*4")
+    var w1 = ninth()
+    let ok1 = write_desk_limits(mut w1, 2147483653, 1099511627776, 1099511627776)
+    wrote(mut t, "desk.limits largest", ok1, w1, "20000000 05000080 03000000 09000000 00000000 00010000 00000000 00010000")
+    var w2 = ninth()
+    let ok2 = write_desk_limits(mut w2, 2147483653, 366503875925, 366503875925)
+    wrote(mut t, "desk.limits ordinary", ok2, w2, "20000000 05000080 03000000 09000000 55555555 55000000 55555555 55000000")
+}
+
 fn golden_output_gone(mut t: Tally) {
     var w0 = ninth()
     let ok0 = write_output_gone(mut w0, 2147483653)
@@ -1086,6 +1098,7 @@ fn main() -> int {
     golden_desk_make_window(mut t)
     golden_desk_output(mut t)
     golden_desk_seat(mut t)
+    golden_desk_limits(mut t)
     golden_output_gone(mut t)
     golden_output_info(mut t)
     golden_pool_end(mut t)

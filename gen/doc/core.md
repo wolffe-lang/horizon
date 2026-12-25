@@ -53,6 +53,15 @@ The user's input devices.
 |---|---|
 | `seat` | new seat |
 
+#### Event 3: `limits`
+
+What all the client's buffers may add up to, counted as stride times height, and what the pools of all clients together may. Sent before anything else in core.
+
+| Argument | Type |
+|---|---|
+| `image_bytes` | u64, 0 to 1099511627776 |
+| `server_pool_bytes` | u64, 0 to 1099511627776 |
+
 ## Interface `output`
 
 One monitor.
@@ -97,8 +106,8 @@ Allowed in state `usable`. Leads to state `open`.
 
 #### Request 2: `make_buffer`
 
-Describes one image in the pool.
-Allowed in state `open`. Faults: `outside`.
+Describes one image in the pool. Images may overlap.
+Allowed in state `open`. Faults: `outside`, `too_much`.
 
 | Argument | Type |
 |---|---|
@@ -130,6 +139,7 @@ Allowed in state `asked`. Leads to state `failed`.
 | Fault | Name | Meaning |
 |---|---|---|
 | 100 | `outside` | The image does not fit in the pool, or is misaligned. |
+| 102 | `too_much` | The client's buffers would add up to more than limits allows. |
 | 101 | `shrunk` | The pool's file became shorter than promised. |
 
 ## Interface `buffer`
@@ -505,7 +515,7 @@ Why no memory was given.
 | Value | Name | Meaning |
 |---|---|---|
 | 0 | `over_allowance` | The client would exceed its own limit. |
-| 1 | `no_memory` | The machine is short of memory. |
+| 1 | `no_memory` | The machine is short of memory, or the pools of all clients together have reached their limit. |
 
 ## Enum `format`
 

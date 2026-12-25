@@ -348,6 +348,27 @@ fn golden_desk_seat(mut t: Tally) {
     read_back(mut t, "desk.seat ordinary", c2.fault, "{got2}", "{want2}")
 }
 
+fn golden_desk_limits(mut t: Tally) {
+    let b0 = unhex("20000000 05000080 03000000 09000000 00000000*4")
+    var c0 = cursor(0, b0.len)
+    let got0 = read_desk_limits(b0, mut c0, 2147483653)
+    finished(b0, mut c0)
+    let want0 = DeskLimits { object: 2147483653, image_bytes: 0, server_pool_bytes: 0 }
+    read_back(mut t, "desk.limits smallest", c0.fault, "{got0}", "{want0}")
+    let b1 = unhex("20000000 05000080 03000000 09000000 00000000 00010000 00000000 00010000")
+    var c1 = cursor(0, b1.len)
+    let got1 = read_desk_limits(b1, mut c1, 2147483653)
+    finished(b1, mut c1)
+    let want1 = DeskLimits { object: 2147483653, image_bytes: 1099511627776, server_pool_bytes: 1099511627776 }
+    read_back(mut t, "desk.limits largest", c1.fault, "{got1}", "{want1}")
+    let b2 = unhex("20000000 05000080 03000000 09000000 55555555 55000000 55555555 55000000")
+    var c2 = cursor(0, b2.len)
+    let got2 = read_desk_limits(b2, mut c2, 2147483653)
+    finished(b2, mut c2)
+    let want2 = DeskLimits { object: 2147483653, image_bytes: 366503875925, server_pool_bytes: 366503875925 }
+    read_back(mut t, "desk.limits ordinary", c2.fault, "{got2}", "{want2}")
+}
+
 fn golden_output_gone(mut t: Tally) {
     let b0 = unhex("10000000 05000080 00000000 09000000")
     var c0 = cursor(0, b0.len)
@@ -1113,6 +1134,7 @@ fn main() -> int {
     golden_desk_make_window(mut t)
     golden_desk_output(mut t)
     golden_desk_seat(mut t)
+    golden_desk_limits(mut t)
     golden_output_gone(mut t)
     golden_output_info(mut t)
     golden_pool_end(mut t)

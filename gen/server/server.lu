@@ -68,32 +68,35 @@ pub const DESK_OUTPUT: int = 15
 /// The event desk.seat.
 pub const DESK_SEAT: int = 16
 
+/// The event desk.limits.
+pub const DESK_LIMITS: int = 17
+
 /// The interface output: One monitor.
 pub const OUTPUT: int = 3
 
 /// The event output.gone.
-pub const OUTPUT_GONE: int = 17
+pub const OUTPUT_GONE: int = 18
 
 /// The event output.info.
-pub const OUTPUT_INFO: int = 18
+pub const OUTPUT_INFO: int = 19
 
 /// The interface pool: A block of shared memory.
 pub const POOL: int = 4
 
 /// The request pool.end.
-pub const POOL_END: int = 19
+pub const POOL_END: int = 20
 
 /// The request pool.opened.
-pub const POOL_OPENED: int = 20
+pub const POOL_OPENED: int = 21
 
 /// The request pool.make_buffer.
-pub const POOL_MAKE_BUFFER: int = 21
+pub const POOL_MAKE_BUFFER: int = 22
 
 /// The event pool.ready.
-pub const POOL_READY: int = 22
+pub const POOL_READY: int = 23
 
 /// The event pool.refused.
-pub const POOL_REFUSED: int = 23
+pub const POOL_REFUSED: int = 24
 
 /// A state of pool.
 pub const POOL_STATE_ASKED: int = 0
@@ -110,6 +113,9 @@ pub const POOL_STATE_FAILED: int = 3
 /// The image does not fit in the pool, or is misaligned.
 pub const POOL_FAULT_OUTSIDE: int = 100
 
+/// The client's buffers would add up to more than limits allows.
+pub const POOL_FAULT_TOO_MUCH: int = 102
+
 /// The pool's file became shorter than promised.
 pub const POOL_FAULT_SHRUNK: int = 101
 
@@ -117,43 +123,43 @@ pub const POOL_FAULT_SHRUNK: int = 101
 pub const BUFFER: int = 5
 
 /// The request buffer.end.
-pub const BUFFER_END: int = 24
+pub const BUFFER_END: int = 25
 
 /// The event buffer.release.
-pub const BUFFER_RELEASE: int = 25
+pub const BUFFER_RELEASE: int = 26
 
 /// The interface surface: A rectangle of pixels.
 pub const SURFACE: int = 6
 
 /// The request surface.end.
-pub const SURFACE_END: int = 26
+pub const SURFACE_END: int = 27
 
 /// The request surface.attach.
-pub const SURFACE_ATTACH: int = 27
+pub const SURFACE_ATTACH: int = 28
 
 /// The request surface.damage.
-pub const SURFACE_DAMAGE: int = 28
+pub const SURFACE_DAMAGE: int = 29
 
 /// The request surface.opaque.
-pub const SURFACE_OPAQUE: int = 29
+pub const SURFACE_OPAQUE: int = 30
 
 /// The request surface.input.
-pub const SURFACE_INPUT: int = 30
+pub const SURFACE_INPUT: int = 31
 
 /// The request surface.accept.
-pub const SURFACE_ACCEPT: int = 31
+pub const SURFACE_ACCEPT: int = 32
 
 /// The request surface.want_frame.
-pub const SURFACE_WANT_FRAME: int = 32
+pub const SURFACE_WANT_FRAME: int = 33
 
 /// The request surface.commit.
-pub const SURFACE_COMMIT: int = 33
+pub const SURFACE_COMMIT: int = 34
 
 /// The event surface.configure.
-pub const SURFACE_CONFIGURE: int = 34
+pub const SURFACE_CONFIGURE: int = 35
 
 /// The event surface.frame.
-pub const SURFACE_FRAME: int = 35
+pub const SURFACE_FRAME: int = 36
 
 /// A state of surface.
 pub const SURFACE_STATE_BARE: int = 0
@@ -183,34 +189,34 @@ pub const SURFACE_FAULT_BAD_SIZE: int = 102
 pub const WINDOW: int = 7
 
 /// The request window.end.
-pub const WINDOW_END: int = 36
+pub const WINDOW_END: int = 37
 
 /// The request window.title.
-pub const WINDOW_TITLE: int = 37
+pub const WINDOW_TITLE: int = 38
 
 /// The request window.app_id.
-pub const WINDOW_APP_ID: int = 38
+pub const WINDOW_APP_ID: int = 39
 
 /// The request window.limits.
-pub const WINDOW_LIMITS: int = 39
+pub const WINDOW_LIMITS: int = 40
 
 /// The request window.parent.
-pub const WINDOW_PARENT: int = 40
+pub const WINDOW_PARENT: int = 41
 
 /// The request window.background.
-pub const WINDOW_BACKGROUND: int = 41
+pub const WINDOW_BACKGROUND: int = 42
 
 /// The request window.open.
-pub const WINDOW_OPEN: int = 42
+pub const WINDOW_OPEN: int = 43
 
 /// The request window.ask_state.
-pub const WINDOW_ASK_STATE: int = 43
+pub const WINDOW_ASK_STATE: int = 44
 
 /// The request window.ask_attention.
-pub const WINDOW_ASK_ATTENTION: int = 44
+pub const WINDOW_ASK_ATTENTION: int = 45
 
 /// The event window.close_wanted.
-pub const WINDOW_CLOSE_WANTED: int = 45
+pub const WINDOW_CLOSE_WANTED: int = 46
 
 /// A state of window.
 pub const WINDOW_STATE_FRESH: int = 0
@@ -225,58 +231,58 @@ pub const WINDOW_FAULT_BAD_LIMITS: int = 100
 pub const SEAT: int = 8
 
 /// The event seat.gone.
-pub const SEAT_GONE: int = 46
+pub const SEAT_GONE: int = 47
 
 /// The event seat.pointer.
-pub const SEAT_POINTER: int = 47
+pub const SEAT_POINTER: int = 48
 
 /// The event seat.keyboard.
-pub const SEAT_KEYBOARD: int = 48
+pub const SEAT_KEYBOARD: int = 49
 
 /// The interface pointer: All mice together.
 pub const POINTER: int = 9
 
 /// The event pointer.gone.
-pub const POINTER_GONE: int = 49
+pub const POINTER_GONE: int = 50
 
 /// The request pointer.cursor_shape.
-pub const POINTER_CURSOR_SHAPE: int = 50
+pub const POINTER_CURSOR_SHAPE: int = 51
 
 /// The event pointer.enter.
-pub const POINTER_ENTER: int = 51
+pub const POINTER_ENTER: int = 52
 
 /// The event pointer.leave.
-pub const POINTER_LEAVE: int = 52
+pub const POINTER_LEAVE: int = 53
 
 /// The event pointer.motion.
-pub const POINTER_MOTION: int = 53
+pub const POINTER_MOTION: int = 54
 
 /// The event pointer.button.
-pub const POINTER_BUTTON: int = 54
+pub const POINTER_BUTTON: int = 55
 
 /// The event pointer.scroll.
-pub const POINTER_SCROLL: int = 55
+pub const POINTER_SCROLL: int = 56
 
 /// The interface keyboard: All keyboards together.
 pub const KEYBOARD: int = 10
 
 /// The event keyboard.gone.
-pub const KEYBOARD_GONE: int = 56
+pub const KEYBOARD_GONE: int = 57
 
 /// The event keyboard.enter.
-pub const KEYBOARD_ENTER: int = 57
+pub const KEYBOARD_ENTER: int = 58
 
 /// The event keyboard.leave.
-pub const KEYBOARD_LEAVE: int = 58
+pub const KEYBOARD_LEAVE: int = 59
 
 /// The event keyboard.key.
-pub const KEYBOARD_KEY: int = 59
+pub const KEYBOARD_KEY: int = 60
 
 /// The event keyboard.text.
-pub const KEYBOARD_TEXT: int = 60
+pub const KEYBOARD_TEXT: int = 61
 
 /// The event keyboard.modifiers.
-pub const KEYBOARD_MODIFIERS: int = 61
+pub const KEYBOARD_MODIFIERS: int = 62
 
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
@@ -296,7 +302,7 @@ pub const FAREWELL_SERVER_FULL: int = 1
 /// The client would exceed its own limit.
 pub const POOL_PROBLEM_OVER_ALLOWANCE: int = 0
 
-/// The machine is short of memory.
+/// The machine is short of memory, or the pools of all clients together have reached their limit.
 pub const POOL_PROBLEM_NO_MEMORY: int = 1
 
 /// Blue, green, red, ignored. Opaque.
@@ -515,7 +521,7 @@ pub struct PoolOpened {
     object: int,
 }
 
-/// Describes one image in the pool.
+/// Describes one image in the pool. Images may overlap.
 pub struct PoolMakeBuffer {
     /// The id of the pool it is for.
     object: int,
@@ -671,7 +677,7 @@ fn known_group(name: str) -> Known {
         "core" => Known {
             interface: 2,
             version: 0,
-            digest: 4447915224380823039,
+            digest: 17417510744569939757,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -705,28 +711,28 @@ fn request_kind(interface: int, number: int) -> int {
         131073 => 12,
         131074 => 13,
         131075 => 14,
-        262144 => 19,
-        262145 => 20,
-        262146 => 21,
-        327680 => 24,
-        393216 => 26,
-        393217 => 27,
-        393218 => 28,
-        393219 => 29,
-        393220 => 30,
-        393221 => 31,
-        393222 => 32,
-        393223 => 33,
-        458752 => 36,
-        458753 => 37,
-        458754 => 38,
-        458755 => 39,
-        458756 => 40,
-        458757 => 41,
-        458758 => 42,
-        458759 => 43,
-        458760 => 44,
-        589825 => 50,
+        262144 => 20,
+        262145 => 21,
+        262146 => 22,
+        327680 => 25,
+        393216 => 27,
+        393217 => 28,
+        393218 => 29,
+        393219 => 30,
+        393220 => 31,
+        393221 => 32,
+        393222 => 33,
+        393223 => 34,
+        458752 => 37,
+        458753 => 38,
+        458754 => 39,
+        458755 => 40,
+        458756 => 41,
+        458757 => 42,
+        458758 => 43,
+        458759 => 44,
+        458760 => 45,
+        589825 => 51,
         _ => 0,
     }
 }
@@ -738,10 +744,10 @@ fn request_since(kind: int) -> int {
 
 fn request_ends(kind: int) -> bool {
     match kind {
-        19 => true,
-        24 => true,
-        26 => true,
-        36 => true,
+        20 => true,
+        25 => true,
+        27 => true,
+        37 => true,
         _ => false,
     }
 }
@@ -752,21 +758,21 @@ fn request_allows(kind: int, state: int) -> bool {
         2 => state == 0 || state == 1,
         3 => state == 2,
         4 => state == 2,
-        20 => state == 1,
-        21 => state == 2,
-        26 => state == 0 || state == 4,
-        27 => state == 2 || state == 3,
+        21 => state == 1,
+        22 => state == 2,
+        27 => state == 0 || state == 4,
         28 => state == 2 || state == 3,
-        29 => state == 1 || state == 2 || state == 3,
+        29 => state == 2 || state == 3,
         30 => state == 1 || state == 2 || state == 3,
-        31 => state == 2 || state == 3,
+        31 => state == 1 || state == 2 || state == 3,
         32 => state == 2 || state == 3,
         33 => state == 2 || state == 3,
-        38 => state == 0,
-        40 => state == 0,
-        42 => state == 0,
-        43 => state == 1,
+        34 => state == 2 || state == 3,
+        39 => state == 0,
+        41 => state == 0,
+        43 => state == 0,
         44 => state == 1,
+        45 => state == 1,
         _ => true,
     }
 }
@@ -775,9 +781,9 @@ fn request_leads(kind: int, state: int) -> int {
     match kind {
         1 => 1,
         2 => 2,
-        20 => 2,
-        33 => 3,
-        42 => 1,
+        21 => 2,
+        34 => 3,
+        43 => 1,
         _ => state,
     }
 }
@@ -1181,6 +1187,13 @@ fn write_desk_seat(mut w: Writer, object: int, seat: int) -> bool {
     end_message(mut w, object, DESK_SEAT)
 }
 
+fn write_desk_limits(mut w: Writer, object: int, image_bytes: int, server_pool_bytes: int) -> bool {
+    begin(mut w, object, 3)
+    put_wide(mut w, image_bytes, 0, 1099511627776)
+    put_wide(mut w, server_pool_bytes, 0, 1099511627776)
+    end_message(mut w, object, DESK_LIMITS)
+}
+
 fn write_output_gone(mut w: Writer, object: int) -> bool {
     begin(mut w, object, 0)
     end_message(mut w, object, OUTPUT_GONE)
@@ -1551,28 +1564,28 @@ fn read_request(kind: int, b: List[byte], mut c: Cursor, object: int) -> Request
         12 => Request.DeskMakeSurface(read_desk_make_surface(b, mut c, object)),
         13 => Request.DeskMakePool(read_desk_make_pool(b, mut c, object)),
         14 => Request.DeskMakeWindow(read_desk_make_window(b, mut c, object)),
-        19 => Request.PoolEnd(read_pool_end(object)),
-        20 => Request.PoolOpened(read_pool_opened(object)),
-        21 => Request.PoolMakeBuffer(read_pool_make_buffer(b, mut c, object)),
-        24 => Request.BufferEnd(read_buffer_end(object)),
-        26 => Request.SurfaceEnd(read_surface_end(object)),
-        27 => Request.SurfaceAttach(read_surface_attach(b, mut c, object)),
-        28 => Request.SurfaceDamage(read_surface_damage(b, mut c, object)),
-        29 => Request.SurfaceOpaque(read_surface_opaque(b, mut c, object)),
-        30 => Request.SurfaceInput(read_surface_input(b, mut c, object)),
-        31 => Request.SurfaceAccept(read_surface_accept(b, mut c, object)),
-        32 => Request.SurfaceWantFrame(read_surface_want_frame(object)),
-        33 => Request.SurfaceCommit(read_surface_commit(object)),
-        36 => Request.WindowEnd(read_window_end(object)),
-        37 => Request.WindowTitle(read_window_title(b, mut c, object)),
-        38 => Request.WindowAppId(read_window_app_id(b, mut c, object)),
-        39 => Request.WindowLimits(read_window_limits(b, mut c, object)),
-        40 => Request.WindowParent(read_window_parent(b, mut c, object)),
-        41 => Request.WindowBackground(read_window_background(b, mut c, object)),
-        42 => Request.WindowOpen(read_window_open(object)),
-        43 => Request.WindowAskState(read_window_ask_state(b, mut c, object)),
-        44 => Request.WindowAskAttention(read_window_ask_attention(object)),
-        50 => Request.PointerCursorShape(read_pointer_cursor_shape(b, mut c, object)),
+        20 => Request.PoolEnd(read_pool_end(object)),
+        21 => Request.PoolOpened(read_pool_opened(object)),
+        22 => Request.PoolMakeBuffer(read_pool_make_buffer(b, mut c, object)),
+        25 => Request.BufferEnd(read_buffer_end(object)),
+        27 => Request.SurfaceEnd(read_surface_end(object)),
+        28 => Request.SurfaceAttach(read_surface_attach(b, mut c, object)),
+        29 => Request.SurfaceDamage(read_surface_damage(b, mut c, object)),
+        30 => Request.SurfaceOpaque(read_surface_opaque(b, mut c, object)),
+        31 => Request.SurfaceInput(read_surface_input(b, mut c, object)),
+        32 => Request.SurfaceAccept(read_surface_accept(b, mut c, object)),
+        33 => Request.SurfaceWantFrame(read_surface_want_frame(object)),
+        34 => Request.SurfaceCommit(read_surface_commit(object)),
+        37 => Request.WindowEnd(read_window_end(object)),
+        38 => Request.WindowTitle(read_window_title(b, mut c, object)),
+        39 => Request.WindowAppId(read_window_app_id(b, mut c, object)),
+        40 => Request.WindowLimits(read_window_limits(b, mut c, object)),
+        41 => Request.WindowParent(read_window_parent(b, mut c, object)),
+        42 => Request.WindowBackground(read_window_background(b, mut c, object)),
+        43 => Request.WindowOpen(read_window_open(object)),
+        44 => Request.WindowAskState(read_window_ask_state(b, mut c, object)),
+        45 => Request.WindowAskAttention(read_window_ask_attention(object)),
+        51 => Request.PointerCursorShape(read_pointer_cursor_shape(b, mut c, object)),
         _ => Request.More,
     }
 }
@@ -1659,6 +1672,20 @@ pub fn send_desk_seat(mut s: Server, object: int, seat: int) -> bool {
     if !may_send(s, object, DESK, 0) then return false
     if !write_desk_seat(mut s.out, object, seat) then return false
     true
+}
+
+/// What all the client's buffers may add up to, counted as stride times height, and what the pools of all clients together may. Sent before anything else in core. The answer is false if it could not be sent.
+pub fn send_desk_limits(mut s: Server, object: int, image_bytes: int, server_pool_bytes: int) -> bool {
+    if !may_send(s, object, DESK, 0) then return false
+    if !write_desk_limits(mut s.out, object, image_bytes, server_pool_bytes) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_desk_limits(mut s: Server, object: int, image_bytes: int, server_pool_bytes: int) -> bool {
+    if !take_back(mut s.out, object, DESK_LIMITS) then return false
+    write_desk_limits(mut s.out, object, image_bytes, server_pool_bytes)
 }
 
 /// The monitor was removed. The answer is false if it could not be sent.

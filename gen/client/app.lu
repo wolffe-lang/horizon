@@ -68,32 +68,35 @@ pub const DESK_OUTPUT: int = 15
 /// The event desk.seat.
 pub const DESK_SEAT: int = 16
 
+/// The event desk.limits.
+pub const DESK_LIMITS: int = 17
+
 /// The interface output: One monitor.
 pub const OUTPUT: int = 3
 
 /// The event output.gone.
-pub const OUTPUT_GONE: int = 17
+pub const OUTPUT_GONE: int = 18
 
 /// The event output.info.
-pub const OUTPUT_INFO: int = 18
+pub const OUTPUT_INFO: int = 19
 
 /// The interface pool: A block of shared memory.
 pub const POOL: int = 4
 
 /// The request pool.end.
-pub const POOL_END: int = 19
+pub const POOL_END: int = 20
 
 /// The request pool.opened.
-pub const POOL_OPENED: int = 20
+pub const POOL_OPENED: int = 21
 
 /// The request pool.make_buffer.
-pub const POOL_MAKE_BUFFER: int = 21
+pub const POOL_MAKE_BUFFER: int = 22
 
 /// The event pool.ready.
-pub const POOL_READY: int = 22
+pub const POOL_READY: int = 23
 
 /// The event pool.refused.
-pub const POOL_REFUSED: int = 23
+pub const POOL_REFUSED: int = 24
 
 /// A state of pool.
 pub const POOL_STATE_ASKED: int = 0
@@ -110,6 +113,9 @@ pub const POOL_STATE_FAILED: int = 3
 /// The image does not fit in the pool, or is misaligned.
 pub const POOL_FAULT_OUTSIDE: int = 100
 
+/// The client's buffers would add up to more than limits allows.
+pub const POOL_FAULT_TOO_MUCH: int = 102
+
 /// The pool's file became shorter than promised.
 pub const POOL_FAULT_SHRUNK: int = 101
 
@@ -117,43 +123,43 @@ pub const POOL_FAULT_SHRUNK: int = 101
 pub const BUFFER: int = 5
 
 /// The request buffer.end.
-pub const BUFFER_END: int = 24
+pub const BUFFER_END: int = 25
 
 /// The event buffer.release.
-pub const BUFFER_RELEASE: int = 25
+pub const BUFFER_RELEASE: int = 26
 
 /// The interface surface: A rectangle of pixels.
 pub const SURFACE: int = 6
 
 /// The request surface.end.
-pub const SURFACE_END: int = 26
+pub const SURFACE_END: int = 27
 
 /// The request surface.attach.
-pub const SURFACE_ATTACH: int = 27
+pub const SURFACE_ATTACH: int = 28
 
 /// The request surface.damage.
-pub const SURFACE_DAMAGE: int = 28
+pub const SURFACE_DAMAGE: int = 29
 
 /// The request surface.opaque.
-pub const SURFACE_OPAQUE: int = 29
+pub const SURFACE_OPAQUE: int = 30
 
 /// The request surface.input.
-pub const SURFACE_INPUT: int = 30
+pub const SURFACE_INPUT: int = 31
 
 /// The request surface.accept.
-pub const SURFACE_ACCEPT: int = 31
+pub const SURFACE_ACCEPT: int = 32
 
 /// The request surface.want_frame.
-pub const SURFACE_WANT_FRAME: int = 32
+pub const SURFACE_WANT_FRAME: int = 33
 
 /// The request surface.commit.
-pub const SURFACE_COMMIT: int = 33
+pub const SURFACE_COMMIT: int = 34
 
 /// The event surface.configure.
-pub const SURFACE_CONFIGURE: int = 34
+pub const SURFACE_CONFIGURE: int = 35
 
 /// The event surface.frame.
-pub const SURFACE_FRAME: int = 35
+pub const SURFACE_FRAME: int = 36
 
 /// A state of surface.
 pub const SURFACE_STATE_BARE: int = 0
@@ -183,34 +189,34 @@ pub const SURFACE_FAULT_BAD_SIZE: int = 102
 pub const WINDOW: int = 7
 
 /// The request window.end.
-pub const WINDOW_END: int = 36
+pub const WINDOW_END: int = 37
 
 /// The request window.title.
-pub const WINDOW_TITLE: int = 37
+pub const WINDOW_TITLE: int = 38
 
 /// The request window.app_id.
-pub const WINDOW_APP_ID: int = 38
+pub const WINDOW_APP_ID: int = 39
 
 /// The request window.limits.
-pub const WINDOW_LIMITS: int = 39
+pub const WINDOW_LIMITS: int = 40
 
 /// The request window.parent.
-pub const WINDOW_PARENT: int = 40
+pub const WINDOW_PARENT: int = 41
 
 /// The request window.background.
-pub const WINDOW_BACKGROUND: int = 41
+pub const WINDOW_BACKGROUND: int = 42
 
 /// The request window.open.
-pub const WINDOW_OPEN: int = 42
+pub const WINDOW_OPEN: int = 43
 
 /// The request window.ask_state.
-pub const WINDOW_ASK_STATE: int = 43
+pub const WINDOW_ASK_STATE: int = 44
 
 /// The request window.ask_attention.
-pub const WINDOW_ASK_ATTENTION: int = 44
+pub const WINDOW_ASK_ATTENTION: int = 45
 
 /// The event window.close_wanted.
-pub const WINDOW_CLOSE_WANTED: int = 45
+pub const WINDOW_CLOSE_WANTED: int = 46
 
 /// A state of window.
 pub const WINDOW_STATE_FRESH: int = 0
@@ -225,58 +231,58 @@ pub const WINDOW_FAULT_BAD_LIMITS: int = 100
 pub const SEAT: int = 8
 
 /// The event seat.gone.
-pub const SEAT_GONE: int = 46
+pub const SEAT_GONE: int = 47
 
 /// The event seat.pointer.
-pub const SEAT_POINTER: int = 47
+pub const SEAT_POINTER: int = 48
 
 /// The event seat.keyboard.
-pub const SEAT_KEYBOARD: int = 48
+pub const SEAT_KEYBOARD: int = 49
 
 /// The interface pointer: All mice together.
 pub const POINTER: int = 9
 
 /// The event pointer.gone.
-pub const POINTER_GONE: int = 49
+pub const POINTER_GONE: int = 50
 
 /// The request pointer.cursor_shape.
-pub const POINTER_CURSOR_SHAPE: int = 50
+pub const POINTER_CURSOR_SHAPE: int = 51
 
 /// The event pointer.enter.
-pub const POINTER_ENTER: int = 51
+pub const POINTER_ENTER: int = 52
 
 /// The event pointer.leave.
-pub const POINTER_LEAVE: int = 52
+pub const POINTER_LEAVE: int = 53
 
 /// The event pointer.motion.
-pub const POINTER_MOTION: int = 53
+pub const POINTER_MOTION: int = 54
 
 /// The event pointer.button.
-pub const POINTER_BUTTON: int = 54
+pub const POINTER_BUTTON: int = 55
 
 /// The event pointer.scroll.
-pub const POINTER_SCROLL: int = 55
+pub const POINTER_SCROLL: int = 56
 
 /// The interface keyboard: All keyboards together.
 pub const KEYBOARD: int = 10
 
 /// The event keyboard.gone.
-pub const KEYBOARD_GONE: int = 56
+pub const KEYBOARD_GONE: int = 57
 
 /// The event keyboard.enter.
-pub const KEYBOARD_ENTER: int = 57
+pub const KEYBOARD_ENTER: int = 58
 
 /// The event keyboard.leave.
-pub const KEYBOARD_LEAVE: int = 58
+pub const KEYBOARD_LEAVE: int = 59
 
 /// The event keyboard.key.
-pub const KEYBOARD_KEY: int = 59
+pub const KEYBOARD_KEY: int = 60
 
 /// The event keyboard.text.
-pub const KEYBOARD_TEXT: int = 60
+pub const KEYBOARD_TEXT: int = 61
 
 /// The event keyboard.modifiers.
-pub const KEYBOARD_MODIFIERS: int = 61
+pub const KEYBOARD_MODIFIERS: int = 62
 
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
@@ -296,7 +302,7 @@ pub const FAREWELL_SERVER_FULL: int = 1
 /// The client would exceed its own limit.
 pub const POOL_PROBLEM_OVER_ALLOWANCE: int = 0
 
-/// The machine is short of memory.
+/// The machine is short of memory, or the pools of all clients together have reached their limit.
 pub const POOL_PROBLEM_NO_MEMORY: int = 1
 
 /// Blue, green, red, ignored. Opaque.
@@ -526,6 +532,14 @@ pub struct DeskSeat {
     /// The id of the desk it is for.
     object: int,
     seat: SeatId,
+}
+
+/// What all the client's buffers may add up to, counted as stride times height, and what the pools of all clients together may. Sent before anything else in core.
+pub struct DeskLimits {
+    /// The id of the desk it is for.
+    object: int,
+    image_bytes: int,
+    server_pool_bytes: int,
 }
 
 /// One monitor. An id of 0 is none.
@@ -775,7 +789,7 @@ fn known_group(name: str) -> Known {
         "core" => Known {
             interface: 2,
             version: 0,
-            digest: 4447915224380823039,
+            digest: 17417510744569939757,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -811,29 +825,30 @@ fn event_kind(interface: int, number: int) -> int {
         65543 => 11,
         131073 => 15,
         131074 => 16,
-        196608 => 17,
-        196609 => 18,
-        262145 => 22,
-        262146 => 23,
-        327681 => 25,
-        393217 => 34,
-        393218 => 35,
-        458753 => 45,
-        524288 => 46,
-        524289 => 47,
-        524290 => 48,
-        589824 => 49,
-        589825 => 51,
-        589826 => 52,
-        589827 => 53,
-        589828 => 54,
-        589829 => 55,
-        655360 => 56,
-        655361 => 57,
-        655362 => 58,
-        655363 => 59,
-        655364 => 60,
-        655365 => 61,
+        131075 => 17,
+        196608 => 18,
+        196609 => 19,
+        262145 => 23,
+        262146 => 24,
+        327681 => 26,
+        393217 => 35,
+        393218 => 36,
+        458753 => 46,
+        524288 => 47,
+        524289 => 48,
+        524290 => 49,
+        589824 => 50,
+        589825 => 52,
+        589826 => 53,
+        589827 => 54,
+        589828 => 55,
+        589829 => 56,
+        655360 => 57,
+        655361 => 58,
+        655362 => 59,
+        655363 => 60,
+        655364 => 61,
+        655365 => 62,
         _ => 0,
     }
 }
@@ -845,18 +860,18 @@ fn event_since(kind: int) -> int {
 
 fn event_ends(kind: int) -> bool {
     match kind {
-        17 => true,
-        46 => true,
-        49 => true,
-        56 => true,
+        18 => true,
+        47 => true,
+        50 => true,
+        57 => true,
         _ => false,
     }
 }
 
 fn event_enters(kind: int) -> bool {
     match kind {
-        51 => true,
-        57 => true,
+        52 => true,
+        58 => true,
         _ => false,
     }
 }
@@ -1248,6 +1263,14 @@ fn read_desk_seat(b: List[byte], mut c: Cursor, object: int) -> DeskSeat {
     }
 }
 
+fn read_desk_limits(b: List[byte], mut c: Cursor, object: int) -> DeskLimits {
+    DeskLimits {
+        object: object,
+        image_bytes: pull_wide(b, mut c, false, 0, 1099511627776),
+        server_pool_bytes: pull_wide(b, mut c, false, 0, 1099511627776),
+    }
+}
+
 fn read_output_gone(object: int) -> OutputGone {
     OutputGone {
         object: object,
@@ -1587,29 +1610,30 @@ fn check_event(kind: int, b: List[byte], mut c: Cursor) {
         11 => { let _ = read_link_goodbye(b, mut c, 0) },
         15 => { let _ = read_desk_output(b, mut c, 0) },
         16 => { let _ = read_desk_seat(b, mut c, 0) },
-        17 => { let _ = read_output_gone(0) },
-        18 => { let _ = read_output_info(b, mut c, 0) },
-        22 => { let _ = read_pool_ready(b, mut c, 0) },
-        23 => { let _ = read_pool_refused(b, mut c, 0) },
-        25 => { let _ = read_buffer_release(0) },
-        34 => { let _ = read_surface_configure(b, mut c, 0) },
-        35 => { let _ = read_surface_frame(b, mut c, 0) },
-        45 => { let _ = read_window_close_wanted(0) },
-        46 => { let _ = read_seat_gone(0) },
-        47 => { let _ = read_seat_pointer(b, mut c, 0) },
-        48 => { let _ = read_seat_keyboard(b, mut c, 0) },
-        49 => { let _ = read_pointer_gone(0) },
-        51 => { let _ = read_pointer_enter(b, mut c, 0) },
-        52 => { let _ = read_pointer_leave(b, mut c, 0) },
-        53 => { let _ = read_pointer_motion(b, mut c, 0) },
-        54 => { let _ = read_pointer_button(b, mut c, 0) },
-        55 => { let _ = read_pointer_scroll(b, mut c, 0) },
-        56 => { let _ = read_keyboard_gone(0) },
-        57 => { let _ = read_keyboard_enter(b, mut c, 0) },
-        58 => { let _ = read_keyboard_leave(b, mut c, 0) },
-        59 => { let _ = read_keyboard_key(b, mut c, 0) },
-        60 => { let _ = read_keyboard_text(b, mut c, 0) },
-        61 => { let _ = read_keyboard_modifiers(b, mut c, 0) },
+        17 => { let _ = read_desk_limits(b, mut c, 0) },
+        18 => { let _ = read_output_gone(0) },
+        19 => { let _ = read_output_info(b, mut c, 0) },
+        23 => { let _ = read_pool_ready(b, mut c, 0) },
+        24 => { let _ = read_pool_refused(b, mut c, 0) },
+        26 => { let _ = read_buffer_release(0) },
+        35 => { let _ = read_surface_configure(b, mut c, 0) },
+        36 => { let _ = read_surface_frame(b, mut c, 0) },
+        46 => { let _ = read_window_close_wanted(0) },
+        47 => { let _ = read_seat_gone(0) },
+        48 => { let _ = read_seat_pointer(b, mut c, 0) },
+        49 => { let _ = read_seat_keyboard(b, mut c, 0) },
+        50 => { let _ = read_pointer_gone(0) },
+        52 => { let _ = read_pointer_enter(b, mut c, 0) },
+        53 => { let _ = read_pointer_leave(b, mut c, 0) },
+        54 => { let _ = read_pointer_motion(b, mut c, 0) },
+        55 => { let _ = read_pointer_button(b, mut c, 0) },
+        56 => { let _ = read_pointer_scroll(b, mut c, 0) },
+        57 => { let _ = read_keyboard_gone(0) },
+        58 => { let _ = read_keyboard_enter(b, mut c, 0) },
+        59 => { let _ = read_keyboard_leave(b, mut c, 0) },
+        60 => { let _ = read_keyboard_key(b, mut c, 0) },
+        61 => { let _ = read_keyboard_text(b, mut c, 0) },
+        62 => { let _ = read_keyboard_modifiers(b, mut c, 0) },
         _ => {},
     }
 }
@@ -1626,29 +1650,30 @@ fn event_name(kind: int) -> str {
         11 => "link.goodbye",
         15 => "desk.output",
         16 => "desk.seat",
-        17 => "output.gone",
-        18 => "output.info",
-        22 => "pool.ready",
-        23 => "pool.refused",
-        25 => "buffer.release",
-        34 => "surface.configure",
-        35 => "surface.frame",
-        45 => "window.close_wanted",
-        46 => "seat.gone",
-        47 => "seat.pointer",
-        48 => "seat.keyboard",
-        49 => "pointer.gone",
-        51 => "pointer.enter",
-        52 => "pointer.leave",
-        53 => "pointer.motion",
-        54 => "pointer.button",
-        55 => "pointer.scroll",
-        56 => "keyboard.gone",
-        57 => "keyboard.enter",
-        58 => "keyboard.leave",
-        59 => "keyboard.key",
-        60 => "keyboard.text",
-        61 => "keyboard.modifiers",
+        17 => "desk.limits",
+        18 => "output.gone",
+        19 => "output.info",
+        23 => "pool.ready",
+        24 => "pool.refused",
+        26 => "buffer.release",
+        35 => "surface.configure",
+        36 => "surface.frame",
+        46 => "window.close_wanted",
+        47 => "seat.gone",
+        48 => "seat.pointer",
+        49 => "seat.keyboard",
+        50 => "pointer.gone",
+        52 => "pointer.enter",
+        53 => "pointer.leave",
+        54 => "pointer.motion",
+        55 => "pointer.button",
+        56 => "pointer.scroll",
+        57 => "keyboard.gone",
+        58 => "keyboard.enter",
+        59 => "keyboard.leave",
+        60 => "keyboard.key",
+        61 => "keyboard.text",
+        62 => "keyboard.modifiers",
         _ => "nothing",
     }
 }
@@ -1753,6 +1778,13 @@ pub fn as_desk_seat(e: Event) -> DeskSeat ! {other} {
     read_desk_seat(e.bytes, mut c, e.object)
 }
 
+/// What all the client's buffers may add up to, counted as stride times height, and what the pools of all clients together may. Sent before anything else in core.
+pub fn as_desk_limits(e: Event) -> DeskLimits ! {other} {
+    if e.kind != DESK_LIMITS then return other
+    var c = cursor(0, e.bytes.len)
+    read_desk_limits(e.bytes, mut c, e.object)
+}
+
 /// The monitor was removed.
 pub fn as_output_gone(e: Event) -> OutputGone ! {other} {
     if e.kind != OUTPUT_GONE then return other
@@ -1779,7 +1811,7 @@ pub fn pool_opened(mut c: Client, pool_: PoolId) -> bool {
     write_pool_opened(mut c.out, pool_.id)
 }
 
-/// Describes one image in the pool. The new object's id is 0 if nothing was sent.
+/// Describes one image in the pool. Images may overlap. The new object's id is 0 if nothing was sent.
 pub fn pool_make_buffer(mut c: Client, pool_: PoolId, offset: int, width: int, height: int, stride: int, format: int) -> BufferId {
     if !may_ask(c, pool_.id, POOL, 0) then return BufferId { id: 0 }
     let fresh = BufferId { id: make(mut c, BUFFER) }
