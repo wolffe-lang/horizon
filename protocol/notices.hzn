@@ -1,0 +1,29 @@
+group notices version 0 open "Applications tell the user something."
+
+enum weight "How much a notice asks for." {
+  quiet = 0 "Goes to the list without being shown first."
+  usual = 1 "Shown for a while, then in the list."
+  urgent = 2 "Shown until the user deals with it."
+}
+
+record action "One button of a notice." {
+  id: u32 range 1..2147483647
+  label: string max 64
+}
+
+enum closing "Why a notice is over." {
+  dealt_with = 0 "The user closed it."
+  too_many = 1 "The program has too many, or this was the oldest of too many in all."
+}
+
+interface notices made by server root "The root of notices." {
+  request post = 1 (notice: new notice, title: string max 256, text: string max 2048, weight: weight, about: ref core.window or none, actions: list max 4 of action) "Tells the user. With about, dealing with it shows that window."
+}
+
+interface notice made by client "One thing told." {
+  states live, over
+  request end = 0 () ends "Takes it back. It leaves the list too."
+  request change = 1 (title: string max 256, text: string max 2048) "New words in the same place. Does not show it again."
+  event acted = 1 (action: u32) from live to over "The user chose this action; 0 is the notice itself."
+  event closed = 2 (reason: closing) from live to over "The user will do nothing more with it."
+}
