@@ -90,7 +90,11 @@ fn room() -> wire.Allowance {
 pub fn join(mut t: Talk) -> int {
     for i in 0..t.lines.len {
         if !t.lines[i].used {
-            renew(mut t.lines[i].wire)
+            // Look now, or what went wrong for the last client is lost.
+            note(mut t, i)
+            // It has no granted groups after this. Nothing is granted yet;
+            // what will be must be permitted here.
+            wire.renew(mut t.lines[i].wire)
             forget_all(mut t.lines[i].slots)
             t.lines[i].used = true
             t.lines[i].surfaces = 0
@@ -168,9 +172,21 @@ pub fn sent(mut t: Talk, slot: int, n: int) {
 /// What could not be written to a client since the last look, a line for
 /// each: always a mistake of the server's. Look at the end of every turn.
 pub fn look(mut t: Talk) -> List[str] {
+    for i in 0..t.lines.len { note(mut t, i) }
     let told = copy t.chores.mistakes
     (mut t.chores.mistakes).reset()
     told
+}
+
+fn blame(mut t: Talk, what: str) {
+    (mut t.chores.mistakes).push(copy what)
+}
+
+fn note(mut t: Talk, slot: int) {
+    let u = wire.unwritten(t.lines[slot].wire)
+    if u.event == "" then return
+    blame(mut t, "client {slot} was not sent {u.event} for object {u.object}: {u.why}")
+    wire.clear_unwritten(mut t.lines[slot].wire)
 }
 
 /// Whether the client is to be put out once its last bytes were tried.

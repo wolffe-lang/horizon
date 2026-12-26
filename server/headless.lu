@@ -222,6 +222,7 @@ fn main() -> int {
             }
             if conn.is_frame_due(d) { let _drawn = conn.draw(mut d) }
             conn.send(mut d)
+            for what in talk.look(mut d.talk) { say(what) }
             for _ in 0..d.talk.chores.starts {
                 if program.len > 0 { let _more = launch(program) }
             }

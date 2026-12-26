@@ -498,6 +498,7 @@ fn tell(mut t: Talk, e: effect.Effect) {
                 let path = if at < t.paths.len then copy t.paths[at] else ""
                 let sent = path != "" && wire.send_pool_ready(mut t.lines[c].wire, p, wire.Memory { kind: 0, path: path })
                 if !sent {
+                    if path == "" { blame(mut t, "pool {at} has no path") }
                     // The client waits for an answer, so it gets the other.
                     var o = begin(t)
                     pool.failed(mut t.desk.book, mut o, at)
@@ -540,34 +541,4 @@ fn tell(mut t: Talk, e: effect.Effect) {
 
 fn forget_all(mut m: Map[int, int]) {
     for k in map.keys(m) { let _ = map.remove(mut m, k) else 0 }
-}
-
-// Make a used connection's state a new one's, in the storage it has: what
-// is stored anew in a server that runs for days is never given back.
-fn renew(mut s: wire.Server) {
-    (mut s.inbox).reset()
-    s.start = 0
-    s.sequence = 1
-    (mut s.out.bytes).reset()
-    (mut s.out.tail).reset()
-    s.out.size = 0
-    s.out.taken = 0
-    s.out.start = 0
-    s.out.sequence = 1
-    s.out.bad = false
-    s.out.last_object = 0
-    s.out.last_kind = 0
-    forget_all(mut s.interfaces)
-    forget_all(mut s.states)
-    for k in map.keys(s.gone) { let _ = map.remove(mut s.gone, k) else false }
-    for k in map.keys(s.inert) { let _ = map.remove(mut s.inert, k) else false }
-    s.highest = 1
-    s.fresh = 2147483648
-    s.objects = 0
-    forget_all(mut s.agreed)
-    for k in map.keys(s.roots) { let _ = map.remove(mut s.roots, k) else 0 }
-    s.stopped = false
-    s.interfaces[1] = wire.LINK
-    s.states[1] = 0
-    s.agreed[wire.LINK] = 1
 }
