@@ -19,7 +19,7 @@ pub error ConnectErrors = {
     closed,
     /// The server said goodbye: it is full, or the session is ending.
     turned_away,
-    /// The server and this program do not understand each other.
+    /// The server and this program do not understand each other, or `name` or `groups` is too long.
     broken,
     /// The program was started with a connection, which this version cannot take over.
     inherited,
@@ -68,6 +68,11 @@ pub fn connect(name: str, groups: List[str]) -> Connection ! ConnectErrors {
         io => { return no_server },
     }
     var k = Connection { client: open(name, groups), line: line, reading: true, writing: true }
+    // The server cannot answer what was never sent.
+    if unwritten(k.client).event != "" {
+        close(take k)
+        return broken
+    }
     loop {
         let e = next_event(mut k) else |_| {
             let why = code_of(k.client)

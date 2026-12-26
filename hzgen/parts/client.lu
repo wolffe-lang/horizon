@@ -90,6 +90,18 @@ pub fn link_sync(mut c: Client, token: u64) -> bool {
     write_link_sync(mut c.out, 1, token)
 }
 
+/// The first request that could not be written, since the start or since `clear_unwritten`. That is always a mistake of
+/// this program's, such as more than 64 rectangles in one `damage`: nothing was sent, and the server knows nothing of
+/// it. A request on an object that is ended is none of these.
+pub fn unwritten(c: Client) -> Unwritten {
+    lost(c.out)
+}
+
+/// Forgets it, so that the next one is remembered.
+pub fn clear_unwritten(mut c: Client) {
+    forget_lost(mut c.out)
+}
+
 fn event(kind: int, object: int, bytes: List[byte]) -> Event {
     Event { kind: kind, object: object, bytes: copy bytes }
 }

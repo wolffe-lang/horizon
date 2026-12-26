@@ -514,6 +514,43 @@ fn end_message(mut w: Writer, object: int, kind: int) -> bool {
     true
 }
 
+/// A message that broke a rule of its description, or that its object's state did not allow, so that nothing was sent.
+pub struct Unwritten {
+    /// Its name, such as "pool.ready" or "surface.damage", or "" for none.
+    event: str,
+    object: int,
+    why: str,
+}
+
+/// The rule that the first message that could not be sent broke.
+fn reason(w: Writer) -> str {
+    let rule = w.lost_rule
+    if rule == RULE_RANGE then return "{w.lost_a} is not in {w.lost_b} to {w.lost_c}"
+    if rule == RULE_FLAGS then return "{w.lost_a} has unknown flags"
+    if rule == RULE_VALUE then return "{w.lost_a} is not a declared value"
+    if rule == RULE_LONG then return "a string of {w.lost_a} bytes, at most {w.lost_b}"
+    if rule == RULE_ZERO then return "a string with a zero byte"
+    if rule == RULE_COUNT then return "a list of {w.lost_a}, at most {w.lost_b}"
+    if rule == RULE_NO_OBJECT then return "no object where one is needed"
+    if rule == RULE_STATE then return "the object is in state {w.lost_a}"
+    if rule == RULE_LARGE then return "a message of {w.lost_a} bytes, at most {w.lost_b}"
+    ""
+}
+
+fn lost(w: Writer) -> Unwritten {
+    Unwritten {
+        event: if w.lost_kind == 0 then "" else own_name(w.lost_kind),
+        object: w.lost_object,
+        why: reason(w),
+    }
+}
+
+fn forget_lost(mut w: Writer) {
+    w.lost_kind = 0
+    w.lost_object = 0
+    w.lost_rule = 0
+}
+
 /// Takes back the last message if it is of this kind, on this object, and still whole here.
 fn take_back(mut w: Writer, object: int, kind: int) -> bool {
     if w.last_kind != kind || w.last_object != object || w.start < w.taken || w.start >= w.size {

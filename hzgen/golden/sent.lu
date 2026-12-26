@@ -164,8 +164,9 @@ pub fn sending(b: model.Book, u: wire.Unit, parts: wire.Parts) -> List[byte] {
         text.line(mut t, "fn left(c: Client, object: int, interface: int) -> str {{")
         text.line(
             mut t,
-            "    if (c.interfaces[object] else 0) != interface then \"the object is there or gone\" else \"\"",
+            "    if (c.interfaces[object] else 0) != interface then return \"the object is there or gone\"",
         )
+        text.line(mut t, "    unwritten(c).why")
         text.line(mut t, "}}")
     }
     text.line(mut t, "")

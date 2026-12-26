@@ -648,19 +648,21 @@ pub fn replaceable(b: model.Book, home: int, m: model.Message) -> bool {
     some
 }
 
-/// A table of the events' names, by the number of their kind.
-fn event_names(mut t: text.Text, b: model.Book, u: Unit) {
-    var names = List[str]()
+/// A table of the names of the events or the requests, by the number of their kind.
+fn names(mut t: text.Text, b: model.Book, u: Unit, head: str, requests: bool) {
+    var rows = List[str]()
     var number = 0
     for p in interfaces(b, u) {
         let d = copy b.groups[p.group].decls[p.decl]
         for m in d.messages {
             number += 1
-            if !m.request { (mut names).push("{number} => \"{d.name.text}.{m.name.text}\"") }
+            if m.request == requests {
+                (mut rows).push("{number} => \"{d.name.text}.{m.name.text}\"")
+            }
         }
     }
-    text.line(mut t, "/// An event's name, for messages to people.")
-    table(mut t, "event_name(kind: int) -> str", names, "\"nothing\"")
+    text.line(mut t, "/// A message's name, for messages to people.")
+    table(mut t, "{head}(kind: int) -> str", rows, "\"nothing\"")
 }
 
 /// What the server's code calls: a type for all requests, and a function for each event.
@@ -699,7 +701,7 @@ fn server(mut t: text.Text, b: model.Book, u: Unit) {
     text.line(mut t, "    }}")
     text.line(mut t, "}}")
     text.line(mut t, "")
-    event_names(mut t, b, u)
+    names(mut t, b, u, "own_name", false)
     for p in all {
         let d = copy b.groups[p.group].decls[p.decl]
         for m in d.messages {
@@ -807,7 +809,8 @@ fn client(mut t: text.Text, b: model.Book, u: Unit) {
     text.line(mut t, "    }}")
     text.line(mut t, "}}")
     text.line(mut t, "")
-    event_names(mut t, b, u)
+    names(mut t, b, u, "event_name", false)
+    names(mut t, b, u, "own_name", true)
     text.line(mut t, "/// An event's name, for messages to people.")
     text.line(mut t, "pub fn name_of(kind: int) -> str {{")
     text.line(mut t, "    event_name(kind)")
