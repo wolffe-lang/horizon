@@ -1,0 +1,218 @@
+//! member: false
+
+// Areas of more rectangles than one request holds, from a client's commit to what the server then does with them. It is
+// put beside the server's own modules, and joins both by hand.
+use app
+use input
+use pool
+use talk
+use zone
+
+const MS: int = 1000000
+
+struct Pair {
+    t: talk.Talk,
+    slot: int,
+    c: app.Client,
+    /// Where the picture stands on the screen.
+    x: int,
+    y: int,
+    s: app.SurfaceId,
+    /// Whether the client was told that the pointer is over its picture.
+    over: bool,
+}
+
+/// Carries everything over, and gives the last event of this kind.
+fn turn(mut p: Pair, kind: int) -> app.Event {
+    var last = app.Event { kind: app.NOTHING, object: 0, bytes: List[byte]() }
+    let up = app.output(p.c)
+    app.taken(mut p.c, up.len)
+    talk.hear(mut p.t, p.slot, up)
+    while talk.serve(mut p.t, p.slot, 64) {}
+    while pool.piece(p.t.desk.book).pool >= 0 {
+        talk.wrote(mut p.t, pool.piece(p.t.desk.book))
+    }
+    talk.settle(mut p.t, 0)
+    let down = talk.to_send(p.t, p.slot)
+    talk.sent(mut p.t, p.slot, down.len)
+    app.feed(mut p.c, down)
+    loop {
+        let e = app.next(mut p.c)
+        if e.kind == app.NOTHING || e.kind == app.BROKEN then return last
+        if e.kind == app.LINK_FAULT { print("a fault") }
+        if e.kind == kind { last = copy e }
+        if e.kind == app.POINTER_ENTER { p.over = true }
+        if e.kind == app.POINTER_LEAVE { p.over = false }
+    }
+}
+
+/// Dots that do not touch, over the whole of a picture of 400 by 300.
+fn dot(i: int) -> app.Rect {
+    app.Rect { x: i * 37 % 400, y: i * 53 % 300, width: 1, height: 1 }
+}
+
+/// Commits `n` dots, 64 a request, and says how many of them the server draws.
+fn dots(mut p: Pair, s: app.SurfaceId, n: int, now: int) -> int {
+    var at = 0
+    while at < n {
+        var some = List[app.Rect]()
+        while some.len < 64 && at < n {
+            (mut some).push(dot(at))
+            at += 1
+        }
+        let _ = app.surface_damage(mut p.c, s, some)
+    }
+    let _ = app.surface_commit(mut p.c, s)
+    let _ = turn(mut p, app.NOTHING)
+    let drawn = talk.draw(mut p.t, now)
+    var found = 0
+    for i in 0..n {
+        let d = dot(i)
+        if zone.holds(drawn, p.x + d.x, p.y + d.y) { found += 1 }
+    }
+    found
+}
+
+/// A client with a window that shows a picture of 400 by 300, and the pointer in the corner of the screen.
+fn opened() -> Pair ! {closed} {
+    var t = talk.talk(1200, 900, 20 * MS)
+    for i in 0..4 { talk.name_path(mut t, "/mem/{i}") }
+    let _ = talk.feel(mut t, 0, input.Input.PointerCame(2))
+    let slot = talk.join(mut t)
+    var p = Pair {
+        t: t,
+        slot: slot,
+        c: app.open("damage", ["core"]),
+        x: 0,
+        y: 0,
+        s: app.SurfaceId { id: 0 },
+        over: false,
+    }
+    let _ = turn(mut p, app.NOTHING)
+    // The empty screen first, so that what is drawn later is the window alone.
+    let _ = talk.draw(mut p.t, 0)
+    let desk = app.root_desk(p.c)
+    let s = app.desk_make_surface(mut p.c, desk)
+    let w = app.desk_make_window(mut p.c, desk, s)
+    let _ = app.window_open(mut p.c, w)
+    let first = turn(mut p, app.SURFACE_CONFIGURE)
+    let size = app.as_surface_configure(first) else return closed
+    let o = app.desk_make_pool(mut p.c, desk, 480000)
+    let _ = turn(mut p, app.NOTHING)
+    let _ = app.pool_opened(mut p.c, o)
+    let b = app.pool_make_buffer(mut p.c, o, 0, 400, 300, 1600, app.FORMAT_BGRX)
+    let _ = app.surface_accept(mut p.c, s, size.serial)
+    let _ = app.surface_attach(mut p.c, s, b)
+    let _ = app.surface_commit(mut p.c, s)
+    let _ = turn(mut p, app.NOTHING)
+    let whole = talk.draw(mut p.t, 20 * MS)
+    // The first picture is drawn with the window's border, which is as wide on every side.
+    var hull = zone.rect(0, 0, 0, 0)
+    for r in whole.rects { hull = zone.around(hull, r) }
+    p.x = hull.x + (hull.w - 400) / 2
+    p.y = hull.y + (hull.h - 300) / 2
+    if !(hull.w > 400 && hull.w < 440) { print("the first picture is drawn otherwise") }
+    let more = talk.draw(mut p.t, 40 * MS)
+    if !zone.is_clear(more) { print("something more is drawn") }
+    p.s = s
+    p
+}
+
+fn damage(mut p: Pair) {
+    let s = app.SurfaceId { id: p.s.id }
+    let few = dots(mut p, s, 65, 60 * MS)
+    print("65 dots, drawn {few}")
+    let many = dots(mut p, s, 3000, 80 * MS)
+    print("3000 dots, drawn {many}")
+    let one = dots(mut p, s, 1, 100 * MS)
+    print("one dot, drawn {one}")
+}
+
+/// Pieces of 3 by 3 with 8 between them, 35 in a row.
+fn piece(i: int) -> app.Rect {
+    app.Rect { x: 5 + i % 35 * 11, y: 10 + i / 35 * 11, width: 3, height: 3 }
+}
+
+fn pieces(from: int, to: int) -> List[app.Rect] {
+    var out = List[app.Rect]()
+    for i in from..to { (mut out).push(piece(i)) }
+    out
+}
+
+fn commit(mut p: Pair) {
+    let _ = app.surface_commit(mut p.c, app.SurfaceId { id: p.s.id })
+    let _ = turn(mut p, app.NOTHING)
+}
+
+/// Moves the pointer to a place in the picture, and says whether the client has it now.
+fn feels(mut p: Pair, x: int, y: int) -> bool {
+    let dx = p.x + x - p.t.desk.x
+    let dy = p.y + y - p.t.desk.y
+    let _ = talk.feel(mut p.t, 0, input.Input.Moved(0, 2, dx, dy))
+    let _ = turn(mut p, app.NOTHING)
+    p.over
+}
+
+/// How many of the pieces take the pointer, and how many of the gaps right of them do.
+fn count(mut p: Pair, n: int) -> str {
+    var hits = 0
+    var gaps = 0
+    for i in 0..n {
+        let r = piece(i)
+        if feels(mut p, r.x + 1, r.y + 1) { hits += 1 }
+        if feels(mut p, r.x + 6, r.y + 1) { gaps += 1 }
+    }
+    "{hits} of {n}, and {gaps} gaps"
+}
+
+fn touch(mut p: Pair) {
+    let s = app.SurfaceId { id: p.s.id }
+    let _ = app.surface_input(mut p.c, s, false, pieces(0, 64))
+    let _ = app.surface_input(mut p.c, s, false, pieces(64, 100))
+    let before = feels(mut p, 1, 1)
+    print("before the commit everywhere still counts: {before}")
+    commit(mut p)
+    let two = count(mut p, 100)
+    print("two requests: {two}")
+    let _ = app.surface_input(mut p.c, s, false, pieces(0, 1))
+    commit(mut p)
+    let one = count(mut p, 100)
+    print("the next commit starts anew: {one}")
+    let _ = app.surface_input(mut p.c, s, true, List[app.Rect]())
+    let _ = app.surface_input(mut p.c, s, false, pieces(0, 1))
+    commit(mut p)
+    let all = count(mut p, 100)
+    print("everywhere and a piece: {all}")
+    let _ = app.surface_input(mut p.c, s, false, List[app.Rect]())
+    commit(mut p)
+    let none = count(mut p, 100)
+    print("nowhere: {none}")
+}
+
+/// Which of the first two pieces are claimed, and whether anything beside them is.
+fn claimed(p: Pair) -> str {
+    let z = copy p.t.desk.faces[0].s.opaque
+    let beside = zone.holds(z, 0, 0) || zone.holds(z, piece(0).x + 6, piece(0).y)
+    "{zone.holds(z, piece(0).x, piece(0).y)}, {zone.holds(z, piece(1).x, piece(1).y)}, beside {beside}"
+}
+
+fn cover(mut p: Pair) {
+    let s = app.SurfaceId { id: p.s.id }
+    let _ = app.surface_opaque(mut p.c, s, pieces(0, 1))
+    let _ = app.surface_opaque(mut p.c, s, pieces(1, 2))
+    commit(mut p)
+    print("two requests: {claimed(p)}")
+    let _ = app.surface_opaque(mut p.c, s, pieces(1, 2))
+    commit(mut p)
+    print("the next commit starts anew: {claimed(p)}")
+}
+
+fn main() -> int {
+    var p = opened() else return 1
+    let args = env_args()
+    let what = if args.len > 0 then args[0] else ""
+    if what == "damage" { damage(mut p) }
+    if what == "input" { touch(mut p) }
+    if what == "opaque" { cover(mut p) }
+    0
+}

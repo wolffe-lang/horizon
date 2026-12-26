@@ -664,15 +664,46 @@ def _():
         run("lupin", tree, "app/app_unwritten_test.lu")
 
 
+def areas(which):
+    """What tests/wire/areas.lu prints, built once beside the server's own modules, some of which are links to the generated files."""
+    if not areas.program:
+        tree = tempfile.mkdtemp(prefix="areas-")
+        atexit.register(shutil.rmtree, tree)
+        shutil.copytree(os.path.join(ROOT, "server"), os.path.join(tree, "server"))
+        shutil.copy(os.path.join(ROOT, "tests", "wire", "areas.lu"), os.path.join(tree, "server"))
+        out = os.path.join(tree, "areas")
+        done = subprocess.run([WOLF, "build", "--deny-warnings", os.path.join(tree, "server", "areas.lu"), "-o", out],
+                              env=dict(os.environ, WOLF_STD=os.path.join(ROOT, ".wolf-bin", "std")), capture_output=True, timeout=300)
+        need(done.returncode == 0, f"areas.lu does not build:\n{(done.stdout + done.stderr).decode()[:3000]}")
+        areas.program = out
+    done = subprocess.run([areas.program, which], capture_output=True, text=True, timeout=120)
+    need(done.returncode == 0, f"exit {done.returncode}: {done.stdout + done.stderr}")
+    return done.stdout
+
+
+areas.program = None
+
+
 @row("real.damage")
 def _():
     """Damage of more than one request's 64 rectangles adds up, and the server draws all of it, however many there are."""
-    with tempfile.TemporaryDirectory() as tree:
-        # Beside the server's own modules, which are links to the generated files in part.
-        shutil.copytree(os.path.join(ROOT, "server"), os.path.join(tree, "server"))
-        shutil.copy(os.path.join(ROOT, "tests", "wire", "damage.lu"), os.path.join(tree, "server"))
-        got = run("wolf", tree, "server/damage.lu")
-    need(got == "first picture: true\nnothing more to draw: true\n65 dots, drawn 65\n3000 dots, drawn 3000\none dot, drawn 1\n", got)
+    got = areas("damage")
+    need(got == "65 dots, drawn 65\n3000 dots, drawn 3000\none dot, drawn 1\n", got)
+
+
+@row("real.input")
+def _():
+    """Where the pointer can hit: requests before one commit add up exactly, the next commit starts anew, and everywhere is everywhere."""
+    got = areas("input")
+    need(got == "before the commit everywhere still counts: true\ntwo requests: 100 of 100, and 0 gaps\n"
+                "the next commit starts anew: 1 of 100, and 0 gaps\neverywhere and a piece: 100 of 100, and 100 gaps\n"
+                "nowhere: 0 of 100, and 0 gaps\n", got)
+
+
+@row("real.opaque")
+def _():
+    got = areas("opaque")
+    need(got == "two requests: true, true, beside false\nthe next commit starts anew: false, true, beside false\n", got)
 
 
 @row("wire.renew")
