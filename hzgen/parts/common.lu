@@ -26,7 +26,7 @@ pub const FAULT_WRONG_STATE: int = 7
 /// A new id is not higher than the last, or in the other side's half.
 pub const FAULT_BAD_ID: int = 8
 
-/// Too many objects.
+/// Too many objects, or too many rectangles of input.
 pub const FAULT_OVER_LIMIT: int = 9
 
 /// The client left too much unread.

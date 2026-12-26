@@ -213,7 +213,7 @@ Allowed in state `waiting`, `sized`, `shown`. Takes effect at the next applying 
 
 #### Request 4: `input`
 
-Where the pointer can hit. The first after a commit replaces, further ones before the next commit add. It is kept exactly. Once one says everywhere, all of it can until the commit.
+Where the pointer can hit. The first after a commit replaces, further ones before the next commit add. It is kept exactly. Once one says everywhere, all of it can until the commit. A connection may have 65,536 rectangles, those not yet committed and those in force together: one more is over_limit. Each counts 32 bytes against pool_bytes.
 Allowed in state `waiting`, `sized`, `shown`. Takes effect at the next applying request.
 
 | Argument | Type |
