@@ -6,13 +6,15 @@
 
 Each `pictures/NAME.scene` says what stands where; `NAME.px` is the picture. Neither the server nor its graphics library has a
 part in either. The rules are few: the desk's colour, then each window from the back to the front (a border of two pixels, then
-its pixels) and directly over it its hints, then the menus, each with its hints, then the cursor. Values are blended as they are stored, and x/255 is rounded to the nearest whole number.
+its pixels) and directly over it its hints, then the menus, each with its hints, then the cursor. Panels are under and over the
+windows by their layer, in the order background, below, windows, above, menus, overlay, and hints are over them too. Values are blended as they are stored, and x/255 is rounded to the nearest whole number.
 
     screen W H                          first line
     window X Y W H PATTERN SEED [focused] [opaque X Y W H]
                                         X Y W H is the content; the border stands around it
     popup KIND ON X Y W H PATTERN SEED  a menu or a hint, without a border, on the ON-th window or popup of the scene, counted
                                         from 1; X Y is from the corner of that one's content
+    panel LAYER X Y W H PATTERN SEED    a panel, without a border, where it stands on the screen
     cursor SHAPE X Y                    the point it points at
 
 A `.px` file is `px W H`, then a line for each row: colours as RRGGBB, `N*RRGGBB` for N alike.
@@ -81,6 +83,10 @@ def in_order(lines):
             under = faces[on][2]
             place = [str(int(words[3]) + int(under[1])), str(int(words[4]) + int(under[2]))]
             faces.append([kind, on, ["popup", *place, *words[5:]]])
+        elif words[0] == "panel":
+            if words[1] not in ("background", "below", "above", "overlay"):
+                raise SystemExit(f"draw: what is {words}?")
+            faces.append([words[1], None, ["panel", *words[2:]]])
 
     def with_hints(i):
         found = [faces[i][2]]
@@ -90,7 +96,8 @@ def in_order(lines):
         return found
 
     # A menu stands on the one before it, so the scene has them in order.
-    return [words for layer in ("window", "menu") for i, face in enumerate(faces) if face[0] == layer for words in with_hints(i)]
+    layers = ("background", "below", "window", "above", "menu", "overlay")
+    return [words for layer in layers for i, face in enumerate(faces) if face[0] == layer for words in with_hints(i)]
 
 
 def draw(scene):
@@ -105,8 +112,8 @@ def draw(scene):
         if 0 <= x < width and 0 <= y < height:
             rows[y][x] = over(argb, rows[y][x])
 
-    for words in in_order(lines[1:]) + [words for words in lines[1:] if words[0] not in ("window", "popup")]:
-        if words[0] in ("window", "popup"):
+    for words in in_order(lines[1:]) + [words for words in lines[1:] if words[0] not in ("window", "popup", "panel")]:
+        if words[0] in ("window", "popup", "panel"):
             border = BORDER if words[0] == "window" else 0
             left, top, w, h, seed = *map(int, words[1:5]), int(words[6])
             rest, colour, solid = words[7:], OTHER, None

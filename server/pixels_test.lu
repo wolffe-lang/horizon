@@ -242,6 +242,10 @@ fn play(name: str) -> int {
             if l.len > 7 && l[7] == "focused" { focused = faces[faces.len - 1] }
             continue
         }
+        if l[0] == "panel" {
+            (mut faces).push(panel_of(mut d, mut o, mut s, l, 100 * i))
+            continue
+        }
         if l[0] == "popup" {
             (mut faces).push(popup_of(mut d, mut o, mut s, l, faces[number(l[2]) - 1], 100 * i))
             continue
@@ -261,6 +265,19 @@ fn play(name: str) -> int {
         }
     }
     d.focused = focused
+    // Whenever a panel opens, all are put where they belong. The scene has
+    // the last word.
+    for i in 1..lines.len {
+        if lines[i][0] == "panel" {
+            let c = copy d.faces[faces[i - 1]].place
+            d.faces[faces[i - 1]].place = zone.rect(
+                number(lines[i][2]),
+                number(lines[i][3]),
+                c.w,
+                c.h,
+            )
+        }
+    }
     zone.add(mut d.damage, d.screen)
     for r in desk.reads(d) {
         let from = copy d.book.buffers[r.buffer]
@@ -274,6 +291,61 @@ fn play(name: str) -> int {
     bad
 }
 
+// A panel with its picture, where the scene wants it. Answers its face.
+fn panel_of(
+    mut d: desk.Desk,
+    mut o: effect.Out,
+    mut s: pixels.Screen,
+    w: List[str],
+    object: int,
+) -> int {
+    let width = number(w[4])
+    let height = number(w[5])
+    let layer = if w[1] == "background" {
+        desk.BACKGROUND
+    } else if w[1] == "below" {
+        desk.BELOW
+    } else if w[1] == "above" {
+        desk.ABOVE
+    } else {
+        desk.OVERLAY
+    }
+    let b = filled(mut d, mut s, 9, object + 50, w[6], number(w[7]), width, height)
+    let at = ask_panel(mut d, mut o, layer, panels.MIDDLE, width, height, 0, object)
+    answer(mut d, mut o, at, b)
+    d.faces[at].place = zone.rect(number(w[2]), number(w[3]), width, height)
+    at
+}
+
+fn ask_panel(
+    mut d: desk.Desk,
+    mut o: effect.Out,
+    layer: int,
+    edge: int,
+    w: int,
+    h: int,
+    keep: int,
+    object: int,
+) -> int {
+    let at = desk.make_surface(mut d, 9, object)
+    desk.make_panel(mut d, at, object + 1)
+    let spot = desk.Spot {
+        layer: layer,
+        p: panels.Panel {
+            edge: edge,
+            align: panels.START,
+            gap: 0,
+            inset: 0,
+            w: w,
+            h: h,
+            keep: keep,
+        },
+    }
+    assert(desk.place_panel(mut d, mut o, at, spot) == 0)
+    assert(desk.open_panel(mut d, mut o, at) == 0)
+    at
+}
+
 fn test_the_pictures() {
     var names = List[str]()
     for n in fs.read_dir("tests/server/pictures") else List[str]() {
@@ -284,7 +356,7 @@ fn test_the_pictures() {
         if play(n) > 0 { bad += 1 }
     }
     if bad > 0 { print("{bad} of {names.len} pictures are wrong") }
-    assert(bad == 0 && names.len == 19)
+    assert(bad == 0 && names.len == 21)
 }
 
 // A shell dies, and its memory with it. Its wallpaper is still what it was,
@@ -347,6 +419,67 @@ fn next(mut seed: int, below: int) -> int {
     seed / 65536 % below
 }
 
+// What the shell draws: a wallpaper, a dock of any height, and the bar in
+// its two heights, for every size that a strip can leave.
+struct Pictures {
+    paper: int,
+    docks: List[int],
+    low: List[int],
+    high: List[int],
+}
+
+fn shell_pictures(mut d: desk.Desk, mut s: pixels.Screen) -> Pictures {
+    var docks = List[int]()
+    var low = List[int]()
+    var high = List[int]()
+    var id = 2000000
+    // The dock is as high as the bar before it leaves, or the screen.
+    for h in [60, 52, 49] {
+        (mut docks).push(filled(mut d, mut s, 9, id, "glass", 31, 6, h))
+        id += 2
+    }
+    for w in [80, 73] {
+        (mut low).push(filled(mut d, mut s, 9, id, "tiles", 32, w, 5))
+        (mut high).push(filled(mut d, mut s, 9, id + 2, "glass", 33, w, 9))
+        id += 4
+    }
+    let paper = filled(mut d, mut s, 9, id, "tiles", 30, 80, 60)
+    Pictures { paper: paper, docks: docks, low: low, high: high }
+}
+
+// The panel draws itself in the size that it has to have now.
+fn draw_panel(mut d: desk.Desk, mut o: effect.Out, at: int, p: Pictures) {
+    let spot = if d.faces[at].has_spot then copy d.faces[at].next_spot else copy d.faces[at].spot
+    let answers = d.faces[at].s.asked.serial > 0
+    if answers { assert(surface.accept(mut d.faces[at].s, d.faces[at].s.asked.serial) == 0) }
+    let asked = if answers {
+        copy d.faces[at].s.asked.wanted
+    } else {
+        copy d.faces[at].s.accepted.wanted
+    }
+    let w = if spot.p.w > 0 then spot.p.w else asked.w
+    let h = if spot.p.h > 0 then spot.p.h else asked.h
+    var b = p.paper
+    for some in [copy p.docks, copy p.low, copy p.high] {
+        for i in some {
+            if d.book.buffers[i].w == w && d.book.buffers[i].h == h { b = i }
+        }
+    }
+    desk.attach(mut d, mut o, at, b)
+    let code = desk.commit(mut d, mut o, at)
+    if code != 0 { print("no picture of {w}x{h}: {code}") }
+    assert(code == 0)
+}
+
+// The panels of the shell that lives.
+fn open_panels(d: desk.Desk) -> List[int] {
+    var all = List[int]()
+    for i in 0..d.faces.len {
+        if d.faces[i].used && d.faces[i].panel != 0 && !d.faces[i].remains { (mut all).push(i) }
+    }
+    all
+}
+
 // The faces of all popups that are open.
 fn popups(d: desk.Desk) -> List[int] {
     var all = List[int]()
@@ -388,6 +521,8 @@ fn test_every_frame_is_as_if_painted_anew() {
         (mut wide).push(filled(mut d, mut s, c, 60, "tiles", 17 + c, 22, 8))
     }
     var object = 100
+    // The shell has a bar in two heights, a dock and a wallpaper.
+    var bars = shell_pictures(mut d, mut s)
     zone.add(mut d.damage, d.screen)
     var seed = 11
     var before = List[int]()
@@ -404,9 +539,14 @@ fn test_every_frame_is_as_if_painted_anew() {
     var placed = 0
     var ended = 0
     var dismissed = 0
-    for turn in 0..1500 {
+    var opened = 0
+    var changed = 0
+    var closed = 0
+    var died = 0
+    var exchanged = 0
+    for turn in 0..2000 {
         now += 20 * MS
-        let what = next(mut seed, 18)
+        let what = next(mut seed, 22)
         let at = next(mut seed, 3)
         let top = d.layout.spots[2].window
         let shape = d.shape
@@ -487,6 +627,58 @@ fn test_every_frame_is_as_if_painted_anew() {
             desk.end_surface(mut d, one)
             ended += 1
         }
+        // Panels: a wallpaper, a dock and a bar that changes its height.
+        let left = desk.remains(d).len
+        let mine = open_panels(d)
+        if what == 18 && mine.len < 3 {
+            var there = [false, false, false]
+            for i in mine { there[d.faces[i].spot.p.keep % 3] = true }
+            let n = if !there[0] then 0 else if !there[1] then 1 else 2
+            let edges = [panels.EVERYWHERE, panels.LEFT, panels.TOP]
+            let layers = [desk.BACKGROUND, desk.ABOVE, desk.ABOVE]
+            let p = ask_panel(
+                mut d,
+                mut o,
+                layers[n],
+                edges[n],
+                if n == 1 then 6 else 0,
+                if n == 2 then 5 else 0,
+                [0, 7, 8][n],
+                object + 1000000,
+            )
+            // Half of the time one is open and has no picture for a while.
+            if next(mut seed, 2) == 0 { draw_panel(mut d, mut o, p, bars) }
+            opened += 1
+        }
+        if what == 19 && mine.len > 0 {
+            let p = mine[next(mut seed, mine.len)]
+            if d.faces[p].spot.p.edge == panels.TOP && next(mut seed, 2) == 0 {
+                var spot = copy d.faces[p].spot
+                spot.p.h = if spot.p.h == 5 then 9 else 5
+                spot.p.keep = if spot.p.h == 5 then 8 else 11
+                assert(desk.place_panel(mut d, mut o, p, spot) == 0)
+            }
+            draw_panel(mut d, mut o, p, bars)
+            changed += 1
+        }
+        if what == 20 && mine.len > 0 && next(mut seed, 3) == 0 {
+            let p = mine[next(mut seed, mine.len)]
+            desk.end_panel(mut d, mut o, p)
+            desk.end_surface(mut d, p)
+            closed += 1
+        }
+        if what == 21 && mine.len > 0 && next(mut seed, 3) == 0 {
+            var theirs = List[int]()
+            for i in 0..d.book.pools.len {
+                if d.book.pools[i].client == 9 { (mut theirs).push(i) }
+            }
+            desk.client_gone(mut d, mut o, 9)
+            for i in theirs { pixels.close_pool(mut s, i) }
+            // Its memory went with it; the next one has the same pictures.
+            bars = shell_pictures(mut d, mut s)
+            died += 1
+        }
+        if left > 0 && desk.remains(d).len == 0 { exchanged += 1 }
         for i in 3..d.faces.len {
             if d.faces[i].used && d.faces[i].dismissed {
                 dismissed += 1
@@ -531,6 +723,12 @@ fn test_every_frame_is_as_if_painted_anew() {
         print("{placed} placed, {ended} ended, {dismissed} dismissed")
     }
     assert(popping)
+    let barred = opened > 60 && changed > 40 && closed > 8 && died > 8 && exchanged > 4
+    if !barred {
+        print("{opened} opened, {changed} changed, {closed} closed")
+        print("{died} died, {exchanged} exchanged")
+    }
+    assert(barred)
     assert(lively)
     pixels.end(take s)
 }

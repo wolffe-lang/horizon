@@ -1,0 +1,12 @@
+# A wallpaper, a panel under the windows, a bar and a dock over them, a menu of the bar, a hint on the dock, and one panel over all.
+screen 80 60
+panel overlay 30 14 26 12 glass 9
+panel above 0 0 80 8 tiles 1
+panel above 0 8 9 52 glass 2
+panel background 0 0 80 60 tiles 3
+panel below 40 30 40 30 tiles 4
+window 12 12 30 30 glass 5
+window 34 24 30 20 tiles 6 focused
+popup menu 2 4 8 34 22 glass 7
+popup hint 3 6 20 20 10 tiles 8
+cursor arrow 40 20

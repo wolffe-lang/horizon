@@ -1,0 +1,6 @@
+# In one layer the one opened later is on top, whatever its place.
+screen 80 60
+panel above 10 10 40 20 tiles 1
+panel above 30 20 40 20 glass 2
+panel below 5 5 30 30 tiles 3
+panel below 0 0 20 20 glass 4
