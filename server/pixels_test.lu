@@ -81,7 +81,7 @@ fn window(mut d: desk.Desk, mut s: pixels.Screen, w: List[str], client: int) {
     let tmp = env.get("TMPDIR") else "/tmp"
     let path = fs.join(tmp, "hz-{env.pid()}-scene")
     fs.write_bytes(path, bytes) else |_| { assert(false) }
-    let p = pool.ask(mut d.book, mut o, client, 30, bytes.len)
+    let p = pool.ask(mut d.book, mut o, client, 30, bytes.len, 0)
     assert(p >= 0 && pixels.open_pool(mut s, p, path, bytes.len))
     fs.remove(path) else |_| {}
     while pool.piece(d.book).pool >= 0 { pool.wrote(mut d.book, mut o, pool.piece(d.book)) }

@@ -23,6 +23,15 @@ pub const BORDER: int = 2
 /// What the images on all of a client's surfaces may add up to: 256 MiB.
 pub const IMAGE_BYTES: int = 268435456
 
+/// How many rectangles of input a client may have on all its surfaces.
+pub const AREAS: int = 65536
+
+/// What each of them takes from the bytes its pools may have.
+pub const AREA_BYTES: int = 32
+
+/// The protocol's fault for more than a client may have.
+pub const OVER_LIMIT: int = 9
+
 /// The protocol's fault for a least size above the greatest.
 pub const BAD_LIMITS: int = 100
 
@@ -302,6 +311,20 @@ fn let_go(mut d: Desk, mut o: effect.Out, gone: List[int]) {
 }
 
 // What the pictures of all of a client's surfaces come to, in bytes.
+/// Where the pointer can hit the next content: everywhere, or in these as
+/// well. Answers a fault code, or 0.
+pub fn feel(mut d: Desk, at: int, everywhere: bool, some: List[zone.Rect]) -> int {
+    surface.numb(mut d.faces[at].s, everywhere)
+    for r in some { surface.feel(mut d.faces[at].s, r) }
+    0
+}
+
+/// The rectangles of input that a client has, those not yet committed and
+/// those in force.
+pub fn areas_of(_d: Desk, _client: int) -> int {
+    0
+}
+
 fn images_of(d: Desk, client: int) -> int {
     d.images[client] else 0
 }

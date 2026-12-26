@@ -32,7 +32,7 @@ fn start(mut o: effect.Out) -> desk.Desk {
 
 // A pool of `client` with four buffers of this size, 40 to 43.
 fn supplies(mut d: desk.Desk, mut o: effect.Out, client: int, w: int, h: int) {
-    let p = pool.ask(mut d.book, mut o, client, 30, w * h * 16 + 4096)
+    let p = pool.ask(mut d.book, mut o, client, 30, w * h * 16 + 4096, 0)
     while pool.piece(d.book).pool >= 0 { pool.wrote(mut d.book, mut o, pool.piece(d.book)) }
     pool.opened(mut d.book, mut o, p)
     for i in 0..4 {
@@ -200,6 +200,59 @@ fn test_input_across_the_edge_of_the_picture() {
     }
     // 20 by 20, 10 by 10, and 5 by 75 of which 5 by 5 were counted.
     assert(hits == 850)
+}
+
+// Input is counted as it was sent, though pieces that lie outside every
+// picture are not kept, and each client has its own count.
+fn test_how_much_input_a_client_has() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 1, 100, 80)
+    let two = window(mut d, mut o, 2, 100, 80)
+    let outside = [zone.rect(-9, -9, 3, 3), zone.rect(0, 0, 0, 0), zone.rect(1, 1, 5, 5)]
+    assert(desk.feel(mut d, one, false, outside) == 0)
+    assert(desk.areas_of(d, 1) == 3 && desk.areas_of(d, 2) == 0)
+    assert(desk.commit(mut d, mut o, one) == 0)
+    assert(desk.areas_of(d, 1) == 3)
+    // A commit without input changes nothing.
+    assert(desk.commit(mut d, mut o, one) == 0)
+    assert(desk.areas_of(d, 1) == 3)
+    assert(desk.feel(mut d, one, false, [zone.rect(0, 0, 1, 1)]) == 0)
+    assert(desk.areas_of(d, 1) == 4)
+    assert(desk.commit(mut d, mut o, one) == 0)
+    assert(desk.areas_of(d, 1) == 1)
+    // Everywhere, and what came with it, costs nothing once it is in force.
+    assert(desk.feel(mut d, one, true, outside) == 0)
+    assert(desk.areas_of(d, 1) == 4)
+    assert(desk.commit(mut d, mut o, one) == 0)
+    assert(desk.areas_of(d, 1) == 0)
+    // To the limit, and one more. The other client still has all of its own.
+    var many = List[zone.Rect]()
+    for _ in 0..desk.AREAS { (mut many).push(zone.rect(0, 0, 1, 1)) }
+    assert(desk.feel(mut d, one, false, many) == 0)
+    assert(desk.feel(mut d, one, false, List[zone.Rect]()) == 0)
+    assert(desk.feel(mut d, one, false, [zone.rect(0, 0, 1, 1)]) == desk.OVER_LIMIT)
+    assert(desk.feel(mut d, two, false, many) == 0)
+    // Who goes leaves nothing behind for the next with this number.
+    desk.client_gone(mut d, mut o, 1)
+    assert(desk.areas_of(d, 1) == 0 && desk.areas_of(d, 2) == desk.AREAS)
+    let again = window(mut d, mut o, 1, 100, 80)
+    assert(desk.areas_of(d, 1) == 0)
+    assert(desk.feel(mut d, again, false, many) == 0)
+    desk.end_window(mut d, mut o, again)
+    desk.end_surface(mut d, again)
+    assert(desk.areas_of(d, 1) == 0)
+    // A surface that ends frees both parts of its share.
+    assert(desk.commit(mut d, mut o, two) == 0)
+    assert(desk.feel(mut d, two, true, List[zone.Rect]()) == 0)
+    assert(desk.commit(mut d, mut o, two) == 0)
+    assert(desk.feel(mut d, two, false, outside) == 0)
+    assert(desk.commit(mut d, mut o, two) == 0)
+    assert(desk.feel(mut d, two, false, outside) == 0)
+    assert(desk.areas_of(d, 2) == 6)
+    desk.end_window(mut d, mut o, two)
+    desk.end_surface(mut d, two)
+    assert(desk.areas_of(d, 2) == 0)
 }
 
 fn test_a_held_button_keeps_the_pointer() {
@@ -425,7 +478,7 @@ fn test_a_hidden_window_gets_no_frame() {
 fn test_the_images_of_a_client_have_a_limit() {
     var o = effect.out()
     var d = start(mut o)
-    let p = pool.ask(mut d.book, mut o, 1, 30, 64 * 1048576)
+    let p = pool.ask(mut d.book, mut o, 1, 30, 64 * 1048576, 0)
     while pool.piece(d.book).pool >= 0 { pool.wrote(mut d.book, mut o, pool.piece(d.book)) }
     pool.opened(mut d.book, mut o, p)
     // One buffer of 64 MiB on many surfaces: the fifth is one too many.
