@@ -57,8 +57,10 @@ pub fn push(mut a: Areas, mut c: Chain, r: zone.Rect) {
 
 /// Empty the area. Its blocks can be used again.
 pub fn drop(mut a: Areas, mut c: Chain) {
-    // Nothing is used again yet.
-    if a.after.len < 0 { a.free = c.first }
+    if c.count > 0 {
+        a.after[c.last] = a.free
+        a.free = c.first
+    }
     c.first = -1
     c.last = -1
     c.count = 0
