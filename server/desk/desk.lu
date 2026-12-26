@@ -585,7 +585,7 @@ pub fn set_screen(mut d: Desk, mut o: effect.Out, w: int, h: int, scale_num: int
     d.screen = zone.rect(0, 0, w, h)
     d.scale_num = scale_num
     d.scale_den = scale_den
-    floating.step(mut d.layout, floating.Event.AreaChanged(zone.rect(0, 0, w, h)))
+    floating.step(mut d.layout, floating.Event.RoomChanged(zone.rect(0, 0, w, h)))
     zone.clear(mut d.damage)
     zone.add(mut d.damage, zone.rect(0, 0, w, h))
     d.x = clamp(d.x, w)
