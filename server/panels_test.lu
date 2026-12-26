@@ -520,6 +520,25 @@ fn test_a_panel_that_is_never_drawn() {
     assert(frame(d, one) == "60,100 104x84")
 }
 
+// One that opens a single panel and ends it has shown nothing that could
+// take the old one's place.
+fn test_a_next_shell_that_ends_its_only_panel() {
+    var o = effect.out()
+    var d = start(mut o)
+    let s = shell(mut d, mut o)
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+    dies(mut d, mut o)
+    let only = opened(mut d, mut o, 20, bar())
+    desk.end_panel(mut d, mut o, only)
+    desk.end_surface(mut d, only)
+    same("{desk.remains(d)}\n", "{[s.bar, s.dock, s.paper]}\n")
+    assert(desk.is_visible(d, s.paper) && spell(d.layout.area) == "60,30 1140x870")
+    // The next one that shows something does it.
+    let b = opened(mut d, mut o, 22, bar())
+    paint(mut d, mut o, b)
+    assert(desk.remains(d).len == 0 && spell(d.layout.area) == "0,30 1200x870")
+}
+
 fn point(mut d: desk.Desk, mut o: effect.Out, x: int, y: int) {
     let _a = desk.hear(mut d, mut o, 0, input.Input.Moved(0, 2, x - d.x, y - d.y))
     desk.settle(mut d, mut o)
