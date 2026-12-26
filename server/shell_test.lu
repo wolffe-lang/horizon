@@ -1,0 +1,286 @@
+// Conversations with a shell: the generated client on one side, and nothing
+// between it and the server but bytes in memory.
+use desk
+use pool
+use shell
+use talk
+use zone
+
+const MS: int = 1000000
+
+struct Peer {
+    c: shell.Client,
+    slot: int,
+    output: shell.OutputId,
+    /// The serial that each surface was asked with last.
+    serials: Map[int, u64],
+}
+
+fn start() -> talk.Talk {
+    var t = talk.talk(1200, 900, 20 * MS)
+    for i in 0..8 { talk.name_path(mut t, "/mem/{i}") }
+    t
+}
+
+fn finish(mut t: talk.Talk, slot: int) {
+    while talk.serve(mut t, slot, 7) {}
+    while pool.piece(t.desk.book).pool >= 0 { talk.wrote(mut t, pool.piece(t.desk.book)) }
+    talk.settle(mut t, 0)
+    let wrong = talk.look(mut t)
+    for w in wrong { print(w) }
+    assert(wrong.len == 0)
+}
+
+// Let the server do what was asked. Answers what it said, a word for each.
+fn hear(mut t: talk.Talk, mut p: Peer) -> str {
+    let up = shell.output(p.c)
+    shell.taken(mut p.c, up.len)
+    talk.hear(mut t, p.slot, up)
+    finish(mut t, p.slot)
+    listen(mut t, mut p)
+}
+
+fn listen(mut t: talk.Talk, mut p: Peer) -> str {
+    let down = talk.to_send(t, p.slot)
+    talk.sent(mut t, p.slot, down.len)
+    shell.feed(mut p.c, down)
+    var text = ""
+    loop {
+        let e = shell.next(mut p.c)
+        if e.kind == shell.NOTHING || e.kind == shell.BROKEN { break }
+        text += "{shell.name_of(e.kind)} "
+        if e.kind == shell.DESK_OUTPUT {
+            let m = shell.as_desk_output(e) else { continue }
+            p.output = m.output
+        }
+        if e.kind == shell.SURFACE_CONFIGURE {
+            let m = shell.as_surface_configure(e) else { continue }
+            p.serials[e.object] = m.serial
+        }
+        if e.kind == shell.LINK_FAULT {
+            let m = shell.as_link_fault(e) else { continue }
+            text += "{m.object_} {m.code} "
+        }
+    }
+    text
+}
+
+fn joins(mut t: talk.Talk, granted: bool) -> Peer {
+    let slot = talk.join(mut t)
+    if granted then talk.grant_shell(mut t, slot)
+    var p = Peer {
+        c: shell.open("canopy", ["core", "shell"]),
+        slot: slot,
+        output: shell.OutputId { id: 0 },
+        serials: Map[int, u64](),
+    }
+    let _hello = hear(mut t, mut p)
+    p
+}
+
+struct Panel {
+    p: shell.PanelId,
+    s: shell.SurfaceId,
+}
+
+fn opens(mut p: Peer, layer: int, edge: int, w: int, h: int, keep: int) -> Panel {
+    let s = shell.desk_make_surface(mut p.c, shell.root_desk(p.c))
+    let q = shell.shell_make_panel(mut p.c, shell.root_shell(p.c), s, p.output)
+    let spot = shell.Spot {
+        layer: layer,
+        edge: edge,
+        align: shell.ALIGN_START,
+        gap: 0,
+        inset: 0,
+        width: w,
+        height: h,
+        keep: keep,
+    }
+    let _p = shell.panel_place(mut p.c, q, spot)
+    let _o = shell.panel_open(mut p.c, q)
+    Panel { p: q, s: s }
+}
+
+fn shows(mut p: Peer, m: shell.PoolId, q: Panel, w: int, h: int) {
+    let b = shell.pool_make_buffer(mut p.c, m, 0, w, h, w * 4, 0)
+    let _x = shell.surface_accept(mut p.c, q.s, p.serials[q.s.id] else 0)
+    let _y = shell.surface_attach(mut p.c, q.s, b)
+    let _z = shell.surface_commit(mut p.c, q.s)
+    let _e = shell.buffer_end(mut p.c, b)
+}
+
+fn memory(mut t: talk.Talk, mut p: Peer) -> shell.PoolId {
+    let m = shell.desk_make_pool(mut p.c, shell.root_desk(p.c), 4 * 1200 * 900)
+    let _t = hear(mut t, mut p)
+    let _o = shell.pool_opened(mut p.c, m)
+    m
+}
+
+fn spell(r: zone.Rect) -> str {
+    "{r.x},{r.y} {r.w}x{r.h}"
+}
+
+// shell.granted: the group is given to a connection and not to a name, and
+// not to the next one in the same place.
+fn test_who_may_have_panels() {
+    var t = start()
+    let thief = joins(mut t, false)
+    assert(shell.root(thief.c, "shell") == 0 && shell.root(thief.c, "core") > 0)
+    let p = joins(mut t, true)
+    assert(shell.root(p.c, "shell") > 0 && t.shell == p.slot)
+    talk.part(mut t, p.slot)
+    let next = joins(mut t, false)
+    assert(next.slot == p.slot && shell.root(next.c, "shell") == 0 && t.shell == -1)
+}
+
+// panel.place, as the shell says it: each edge by the protocol's number.
+fn test_every_edge_by_its_number() {
+    for one in [
+        (shell.EDGE_TOP, 0, 30, "0,0 1200x30"),
+        (shell.EDGE_BOTTOM, 0, 30, "0,870 1200x30"),
+        (shell.EDGE_LEFT, 40, 0, "0,0 40x900"),
+        (shell.EDGE_RIGHT, 40, 0, "1160,0 40x900"),
+        (shell.EDGE_MIDDLE, 40, 30, "580,435 40x30"),
+        (shell.EDGE_EVERYWHERE, 0, 0, "0,0 1200x900"),
+    ] {
+        let (edge, w, h, want) = one
+        var t = start()
+        var p = joins(mut t, true)
+        let m = memory(mut t, mut p)
+        let q = opens(mut p, shell.LAYER_ABOVE, edge, w, h, 0)
+        assert(hear(mut t, mut p) == "surface.configure ")
+        shows(
+            mut p,
+            m,
+            q,
+            if w > 0 then w else 1200,
+            if h > 0 then h else if w > 0 then 900 else 900,
+        )
+        let at = desk.find(t.desk, p.slot, q.s.id)
+        let told = hear(mut t, mut p)
+        if told != "" || spell(desk.content_of(t.desk, at)) != want { print("{want}: {told}") }
+        assert(told == "" && spell(desk.content_of(t.desk, at)) == want)
+        let _e = shell.panel_end(mut p.c, q.p)
+        let _s = shell.surface_end(mut p.c, q.s)
+        assert(hear(mut t, mut p) == "" && !desk.is_visible(t.desk, at))
+    }
+}
+
+// The faults, on the object that the protocol names.
+fn test_faults_of_panels() {
+    for which in 0..3 {
+        var t = start()
+        var p = joins(mut t, true)
+        let m = memory(mut t, mut p)
+        let s = shell.desk_make_surface(mut p.c, shell.root_desk(p.c))
+        let q = shell.shell_make_panel(mut p.c, shell.root_shell(p.c), s, p.output)
+        var want = "{q.id} 101 "
+        if which == 0 { let _o = shell.panel_open(mut p.c, q) }
+        if which == 1 {
+            // It keeps a strip in the middle.
+            let spot = shell.Spot {
+                layer: shell.LAYER_ABOVE,
+                edge: shell.EDGE_MIDDLE,
+                align: shell.ALIGN_START,
+                gap: 0,
+                inset: 0,
+                width: 9,
+                height: 9,
+                keep: 9,
+            }
+            let _p = shell.panel_place(mut p.c, q, spot)
+            want = "{q.id} 100 "
+        }
+        if which == 2 {
+            let r = opens(mut p, shell.LAYER_ABOVE, shell.EDGE_TOP, 0, 30, 0)
+            let _t = hear(mut t, mut p)
+            shows(mut p, m, r, 1200, 31)
+            want = "{r.s.id} 102 "
+        }
+        let told = hear(mut t, mut p)
+        if !told.contains("link.fault {want}") { print("{which}: {told} want {want}") }
+        assert(told.contains("link.fault {want}"))
+    }
+}
+
+// shell.replaced: the old one is told and put out in the same turn, its
+// strip stays, and the new one takes over with its first picture.
+fn test_another_shell_takes_over() {
+    var t = start()
+    var p = joins(mut t, true)
+    let m = memory(mut t, mut p)
+    let q = opens(mut p, shell.LAYER_ABOVE, shell.EDGE_TOP, 0, 30, 30)
+    let _t = hear(mut t, mut p)
+    shows(mut p, m, q, 1200, 30)
+    let _u = hear(mut t, mut p)
+    assert(spell(t.desk.layout.area) == "0,30 1200x870" && !talk.is_over(t, p.slot))
+    var n = joins(mut t, true)
+    assert(listen(mut t, mut p) == "shell.replaced " && talk.is_over(t, p.slot))
+    // Whatever it still says is not looked at.
+    let _e = shell.panel_end(mut p.c, q.p)
+    let _h = hear(mut t, mut p)
+    assert(spell(t.desk.layout.area) == "0,30 1200x870")
+    talk.part(mut t, p.slot)
+    assert(t.shell == n.slot && desk.remains(t.desk).len == 1)
+    assert(desk.stack(t.desk).len == 0 && spell(t.desk.layout.area) == "0,30 1200x870")
+    let k = memory(mut t, mut n)
+    let r = opens(mut n, shell.LAYER_ABOVE, shell.EDGE_TOP, 0, 40, 40)
+    let _v = hear(mut t, mut n)
+    shows(mut n, k, r, 1200, 40)
+    let _w = hear(mut t, mut n)
+    assert(desk.remains(t.desk).len == 0 && spell(t.desk.layout.area) == "0,40 1200x860")
+}
+
+// shell.crash: a shell dies after any of its bytes. A window of another
+// client never moves twice, and no more is left than one shell may leave.
+fn test_a_shell_dies_anywhere() {
+    var t = start()
+    var life = List[List[byte]]()
+    var p = joins(mut t, true)
+    let m = memory(mut t, mut p)
+    // What it says after its greeting and its memory, up to its last words.
+    let a = opens(mut p, shell.LAYER_ABOVE, shell.EDGE_TOP, 0, 30, 30)
+    let b = opens(mut p, shell.LAYER_BACKGROUND, shell.EDGE_EVERYWHERE, 0, 0, 0)
+    (mut life).push(shell.output(p.c))
+    let _t = hear(mut t, mut p)
+    let first = t.serial
+    shows(mut p, m, a, 1200, 30)
+    shows(mut p, m, b, 1200, 900)
+    (mut life).push(shell.output(p.c))
+    let _u = hear(mut t, mut p)
+    let _e = shell.panel_end(mut p.c, a.p)
+    let _f = shell.surface_end(mut p.c, a.s)
+    (mut life).push(shell.output(p.c))
+    let _v = hear(mut t, mut p)
+    assert(first > 0 && spell(t.desk.layout.area) == "0,0 1200x900")
+    var total = 0
+    for part in life { total += part.len }
+    var left = [0, 0, 0]
+    for cut in 0..=total {
+        var u = start()
+        var q = joins(mut u, true)
+        let _m = memory(mut u, mut q)
+        var rest = cut
+        for part in life {
+            let n = if rest < part.len then rest else part.len
+            if n > 0 then talk.hear(mut u, q.slot, part[0..n])
+            rest -= n
+            finish(mut u, q.slot)
+            if talk.is_over(u, q.slot) { print("cut {cut}: put out") }
+            assert(!talk.is_over(u, q.slot))
+            let _d = talk.draw(mut u, 1000 * MS)
+        }
+        let before = spell(u.desk.layout.area)
+        talk.part(mut u, q.slot)
+        talk.settle(mut u, 0)
+        assert(spell(u.desk.layout.area) == before)
+        let n = desk.remains(u.desk).len
+        assert(n <= 2)
+        left[n] += 1
+        for f in u.desk.faces { assert(!f.used || f.remains) }
+        for one in u.desk.book.pools { assert(one.client < 0) }
+    }
+    // It died with nothing, with a bar or a wallpaper, and with both.
+    if left[0] == 0 || left[1] == 0 || left[2] == 0 { print("{left}") }
+    assert(left[0] > 0 && left[1] > 0 && left[2] > 0)
+}

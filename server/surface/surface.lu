@@ -367,6 +367,19 @@ pub fn frame(mut s: Surface, mut o: effect.Out, time: int, interval: int) {
     s.wants = false
 }
 
+/// The client is gone, with all of its buffers, and what the server read last
+/// stays to be seen. Answers whether there is anything.
+pub fn outlive(mut s: Surface) -> bool {
+    let had = s.read.slot >= 0
+    s.now = copy s.read
+    s.next = nothing()
+    s.read = nothing()
+    s.fresh = false
+    s.wants = false
+    zone.clear(mut s.damage)
+    had
+}
+
 /// The surface ends: every buffer it uses goes.
 pub fn finish(mut s: Surface, mut gone: List[int]) {
     if s.next.slot >= 0 then (mut gone).push(s.next.slot)

@@ -132,7 +132,12 @@ pub fn stack(d: Desk) -> List[int] {
     for i in popups(d) {
         if d.faces[i].kind == HINT { (mut hints).push(i) }
     }
-    let bars = shown_panels(d)
+    var bars = List[int]()
+    // A dead shell's strip has no picture.
+    for i in remains(d) {
+        if is_visible(d, i) { (mut bars).push(i) }
+    }
+    for i in shown_panels(d) { (mut bars).push(i) }
     pile_layer(d, mut all, hints, bars, BACKGROUND)
     pile_layer(d, mut all, hints, bars, BELOW)
     for spot in d.layout.spots {

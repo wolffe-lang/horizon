@@ -33,6 +33,8 @@ const NOT_READING: int = 10
 /// One client.
 pub struct Line {
     used: bool,
+    /// It is told its last words, and nothing more is heard from it.
+    leaves: bool,
     wire: wire.Server,
     /// Where each of its objects is: a pool or buffer in the book, a surface
     /// or the surface of a window on the desk.
@@ -58,6 +60,8 @@ pub struct Chores {
 pub struct Talk {
     desk: desk.Desk,
     lines: List[Line],
+    /// The connection that may have panels, or -1.
+    shell: int,
     serial: int,
     /// The path of the file in each pool slot. A slot keeps its path.
     paths: List[str],
@@ -69,6 +73,7 @@ pub fn talk(w: int, h: int, interval: int) -> Talk {
     Talk {
         desk: desk.desk(w, h, interval),
         lines: List[Line](),
+        shell: -1,
         serial: 0,
         paths: List[str](),
         chores: Chores { unname: List[int](), drop: List[int](), starts: 0, mistakes: List[str]() },
@@ -96,6 +101,7 @@ pub fn join(mut t: Talk) -> int {
             wire.renew(mut t.lines[i].wire)
             forget_all(mut t.lines[i].slots)
             t.lines[i].used = true
+            t.lines[i].leaves = false
             t.lines[i].surfaces = 0
             t.lines[i].seat = 0
             t.lines[i].pointer = 0
@@ -107,7 +113,8 @@ pub fn join(mut t: Talk) -> int {
     if t.lines.len >= LINES then return -1
     let line = Line {
         used: true,
-        wire: wire.open(room(), ["core"], []),
+        leaves: false,
+        wire: wire.open(room(), ["core", "shell"], []),
         slots: Map[int, int](),
         surfaces: 0,
         seat: 0,
@@ -123,6 +130,7 @@ pub fn join(mut t: Talk) -> int {
 pub fn part(mut t: Talk, slot: int) {
     if !t.lines[slot].used then return
     t.lines[slot].used = false
+    if t.shell == slot { t.shell = -1 }
     var o = begin(t)
     desk.client_gone(mut t.desk, mut o, slot)
     carry(mut t, o)
@@ -136,6 +144,7 @@ pub fn hear(mut t: Talk, slot: int, bytes: List[byte]) {
 /// Carry out at most `most` requests. Answers whether there may be more.
 pub fn serve(mut t: Talk, slot: int, most: int) -> bool {
     for _ in 0..most {
+        if t.lines[slot].leaves then return false
         let r = wire.next(mut t.lines[slot].wire)
         match copy r {
             wire.Request.More => { return false },
@@ -190,7 +199,21 @@ fn note(mut t: Talk, slot: int) {
 
 /// Whether the client is to be put out once its last bytes were tried.
 pub fn is_over(t: Talk, slot: int) -> bool {
-    wire.is_stopped(t.lines[slot].wire)
+    t.lines[slot].leaves || wire.is_stopped(t.lines[slot].wire)
+}
+
+/// This connection is the shell's: its starter says so, and not the program.
+/// To be said before it has sent anything. There is one shell at a time, so
+/// the one before is told and put out.
+pub fn grant_shell(mut t: Talk, slot: int) {
+    let old = t.shell
+    t.shell = slot
+    wire.permit(mut t.lines[slot].wire, "shell")
+    if old >= 0 {
+        let root = wire.root(t.lines[old].wire, "shell")
+        if root > 0 { let _ = wire.send_shell_replaced(mut t.lines[old].wire, root) }
+        t.lines[old].leaves = true
+    }
 }
 
 /// The desktop is ending: say so to the client, as the last thing.

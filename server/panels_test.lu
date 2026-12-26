@@ -335,3 +335,192 @@ fn test_the_screen_changes_under_panels() {
             spell(desk.content_of(d, chosen)) == "0,550 300x50",
     )
 }
+
+// What a shell shows, as one line: its bar, its dock and its wallpaper.
+struct Shell {
+    bar: int,
+    dock: int,
+    paper: int,
+}
+
+fn shell(mut d: desk.Desk, mut o: effect.Out) -> Shell {
+    let a = panel(mut d, mut o, 20, bar())
+    let b = panel(mut d, mut o, 22, dock())
+    Shell { bar: a, dock: b, paper: panel(mut d, mut o, 24, paper()) }
+}
+
+fn dies(mut d: desk.Desk, mut o: effect.Out) {
+    let _t = effect.drain(mut o)
+    desk.client_gone(mut d, mut o, SHELL)
+    desk.settle(mut d, mut o)
+    let told = effect.drain(mut o)
+    if told.contains(" 1/") || told.contains(" 7/") { print(told) }
+    assert(!told.contains(" 1/") && !told.contains(" 7/"))
+}
+
+// shell.crash: the strips and the wallpaper stay, everything else goes in
+// one frame, and no window moves.
+fn test_a_dead_shell_moves_no_window() {
+    var o = effect.out()
+    var d = start(mut o)
+    let s = shell(mut d, mut o)
+    let over = panel(mut d, mut o, 26, at_edge(desk.OVERLAY, panels.EVERYWHERE, 0, 0, 0))
+    let one = window(mut d, mut o, 10, 100, 80)
+    stand(mut d, one, 60, 30)
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+    dies(mut d, mut o)
+    assert("{desk.stack(d)}" == "{[s.paper, one]}")
+    assert(spell(d.layout.area) == "60,30 1140x870" && frame(d, one) == "60,30 104x84")
+    let f = desk.draw(mut d, mut o, 200 * MS)
+    assert(zone.holds(f.damage, 0, 0) && zone.holds(f.damage, 49, 899) && desk.reads(d).len == 0)
+    assert(desk.remains(d).len == 3 && !d.faces[over].used)
+    // Its pictures are not counted against the next one in that slot.
+    assert((d.images[SHELL] else 0) == 0)
+    // The strips are worked out again for another screen.
+    desk.set_screen(mut d, mut o, 1000, 700, 1, 1)
+    assert(spell(d.layout.area) == "60,30 940x670" && !effect.drain(mut o).contains(" -1/"))
+}
+
+// Nothing of it can be seen before the first picture, so nothing stays.
+fn test_a_shell_that_dies_before_it_shows() {
+    var o = effect.out()
+    var d = start(mut o)
+    let _b = opened(mut d, mut o, 20, bar())
+    dies(mut d, mut o)
+    assert(desk.remains(d).len == 0 && spell(d.layout.area) == "0,0 1200x900")
+}
+
+// A wallpaper that was committed and never drawn leaves its strip alone.
+fn test_a_shell_that_dies_before_it_is_drawn() {
+    var o = effect.out()
+    var d = start(mut o)
+    let _s = shell(mut d, mut o)
+    dies(mut d, mut o)
+    assert(desk.stack(d).len == 0 && spell(d.layout.area) == "60,30 1140x870")
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+}
+
+// The screen grew, and the shell drew its wallpaper anew and died before
+// that was read. What was read before is there, and no larger than it is.
+fn test_a_wallpaper_that_was_not_read_again() {
+    var o = effect.out()
+    var d = start(mut o)
+    let p = panel(mut d, mut o, 24, paper())
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+    desk.set_screen(mut d, mut o, 1600, 1000, 1, 1)
+    paint(mut d, mut o, p)
+    assert(spell(desk.content_of(d, p)) == "0,0 1600x1000")
+    dies(mut d, mut o)
+    assert(spell(desk.content_of(d, p)) == "0,0 1200x900" && desk.reads(d).len == 0)
+}
+
+// shell.remains: the next shell has a higher bar and the same dock. In every
+// order of its commits there is one change, when the last picture is there.
+fn test_the_next_shell_takes_over_in_one_frame() {
+    for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+        var o = effect.out()
+        var d = start(mut o)
+        let one = window(mut d, mut o, 10, 100, 80)
+        let s = shell(mut d, mut o)
+        stand(mut d, one, 60, 30)
+        let _f = desk.draw(mut d, mut o, 100 * MS)
+        dies(mut d, mut o)
+        var high = bar()
+        high.p.h = 38
+        high.p.keep = 40
+        let next = [
+            opened(mut d, mut o, 20, high),
+            opened(mut d, mut o, 22, dock()),
+            opened(mut d, mut o, 24, paper()),
+        ]
+        for n in 0..3 {
+            assert(frame(d, one) == "60,30 104x84" && desk.is_visible(d, s.paper))
+            assert(spell(d.layout.area) == "60,30 1140x870")
+            let at = next[order[n]]
+            paint(mut d, mut o, at)
+            // It is seen at once, and stands as if the old one were not there.
+            assert(desk.is_visible(d, at))
+            let _g = desk.draw(mut d, mut o, (200 + n * 20) * MS)
+        }
+        assert(desk.remains(d).len == 0 && spell(d.layout.area) == "60,40 1140x860")
+        assert(frame(d, one) == "60,40 104x84")
+        same("{desk.stack(d)}\n", "{[next[2], one, next[0], next[1]]}\n")
+        assert(spell(desk.content_of(d, next[0])) == "0,0 1200x38")
+    }
+}
+
+// The damage of the change covers all of it: old and new, in that one frame.
+fn test_the_change_is_drawn_whole() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 10, 100, 80)
+    let _s = shell(mut d, mut o)
+    stand(mut d, one, 60, 30)
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+    dies(mut d, mut o)
+    let _g = desk.draw(mut d, mut o, 200 * MS)
+    // One without a wallpaper, and that keeps nothing.
+    let small = opened(mut d, mut o, 20, at_edge(desk.ABOVE, panels.MIDDLE, 40, 40, 0))
+    paint(mut d, mut o, small)
+    assert(desk.remains(d).len == 0 && spell(d.layout.area) == "0,0 1200x900")
+    // The old wallpaper went, so all of the screen is drawn; no window moves
+    // back.
+    assert(zone.total(desk.draw(mut d, mut o, 300 * MS).damage) == 1200 * 900)
+    assert(frame(d, one) == "60,30 104x84")
+}
+
+// One that goes half way leaves the first one's remains, and none itself.
+fn test_a_next_shell_that_goes_half_way() {
+    var o = effect.out()
+    var d = start(mut o)
+    let s = shell(mut d, mut o)
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+    dies(mut d, mut o)
+    var high = bar()
+    high.p.keep = 100
+    let b = opened(mut d, mut o, 20, high)
+    let _p = opened(mut d, mut o, 24, paper())
+    paint(mut d, mut o, b)
+    let _g = desk.draw(mut d, mut o, 200 * MS)
+    dies(mut d, mut o)
+    same("{desk.remains(d)}\n", "{[s.bar, s.dock, s.paper]}\n")
+    assert(spell(d.layout.area) == "60,30 1140x870" && !d.faces[b].used)
+    // And one that was whole leaves its own.
+    let c = opened(mut d, mut o, 20, high)
+    paint(mut d, mut o, c)
+    dies(mut d, mut o)
+    same("{desk.remains(d)}\n", "{[c]}\n")
+    assert(spell(d.layout.area) == "0,100 1200x800")
+    desk.give_up_shell(mut d, mut o)
+    assert(desk.remains(d).len == 0 && spell(d.layout.area) == "0,0 1200x900")
+}
+
+// A next shell that never draws one of its panels: the windows stay in the
+// old room, the others are seen, and ending that panel ends the wait.
+fn test_a_panel_that_is_never_drawn() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 10, 100, 80)
+    let s = shell(mut d, mut o)
+    stand(mut d, one, 60, 30)
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+    dies(mut d, mut o)
+    var high = bar()
+    high.p.keep = 100
+    let b = opened(mut d, mut o, 20, high)
+    let never = opened(mut d, mut o, 24, dock())
+    for _ in 0..5 { assert(commit(mut d, mut o, b, 1200, 28) == 0) }
+    same("{desk.stack(d)}\n", "{[s.paper, one, b]}\n")
+    assert(frame(d, one) == "60,30 104x84" && spell(d.layout.area) == "60,30 1140x870")
+    // The desk works: the window can be moved, and closed.
+    point(mut d, mut o, 100, 80)
+    assert(d.over == one)
+    desk.end_panel(mut d, mut o, never)
+    assert(desk.remains(d).len == 0 && spell(d.layout.area) == "0,100 1200x800")
+    assert(frame(d, one) == "60,100 104x84")
+}
+
+fn point(mut d: desk.Desk, mut o: effect.Out, x: int, y: int) {
+    let _a = desk.hear(mut d, mut o, 0, input.Input.Moved(0, 2, x - d.x, y - d.y))
+    desk.settle(mut d, mut o)
+}

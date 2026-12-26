@@ -57,6 +57,9 @@ pub struct Face {
     next_spot: Spot,
     has_spot: bool,
     placed: bool,
+    /// Its shell is gone, and this stays until the next one is there. It
+    /// belongs to no client.
+    remains: bool,
     /// The lengths that it left to the server, as it was told last; or 0.
     told_w: int,
     told_h: int,
@@ -218,6 +221,7 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
             next_spot: no_spot(),
             has_spot: false,
             placed: false,
+            remains: false,
             told_w: 0,
             told_h: 0,
             kind: -1,
@@ -253,6 +257,7 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
     d.faces[at].panel = 0
     d.faces[at].has_spot = false
     d.faces[at].placed = false
+    d.faces[at].remains = false
     d.faces[at].kind = -1
     d.faces[at].dismissed = false
     d.faces[at].place = zone.rect(0, 0, 0, 0)
@@ -523,8 +528,14 @@ fn withdraw(mut d: Desk, mut o: effect.Out, at: int) {
 pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
     var quiet = effect.out()
     forget_popups(mut d, client)
+    // One dead shell's remains are kept, those of the last that was whole.
+    let stays = remains(d).len == 0
     for i in 0..d.faces.len {
         if !d.faces[i].used || d.faces[i].s.client != client { continue }
+        if stays && outlive(mut d, i) {
+            surface.forget(mut d.faces[i].s, mut d.areas)
+            continue
+        }
         harm_window(mut d, i)
         if d.layout.dragged == i + 1 then stop_drag(mut d)
         floating.step(mut d.layout, floating.Event.Closed(i + 1))
