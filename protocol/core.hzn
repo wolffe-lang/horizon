@@ -22,7 +22,7 @@ enum pool_problem "Why no memory was given." {
 }
 
 enum format "32-bit pixels. Names give bytes in memory order." {
-  bgrx = 0 "Blue, green, red, ignored. Opaque."
+  bgrx = 0 "Blue, green, red, ignored. Opaque everywhere, whatever opaque said."
   bgra = 1 "Blue, green, red, alpha; colour already multiplied by alpha."
 }
 
@@ -65,14 +65,14 @@ interface surface made by client "A rectangle of pixels." {
   states bare, waiting, sized, shown, retired
   request end = 0 () from bare, retired ends "Its role object must have been ended first."
   request attach = 1 (buffer: ref buffer) from sized, shown pending "The next content."
-  request damage = 2 (rects: list max 64 of rect) from sized, shown pending "What differs from the content now shown. Adds to earlier damage."
-  request opaque = 3 (rects: list max 64 of rect) from waiting, sized, shown pending "Where nothing behind can be seen. Replaces."
+  request damage = 2 (rects: list max 64 of rect) from sized, shown pending "What differs from the content now shown. Adds to earlier damage: more than 64 rectangles go in as many requests as they need, before one commit."
+  request opaque = 3 (rects: list max 64 of rect) from waiting, sized, shown pending "Where nothing behind can be seen. Replaces. A bgrx picture needs none: it is opaque everywhere."
   request input = 4 (everywhere: bool, rects: list max 64 of rect) from waiting, sized, shown pending "Where the pointer can hit. Replaces."
   request accept = 5 (serial: u64) from sized, shown pending faults bad_serial "The next content answers this configure."
   request want_frame = 6 () from sized, shown pending "Send frame when it is time to draw again."
   request commit = 7 () from sized, shown to shown applies faults nothing_to_show, bad_size, too_much "Makes everything pending take effect together."
-  event configure = 1 (serial: u64, width: u32 range 0..16384, height: u32 range 0..16384, scale_num: u32 range 1..1024, scale_den: u32 range 1..1024, state: state, output: ref output or none, round_top: u32 range 0..1024, round_bottom: u32 range 0..1024) from waiting, sized, shown enters sized from waiting "Draw at this size, scale and state. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut."
-  event frame = 2 (time: u64, interval: u64) "Draw now for the next refresh."
+  event configure = 1 (serial: u64, width: u32 range 0..16384, height: u32 range 0..16384, scale_num: u32 range 1..1024, scale_den: u32 range 1..1024, state: state, output: ref output or none, round_top: u32 range 0..1024, round_bottom: u32 range 0..1024) from waiting, sized, shown enters sized from waiting "Draw at this size, scale and state. A length in points is that many times scale_num / scale_den pixels, to the nearest, halves up. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut."
+  event frame = 2 (time: u64, interval: u64) "Draw now for the next refresh. Buffers that became free by the last one were released before this."
   fault bad_serial = 100 "accept does not name the configure that is unanswered."
   fault nothing_to_show = 101 "The first commit needs both accept and attach."
   fault bad_size = 102 "The buffer does not have the size the accepted configure demands."
@@ -89,7 +89,7 @@ interface window made by client "An ordinary application window." {
   request end = 0 () ends "Hides the window at once."
   request title = 1 (text: string max 1024) "Shown by the frame, the dock and the window list."
   request app_id = 2 (id: string max 128) from fresh "Which application this is, for rules, icon and grouping."
-  request limits = 3 (min_width: u32 range 0..16384, min_height: u32 range 0..16384, max_width: u32 range 0..16384, max_height: u32 range 0..16384) pending in surface faults bad_limits "0 means no limit. Before open, applies at open."
+  request limits = 3 (min_width: u32 range 0..16384, min_height: u32 range 0..16384, max_width: u32 range 0..16384, max_height: u32 range 0..16384) pending in surface faults bad_limits "In pixels, 0 for no limit; send them again when the scale changes. Before open, applies at open."
   request parent = 4 (parent: ref window or none) from fresh "This is a dialog of parent."
   request background = 5 (rgb: u32 range 0..16777215) "Colour for areas the content does not cover."
   request open = 6 () from fresh to opened "Properties are set; place me."
