@@ -380,6 +380,75 @@ pub const NOTICE_STATE_LIVE: int = 0
 /// A state of notice.
 pub const NOTICE_STATE_OVER: int = 1
 
+/// The interface clipboard: The root of clipboard.
+pub const CLIPBOARD: int = 16
+
+/// The request clipboard.offer.
+pub const CLIPBOARD_OFFER: int = 81
+
+/// The request clipboard.paste.
+pub const CLIPBOARD_PASTE: int = 82
+
+/// The event clipboard.holds.
+pub const CLIPBOARD_HOLDS: int = 83
+
+/// The interface offer: One text on its way to the clipboard.
+pub const OFFER: int = 17
+
+/// The request offer.end.
+pub const OFFER_END: int = 84
+
+/// The request offer.add.
+pub const OFFER_ADD: int = 85
+
+/// The request offer.done.
+pub const OFFER_DONE: int = 86
+
+/// The event offer.kept.
+pub const OFFER_KEPT: int = 87
+
+/// The event offer.refused.
+pub const OFFER_REFUSED: int = 88
+
+/// A state of offer.
+pub const OFFER_STATE_FILLING: int = 0
+
+/// A state of offer.
+pub const OFFER_STATE_WHOLE: int = 1
+
+/// A state of offer.
+pub const OFFER_STATE_OVER: int = 2
+
+/// The pieces are longer than was said.
+pub const OFFER_FAULT_TOO_LONG: int = 100
+
+/// They are shorter.
+pub const OFFER_FAULT_TOO_SHORT: int = 101
+
+/// The interface paste: One text on its way from the clipboard.
+pub const PASTE: int = 18
+
+/// The request paste.end.
+pub const PASTE_END: int = 89
+
+/// The request paste.more.
+pub const PASTE_MORE: int = 90
+
+/// The event paste.starts.
+pub const PASTE_STARTS: int = 91
+
+/// The event paste.part.
+pub const PASTE_PART: int = 92
+
+/// The event paste.ended.
+pub const PASTE_ENDED: int = 93
+
+/// A state of paste.
+pub const PASTE_STATE_ASKED: int = 0
+
+/// A state of paste.
+pub const PASTE_STATE_READING: int = 1
+
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
 
@@ -610,6 +679,27 @@ pub const CLOSING_DEALT_WITH: int = 0
 
 /// The program has too many, or this was the oldest of too many in all.
 pub const CLOSING_TOO_MANY: int = 1
+
+/// Text, not empty.
+pub const CONTENTS_TEXT: int = 1
+
+/// The serial shows no press of the user for this program, or another program has been used since.
+pub const REFUSED_WHY_NOT_ASKED: int = 0
+
+/// It is more than this program may have in memory.
+pub const REFUSED_WHY_TOO_LARGE: int = 1
+
+/// The machine is short of memory.
+pub const REFUSED_WHY_NO_MEMORY: int = 2
+
+/// There is no text.
+pub const ENDED_WHY_EMPTY: int = 0
+
+/// The serial shows no press of the user for this program, or another program has been used since.
+pub const ENDED_WHY_NOT_ASKED: int = 1
+
+/// The clipboard changed meanwhile, and the old text cannot be kept for this paste. What came is not whole.
+pub const ENDED_WHY_NO_MEMORY: int = 2
 
 /// One group the client wants.
 pub struct Wish {
@@ -1056,6 +1146,62 @@ pub struct NoticeClosed {
     reason: int,
 }
 
+/// The root of clipboard. An id of 0 is none.
+pub struct ClipboardId {
+    id: int,
+}
+
+/// What is there now. Sent before the program gets the keyboard, and when it changes while it has it.
+pub struct ClipboardHolds {
+    /// The id of the clipboard it is for.
+    object: int,
+    contents: int,
+}
+
+/// One text on its way to the clipboard. An id of 0 is none.
+pub struct OfferId {
+    id: int,
+}
+
+/// It is on the clipboard and stays there, also when the program ends.
+pub struct OfferKept {
+    /// The id of the offer it is for.
+    object: int,
+}
+
+/// It is not, and the clipboard is as it was. Pieces that were on their way are ignored. End the offer.
+pub struct OfferRefused {
+    /// The id of the offer it is for.
+    object: int,
+    why: int,
+}
+
+/// One text on its way from the clipboard. An id of 0 is none.
+pub struct PasteId {
+    id: int,
+}
+
+/// There is this much. The first piece follows without being asked for.
+pub struct PasteStarts {
+    /// The id of the paste it is for.
+    object: int,
+    bytes: int,
+}
+
+/// The next piece. The text is whole when the pieces are as long as was said.
+pub struct PastePart {
+    /// The id of the paste it is for.
+    object: int,
+    text: str,
+}
+
+/// There is nothing, or nothing more. End the paste.
+pub struct PasteEnded {
+    /// The id of the paste it is for.
+    object: int,
+    why: int,
+}
+
 struct Known {
     interface: int,
     version: int,
@@ -1084,6 +1230,12 @@ fn known_group(name: str) -> Known {
             digest: 9265708774880548700,
             granted: false,
         },
+        "clipboard" => Known {
+            interface: 16,
+            version: 0,
+            digest: 5709078801043619683,
+            granted: false,
+        },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
     }
 }
@@ -1106,6 +1258,9 @@ fn interface_group(interface: int) -> int {
         13 => 12,
         14 => 14,
         15 => 14,
+        16 => 16,
+        17 => 16,
+        18 => 16,
         _ => 0,
     }
 }
@@ -1152,6 +1307,12 @@ fn event_kind(interface: int, number: int) -> int {
         851970 => 75,
         983041 => 79,
         983042 => 80,
+        1048577 => 83,
+        1114113 => 87,
+        1114114 => 88,
+        1179649 => 91,
+        1179650 => 92,
+        1179651 => 93,
         _ => 0,
     }
 }
@@ -1594,6 +1755,50 @@ fn pull_enum_closing(mut c: Cursor) -> int {
 
 fn put_enum_closing(mut w: Writer, n: int) {
     if !is_closing(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn pull_flags_contents(mut c: Cursor) -> int {
+    pull_flags(mut c, 1)
+}
+
+fn put_flags_contents(mut w: Writer, n: int) {
+    put_flags(mut w, n, 1)
+}
+
+fn is_refused_why(n: int) -> bool {
+    match n {
+        0 | 1 | 2 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_refused_why(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_refused_why(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_refused_why(mut w: Writer, n: int) {
+    if !is_refused_why(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_ended_why(n: int) -> bool {
+    match n {
+        0 | 1 | 2 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_ended_why(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_ended_why(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_ended_why(mut w: Writer, n: int) {
+    if !is_ended_why(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2267,6 +2472,88 @@ fn read_notice_closed(mut c: Cursor, object: int) -> NoticeClosed {
     }
 }
 
+fn write_clipboard_offer(mut w: Writer, object: int, offer: OfferId, serial: u64, bytes: int) -> bool {
+    begin(mut w, object, 1)
+    put_id(mut w, offer.id, false)
+    put_u64(mut w, serial)
+    put_wide(mut w, bytes, 0, 1099511627776)
+    end_message(mut w, object, CLIPBOARD_OFFER)
+}
+
+fn write_clipboard_paste(mut w: Writer, object: int, paste: PasteId, serial: u64) -> bool {
+    begin(mut w, object, 2)
+    put_id(mut w, paste.id, false)
+    put_u64(mut w, serial)
+    end_message(mut w, object, CLIPBOARD_PASTE)
+}
+
+fn read_clipboard_holds(mut c: Cursor, object: int) -> ClipboardHolds {
+    ClipboardHolds {
+        object: object,
+        contents: pull_flags_contents(mut c),
+    }
+}
+
+fn write_offer_end(mut w: Writer, object: int) -> bool {
+    begin(mut w, object, 0)
+    end_message(mut w, object, OFFER_END)
+}
+
+fn write_offer_add(mut w: Writer, object: int, text: str) -> bool {
+    begin(mut w, object, 1)
+    put_string(mut w, text, 65512)
+    end_message(mut w, object, OFFER_ADD)
+}
+
+fn write_offer_done(mut w: Writer, object: int) -> bool {
+    begin(mut w, object, 2)
+    end_message(mut w, object, OFFER_DONE)
+}
+
+fn read_offer_kept(object: int) -> OfferKept {
+    OfferKept {
+        object: object,
+    }
+}
+
+fn read_offer_refused(mut c: Cursor, object: int) -> OfferRefused {
+    OfferRefused {
+        object: object,
+        why: pull_enum_refused_why(mut c),
+    }
+}
+
+fn write_paste_end(mut w: Writer, object: int) -> bool {
+    begin(mut w, object, 0)
+    end_message(mut w, object, PASTE_END)
+}
+
+fn write_paste_more(mut w: Writer, object: int) -> bool {
+    begin(mut w, object, 1)
+    end_message(mut w, object, PASTE_MORE)
+}
+
+fn read_paste_starts(mut c: Cursor, object: int) -> PasteStarts {
+    PasteStarts {
+        object: object,
+        bytes: pull_wide(mut c, false, 0, 1099511627776),
+    }
+}
+
+fn read_paste_part(mut c: Cursor, object: int) -> PastePart {
+    PastePart {
+        object: object,
+        text: pull_string(mut c, 65512),
+    }
+}
+
+fn read_paste_ended(mut c: Cursor, object: int) -> PasteEnded {
+    PasteEnded {
+        object: object,
+        why: pull_enum_ended_why(mut c),
+    }
+}
+
 /// Reads an event that names objects, and says whether it did. The others are checked when the program reads them,
 /// so that nothing is read twice.
 fn check_event(kind: int, mut c: Cursor) -> bool {
@@ -2318,6 +2605,7 @@ fn check_event(kind: int, mut c: Cursor) -> bool {
             let _ = read_keyboard_leave(mut c, 0)
             true
         },
+        87 => true,
         _ => false,
     }
 }
@@ -2364,6 +2652,12 @@ fn event_name(kind: int) -> str {
         75 => "menu.opening",
         79 => "notice.acted",
         80 => "notice.closed",
+        83 => "clipboard.holds",
+        87 => "offer.kept",
+        88 => "offer.refused",
+        91 => "paste.starts",
+        92 => "paste.part",
+        93 => "paste.ended",
         _ => "nothing",
     }
 }
@@ -2412,6 +2706,13 @@ fn own_name(kind: int) -> str {
         76 => "notices.post",
         77 => "notice.end",
         78 => "notice.change",
+        81 => "clipboard.offer",
+        82 => "clipboard.paste",
+        84 => "offer.end",
+        85 => "offer.add",
+        86 => "offer.done",
+        89 => "paste.end",
+        90 => "paste.more",
         _ => "nothing",
     }
 }
@@ -3043,6 +3344,117 @@ pub fn as_notice_closed(e: Event) -> NoticeClosed ! {other} {
     if e.kind != NOTICE_CLOSED then return other
     var c = cursor(take copy e.bytes)
     let m = read_notice_closed(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// The root of clipboard. Its id is 0 if the group was not given.
+pub fn root_clipboard(c: Client) -> ClipboardId {
+    ClipboardId { id: root(c, "clipboard") }
+}
+
+/// The user copied text of this length. 0 empties the clipboard. The new object's id is 0 if nothing was sent.
+pub fn clipboard_offer(mut c: Client, clipboard_: ClipboardId, serial: u64, bytes: int) -> OfferId {
+    if !may_ask(c, clipboard_.id, CLIPBOARD, 0) then return OfferId { id: 0 }
+    let fresh = OfferId { id: make(mut c, OFFER) }
+    if write_clipboard_offer(mut c.out, clipboard_.id, fresh, serial, bytes) then return fresh
+    forget(mut c, fresh.id)
+    OfferId { id: 0 }
+}
+
+/// The user wants the text here. The new object's id is 0 if nothing was sent.
+pub fn clipboard_paste(mut c: Client, clipboard_: ClipboardId, serial: u64) -> PasteId {
+    if !may_ask(c, clipboard_.id, CLIPBOARD, 0) then return PasteId { id: 0 }
+    let fresh = PasteId { id: make(mut c, PASTE) }
+    if write_clipboard_paste(mut c.out, clipboard_.id, fresh, serial) then return fresh
+    forget(mut c, fresh.id)
+    PasteId { id: 0 }
+}
+
+/// What is there now. Sent before the program gets the keyboard, and when it changes while it has it.
+pub fn as_clipboard_holds(e: Event) -> ClipboardHolds ! {other} {
+    if e.kind != CLIPBOARD_HOLDS then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_clipboard_holds(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// Takes it back if it is not whole yet. One that was kept stays on the clipboard. The answer is false if nothing was sent.
+pub fn offer_end(mut c: Client, offer_: OfferId) -> bool {
+    if !may_ask(c, offer_.id, OFFER, 0) then return false
+    forget(mut c, offer_.id)
+    write_offer_end(mut c.out, offer_.id)
+}
+
+/// The next piece. The answer is false if nothing was sent.
+pub fn offer_add(mut c: Client, offer_: OfferId, text: str) -> bool {
+    if !may_ask(c, offer_.id, OFFER, 0) then return false
+    write_offer_add(mut c.out, offer_.id, text)
+}
+
+/// That was all. The answer is false if nothing was sent.
+pub fn offer_done(mut c: Client, offer_: OfferId) -> bool {
+    if !may_ask(c, offer_.id, OFFER, 0) then return false
+    write_offer_done(mut c.out, offer_.id)
+}
+
+/// It is on the clipboard and stays there, also when the program ends.
+pub fn as_offer_kept(e: Event) -> OfferKept ! {other} {
+    if e.kind != OFFER_KEPT then return other
+    read_offer_kept(e.object)
+}
+
+/// It is not, and the clipboard is as it was. Pieces that were on their way are ignored. End the offer.
+pub fn as_offer_refused(e: Event) -> OfferRefused ! {other} {
+    if e.kind != OFFER_REFUSED then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_offer_refused(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// Nothing more is wanted. The answer is false if nothing was sent.
+pub fn paste_end(mut c: Client, paste_: PasteId) -> bool {
+    if !may_ask(c, paste_.id, PASTE, 0) then return false
+    forget(mut c, paste_.id)
+    write_paste_end(mut c.out, paste_.id)
+}
+
+/// The next piece. After the last one it does nothing. The answer is false if nothing was sent.
+pub fn paste_more(mut c: Client, paste_: PasteId) -> bool {
+    if !may_ask(c, paste_.id, PASTE, 0) then return false
+    write_paste_more(mut c.out, paste_.id)
+}
+
+/// There is this much. The first piece follows without being asked for.
+pub fn as_paste_starts(e: Event) -> PasteStarts ! {other} {
+    if e.kind != PASTE_STARTS then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_paste_starts(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// The next piece. The text is whole when the pieces are as long as was said.
+pub fn as_paste_part(e: Event) -> PastePart ! {other} {
+    if e.kind != PASTE_PART then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_paste_part(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// There is nothing, or nothing more. End the paste.
+pub fn as_paste_ended(e: Event) -> PasteEnded ! {other} {
+    if e.kind != PASTE_ENDED then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_paste_ended(mut c, e.object)
     finished(mut c)
     if c.fault != 0 then return other
     m

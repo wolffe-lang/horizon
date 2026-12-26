@@ -1,0 +1,43 @@
+group clipboard version 0 open "Copy and paste."
+
+flags contents "What is on the clipboard." {
+  text = 0 "Text, not empty."
+}
+
+enum refused_why "Why an offer was not taken." {
+  not_asked = 0 "The serial shows no press of the user for this program, or another program has been used since."
+  too_large = 1 "It is more than this program may have in memory."
+  no_memory = 2 "The machine is short of memory."
+}
+
+enum ended_why "Why a paste gives nothing, or no more." {
+  empty = 0 "There is no text."
+  not_asked = 1 "The serial shows no press of the user for this program, or another program has been used since."
+  no_memory = 2 "The clipboard changed meanwhile, and the old text cannot be kept for this paste. What came is not whole."
+}
+
+interface clipboard made by server root "The root of clipboard." {
+  request offer = 1 (offer: new offer, serial: u64, bytes: u64 range 0..1099511627776) "The user copied text of this length. 0 empties the clipboard."
+  request paste = 2 (paste: new paste, serial: u64) "The user wants the text here."
+  event holds = 1 (contents: contents) "What is there now. Sent before the program gets the keyboard, and when it changes while it has it."
+}
+
+interface offer made by client "One text on its way to the clipboard." {
+  states filling, whole, over
+  request end = 0 () ends "Takes it back if it is not whole yet. One that was kept stays on the clipboard."
+  request add = 1 (text: string max 65512) from filling faults too_long "The next piece."
+  request done = 2 () from filling to whole faults too_short "That was all."
+  event kept = 1 () from whole to over "It is on the clipboard and stays there, also when the program ends."
+  event refused = 2 (why: refused_why) from filling, whole "It is not, and the clipboard is as it was. Pieces that were on their way are ignored. End the offer."
+  fault too_long = 100 "The pieces are longer than was said."
+  fault too_short = 101 "They are shorter."
+}
+
+interface paste made by client "One text on its way from the clipboard." {
+  states asked, reading
+  request end = 0 () ends "Nothing more is wanted."
+  request more = 1 () "The next piece. After the last one it does nothing."
+  event starts = 1 (bytes: u64 range 0..1099511627776) from asked to reading "There is this much. The first piece follows without being asked for."
+  event part = 2 (text: string max 65512) from reading "The next piece. The text is whole when the pieces are as long as was said."
+  event ended = 3 (why: ended_why) "There is nothing, or nothing more. End the paste."
+}

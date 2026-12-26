@@ -7,7 +7,7 @@ fn staged() -> Server {
     var s = open(room, List[str](), List[str]())
     s.highest = 100
     s.sequence = 9
-    for i in 1..=19 { s.agreed[interface_group(i)] = 65535 }
+    for i in 1..=22 { s.agreed[interface_group(i)] = 65535 }
     s
 }
 
@@ -2598,6 +2598,195 @@ fn bad_panel_open(mut t: Tally) {
     judge(mut t, "panel.open state", take stage_panel_open(2, 0), "10000000 05000000 03000000 09000000", 7)
 }
 
+fn stage_clipboard_offer(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[2147483653] = CLIPBOARD
+    s.states[2147483653] = state
+    let _ = other
+    s
+}
+
+fn bad_clipboard_offer(mut t: Tally) {
+    judge(mut t, "clipboard.offer whole", take stage_clipboard_offer(0, 0), "28000000 05000080 01000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000", 0)
+    judge(mut t, "clipboard.offer size", take stage_clipboard_offer(0, 0), "00000000 05000080 01000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000", 1)
+    judge(mut t, "clipboard.offer size", take stage_clipboard_offer(0, 0), "08000000 05000080 01000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000", 1)
+    judge(mut t, "clipboard.offer size", take stage_clipboard_offer(0, 0), "11000000 05000080 01000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000", 1)
+    judge(mut t, "clipboard.offer size", take stage_clipboard_offer(0, 0), "08000100 05000080 01000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000", 1)
+    judge(mut t, "clipboard.offer short", take stage_clipboard_offer(0, 0), "20000000 05000080 01000000 09000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.offer long", take stage_clipboard_offer(0, 0), "30000000 05000080 01000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 00000000 00000000", 1)
+    judge(mut t, "clipboard.offer zero", take stage_clipboard_offer(0, 0), "28000000 05000080 01000001 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000", 1)
+    judge(mut t, "clipboard.offer descriptors", take stage_clipboard_offer(0, 0), "28000000 05000080 01000100 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000", 1)
+    judge(mut t, "clipboard.offer sequence", take stage_clipboard_offer(0, 0), "28000000 05000080 01000000 08000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000", 1)
+    judge(mut t, "clipboard.offer sequence", take stage_clipboard_offer(0, 0), "28000000 05000080 01000000 0A000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000", 1)
+    judge(mut t, "clipboard.offer object", take stage_clipboard_offer(0, 0), "28000000 C0C62D00 01000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000", 3)
+    judge(mut t, "clipboard.offer number", take stage_clipboard_offer(0, 0), "28000000 05000080 60EA0000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000", 6)
+    judge(mut t, "clipboard.offer new", take stage_clipboard_offer(0, 0), "28000000 05000080 01000000 09000000 64000000 00000000 0710A5D4 E8000000 55555555 55000000", 8)
+    judge(mut t, "clipboard.offer new", take stage_clipboard_offer(0, 0), "28000000 05000080 01000000 09000000 65000080 00000000 0710A5D4 E8000000 55555555 55000000", 8)
+    judge(mut t, "clipboard.offer padding", take stage_clipboard_offer(0, 0), "28000000 05000080 01000000 09000000 65000000 01000000 0710A5D4 E8000000 55555555 55000000", 1)
+    judge(mut t, "clipboard.offer padding", take stage_clipboard_offer(0, 0), "28000000 05000080 01000000 09000000 65000000 00010000 0710A5D4 E8000000 55555555 55000000", 1)
+    judge(mut t, "clipboard.offer padding", take stage_clipboard_offer(0, 0), "28000000 05000080 01000000 09000000 65000000 00000100 0710A5D4 E8000000 55555555 55000000", 1)
+    judge(mut t, "clipboard.offer padding", take stage_clipboard_offer(0, 0), "28000000 05000080 01000000 09000000 65000000 00000001 0710A5D4 E8000000 55555555 55000000", 1)
+    judge(mut t, "clipboard.offer above", take stage_clipboard_offer(0, 0), "28000000 05000080 01000000 09000000 65000000 00000000 0710A5D4 E8000000 01000000 00010000", 2)
+}
+
+fn stage_clipboard_paste(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[2147483653] = CLIPBOARD
+    s.states[2147483653] = state
+    let _ = other
+    s
+}
+
+fn bad_clipboard_paste(mut t: Tally) {
+    judge(mut t, "clipboard.paste whole", take stage_clipboard_paste(0, 0), "20000000 05000080 02000000 09000000 65000000 00000000 0710A5D4 E8000000", 0)
+    judge(mut t, "clipboard.paste size", take stage_clipboard_paste(0, 0), "00000000 05000080 02000000 09000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste size", take stage_clipboard_paste(0, 0), "08000000 05000080 02000000 09000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste size", take stage_clipboard_paste(0, 0), "11000000 05000080 02000000 09000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste size", take stage_clipboard_paste(0, 0), "08000100 05000080 02000000 09000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste short", take stage_clipboard_paste(0, 0), "18000000 05000080 02000000 09000000 65000000 00000000", 1)
+    judge(mut t, "clipboard.paste long", take stage_clipboard_paste(0, 0), "28000000 05000080 02000000 09000000 65000000 00000000 0710A5D4 E8000000 00000000 00000000", 1)
+    judge(mut t, "clipboard.paste zero", take stage_clipboard_paste(0, 0), "20000000 05000080 02000001 09000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste descriptors", take stage_clipboard_paste(0, 0), "20000000 05000080 02000100 09000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste sequence", take stage_clipboard_paste(0, 0), "20000000 05000080 02000000 08000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste sequence", take stage_clipboard_paste(0, 0), "20000000 05000080 02000000 0A000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste object", take stage_clipboard_paste(0, 0), "20000000 C0C62D00 02000000 09000000 65000000 00000000 0710A5D4 E8000000", 3)
+    judge(mut t, "clipboard.paste number", take stage_clipboard_paste(0, 0), "20000000 05000080 60EA0000 09000000 65000000 00000000 0710A5D4 E8000000", 6)
+    judge(mut t, "clipboard.paste new", take stage_clipboard_paste(0, 0), "20000000 05000080 02000000 09000000 64000000 00000000 0710A5D4 E8000000", 8)
+    judge(mut t, "clipboard.paste new", take stage_clipboard_paste(0, 0), "20000000 05000080 02000000 09000000 65000080 00000000 0710A5D4 E8000000", 8)
+    judge(mut t, "clipboard.paste padding", take stage_clipboard_paste(0, 0), "20000000 05000080 02000000 09000000 65000000 01000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste padding", take stage_clipboard_paste(0, 0), "20000000 05000080 02000000 09000000 65000000 00010000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste padding", take stage_clipboard_paste(0, 0), "20000000 05000080 02000000 09000000 65000000 00000100 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste padding", take stage_clipboard_paste(0, 0), "20000000 05000080 02000000 09000000 65000000 00000001 0710A5D4 E8000000", 1)
+}
+
+fn stage_offer_end(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[5] = OFFER
+    s.states[5] = state
+    let _ = other
+    s
+}
+
+fn bad_offer_end(mut t: Tally) {
+    judge(mut t, "offer.end whole", take stage_offer_end(0, 0), "10000000 05000000 00000000 09000000", 0)
+    judge(mut t, "offer.end size", take stage_offer_end(0, 0), "00000000 05000000 00000000 09000000", 1)
+    judge(mut t, "offer.end size", take stage_offer_end(0, 0), "08000000 05000000 00000000 09000000", 1)
+    judge(mut t, "offer.end size", take stage_offer_end(0, 0), "11000000 05000000 00000000 09000000", 1)
+    judge(mut t, "offer.end size", take stage_offer_end(0, 0), "08000100 05000000 00000000 09000000", 1)
+    judge(mut t, "offer.end long", take stage_offer_end(0, 0), "18000000 05000000 00000000 09000000 00000000 00000000", 1)
+    judge(mut t, "offer.end zero", take stage_offer_end(0, 0), "10000000 05000000 00000001 09000000", 1)
+    judge(mut t, "offer.end descriptors", take stage_offer_end(0, 0), "10000000 05000000 00000100 09000000", 1)
+    judge(mut t, "offer.end sequence", take stage_offer_end(0, 0), "10000000 05000000 00000000 08000000", 1)
+    judge(mut t, "offer.end sequence", take stage_offer_end(0, 0), "10000000 05000000 00000000 0A000000", 1)
+    judge(mut t, "offer.end object", take stage_offer_end(0, 0), "10000000 C0C62D00 00000000 09000000", 3)
+    judge(mut t, "offer.end number", take stage_offer_end(0, 0), "10000000 05000000 60EA0000 09000000", 6)
+}
+
+fn stage_offer_add(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[5] = OFFER
+    s.states[5] = state
+    let _ = other
+    s
+}
+
+fn bad_offer_add(mut t: Tally) {
+    judge(mut t, "offer.add whole", take stage_offer_add(0, 0), "20000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000000", 0)
+    judge(mut t, "offer.add size", take stage_offer_add(0, 0), "00000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "offer.add size", take stage_offer_add(0, 0), "08000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "offer.add size", take stage_offer_add(0, 0), "11000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "offer.add size", take stage_offer_add(0, 0), "08000100 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "offer.add short", take stage_offer_add(0, 0), "18000000 05000000 01000000 09000000 07000000 436166C3", 1)
+    judge(mut t, "offer.add long", take stage_offer_add(0, 0), "28000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000000*3", 1)
+    judge(mut t, "offer.add zero", take stage_offer_add(0, 0), "20000000 05000000 01000001 09000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "offer.add descriptors", take stage_offer_add(0, 0), "20000000 05000000 01000100 09000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "offer.add sequence", take stage_offer_add(0, 0), "20000000 05000000 01000000 08000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "offer.add sequence", take stage_offer_add(0, 0), "20000000 05000000 01000000 0A000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "offer.add object", take stage_offer_add(0, 0), "20000000 C0C62D00 01000000 09000000 07000000 436166C3 A92F3100 00000000", 3)
+    judge(mut t, "offer.add number", take stage_offer_add(0, 0), "20000000 05000000 60EA0000 09000000 07000000 436166C3 A92F3100 00000000", 6)
+    judge(mut t, "offer.add text", take stage_offer_add(0, 0), "20000000 05000000 01000000 09000000 07000000 806166C3 A92F3100 00000000", 2)
+    judge(mut t, "offer.add text", take stage_offer_add(0, 0), "20000000 05000000 01000000 09000000 07000000 006166C3 A92F3100 00000000", 2)
+    judge(mut t, "offer.add text", take stage_offer_add(0, 0), "20000000 05000000 01000000 09000000 E9FF0000 436166C3 A92F3100 00000000", 2)
+    judge(mut t, "offer.add padding", take stage_offer_add(0, 0), "20000000 05000000 01000000 09000000 07000000 436166C3 A92F3101 00000000", 1)
+    judge(mut t, "offer.add padding", take stage_offer_add(0, 0), "20000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 01000000", 1)
+    judge(mut t, "offer.add padding", take stage_offer_add(0, 0), "20000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00010000", 1)
+    judge(mut t, "offer.add padding", take stage_offer_add(0, 0), "20000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000100", 1)
+    judge(mut t, "offer.add padding", take stage_offer_add(0, 0), "20000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000001", 1)
+    judge(mut t, "offer.add state", take stage_offer_add(1, 0), "20000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000000", 7)
+    judge(mut t, "offer.add state", take stage_offer_add(2, 0), "20000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000000", 7)
+}
+
+fn stage_offer_done(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[5] = OFFER
+    s.states[5] = state
+    let _ = other
+    s
+}
+
+fn bad_offer_done(mut t: Tally) {
+    judge(mut t, "offer.done whole", take stage_offer_done(0, 0), "10000000 05000000 02000000 09000000", 0)
+    judge(mut t, "offer.done size", take stage_offer_done(0, 0), "00000000 05000000 02000000 09000000", 1)
+    judge(mut t, "offer.done size", take stage_offer_done(0, 0), "08000000 05000000 02000000 09000000", 1)
+    judge(mut t, "offer.done size", take stage_offer_done(0, 0), "11000000 05000000 02000000 09000000", 1)
+    judge(mut t, "offer.done size", take stage_offer_done(0, 0), "08000100 05000000 02000000 09000000", 1)
+    judge(mut t, "offer.done long", take stage_offer_done(0, 0), "18000000 05000000 02000000 09000000 00000000 00000000", 1)
+    judge(mut t, "offer.done zero", take stage_offer_done(0, 0), "10000000 05000000 02000001 09000000", 1)
+    judge(mut t, "offer.done descriptors", take stage_offer_done(0, 0), "10000000 05000000 02000100 09000000", 1)
+    judge(mut t, "offer.done sequence", take stage_offer_done(0, 0), "10000000 05000000 02000000 08000000", 1)
+    judge(mut t, "offer.done sequence", take stage_offer_done(0, 0), "10000000 05000000 02000000 0A000000", 1)
+    judge(mut t, "offer.done object", take stage_offer_done(0, 0), "10000000 C0C62D00 02000000 09000000", 3)
+    judge(mut t, "offer.done number", take stage_offer_done(0, 0), "10000000 05000000 60EA0000 09000000", 6)
+    judge(mut t, "offer.done state", take stage_offer_done(1, 0), "10000000 05000000 02000000 09000000", 7)
+    judge(mut t, "offer.done state", take stage_offer_done(2, 0), "10000000 05000000 02000000 09000000", 7)
+}
+
+fn stage_paste_end(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[5] = PASTE
+    s.states[5] = state
+    let _ = other
+    s
+}
+
+fn bad_paste_end(mut t: Tally) {
+    judge(mut t, "paste.end whole", take stage_paste_end(0, 0), "10000000 05000000 00000000 09000000", 0)
+    judge(mut t, "paste.end size", take stage_paste_end(0, 0), "00000000 05000000 00000000 09000000", 1)
+    judge(mut t, "paste.end size", take stage_paste_end(0, 0), "08000000 05000000 00000000 09000000", 1)
+    judge(mut t, "paste.end size", take stage_paste_end(0, 0), "11000000 05000000 00000000 09000000", 1)
+    judge(mut t, "paste.end size", take stage_paste_end(0, 0), "08000100 05000000 00000000 09000000", 1)
+    judge(mut t, "paste.end long", take stage_paste_end(0, 0), "18000000 05000000 00000000 09000000 00000000 00000000", 1)
+    judge(mut t, "paste.end zero", take stage_paste_end(0, 0), "10000000 05000000 00000001 09000000", 1)
+    judge(mut t, "paste.end descriptors", take stage_paste_end(0, 0), "10000000 05000000 00000100 09000000", 1)
+    judge(mut t, "paste.end sequence", take stage_paste_end(0, 0), "10000000 05000000 00000000 08000000", 1)
+    judge(mut t, "paste.end sequence", take stage_paste_end(0, 0), "10000000 05000000 00000000 0A000000", 1)
+    judge(mut t, "paste.end object", take stage_paste_end(0, 0), "10000000 C0C62D00 00000000 09000000", 3)
+    judge(mut t, "paste.end number", take stage_paste_end(0, 0), "10000000 05000000 60EA0000 09000000", 6)
+}
+
+fn stage_paste_more(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[5] = PASTE
+    s.states[5] = state
+    let _ = other
+    s
+}
+
+fn bad_paste_more(mut t: Tally) {
+    judge(mut t, "paste.more whole", take stage_paste_more(0, 0), "10000000 05000000 01000000 09000000", 0)
+    judge(mut t, "paste.more size", take stage_paste_more(0, 0), "00000000 05000000 01000000 09000000", 1)
+    judge(mut t, "paste.more size", take stage_paste_more(0, 0), "08000000 05000000 01000000 09000000", 1)
+    judge(mut t, "paste.more size", take stage_paste_more(0, 0), "11000000 05000000 01000000 09000000", 1)
+    judge(mut t, "paste.more size", take stage_paste_more(0, 0), "08000100 05000000 01000000 09000000", 1)
+    judge(mut t, "paste.more long", take stage_paste_more(0, 0), "18000000 05000000 01000000 09000000 00000000 00000000", 1)
+    judge(mut t, "paste.more zero", take stage_paste_more(0, 0), "10000000 05000000 01000001 09000000", 1)
+    judge(mut t, "paste.more descriptors", take stage_paste_more(0, 0), "10000000 05000000 01000100 09000000", 1)
+    judge(mut t, "paste.more sequence", take stage_paste_more(0, 0), "10000000 05000000 01000000 08000000", 1)
+    judge(mut t, "paste.more sequence", take stage_paste_more(0, 0), "10000000 05000000 01000000 0A000000", 1)
+    judge(mut t, "paste.more object", take stage_paste_more(0, 0), "10000000 C0C62D00 01000000 09000000", 3)
+    judge(mut t, "paste.more number", take stage_paste_more(0, 0), "10000000 05000000 60EA0000 09000000", 6)
+}
+
 /// The ordinary case of each message.
 fn samples() -> List[List[byte]] {
     var out = List[List[byte]]()
@@ -2687,6 +2876,13 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("30000000 05000000 01000000 09000000 04000000 05000000 02000000 AAEAFFFF AAEAFFFF 55150000*3"))
     (mut out).push(unhex("18000000 05000000 02000000 09000000 02000000 00000000"))
     (mut out).push(unhex("10000000 05000000 03000000 09000000"))
+    (mut out).push(unhex("28000000 05000080 01000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000"))
+    (mut out).push(unhex("20000000 05000080 02000000 09000000 65000000 00000000 0710A5D4 E8000000"))
+    (mut out).push(unhex("10000000 05000000 00000000 09000000"))
+    (mut out).push(unhex("20000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000000"))
+    (mut out).push(unhex("10000000 05000000 02000000 09000000"))
+    (mut out).push(unhex("10000000 05000000 00000000 09000000"))
+    (mut out).push(unhex("10000000 05000000 01000000 09000000"))
     out
 }
 
@@ -2779,6 +2975,13 @@ fn stage(i: int) -> Server {
         83 => stage_panel_place(0, 0),
         84 => stage_panel_keyboard(0, 0),
         85 => stage_panel_open(0, 0),
+        86 => stage_clipboard_offer(0, 0),
+        87 => stage_clipboard_paste(0, 0),
+        88 => stage_offer_end(0, 0),
+        89 => stage_offer_add(0, 0),
+        90 => stage_offer_done(0, 0),
+        91 => stage_paste_end(0, 0),
+        92 => stage_paste_more(0, 0),
         _ => staged(),
     }
 }
@@ -2870,6 +3073,13 @@ fn all_bad(mut t: Tally) {
     bad_panel_place(mut t)
     bad_panel_keyboard(mut t)
     bad_panel_open(mut t)
+    bad_clipboard_offer(mut t)
+    bad_clipboard_paste(mut t)
+    bad_offer_end(mut t)
+    bad_offer_add(mut t)
+    bad_offer_done(mut t)
+    bad_paste_end(mut t)
+    bad_paste_more(mut t)
 }
 
 /// What became of the bytes that were fed: the fault, 0 for a message that was taken, or -1 if it waits for more.
