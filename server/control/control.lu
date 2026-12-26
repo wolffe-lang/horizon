@@ -16,6 +16,8 @@
 //! plug D, unplug D   keyboard or pointer
 //! pause MS           let time pass
 //! say TEXT           a line on the standard output
+//! save FILE          the screen, once nothing is left to be drawn, as text: a line
+//!                    `px W H`, then the colours of each row
 //! limit MS           how long each wait may take from here on; 5000 at first
 //! wait windows N     so many windows are on the screen
 //! wait title TEXT    the focused window has this title
@@ -80,6 +82,8 @@ const PICTURE: int = 25
 
 const EXIT: int = 26
 
+const SAVE: int = 27
+
 // One line. Keys and buttons are each twice their number, and one more
 // when they go down.
 struct Step {
@@ -112,6 +116,8 @@ pub struct Run {
 pub struct Told {
     /// Lines for the standard output.
     lines: List[str],
+    /// Files that want the screen as it is now.
+    saves: List[str],
     /// Every step is done, or one failed.
     over: bool,
     /// Which step failed and why, or "".
@@ -283,6 +289,7 @@ fn kind(map: keymap.Keymap, w: List[str], rest: str, mut n: List[int]) -> int {
     if first == "pause" then return if numbers(w, 1, 1, 1, 0, mut n) then PAUSE else 0
     if first == "limit" then return if numbers(w, 1, 1, 1, 1, mut n) then LIMIT else 0
     if first == "say" then return SAY
+    if first == "save" then return if rest != "" then SAVE else 0
     if first != "wait" || w.len < 2 then return 0
     let what = copy w[1]
     if what == "title" then return TITLE
@@ -441,6 +448,7 @@ fn act(mut r: Run, mut t: talk.Talk, s: Step, now: int) -> str {
 
 // What is so instead of what a step waits for, or "" when that is so.
 fn missing(r: Run, t: talk.Talk, s: Step) -> str {
+    if s.what == SAVE then return if t.desk.pace.due then "there is still something to draw" else ""
     if s.what == WINDOWS {
         var count: int = 0
         for i in 0..t.desk.faces.len {
@@ -471,19 +479,20 @@ fn missing(r: Run, t: talk.Talk, s: Step) -> str {
 /// Do every step whose time has come.
 pub fn turn(mut r: Run, mut t: talk.Talk, now: int) -> Told {
     var lines = List[str]()
+    var saves = List[str]()
     while r.at < r.steps.len {
         let s = copy r.steps[r.at]
         if r.since < 0 { r.since = now }
         var wrong = ""
         if s.what == PAUSE {
-            if now < r.since + s.n[0] * MS then return Told { lines: lines, over: false, wrong: "" }
+            if now < r.since + s.n[0] * MS then return Told { lines: lines, saves: saves, over: false, wrong: "" }
         } else if s.what > PAUSE {
             wrong = missing(r, t, s)
             if wrong != "" {
                 // How the program ended does not change any more.
                 let final = s.what == EXIT && r.exited >= 0
                 if !final && now < r.since + r.limit * MS {
-                    return Told { lines: lines, over: false, wrong: "" }
+                    return Told { lines: lines, saves: saves, over: false, wrong: "" }
                 }
                 if r.exited >= 0 && !final { wrong += ", and the program ended with {r.exited}" }
             }
@@ -496,12 +505,13 @@ pub fn turn(mut r: Run, mut t: talk.Talk, now: int) -> Told {
             talk.settle(mut t, now)
         }
         if wrong != "" {
-            return Told { lines: lines, over: true, wrong: "line {s.line}: {wrong}" }
+            return Told { lines: lines, saves: saves, over: true, wrong: "line {s.line}: {wrong}" }
         }
+        if s.what == SAVE { (mut saves).push(copy s.text) }
         r.at += 1
         r.since = -1
     }
-    Told { lines: lines, over: true, wrong: "" }
+    Told { lines: lines, saves: saves, over: true, wrong: "" }
 }
 
 /// When the step that waits must be looked at again though nothing else

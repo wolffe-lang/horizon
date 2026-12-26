@@ -5,6 +5,7 @@ use std.fs
 use desk
 use effect
 use input
+use patterns
 use pixels
 use pool
 use surface
@@ -48,23 +49,6 @@ fn number(text: str) -> int {
     }
 }
 
-// n / 255, to the nearest.
-fn nearest(n: int) -> int {
-    (2 * n + 255) / 510
-}
-
-// The same patterns as in draw.py: each pixel's colour depends on its place.
-fn pattern(kind: str, seed: int, x: int, y: int) -> int {
-    let r = x * 3 + y * 5 + seed & 255
-    let g = y * 11 + seed * 17 & 255
-    let b = x * 7 + seed * 31 & 255
-    if kind == "tiles" then return 255 << 24 | r << 16 | g << 8 | b
-    let a = x * 13 + y * 29 + seed & 255
-    if kind == "glass" then return a << 24 | nearest(r * a) << 16 | nearest(g * a) << 8 | nearest(b * a)
-    // More colour than alpha, which no client should send.
-    (a & 127) << 24 | (r | 128) << 16 | (g | 128) << 8 | (b | 128)
-}
-
 fn index(name: str) -> int {
     let names = [
         "hidden",
@@ -93,13 +77,7 @@ fn window(mut d: desk.Desk, mut s: pixels.Screen, w: List[str], client: int) {
     var o = effect.out()
     let width = number(w[3])
     let height = number(w[4])
-    var bytes = List[byte]()
-    for y in 0..height {
-        for x in 0..width {
-            let c = pattern(w[5], number(w[6]), x, y)
-            for k in 0..4 { (mut bytes).push((c >> 8 * k & 255) as byte) }
-        }
-    }
+    let bytes = patterns.bytes(w[5], number(w[6]), width, height)
     let tmp = env.get("TMPDIR") else "/tmp"
     let path = fs.join(tmp, "hz-{env.pid()}-scene")
     fs.write_bytes(path, bytes) else |_| { assert(false) }

@@ -6,6 +6,8 @@
 //! ```text
 //! steady lives N      N clients one after another, each with a window
 //! steady titles N     one client that changes its title N times
+//! steady pattern KIND SEED   one window with a pattern, in any size that it
+//!                     is asked for, until the server ends
 //! steady hold         one client with a window, until its input ends
 //! steady echo         one that does what a user would see: what is typed
 //!                     becomes its title, `exit` and Enter end it with 3, a
@@ -13,7 +15,9 @@
 //! ```
 
 use app
+use patterns
 use std.env
+use std.fs
 use std.net
 use std.net.unix
 
@@ -79,6 +83,48 @@ fn repaint(mut f: Far, p: app.PoolId, s: app.SurfaceId, m: app.SurfaceConfigure)
     let _e = app.buffer_end(mut f.c, b)
 }
 
+// Draw the pattern in this size and show it.
+fn draw(mut f: Far, p: app.PoolId, s: app.SurfaceId, mut file: fs.File, m: app.SurfaceConfigure) {
+    let args = env.args()
+    let all = patterns.bytes(args[1], args[2].to_int() else 0, m.width, m.height)
+    let _at = fs.seek(mut file, 0) else |_| -1
+    fs.write_chunk(mut file, all) else |_| {}
+    let format = if args[1] == "tiles" then app.FORMAT_BGRX else app.FORMAT_BGRA
+    let b = app.pool_make_buffer(mut f.c, p, 0, m.width, m.height, m.width * 4, format)
+    let _a = app.surface_accept(mut f.c, s, m.serial)
+    let _b = app.surface_attach(mut f.c, s, b)
+    let _d = app.surface_damage(
+        mut f.c,
+        s,
+        [app.Rect { x: 0, y: 0, width: m.width, height: m.height }],
+    )
+    let _c = app.surface_commit(mut f.c, s)
+    let _e = app.buffer_end(mut f.c, b)
+}
+
+fn pattern() -> int {
+    var f = dial()
+    let _ready = until(mut f, app.SEAT_KEYBOARD)
+    let d = app.root_desk(f.c)
+    let s = app.desk_make_surface(mut f.c, d)
+    let w = app.desk_make_window(mut f.c, d, s)
+    let p = app.desk_make_pool(mut f.c, d, 4194304)
+    let ready = app.as_pool_ready(until(mut f, app.POOL_READY)) else return 1
+    var file = fs.open_mode(ready.memory.path, 3) else |_| return 1
+    let _p = app.pool_opened(mut f.c, p)
+    let _o = app.window_open(mut f.c, w)
+    speak(mut f)
+    loop {
+        let e = until_any(mut f)
+        if e.kind == app.BROKEN || e.kind == app.LINK_GOODBYE || e.kind == app.LINK_FAULT then return 0
+        if e.kind == app.SURFACE_CONFIGURE {
+            let m = app.as_surface_configure(e) else return 1
+            draw(mut f, p, s, mut file, m)
+            speak(mut f)
+        }
+    }
+}
+
 fn echo() -> int {
     var f = dial()
     let _ready = until(mut f, app.SEAT_KEYBOARD)
@@ -138,6 +184,7 @@ fn main() -> int {
     let args = env.args()
     let what = if args.len > 0 then args[0] else ""
     if what == "echo" then return echo()
+    if what == "pattern" && args.len == 3 then return pattern()
     let times = if args.len > 1 then (args[1].to_int() else 0) else 1
     var done: int = 0
     if what == "lives" {

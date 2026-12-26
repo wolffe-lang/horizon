@@ -3,6 +3,7 @@ that it ends when it should. Run by tools/server-test after a build.
 
     real.py [--release]
 """
+import importlib.util
 import os
 import re
 import shutil
@@ -124,7 +125,7 @@ def does_not_grow():
         assert after - before < 512, (before, after)
 
 
-def play(name, *program, text=None):
+def play(name, *program, text=None, screen="1280x800"):
     """A scenario against the server with a program. Gives the exit status, the standard output and the last line of the other."""
     with tempfile.TemporaryDirectory(prefix="hz-") as there:
         path = os.path.join(ROOT, "tests", "server", "scenarios", name)
@@ -132,7 +133,7 @@ def play(name, *program, text=None):
             path = os.path.join(there, "scenario")
             with open(path, "w") as f:
                 f.write(text)
-        done = subprocess.run([SERVER, "--scenario", path, there, *(["--", *program] if program else [])],
+        done = subprocess.run([SERVER, "--scenario", path, "--screen", screen, there, *(["--", *program] if program else [])],
                               env={"PATH": os.environ["PATH"], "HOME": there}, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
         assert not os.path.exists(os.path.join(there, "display-1")), "the socket is left behind"
     told = [l for l in done.stderr.splitlines() if "woke" not in l]
@@ -167,8 +168,54 @@ def deep():
         assert os.listdir(there) == [], "something is left behind"
 
 
+def pictures():
+    """The program's own screen, saved by a scenario, against what draw.py draws of the same scene: a window where it opens,
+    while it is dragged with Super and the left button, where it is dropped, in another size, and under a second one."""
+    spec = importlib.util.spec_from_file_location("draw", os.path.join(ROOT, "tests", "server", "draw.py"))
+    draw = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(draw)
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+        code, out, last = play("", STEADY, "pattern", "glass", "3", screen="160x120", text=f"""
+wait windows 1
+screen 100 90
+save {at("opened")}
+down super
+press left
+move 35 -40
+save {at("dragged")}
+release left
+up super
+save {at("dropped")}
+resize 50 40
+wait size 50 40
+save {at("resized")}
+key super+enter
+wait windows 2
+screen 30 100
+save {at("covered")}
+""")
+        assert (code, out, last) == (0, "", ""), (code, out, last)
+        # Two thirds of the screen, in its middle: a frame of 106 by 80 at 27, 20.
+        scenes = {
+            "opened": "window 29 22 102 76 glass 3 focused\ncursor arrow 100 90\n",
+            "dragged": "window 64 -18 102 76 glass 3 focused\ncursor move 135 50\n",
+            "dropped": "window 64 -18 102 76 glass 3 focused\ncursor arrow 135 50\n",
+            "resized": "window 64 -18 50 40 glass 3 focused\ncursor arrow 135 50\n",
+            "covered": "window 64 -18 50 40 glass 3\nwindow 29 22 102 76 glass 3 focused\ncursor arrow 30 100\n",
+        }
+        bad = []
+        for name, scene in scenes.items():
+            with open(at(name)) as f:
+                got = f.read()
+            if got != draw.text(draw.draw("screen 160 120\n" + scene)):
+                bad.append(name)
+        assert not bad, f"not as drawn: {', '.join(bad)}"
+
+
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep)]
+        ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures)]
 
 
 def main():

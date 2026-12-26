@@ -2,10 +2,10 @@
 //!
 //! horizon-headless: the display server without a display, for tests. It
 //! serves clients at DIR/display-1 and has a keyboard and a pointer. It
-//! draws nothing yet.
+//! draws into memory, on a screen of 1280x800 or of the size given.
 //!
 //! ```text
-//! horizon-headless [--scenario FILE] [--session NAME [--accounts DIR]] DIR [-- PROGRAM ARGUMENT...]
+//! horizon-headless [--screen WxH] [--scenario FILE] [--session NAME [--accounts DIR]] DIR [-- PROGRAM ARGUMENT...]
 //! ```
 //!
 //! With a program, it starts that with HORIZON_SOCKET set and ends when the
@@ -68,6 +68,7 @@ fn reap(first: int) -> int {
 // scenario is over, or -1.
 fn play(mut r: control.Run, mut d: conn.Door) -> int {
     let told = control.turn(mut r, mut d.talk, time.monotonic_ns())
+    for f in told.saves { fs.write_text(f, "") else |_| {} }
     var out = fs.stdout()
     for l in told.lines { fs.write(mut out, "{l}\n") else |_| {} }
     if !told.over then return -1
@@ -98,7 +99,7 @@ fn settle(name: str, etc: str) -> session.Session ! {refused} {
 
 fn usage() -> int {
     say(
-        "usage: horizon-headless [--scenario FILE] [--session NAME [--accounts DIR]] DIR [-- PROGRAM ARGUMENT...]",
+        "usage: horizon-headless [--screen WxH] [--scenario FILE] [--session NAME [--accounts DIR]] DIR [-- PROGRAM ARGUMENT...]",
     )
     2
 }
@@ -109,6 +110,8 @@ fn main() -> int {
     var name = ""
     var accounts = "/etc"
     var playing = false
+    var width = 1280
+    var height = 800
     var is_session = false
     while args.len > 1 && args[0].starts_with("--") && args[0] != "--" {
         let value = copy args[1]
@@ -122,6 +125,13 @@ fn main() -> int {
                 is_session = true
             },
             "--accounts" => { accounts = value },
+            "--screen" => {
+                let sides = value.split("x")
+                if sides.len != 2 then return usage()
+                width = sides[0].to_int() else 0
+                height = sides[1].to_int() else 0
+                if width < 1 || height < 1 || width > 16384 || height > 16384 then return usage()
+            },
             _ => return usage(),
         }
         args = args[2..]
@@ -165,7 +175,7 @@ fn main() -> int {
         let rc = if fs.is_file("/etc/shrc") then "/etc/shrc" else ""
         vars = session.environment(s, path, own, fs.join(dir, "display-1"), rc)
     }
-    var d = conn.open(take talk.talk(1280, 800, 20 * MS), dir, uid, secret, 1) else |e| {
+    var d = conn.open(take talk.talk(width, height, 20 * MS), dir, uid, secret, 1) else |e| {
         let wrong = conn.trouble(dir)
         say(if wrong != "" then wrong else "{e}")
         return 1

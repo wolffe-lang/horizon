@@ -1,0 +1,32 @@
+//! Pictures for rows, which a client shows and another program knows too.
+
+// n / 255, to the nearest.
+fn nearest(n: int) -> int {
+    (2 * n + 255) / 510
+}
+
+/// A pixel of a pattern as 0xAARRGGBB, its colour multiplied by alpha: the
+/// same as in tests/server/draw.py. Each depends on its place, so that a
+/// picture that is off by one is another picture.
+pub fn pattern(kind: str, seed: int, x: int, y: int) -> int {
+    let r = x * 3 + y * 5 + seed & 255
+    let g = y * 11 + seed * 17 & 255
+    let b = x * 7 + seed * 31 & 255
+    if kind == "tiles" then return 255 << 24 | r << 16 | g << 8 | b
+    let a = x * 13 + y * 29 + seed & 255
+    if kind == "glass" then return a << 24 | nearest(r * a) << 16 | nearest(g * a) << 8 | nearest(b * a)
+    // More colour than alpha, which no client should send.
+    (a & 127) << 24 | (r | 128) << 16 | (g | 128) << 8 | (b | 128)
+}
+
+/// All of a pattern, row by row, as a client writes it into its pool.
+pub fn bytes(kind: str, seed: int, w: int, h: int) -> List[byte] {
+    var all = List[byte]()
+    for y in 0..h {
+        for x in 0..w {
+            let c = pattern(kind, seed, x, y)
+            for k in 0..4 { (mut all).push((c >> 8 * k & 255) as byte) }
+        }
+    }
+    all
+}
