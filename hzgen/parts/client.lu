@@ -55,6 +55,14 @@ pub fn open(name: str, groups: List[str]) -> Client {
     c
 }
 
+/// The one thing that whoever starts a program with a connection says on it: these bytes, before anything else, and then
+/// the connection goes to the program. The program's own first message is number 1 again, for it does not know of this.
+pub fn admit(ticket_high: u64, ticket_low: u64) -> List[byte] {
+    var w = writer()
+    let _ = write_link_admit(mut w, 1, ticket_high, ticket_low)
+    w.bytes[0..w.size]
+}
+
 /// Adds bytes that were read.
 pub fn feed(mut c: Client, bytes: List[byte]) {
     for b in bytes { (mut c.inbox).push(b) }
