@@ -78,7 +78,7 @@ What the images on all the client's surfaces may add up to, each counted as stri
 
 | Fault | Name | Meaning |
 |---|---|---|
-| 100 | `bad_parent` | The parent is not shown, or is not the topmost popup. |
+| 100 | `bad_parent` | The parent has not been shown yet, or a menu is asked for on a hint or on a menu that has one already. |
 
 ## Interface `output`
 
@@ -395,7 +395,7 @@ Allowed in state `live`. Leads to state `dismissed`.
 
 | Fault | Name | Meaning |
 |---|---|---|
-| 100 | `not_topmost` | A popup of this popup still exists. |
+| 100 | `not_topmost` | A popup on this popup is still open. |
 
 ## Interface `seat`
 

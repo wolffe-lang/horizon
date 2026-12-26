@@ -1210,6 +1210,15 @@ def _():
         need(other.poll() is None and finish(other) == (0, "ended\n"), "the other program goes on")
 
 
+@row("real.popup")
+def _():
+    """A popup beside a point in the window: `placed` comes before the size that belongs to it, and one too wide is cut to the screen."""
+    with Desktop() as d:
+        got = d.whole("popup")
+        need(got == (0, "connected\nsized\nmemory\nfirst frame\nplaced at 20 20, side 0\nconfigured 40 by 30, exact true, after 1 placed\n"
+                        "cut to 1280 by 30\nended\n"), str(got))
+
+
 @row("real.gone")
 def _():
     """A killed program takes only its own with it, and a server that goes is noticed by a program that sleeps."""
