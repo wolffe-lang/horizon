@@ -12,7 +12,7 @@ SERVER = os.path.join(ROOT, "server")
 # Only the program for PAX may come near the device calls: they do not build elsewhere.
 UNSAFE = {"backend/pax/device.lu"}
 # The directories that meet the world. Every other one is part of the core.
-WORLD = ("backend/", "conn/", "control/", "start/", "store/", "cases.lu", "headless.lu", "horizon.lu", "steady.lu")
+WORLD = ("backend/", "conn/", "control/", "pixels/", "start/", "store/", "cases.lu", "headless.lu", "horizon.lu", "steady.lu")
 # `os.users` only reads text that it is given.
 CORE_STD = {"math", "list", "map", "str", "option", "cmp", "os.users", "x.crypto.sha2"}
 REACH = re.compile(r"\b(fs|net|os|time|env|random)_[a-z_]+\s*\(")
@@ -63,6 +63,8 @@ def faults(files):
         uses = USE.findall(body)
         if path not in UNSAFE and re.search(r"\bunsafe\b|\bextern\b|\bimport\s+c\b", body):
             found.append(f"{path}: unsafe code belongs in {', '.join(sorted(UNSAFE))}")
+        if not path.startswith("pixels/") and any(u.split(".")[0] == "pigment" for u in uses):
+            found.append(f"{path}: only pixels/ may use pigment")
         if any(u == "pigment.rows" or u.startswith("pigment.rows.") for u in uses):
             found.append(f"{path}: pigment.rows is private to pigment")
         if path.startswith(WORLD) or path.endswith("_test.lu"):
@@ -70,7 +72,7 @@ def faults(files):
         for u in uses:
             if u.startswith("std.") and u[4:] not in CORE_STD:
                 found.append(f"{path}: the core may not use {u}")
-            if u.split(".")[0] in ("backend", "conn", "control", "start", "store"):
+            if u.split(".")[0] in ("backend", "conn", "control", "pixels", "start", "store"):
                 found.append(f"{path}: the core may not use {u}")
         call = REACH.search(body)
         if call:
@@ -103,6 +105,7 @@ def self_test():
         "scene_test.lu": "use scene\nuse backend\n",
         "headless.lu": "use control\nuse std.fs\nfn main() {}\n",
         "control/control.lu": "pub fn g() {}\n",
+        "pixels/pixels.lu": "use pigment\npub fn p() {}\n",
     }
     assert faults(good) == [], faults(good)
     plants = [
@@ -111,7 +114,10 @@ def self_test():
         ("scene/scene.lu", "use std.fs", "may not use std.fs"),
         ("scene/scene.lu", "fn f() -> int { os_clock_ns() }", "may not call os_clock_ns"),
         ("scene/scene.lu", "use control", "may not use control"),
-        ("backend/backend.lu", "use pigment.rows", "private to pigment"),
+        ("pixels/pixels.lu", "use pigment.rows", "private to pigment"),
+        ("backend/backend.lu", "use pigment", "only pixels/ may use pigment"),
+        ("headless.lu", "use pigment", "only pixels/ may use pigment"),
+        ("scene/scene.lu", "use pixels", "may not use pixels"),
         ("headless.lu", "use backend.pax", "must not reach backend.pax"),
         ("backend/backend.lu", "use backend.pax", "scene_test.lu must not reach backend.pax, which backend/backend.lu uses"),
         ("horizon.lu", "use control", "must not reach control"),
