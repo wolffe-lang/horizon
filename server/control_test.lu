@@ -342,3 +342,16 @@ fn test_the_numbers_of_windows() {
     let _y = play(mut g, "close 3")
     expect(failing(mut g, "close 2", -1), "line 1: there is no window 2")
 }
+
+// The screen is saved when all of it has been drawn, not before.
+fn test_a_screen_is_saved_when_it_is_drawn() {
+    var g = stage()
+    var r = script("move 3 4\nsave a file.px\nsay after")
+    let first = control.turn(mut r, mut g.t, 1000 * MS)
+    assert(!first.over && first.saves.len == 0 && first.lines.len == 0)
+    let _drawn = talk.draw(mut g.t, 1001 * MS)
+    let next = control.turn(mut r, mut g.t, 1002 * MS)
+    assert(next.over && next.wrong == "" && next.lines.len == 1)
+    assert(next.saves.len == 1 && next.saves[0] == "a file.px")
+    assert(control.read("save").wrong != "")
+}

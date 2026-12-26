@@ -26,6 +26,7 @@
 use conn
 use control
 use input
+use pixels
 use session
 use start
 use talk
@@ -68,13 +69,27 @@ fn reap(first: int) -> int {
 // scenario is over, or -1.
 fn play(mut r: control.Run, mut d: conn.Door) -> int {
     let told = control.turn(mut r, mut d.talk, time.monotonic_ns())
-    for f in told.saves { fs.write_text(f, "") else |_| {} }
+    for name in told.saves {
+        save(d, name) else |e| {
+            say("scenario: {name}: {e}")
+            return 1
+        }
+    }
     var out = fs.stdout()
     for l in told.lines { fs.write(mut out, "{l}\n") else |_| {} }
     if !told.over then return -1
     if told.wrong == "" then return 0
     say("scenario: {told.wrong}")
     1
+}
+
+// The screen as text: its size, then a line for each row, runs of a colour
+// as `N*rrggbb`.
+fn save(d: conn.Door, name: str) -> () ! fs.IoErrors {
+    var f = fs.create(name)?
+    fs.write(mut f, "px {d.talk.desk.screen.w} {d.talk.desk.screen.h}\n")?
+    for y in 0..d.talk.desk.screen.h { fs.write(mut f, pixels.row(d.screen, y))? }
+    fs.close(take f)?
 }
 
 // Milliseconds until the scenario must go on by itself, or -1.
@@ -223,6 +238,8 @@ fn main() -> int {
                 }
             }
             conn.work(mut d)
+            if conn.is_frame_due(d) { let _drawn = conn.draw(mut d) }
+            // After the drawing, for a step may want to see all of it.
             if playing && going {
                 let code = play(mut script, mut d)
                 if code >= 0 {
@@ -230,7 +247,6 @@ fn main() -> int {
                     going = false
                 }
             }
-            if conn.is_frame_due(d) { let _drawn = conn.draw(mut d) }
             conn.send(mut d)
             for what in talk.look(mut d.talk) { say(what) }
             for _ in 0..d.talk.chores.starts {

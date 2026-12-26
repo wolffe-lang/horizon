@@ -158,6 +158,25 @@ pub fn pixel(s: Screen, x: int, y: int) -> int {
     pigment.pixel(s.frame, x, y) & 0xFFFFFF
 }
 
+/// A row of the screen as text, each run of N pixels as `N*rrggbb`.
+pub fn row(s: Screen, y: int) -> str {
+    var text = ""
+    var x = 0
+    let w = pigment.width(s.frame)
+    while x < w {
+        let c = pixel(s, x, y)
+        let start = x
+        while x < w && pixel(s, x, y) == c { x += 1 }
+        if start > 0 { text += " " }
+        if x - start > 1 { text += "{x - start}*" }
+        for i in 0..6 {
+            let d = c >> 20 - 4 * i & 15
+            text += "0123456789abcdef"[d..d + 1]
+        }
+    }
+    text + "\n"
+}
+
 fn nothing() -> Picture {
     Picture { image: 0, w: 0, h: 0, format: 0 }
 }
