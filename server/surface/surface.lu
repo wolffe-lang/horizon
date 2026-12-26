@@ -55,7 +55,7 @@ pub struct Surface {
     next: Picture,
     next_damage: zone.Zone,
     next_opaque: zone.Zone,
-    next_input: zone.Zone,
+    next_input: List[zone.Rect],
     next_everywhere: bool,
     has_opaque: bool,
     has_input: bool,
@@ -65,7 +65,9 @@ pub struct Surface {
     now: Picture,
     damage: zone.Zone,
     opaque: zone.Zone,
-    input: zone.Zone,
+    // As it was sent. Cut against each other, as in a zone, many pieces
+    // would cost the square of their number.
+    input: List[zone.Rect],
     everywhere: bool,
     wants: bool,
     // The picture last read into the server's image, and whether `now` is a
@@ -96,7 +98,7 @@ pub fn surface(client: int, object: int) -> Surface {
         next: nothing(),
         next_damage: zone.empty(),
         next_opaque: zone.empty(),
-        next_input: zone.empty(),
+        next_input: List[zone.Rect](),
         next_everywhere: true,
         has_opaque: false,
         has_input: false,
@@ -105,7 +107,7 @@ pub fn surface(client: int, object: int) -> Surface {
         now: nothing(),
         damage: zone.empty(),
         opaque: zone.empty(),
-        input: zone.empty(),
+        input: List[zone.Rect](),
         everywhere: true,
         wants: false,
         read: nothing(),
@@ -144,7 +146,7 @@ pub fn renew(mut s: Surface, client: int, object: int) {
     s.next = nothing()
     zone.clear(mut s.next_damage)
     zone.clear(mut s.next_opaque)
-    zone.clear(mut s.next_input)
+    (mut s.next_input).reset()
     s.next_everywhere = true
     s.has_opaque = false
     s.has_input = false
@@ -153,7 +155,7 @@ pub fn renew(mut s: Surface, client: int, object: int) {
     s.now = nothing()
     zone.clear(mut s.damage)
     zone.clear(mut s.opaque)
-    zone.clear(mut s.input)
+    (mut s.input).reset()
     s.everywhere = true
     s.wants = false
     s.read = nothing()
@@ -200,7 +202,7 @@ pub fn cover(mut s: Surface, r: zone.Rect) {
 /// everywhere it stays so until the commit.
 pub fn numb(mut s: Surface, everywhere: bool) {
     if !s.has_input {
-        zone.clear(mut s.next_input)
+        (mut s.next_input).reset()
         s.next_everywhere = false
     }
     if everywhere { s.next_everywhere = true }
@@ -209,7 +211,8 @@ pub fn numb(mut s: Surface, everywhere: bool) {
 
 /// More of the next input area.
 pub fn feel(mut s: Surface, r: zone.Rect) {
-    zone.add(mut s.next_input, zone.overlap(r, most()))
+    let kept = zone.overlap(r, most())
+    if !zone.is_empty(kept) then (mut s.next_input).push(copy kept)
 }
 
 /// The next content answers this configure. Answers a fault code, or 0.
@@ -254,7 +257,8 @@ pub fn commit(mut s: Surface, mut o: effect.Out, mut gone: List[int]) -> int {
         s.has_opaque = false
     }
     if s.has_input {
-        refill(mut s.input, s.next_input)
+        (mut s.input).reset()
+        for r in s.next_input { (mut s.input).push(copy r) }
         s.everywhere = s.next_everywhere
         s.has_input = false
     }
@@ -321,7 +325,11 @@ pub fn taken(mut s: Surface, mut gone: List[int]) {
 
 /// Whether the pointer at (x, y) of the content is this surface's.
 pub fn feels(s: Surface, x: int, y: int) -> bool {
-    s.everywhere || zone.holds(s.input, x, y)
+    if s.everywhere then return true
+    for r in s.input {
+        if zone.has(r, x, y) then return true
+    }
+    false
 }
 
 /// Answer the wish for a frame, if there is one.

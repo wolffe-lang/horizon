@@ -135,12 +135,12 @@ fn test_areas_are_cut_as_they_come() {
     surface.cover(mut s, all)
     surface.feel(mut s, all)
     surface.harm(mut s, all)
-    for z in [copy s.next_opaque, copy s.next_input, copy s.next_damage] {
+    for z in [copy s.next_opaque, copy s.next_damage] {
         assert(zone.total(z) == 16384 * 16384 && zone.holds(z, 0, 0) && zone.holds(z, 16383, 16383))
     }
     surface.feel(mut s, zone.rect(16384, 0, 9, 9))
     surface.feel(mut s, zone.rect(-9, 0, 9, 9))
-    assert(s.next_input.rects.len == 1)
+    assert(s.next_input.len == 1 && zone.same(s.next_input[0], zone.rect(0, 0, 16384, 16384)))
 }
 
 // Pieces that cross are kept as they were sent. Cut against each other,
@@ -339,6 +339,6 @@ fn test_much_damage_is_joined_and_never_lost() {
     assert(zone.is_clear(said))
 }
 
-fn pieces(z: zone.Zone) -> int {
-    z.rects.len
+fn pieces(l: List[zone.Rect]) -> int {
+    l.len
 }
