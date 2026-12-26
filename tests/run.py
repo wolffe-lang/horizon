@@ -656,6 +656,25 @@ def _():
         run("wolf", tree, "server/server_unwritten_test.lu")
 
 
+@row("client.unwritten")
+def _():
+    """A client remembers the first request that it could not write, and why, compiled and interpreted."""
+    with Wired() as tree:
+        run("wolf", tree, "app/app_unwritten_test.lu")
+        run("lupin", tree, "app/app_unwritten_test.lu")
+
+
+@row("real.damage")
+def _():
+    """Damage of more than one request's 64 rectangles adds up, and the server draws all of it, however many there are."""
+    with tempfile.TemporaryDirectory() as tree:
+        # Beside the server's own modules, which are links to the generated files in part.
+        shutil.copytree(os.path.join(ROOT, "server"), os.path.join(tree, "server"))
+        shutil.copy(os.path.join(ROOT, "tests", "wire", "damage.lu"), os.path.join(tree, "server"))
+        got = run("wolf", tree, "server/damage.lu")
+    need(got == "first picture: true\nnothing more to draw: true\n65 dots, drawn 65\n3000 dots, drawn 3000\none dot, drawn 1\n", got)
+
+
 @row("wire.renew")
 def _():
     """A used connection made new is in every part what a new one is, and holds none of the last client's grants."""
@@ -810,6 +829,14 @@ def _():
         got = finish(program)
         need(got == (0, "no connection: turned_away\n"), f"goodbye: {got}")
         peer.close()
+
+
+@row("conn.unsaid")
+def _():
+    """A first word that cannot be written is told at once. The server would never answer what it never got."""
+    with Served() as s:
+        got = finish(s.start("mute"))
+        need(got == (0, "no connection: broken\n"), str(got))
 
 
 @row("conn.two_waits")

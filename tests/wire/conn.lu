@@ -78,12 +78,23 @@ fn quiet() -> int {
     0
 }
 
+/// Asks with a name that is too long.
+fn mute() -> int {
+    let k = app.connect("x".repeat(65), ["core"]) else |e| {
+        print("no connection: {e}")
+        return 0
+    }
+    app.close(take k)
+    1
+}
+
 fn main() -> int {
     let args = env_args()
     match if args.len > 0 then args[0] else "" {
         "plain" => plain(),
         "both" => both(),
         "quiet" => quiet(),
+        "mute" => mute(),
         _ => 2,
     }
 }

@@ -1,0 +1,73 @@
+//! member: false
+
+// A request that cannot be written is a mistake of the client's own, and is remembered. One for an object that is gone is
+// not: that happens in every orderly conversation.
+fn ready() -> Client {
+    var c = open("unwritten", ["core"])
+    let n = waiting(c)
+    taken(mut c, n)
+    for i in 1..20 { c.agreed[interface_group(i)] = 65535 }
+    c.interfaces[5] = SURFACE
+    c.interfaces[6] = POOL
+    c.fresh = 7
+    c.interfaces[2147483653] = DESK
+    c
+}
+
+fn check(name: str, got: str, want: str) -> int {
+    if got == want then return 0
+    print("{name}: {got}, not {want}")
+    1
+}
+
+fn told(c: Client) -> str {
+    let u = unwritten(c)
+    if u.event == "" then "nothing" else "{u.event} on {u.object}: {u.why}"
+}
+
+fn dots(n: int) -> List[Rect] {
+    var out = List[Rect]()
+    for i in 0..n { (mut out).push(Rect { x: i, y: 0, width: 1, height: 1 }) }
+    out
+}
+
+fn main() -> int {
+    var bad = 0
+    let s = SurfaceId { id: 5 }
+    let desk = DeskId { id: 2147483653 }
+    var c = ready()
+    bad += check("at the start", told(c), "nothing")
+    let _ = surface_damage(mut c, s, dots(64))
+    let _ = surface_damage(mut c, s, dots(1))
+    let _ = surface_commit(mut c, s)
+    bad += check("65 rectangles in two requests", told(c), "nothing")
+
+    c = ready()
+    let sent = surface_damage(mut c, s, dots(65))
+    let many = "surface.damage on 5: a list of 65, at most 64"
+    bad += check("65 in one are sent", "{sent}", "false")
+    bad += check("65 in one", told(c), many)
+    let _ = surface_commit(mut c, s)
+    let far = desk_make_pool(mut c, desk, 1)
+    bad += check("a new object that could not be asked for", "{far.id}", "0")
+    bad += check("the first one stays", told(c), many)
+    clear_unwritten(mut c)
+    bad += check("until it is cleared", told(c), "nothing")
+    let _ = desk_make_pool(mut c, desk, 1)
+    bad += check(
+        "a number",
+        told(c),
+        "desk.make_pool on 2147483653: 1 is not in 4096 to 1073741824",
+    )
+
+    c = ready()
+    let _ = surface_end(mut c, s)
+    let _ = surface_damage(mut c, s, dots(65))
+    let _ = pool_opened(mut c, PoolId { id: 99 })
+    bad += check("ended and never made", told(c), "nothing")
+
+    // A name that is too long: the conversation cannot even begin.
+    let mute = open("x".repeat(65), ["core"])
+    bad += check("the first word", told(mute), "link.hello on 1: a string of 65 bytes, at most 64")
+    if bad > 0 then 1 else 0
+}
