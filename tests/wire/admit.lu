@@ -1,0 +1,133 @@
+//! member: false
+
+// The first word of whoever starts a program, and the program's own conversation after it, which knows nothing of it.
+use server
+use shell
+
+const HIGH: u64 = 81985529216486895
+
+const LOW: u64 = 18364758544493064720
+
+fn fresh() -> server.Server {
+    let room = server.Allowance {
+        objects: 100,
+        pools: 4,
+        pool_bytes: 1000000,
+        surfaces: 8,
+        unread_bytes: 1000000,
+    }
+    server.open(room, ["core", "shell"], List[str]())
+}
+
+/// Reads all that is there. The right ticket gives the shell's group, before `hello` is looked at.
+fn serve(mut s: server.Server) {
+    loop {
+        match server.next(mut s) {
+            server.Request.More => { return },
+            server.Request.LinkAdmit(m) => {
+                let right = m.ticket_high == HIGH && m.ticket_low == LOW
+                print("  admitted, the right ticket {right}")
+                if right {
+                    server.permit(mut s, "shell")
+                } else {
+                    server.fault(mut s, m.object, 100, "no")
+                }
+            },
+            server.Request.LinkHello(m) => print("  hello of {m.name}"),
+            server.Request.Broken(b) => print("  broken {b.code} on {b.object}"),
+            _ => print("  something else"),
+        }
+    }
+}
+
+/// What the program sees of the server's answer.
+fn told(mut c: shell.Client, mut s: server.Server) {
+    let bytes = server.output(s)
+    server.taken(mut s, bytes.len)
+    shell.feed(mut c, bytes)
+    loop {
+        let e = shell.next(mut c)
+        if e.kind == shell.NOTHING || e.kind == shell.BROKEN { break }
+        if e.kind == shell.LINK_FAULT {
+            let f = shell.as_link_fault(e) else { return }
+            print("  the program is told of fault {f.code}, message {f.sequence}")
+        }
+    }
+    print("  its shell is there: {shell.root_shell(c).id != 0}")
+}
+
+/// The bytes with another number for their message.
+fn numbered(bytes: List[byte], n: int) -> List[byte] {
+    var out = copy bytes
+    out[12] = n as byte
+    out
+}
+
+fn hello(c: shell.Client) -> List[byte] {
+    shell.output(c)
+}
+
+fn main() {
+    let first = shell.admit(HIGH, LOW)
+    let digits = "0123456789abcdef".bytes()
+    var text = List[byte]()
+    for b in first {
+        (mut text).push(digits[b as int / 16])
+        (mut text).push(digits[b as int % 16])
+    }
+    print("admit is {str_from_utf8(text) else "?"}")
+
+    print("the starter's word, then the program's, each its first")
+    var c = shell.open("bar", ["core", "shell"])
+    var s = fresh()
+    server.feed(mut s, first)
+    serve(mut s)
+    server.feed(mut s, hello(c))
+    serve(mut s)
+    told(mut c, mut s)
+
+    print("both in one piece")
+    var d = shell.open("bar", ["shell"])
+    var t = fresh()
+    server.feed(mut t, first)
+    server.feed(mut t, hello(d))
+    serve(mut t)
+    told(mut d, mut t)
+
+    print("a program that counts on")
+    var e = shell.open("bar", ["shell"])
+    var u = fresh()
+    server.feed(mut u, first)
+    server.feed(mut u, numbered(hello(e), 2))
+    serve(mut u)
+    told(mut e, mut u)
+
+    print("the conversation goes on from there")
+    shell.link_sync(mut c, 5)
+    var both = hello(c)
+    server.feed(mut s, both[both.len - 24..both.len])
+    serve(mut s)
+    print("  stopped {server.is_stopped(s)}")
+
+    print("a wrong ticket")
+    var f = shell.open("bar", ["shell"])
+    var v = fresh()
+    server.feed(mut v, shell.admit(HIGH, LOW - 1))
+    server.feed(mut v, hello(f))
+    serve(mut v)
+    told(mut f, mut v)
+
+    print("twice")
+    var w = fresh()
+    server.feed(mut w, first)
+    server.feed(mut w, first)
+    serve(mut w)
+
+    print("after hello")
+    var g = shell.open("bar", ["shell"])
+    var x = fresh()
+    server.feed(mut x, hello(g))
+    server.feed(mut x, numbered(first, 2))
+    serve(mut x)
+    told(mut g, mut x)
+}

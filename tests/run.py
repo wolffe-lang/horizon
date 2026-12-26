@@ -596,6 +596,16 @@ def _():
     need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
 
 
+@row("grant.sequence")
+def _():
+    """What the starter says first is not of the program's conversation: the message after `admit` is number 1 again."""
+    with Wired() as tree:
+        shutil.copy(os.path.join(ROOT, "tests", "wire", "admit.lu"), tree)
+        got = run("wolf", tree, "admit.lu")
+    wanted = get(ROOT, "tests/wire/admit.expected")
+    need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
+
+
 @row("link.serves")
 def _():
     with Wired() as tree:
