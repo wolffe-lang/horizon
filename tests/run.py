@@ -1007,9 +1007,13 @@ def never_waits(handed):
 @row("conn.poll")
 def _():
     """std.poll waits for the display, a pseudo-terminal and the end of a program at once, and sleeps while nothing comes."""
+    for handed in (False, True):
+        polls(handed)
+
+
+def polls(handed):
     with Served() as s:
-        program = subprocess.Popen([built(s.path, "waits")], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   env={"HORIZON_SOCKET": s.at}, text=True)
+        program = s.start(built(s.path, "waits"), handed=handed)
         watch = threading.Timer(40, program.kill)
         watch.start()
         peer, welcome = s.greet()

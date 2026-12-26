@@ -1,10 +1,13 @@
 //! A client's socket. This file is not a program or a module of its own: put it beside a generated client file, such
 //! as gen/client/app.lu, in one directory, and import that directory.
 //!
-//! A program with nothing else to wait for calls `next_event`. A program that waits for other things too adds `line` to
-//! its own `std.poll` waiter, for READ, and for WRITE as well while `wants_write`; then it calls `read_ready` or
-//! `write_ready`, and `next` until there is nothing. It must do that before each wait: an event that was read already
-//! wakes nobody. `socket` and `socket_to_write` are the same for `os_wait_ready`. Only `connect` and `next_event` wait.
+//! A program with nothing else to wait for calls `next_event`. A program that waits for other things too gives the
+//! connection to its own `std.poll` waiter with `watch`, for READ, and for WRITE as well while `wants_write`; then it calls
+//! `read_ready` or `write_ready`, and `next` until there is nothing. It must do that before each wait: an event that was read
+//! already wakes nobody. `socket` and `socket_to_write` are the same for `os_wait_ready`. Only `connect` and `next_event` wait.
+//!
+//! A program may be started with a connection that has grants. `connect` finds it by itself, by HORIZON_FD. While such a
+//! program writes to it, a broken pipe is ignored, so it must not listen for that signal itself.
 //!
 //! A program that runs for days wraps each turn of its loop in a `region`. An event is in the memory of whoever asked for
 //! it, and so is all that the program makes in that turn: without a region none of it is given back before the program ends.
@@ -13,6 +16,7 @@
 use std.fs
 use std.net
 use std.net.unix
+use std.poll
 use std.signal
 
 /// Why there is no connection.
@@ -33,10 +37,20 @@ pub error ConnectErrors = {
     unsupported,
 }
 
+/// Why a waiter does not take the connection: the same as for any file or socket.
+pub error WatchErrors = {
+    /// It is there already, or the interest is none.
+    invalid,
+    /// The waiter is full, or the connection is closed.
+    io,
+    /// This system has no such waiter.
+    unsupported,
+}
+
 /// A client with its socket. Requests go to `client`; they are sent by `write_ready` or `next_event`.
 pub struct Connection {
     client: Client,
-    /// The socket that was dialled, for a waiter. Reading, writing and closing it are this file's business.
+    /// The socket that was dialled; `watch` gives it to a waiter. Reading, writing and closing it are this file's business.
     line: net.Socket,
     /// Or the one that the program was started with. std has it as a file.
     file: fs.File,
@@ -142,6 +156,12 @@ pub fn connect(name: str, groups: List[str]) -> Connection ! ConnectErrors {
             return broken
         }
     }
+}
+
+/// Adds the connection to a waiter, for `poll.READ`, `poll.WRITE` or both, and gives its key there.
+pub fn watch(mut w: poll.Waiter, k: Connection, interest: int) -> int ! WatchErrors {
+    if k.handed then return poll.add_file(mut w, k.file, interest)?
+    poll.add_socket(mut w, k.line, interest)?
 }
 
 /// The socket, for a wait of the program's own.
