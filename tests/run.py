@@ -235,7 +235,10 @@ def _():
     with Tree() as tree:
         found = digests(tree)
     need(list(found) == get(ROOT, "protocol/groups").split(), f"the groups are {list(found)}")
-    need(found["link"] == get(ROOT, "tests/pinned/link.digest").strip(), f"link is {found['link']}")
+    said = "".join(f"{group} {digest}\n" for group, digest in found.items())
+    # A digest that moves shuts out every program built before. Whoever means that changes the file with it.
+    need(said == get(ROOT, "tests/pinned/digests"), f"not what tests/pinned/digests says:\n{said}")
+    return ", ".join(said.splitlines())
 
 
 @row("gen.digest.moves")
