@@ -6,6 +6,7 @@ use effect
 use input
 use keys
 use layout.follow
+use layout.popup
 use pool
 use surface
 use zone
@@ -283,6 +284,186 @@ fn test_input_that_ends_leaves_its_storage() {
     }
     if d.areas.rects.len != desk.AREAS { print("room for {d.areas.rects.len}") }
     assert(d.areas.rects.len == desk.AREAS)
+}
+
+// A wish of 40 by 30 under a point of the parent.
+fn under(x: int, y: int) -> popup.Wish {
+    popup.Wish {
+        anchor: zone.rect(x, y, 0, 0),
+        side: popup.BELOW,
+        align: popup.START,
+        gap: 0,
+        w: 40,
+        h: 30,
+    }
+}
+
+// A popup of `client` on a face, its surface numbered `object` and itself
+// one more, and what its client was told. It has buffers 40 to 43.
+fn popped(
+    mut d: desk.Desk,
+    mut o: effect.Out,
+    client: int,
+    object: int,
+    parent: int,
+    kind: int,
+    wish: popup.Wish,
+) -> int {
+    let _t = effect.drain(mut o)
+    let at = desk.make_surface(mut d, client, object)
+    assert(desk.make_popup(mut d, mut o, at, object + 1, parent, kind, wish) == 0)
+    at
+}
+
+// The client answers the newest size with a picture of it.
+fn reply(mut d: desk.Desk, mut o: effect.Out, at: int, w: int, h: int, object: int) {
+    let client = d.faces[at].s.client
+    let p = pool.ask(mut d.book, mut o, client, object, 65536, 0)
+    while pool.piece(d.book).pool >= 0 { pool.wrote(mut d.book, mut o, pool.piece(d.book)) }
+    let b = pool.describe(mut d.book, p, object + 1, 0, w, h, w * 4, 0)
+    assert(p >= 0 && b >= 0)
+    pool.end_pool(mut d.book, mut o, p)
+    assert(surface.accept(mut d.faces[at].s, d.faces[at].s.asked.serial) == 0)
+    desk.attach(mut d, mut o, at, b)
+    assert(desk.commit(mut d, mut o, at) == 0)
+    pool.end_buffer(mut d.book, mut o, b)
+    desk.settle(mut d, mut o)
+    let _t = effect.drain(mut o)
+}
+
+fn test_a_hint_is_placed_and_shown() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 1, 100, 80)
+    let c = desk.content_of(d, one)
+    point(mut d, mut o, 10, c.x + 30, c.y + 30)
+    let _t = effect.drain(mut o)
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+    let hint = popped(mut d, mut o, 1, 60, one, desk.HINT, under(20, 20))
+    let n = o.serial
+    // First where, then how large, and exactly that. Nothing is seen yet.
+    expect(mut o, "placed 1/61 20,20 side=0\nconfigure 1/60 #{n} 40x30 at 1/1 state=2\n")
+    assert(zone.is_clear(d.damage) && !desk.is_visible(d, hint))
+    reply(mut d, mut o, hint, 40, 30, 70)
+    assert(desk.is_visible(d, hint))
+    let f = desk.draw(mut d, mut o, 200 * MS)
+    let box = zone.rect(c.x + 20, c.y + 20, 40, 30)
+    assert(is_only(f.damage, box))
+    let seen = picture(d, f)
+    assert(
+        seen.contains("client 1 100x80 at {c.x},{c.y}\nclient 1 40x30 at {box.x},{box.y}\ncursor"),
+    )
+    // It takes neither the pointer nor the keyboard, though it is under both.
+    assert(d.over == one && d.focused == one)
+    point(mut d, mut o, 20, c.x + 31, c.y + 31)
+    expect(mut o, "motion 1 t=20 {31 * 256},{31 * 256}\n")
+    // Another size than the one that was asked for is a fault.
+    desk.place_popup(mut d, mut o, hint, under(0, 0))
+    assert(surface.accept(mut d.faces[hint].s, o.serial) == 0)
+    desk.attach(mut d, mut o, hint, pool.find(d.book, 1, 40))
+    assert(desk.commit(mut d, mut o, hint) == surface.BAD_SIZE)
+}
+
+// However often it is asked for elsewhere, one answer is waited for, and
+// then only the newest place is sent.
+fn test_one_place_at_a_time() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 1, 100, 80)
+    let hint = popped(mut d, mut o, 1, 60, one, desk.HINT, under(20, 20))
+    reply(mut d, mut o, hint, 40, 30, 70)
+    for i in 1..11 { desk.place_popup(mut d, mut o, hint, under(20 + i, 20)) }
+    let n = o.serial
+    expect(mut o, "placed 1/61 21,20 side=0\nconfigure 1/60 #{n} 40x30 at 1/1 state=2\n")
+    assert(surface.accept(mut d.faces[hint].s, n) == 0)
+    desk.attach(mut d, mut o, hint, d.faces[hint].s.now.slot)
+    assert(desk.commit(mut d, mut o, hint) == 0)
+    let told = effect.drain(mut o)
+    same(told, "placed 1/61 30,20 side=0\nconfigure 1/60 #{n + 1} 40x30 at 1/1 state=2\n")
+    // The same place again is answered too: the client waits for one.
+    assert(surface.accept(mut d.faces[hint].s, n + 1) == 0)
+    assert(desk.commit(mut d, mut o, hint) == 0)
+    desk.place_popup(mut d, mut o, hint, under(30, 20))
+    expect(mut o, "placed 1/61 30,20 side=0\nconfigure 1/60 #{n + 2} 40x30 at 1/1 state=2\n")
+}
+
+// popup.whole: the new place counts with the picture that answers it.
+fn test_a_popup_moves_with_its_picture() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 1, 100, 80)
+    let c = desk.content_of(d, one)
+    let hint = popped(mut d, mut o, 1, 60, one, desk.HINT, under(20, 20))
+    reply(mut d, mut o, hint, 40, 30, 70)
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+    let old = zone.rect(c.x + 20, c.y + 20, 40, 30)
+    var wish = under(200, 100)
+    wish.w = 50
+    desk.place_popup(mut d, mut o, hint, wish)
+    // A commit that does not accept it changes nothing of it.
+    assert(desk.commit(mut d, mut o, hint) == 0)
+    assert(zone.same(desk.content_of(d, hint), old) && zone.is_clear(d.damage))
+    reply(mut d, mut o, hint, 50, 30, 80)
+    let new = zone.rect(c.x + 200, c.y + 100, 50, 30)
+    assert(zone.same(desk.content_of(d, hint), new))
+    let f = desk.draw(mut d, mut o, 200 * MS)
+    assert(zone.total(f.damage) == 1200 + 1500)
+    assert(zone.holds(f.damage, old.x, old.y) && zone.holds(f.damage, new.x + 49, new.y + 29))
+}
+
+// popup.follows: it stands on its window when that is dragged, and is just
+// over it: another window covers both.
+fn test_a_hint_goes_with_its_window() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 1, 100, 80)
+    let hint = popped(mut d, mut o, 1, 60, one, desk.HINT, under(90, 70))
+    reply(mut d, mut o, hint, 40, 30, 70)
+    // One on the first one, which hangs over it.
+    let more = popped(mut d, mut o, 1, 62, hint, desk.HINT, under(35, 25))
+    reply(mut d, mut o, more, 40, 30, 72)
+    let two = window(mut d, mut o, 2, 60, 40)
+    assert("{desk.stack(d)}" == "{[one, hint, more, two]}")
+    let c = desk.content_of(d, one)
+    let a = desk.content_of(d, hint)
+    let b = desk.content_of(d, more)
+    assert(b.x == c.x + 125 && b.y == c.y + 95)
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+    point(mut d, mut o, 10, c.x + 5, c.y + 5)
+    key(mut d, mut o, 11, SUPER, true)
+    button(mut d, mut o, 12, 0, true)
+    let _g = desk.draw(mut d, mut o, 200 * MS)
+    point(mut d, mut o, 20, c.x + 305, c.y + 205)
+    let f = desk.draw(mut d, mut o, 300 * MS)
+    for r in [a, copy b] {
+        assert(zone.holds(f.damage, r.x + 39, r.y + 29))
+        assert(zone.holds(f.damage, r.x + 339, r.y + 229))
+    }
+    assert(zone.same(desk.content_of(d, more), zone.moved(b, 300, 200)))
+    assert("{desk.stack(d)}" == "{[two, one, hint, more]}")
+}
+
+fn test_a_popup_needs_a_parent_that_is_shown() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 1, 100, 80)
+    let bare = desk.make_surface(mut d, 1, 20)
+    let s = desk.make_surface(mut d, 1, 60)
+    assert(desk.make_popup(mut d, mut o, s, 61, bare, desk.HINT, under(0, 0)) == desk.BAD_PARENT)
+    let hint = popped(mut d, mut o, 1, 62, one, desk.HINT, under(0, 0))
+    // Not before its first picture.
+    assert(desk.make_popup(mut d, mut o, s, 61, hint, desk.HINT, under(0, 0)) == desk.BAD_PARENT)
+    reply(mut d, mut o, hint, 40, 30, 70)
+    assert(desk.make_popup(mut d, mut o, s, 61, hint, desk.HINT, under(0, 0)) == 0)
+    assert(desk.end_popup(mut d, mut o, hint) == desk.NOT_TOPMOST)
+    assert(desk.end_popup(mut d, mut o, s) == 0)
+    let _t = effect.drain(mut o)
+    // The one that is ended goes from the screen at once.
+    let box = desk.content_of(d, hint)
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+    assert(desk.end_popup(mut d, mut o, hint) == 0)
+    assert(is_only(d.damage, box) && !desk.is_visible(d, hint))
+    assert("{desk.stack(d)}" == "{[one]}" && d.book.pools.len > 0)
 }
 
 fn test_a_held_button_keeps_the_pointer() {

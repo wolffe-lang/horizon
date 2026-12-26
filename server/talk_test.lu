@@ -92,6 +92,10 @@ fn line(e: app.Event) -> str {
         let m = app.as_keyboard_key(e) else { return "bad" }
         return "{name} {m.key} {m.symbol} {m.press} {m.modifiers} {m.time}"
     }
+    if e.kind == app.POPUP_PLACED {
+        let m = app.as_popup_placed(e) else { return "bad" }
+        return "{name} {m.x} {m.y} {m.side}"
+    }
     if e.kind == app.POINTER_ENTER {
         let m = app.as_pointer_enter(e) else { return "bad" }
         return "{name} {m.x} {m.y}"
@@ -764,7 +768,32 @@ fn below() -> app.Placement {
     }
 }
 
-// Until popups are built, each is dismissed at once. What was sent before
+// popup.place, as its client is told: the place first, and directly after it
+// the size. The hint is wider than the room to the right of its anchor.
+fn test_a_hint_from_start_to_end() {
+    var t = start()
+    var a = shown(mut t)
+    let d = app.root_desk(a.p.c)
+    let s = app.desk_make_surface(mut a.p.c, d)
+    let p = app.desk_make_popup(mut a.p.c, d, s, a.s, app.POPUP_KIND_HINT, below(), 0)
+    let n = t.serial + 1
+    expect(hear(mut t, mut a.p), "popup.placed 0 10 0\nsurface.configure #{n} 50x40 1/1 2\n")
+    let b = app.pool_make_buffer(mut a.p.c, a.pool, 0, 50, 40, 200, 0)
+    let _x = app.surface_accept(mut a.p.c, s, n as u64)
+    let _y = app.surface_attach(mut a.p.c, s, b)
+    let _z = app.surface_commit(mut a.p.c, s)
+    expect(hear(mut t, mut a.p), "")
+    assert(talk.draw(mut t, 1000 * MS).layers.len == 7)
+    // One on it, and then the one below is ended first.
+    let s2 = app.desk_make_surface(mut a.p.c, d)
+    let _q = app.desk_make_popup(mut a.p.c, d, s2, s, app.POPUP_KIND_HINT, below(), 0)
+    let _e = app.popup_end(mut a.p.c, p)
+    let told = hear(mut t, mut a.p)
+    if !told.ends_with(" {p.id} 100\n") { print(told) }
+    assert(told.contains("link.fault ") && told.ends_with(" {p.id} 100\n"))
+}
+
+// Until menus are built, each is dismissed at once. What was sent before
 // the client read that is no fault.
 fn test_a_popup_is_dismissed_at_once() {
     var t = start()
@@ -792,17 +821,12 @@ fn test_faults_of_popups() {
         let d = app.root_desk(a.p.c)
         let s = app.desk_make_surface(mut a.p.c, d)
         let s2 = app.desk_make_surface(mut a.p.c, d)
-        var want = "{d.id} 100"
-        if which == 0 {
-            // Its parent shows nothing.
-            let _p = app.desk_make_popup(mut a.p.c, d, s2, s, app.POPUP_KIND_HINT, below(), 0)
-        } else {
-            let p = app.desk_make_popup(mut a.p.c, d, s, a.s, app.POPUP_KIND_HINT, below(), 0)
-            let _q = app.desk_make_popup(mut a.p.c, d, s2, s, app.POPUP_KIND_HINT, below(), 0)
-            // The older one first.
-            let _e = app.popup_end(mut a.p.c, p)
-            want = "{p.id} 100"
+        let want = "{d.id} 100"
+        // Its parent shows nothing, or not yet.
+        if which == 1 {
+            let _p = app.desk_make_popup(mut a.p.c, d, s, a.s, app.POPUP_KIND_HINT, below(), 0)
         }
+        let _q = app.desk_make_popup(mut a.p.c, d, s2, s, app.POPUP_KIND_HINT, below(), 0)
         let told = hear(mut t, mut a.p)
         let last = told.lines()[told.lines().len - 1]
         if !last.ends_with(" {want}") { print("{which}: {last} want {want}") }

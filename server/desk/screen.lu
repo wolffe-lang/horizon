@@ -10,8 +10,12 @@ pub fn frame_of(d: Desk, at: int) -> zone.Rect {
     if spot < 0 then zone.rect(0, 0, 0, 0) else copy d.layout.spots[spot].frame
 }
 
-/// Where the window's content stands.
+/// Where the content of a window or a popup stands.
 pub fn content_of(d: Desk, at: int) -> zone.Rect {
+    if d.faces[at].popup != 0 && d.faces[at].parent >= 0 {
+        let under = content_of(d, d.faces[at].parent)
+        return zone.moved(d.faces[at].place, under.x, under.y)
+    }
     let f = frame_of(d, at)
     zone.rect(f.x + BORDER, f.y + BORDER, f.w - 2 * BORDER, f.h - 2 * BORDER)
 }
@@ -21,9 +25,14 @@ fn harm(mut d: Desk, r: zone.Rect) {
     if d.damage.rects.len > 32 then zone.simplify(mut d.damage, 32)
 }
 
-// All of a window must be drawn again, if it can be seen.
+// All of a window or popup must be drawn again, if it can be seen, and all
+// that stands on it.
 fn harm_window(mut d: Desk, at: int) {
-    if is_visible(d, at) then harm(mut d, frame_of(d, at))
+    if !is_visible(d, at) then return
+    harm(mut d, if d.faces[at].popup != 0 then content_of(d, at) else frame_of(d, at))
+    for i in standing_on(d, at) {
+        if is_visible(d, i) then harm(mut d, content_of(d, i))
+    }
 }
 
 /// The end of a turn: whatever changed, the pointer is in the right window,
@@ -111,11 +120,13 @@ pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> Frame {
     Frame { damage: drawn, layers: layers(d) }
 }
 
-/// Every face that can be seen, from the back to the front.
+/// Every face that can be seen, from the back to the front: each window, and
+/// directly over it its hints.
 pub fn stack(d: Desk) -> List[int] {
     var all = List[int]()
+    let hints = popups(d)
     for spot in d.layout.spots {
-        if is_visible(d, spot.window - 1) { (mut all).push(spot.window - 1) }
+        if is_visible(d, spot.window - 1) { pile(d, mut all, hints, spot.window - 1) }
     }
     all
 }
@@ -123,8 +134,12 @@ pub fn stack(d: Desk) -> List[int] {
 fn layers(d: Desk) -> List[Layer] {
     var all = List[Layer]()
     for at in stack(d) {
-        let f = frame_of(d, at)
         let c = content_of(d, at)
+        if d.faces[at].popup != 0 {
+            (mut all).push(Layer.Picture(c, at, copy d.faces[at].s.opaque.rects))
+            continue
+        }
+        let f = frame_of(d, at)
         let rgb = if at == d.focused then FOCUSED else OTHER
         for side in [
             zone.rect(f.x, f.y, f.w, BORDER),

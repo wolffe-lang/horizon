@@ -35,6 +35,10 @@ pub enum Effect {
     Release(int, int),
     /// client, window
     CloseWanted(int, int),
+    /// client, popup, x, y from its parent's corner, side
+    Placed(int, int, int, int, int),
+    /// client, popup: it is not shown any more
+    Dismissed(int, int),
     /// client, object, code: the client broke a rule and goes
     Fault(int, int, int),
     /// client, pool, slot: its memory can be handed out

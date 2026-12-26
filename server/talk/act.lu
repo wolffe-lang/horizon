@@ -1,6 +1,7 @@
 use std.map
 use desk
 use effect
+use layout.popup
 use pool
 use surface
 use wire
@@ -31,6 +32,18 @@ fn fine() -> Wrong {
 
 fn wrong(object: int, code: int) -> Wrong {
     Wrong { object: object, code: code }
+}
+
+// Where a popup should go; the numbers of sides and aligns are the same.
+fn wish(p: wire.Placement) -> popup.Wish {
+    popup.Wish {
+        anchor: rect(p.anchor),
+        side: p.side,
+        align: p.align,
+        gap: p.gap,
+        w: p.width,
+        h: p.height,
+    }
 }
 
 fn find(t: Talk, slot: int, object: int) -> int {
@@ -194,16 +207,20 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             let at = find(t, slot, m.surface)
             let parent = find(t, slot, m.parent)
             if at >= 0 && parent >= 0 {
-                let code = desk.make_popup(mut t.desk, at, m.popup, parent)
+                let how = wish(m.place)
+                let code = desk.make_popup(mut t.desk, mut o, at, m.popup, parent, m.kind, how)
                 if code != 0 then return wrong(m.object, code)
                 keep(mut t, slot, m.popup, at)
             }
-            let _d = wire.send_popup_dismissed(mut t.lines[slot].wire, m.popup)
+        },
+        wire.Request.PopupPlace(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 then desk.place_popup(mut t.desk, mut o, at, wish(m.place))
         },
         wire.Request.PopupEnd(m) => {
             let at = find(t, slot, m.object)
             if at >= 0 {
-                let code = desk.end_popup(mut t.desk, at)
+                let code = desk.end_popup(mut t.desk, mut o, at)
                 if code != 0 then return wrong(m.object, code)
                 let s = t.desk.faces[at].s.object
                 wire.move_to(mut t.lines[slot].wire, s, RETIRED)
@@ -224,8 +241,6 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             }
         },
         // Accepted, and nothing done about them yet.
-        // Of a popup that was dismissed, like every one.
-        wire.Request.PopupPlace(_m) => {},
         wire.Request.WindowParent(_m) => {},
         wire.Request.WindowAskState(_m) => {},
         wire.Request.WindowAskAttention(_m) => {},
@@ -486,6 +501,12 @@ fn tell(mut t: Talk, e: effect.Effect) {
                     interval as u64,
                 )
             }
+        },
+        effect.Effect.Placed(c, p, x, y, side) => {
+            if listens(t, c) { let _ = wire.send_popup_placed(mut t.lines[c].wire, p, x, y, side) }
+        },
+        effect.Effect.Dismissed(c, p) => {
+            if listens(t, c) { let _ = wire.send_popup_dismissed(mut t.lines[c].wire, p) }
         },
         effect.Effect.Release(c, b) => {
             if listens(t, c) { let _ = wire.send_buffer_release(mut t.lines[c].wire, b) }

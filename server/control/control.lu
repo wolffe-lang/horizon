@@ -452,7 +452,7 @@ fn missing(r: Run, t: talk.Talk, s: Step) -> str {
     if s.what == WINDOWS {
         var count: int = 0
         for i in 0..t.desk.faces.len {
-            if desk.is_visible(t.desk, i) { count += 1 }
+            if t.desk.faces[i].window != 0 && desk.is_visible(t.desk, i) { count += 1 }
         }
         return if count == s.n[0] then "" else "there are {count}"
     }
