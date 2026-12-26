@@ -6,6 +6,7 @@
 //! each request before it comes here; what is checked again is what would
 //! otherwise be trusted with this server's own lists.
 
+use clip
 use desk
 use effect
 use input
@@ -59,6 +60,7 @@ pub struct Chores {
 /// All clients, and the desk.
 pub struct Talk {
     desk: desk.Desk,
+    clip: clip.Clip,
     lines: List[Line],
     /// The connection that may have panels, or -1.
     shell: int,
@@ -79,6 +81,7 @@ pub struct Talk {
 pub fn talk(w: int, h: int, interval: int) -> Talk {
     Talk {
         desk: desk.desk(w, h, interval),
+        clip: clip.clip(),
         lines: List[Line](),
         shell: -1,
         shells: 0,
@@ -125,7 +128,7 @@ pub fn join(mut t: Talk) -> int {
     let line = Line {
         used: true,
         leaves: false,
-        wire: wire.open(room(), ["core", "shell"], []),
+        wire: wire.open(room(), ["core", "shell", "clipboard"], []),
         slots: Map[int, int](),
         surfaces: 0,
         seat: 0,
@@ -142,6 +145,7 @@ pub fn part(mut t: Talk, slot: int) {
     if !t.lines[slot].used then return
     t.lines[slot].used = false
     if t.shell == slot { t.shell = -1 }
+    clip.client_gone(mut t.clip, slot)
     var o = begin(t)
     desk.client_gone(mut t.desk, mut o, slot)
     carry(mut t, o)
@@ -283,10 +287,36 @@ pub fn settle(mut t: Talk, now: int) {
     desk.settle(mut t.desk, mut o)
     carry(mut t, o)
     for i in 0..t.lines.len {
+        if takes_part(t, i) then give_part(mut t, i)
         if t.lines[i].used && !is_over(t, i) && waiting(t, i) > UNREAD {
             wire.fault(mut t.lines[i].wire, 1, NOT_READING, sentence(NOT_READING))
         }
     }
+}
+
+// Whether a piece of a paste should be written for this client now. One
+// waits at most while it is slow, so a paste is as fast as its reader.
+fn takes_part(t: Talk, slot: int) -> bool {
+    t.lines[slot].used &&
+        !is_over(t, slot) &&
+        clip.is_wanted(t.clip, slot) &&
+        waiting(t, slot) < clip.PIECE
+}
+
+/// Whether the next turn has something to do though nothing happens: each
+/// turn writes one piece of a paste for each client.
+pub fn is_busy(t: Talk) -> bool {
+    for i in 0..t.lines.len {
+        if takes_part(t, i) then return true
+    }
+    false
+}
+
+/// Put a text on the clipboard as if a program had copied it.
+pub fn copy_text(mut t: Talk, text: str) {
+    let had = clip.holds(t.clip)
+    clip.put(mut t.clip, text)
+    copied(mut t, had)
 }
 
 /// The pixels of this buffer could not be read. If its client made the pool

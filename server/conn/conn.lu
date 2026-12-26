@@ -147,7 +147,7 @@ pub fn patience(d: Door, now: int) -> int {
     for p in d.plugs {
         if p.open && p.more then return 0
     }
-    if pool.piece(d.talk.desk.book).pool >= 0 then return 0
+    if pool.piece(d.talk.desk.book).pool >= 0 || talk.is_busy(d.talk) then return 0
     // The next frame, the next repeat of a key, and the end of the pointer's
     // rest: each is there only while something waits for it.
     var at: int = pace.next(d.talk.desk.pace)

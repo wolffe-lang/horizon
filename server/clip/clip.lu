@@ -1,0 +1,412 @@
+//! The clipboard. The server keeps the text itself from the moment it was
+//! copied, so no paste waits for the program that it came from, and that
+//! may be gone. What arrives and leaves here are pieces of text; who may ask
+//! is decided by the user's hand.
+//!
+//! A client is named by its slot, an offer or paste by its object there.
+
+/// How much of a text goes into one message: what a string in it may hold.
+pub const PIECE: int = 65512
+
+// Why an offer is refused, in the protocol's numbers.
+const OFFER_NOT_ASKED: int = 0
+
+const TOO_LARGE: int = 1
+
+const OFFER_NO_MEMORY: int = 2
+
+// Why a paste ends.
+const EMPTY: int = 0
+
+const PASTE_NOT_ASKED: int = 1
+
+const PASTE_NO_MEMORY: int = 2
+
+/// The fault of an offer whose pieces are longer than was said.
+pub const TOO_LONG: int = 100
+
+/// And when they are shorter.
+pub const TOO_SHORT: int = 101
+
+/// The answer when all is well.
+pub const FINE: int = -1
+
+// Texts lie in rooms of this many bytes. A room is used again when its text
+// goes, for memory that a long-lived list had is not given back. So what the
+// texts take is the most that there ever was at once, and not all that was
+// ever copied.
+const ROOM: int = 65536
+
+// A text, whole or on its way: how long it is by now, and its rooms.
+struct Text {
+    used: bool,
+    len: int,
+    rooms: List[int],
+}
+
+struct Offer {
+    client: int,
+    object: int,
+    /// How long it will be, and the slot of its text, or -1 once it was
+    /// refused or is on the clipboard. Then its messages are ignored.
+    length: int,
+    text: int,
+}
+
+struct Paste {
+    client: int,
+    object: int,
+    /// The text, or -1 when all of it was given or nothing will be.
+    text: int,
+    /// How much of it was given, and how many pieces more are wanted.
+    at: int,
+    wanted: int,
+}
+
+/// The clipboard, and all that is on its way to it and from it.
+pub struct Clip {
+    rooms: List[List[byte]],
+    /// The rooms that no text has.
+    free: List[int],
+    texts: List[Text],
+    /// The slot of the text that is on the clipboard, or -1.
+    now: int,
+    offers: List[Offer],
+    pastes: List[Paste],
+    /// The client that was given the latest press, or -1; the first press
+    /// since another one was given any, and the latest.
+    hand: int,
+    first: int,
+    latest: int,
+}
+
+/// A piece for a paste. Its client is -1 when there is none.
+pub struct Part {
+    client: int,
+    object: int,
+    text: str,
+}
+
+/// An empty clipboard.
+pub fn clip() -> Clip {
+    Clip {
+        rooms: List[List[byte]](),
+        free: List[int](),
+        texts: List[Text](),
+        now: -1,
+        offers: List[Offer](),
+        pastes: List[Paste](),
+        hand: -1,
+        first: 0,
+        latest: 0,
+    }
+}
+
+/// A key or button press, or a choice in its menu, was given to this client.
+pub fn press(mut c: Clip, client: int, serial: int) {
+    if c.hand != client {
+        c.hand = client
+        c.first = serial
+    }
+    c.latest = serial
+}
+
+/// Whether the user's hand is behind this serial: the client was given a
+/// press, and nobody else one since.
+pub fn is_asked(c: Clip, client: int, serial: int) -> bool {
+    client == c.hand && serial >= c.first && serial <= c.latest
+}
+
+/// Whether there is a text.
+pub fn holds(c: Clip) -> bool {
+    c.now >= 0
+}
+
+/// How long the text is, or 0.
+pub fn length(c: Clip) -> int {
+    if c.now >= 0 then c.texts[c.now].len else 0
+}
+
+/// The bytes that count as this client's memory: every text it is sending,
+/// by the length it said, and every old text that is kept for it to read.
+pub fn held(c: Clip, client: int) -> int {
+    var n: int = 0
+    for o in c.offers {
+        if o.client == client && o.text >= 0 { n += o.length }
+    }
+    for p in c.pastes {
+        if p.client == client && p.text >= 0 && p.text != c.now { n += c.texts[p.text].len }
+    }
+    n
+}
+
+/// The bytes of all texts.
+pub fn all(c: Clip) -> int {
+    var n: int = length(c)
+    for o in c.offers {
+        if o.text >= 0 { n += o.length }
+    }
+    for i in 0..c.texts.len {
+        if i != c.now && c.texts[i].used && !is_filling(c, i) { n += c.texts[i].len }
+    }
+    n
+}
+
+fn is_filling(c: Clip, slot: int) -> bool {
+    c.offers.any(fn(o) { o.text == slot })
+}
+
+fn take_slot(mut c: Clip) -> int {
+    for i in 0..c.texts.len {
+        if !c.texts[i].used {
+            c.texts[i].used = true
+            return i
+        }
+    }
+    (mut c.texts).push(copy Text { used: true, len: 0, rooms: List[int]() })
+    c.texts.len - 1
+}
+
+// An empty room.
+fn take_room(mut c: Clip) -> int {
+    let last = (mut c.free).pop() else -1
+    if last >= 0 then return last
+    (mut c.rooms).push(copy List[byte]())
+    let at = c.rooms.len - 1
+    // All at once: a list that grows leaves its smaller ones behind.
+    (mut c.rooms[at]).reserve(ROOM)
+    at
+}
+
+// Add these bytes to a text.
+fn append(mut c: Clip, slot: int, more: List[byte]) {
+    for b in more {
+        if c.texts[slot].len % ROOM == 0 {
+            let room = take_room(mut c)
+            (mut c.texts[slot].rooms).push(room)
+        }
+        let at = c.texts[slot].rooms[c.texts[slot].len / ROOM]
+        (mut c.rooms[at]).push(b)
+        c.texts[slot].len += 1
+    }
+}
+
+fn byte_at(c: Clip, slot: int, i: int) -> byte {
+    c.rooms[c.texts[slot].rooms[i / ROOM]][i % ROOM]
+}
+
+// A text that nobody has any more leaves its rooms to others.
+fn let_go(mut c: Clip, slot: int) {
+    if slot < 0 || slot == c.now || is_filling(c, slot) { return }
+    if c.pastes.any(fn(p) { p.text == slot }) { return }
+    for at in copy c.texts[slot].rooms {
+        (mut c.rooms[at]).reset()
+        (mut c.free).push(at)
+    }
+    (mut c.texts[slot].rooms).reset()
+    c.texts[slot].len = 0
+    c.texts[slot].used = false
+}
+
+fn offer_at(c: Clip, client: int, object: int) -> int {
+    for i in 0..c.offers.len {
+        if c.offers[i].client == client && c.offers[i].object == object then return i
+    }
+    -1
+}
+
+fn paste_at(c: Clip, client: int, object: int) -> int {
+    for i in 0..c.pastes.len {
+        if c.pastes[i].client == client && c.pastes[i].object == object then return i
+    }
+    -1
+}
+
+/// A client wants to put a text of this length there. `mine` and `every`
+/// are what it, and what all clients, may still have in memory. Answers
+/// `FINE` or why it is refused.
+pub fn offer(
+    mut c: Clip,
+    client: int,
+    object: int,
+    serial: int,
+    length: int,
+    mine: int,
+    every: int,
+) -> int {
+    var why = FINE
+    if length > every { why = OFFER_NO_MEMORY }
+    if length > mine { why = TOO_LARGE }
+    if !is_asked(c, client, serial) { why = OFFER_NOT_ASKED }
+    let slot = if why == FINE then take_slot(mut c) else -1
+    (mut c.offers).push(Offer { client: client, object: object, length: length, text: slot })
+    why
+}
+
+/// The next piece of an offer. Answers `FINE` or the fault.
+pub fn add(mut c: Clip, client: int, object: int, text: str) -> int {
+    let i = offer_at(c, client, object)
+    if i < 0 || c.offers[i].text < 0 then return FINE
+    let slot = c.offers[i].text
+    if c.texts[slot].len + text.len > c.offers[i].length then return TOO_LONG
+    append(mut c, slot, text.bytes())
+    FINE
+}
+
+/// That was all: the text is on the clipboard now, or with length 0 nothing
+/// is. The one before stays only for those who read it, as their memory: see
+/// `crowded`. Answers `FINE` or the fault, and puts the offer in `kept` when
+/// its client is to be told.
+pub fn done(mut c: Clip, client: int, object: int, mut kept: List[int]) -> int {
+    let i = offer_at(c, client, object)
+    if i < 0 || c.offers[i].text < 0 then return FINE
+    let slot = c.offers[i].text
+    if c.texts[slot].len < c.offers[i].length then return TOO_SHORT
+    c.offers[i].text = -1
+    set(mut c, slot)
+    (mut kept).push(object)
+    FINE
+}
+
+// What is in this slot is on the clipboard.
+fn set(mut c: Clip, slot: int) {
+    let old = c.now
+    let empty = c.texts[slot].len == 0
+    c.now = if empty then -1 else slot
+    if empty then let_go(mut c, slot)
+    let_go(mut c, old)
+}
+
+/// Put a text there without any client.
+pub fn put(mut c: Clip, text: str) {
+    let slot = take_slot(mut c)
+    append(mut c, slot, text.bytes())
+    set(mut c, slot)
+}
+
+/// Where the text differs from this one first, or -1 when it does not.
+pub fn differs(c: Clip, text: str) -> int {
+    let want = text.bytes()
+    let have = length(c)
+    for i in 0..want.len {
+        if i >= have || byte_at(c, c.now, i) != want[i] then return i
+    }
+    if have > want.len then want.len else -1
+}
+
+/// The offer is over for the client. What is on the clipboard stays there.
+pub fn end_offer(mut c: Clip, client: int, object: int) {
+    let i = offer_at(c, client, object)
+    if i >= 0 then drop_offer(mut c, i)
+}
+
+fn drop_offer(mut c: Clip, i: int) {
+    let slot = c.offers[i].text
+    c.offers[i] = copy c.offers[c.offers.len - 1]
+    let _ = (mut c.offers).pop() else Offer { client: 0, object: 0, length: 0, text: -1 }
+    let_go(mut c, slot)
+}
+
+/// A client wants the text. Answers `FINE`, and then the length is what
+/// `length` says and the first piece is wanted; or why there is none.
+pub fn paste(mut c: Clip, client: int, object: int, serial: int) -> int {
+    var why = FINE
+    if c.now < 0 { why = EMPTY }
+    if !is_asked(c, client, serial) { why = PASTE_NOT_ASKED }
+    let slot = if why == FINE then c.now else -1
+    (mut c.pastes).push(Paste { client: client, object: object, text: slot, at: 0, wanted: 1 })
+    why
+}
+
+/// One piece more is wanted.
+pub fn more(mut c: Clip, client: int, object: int) {
+    let i = paste_at(c, client, object)
+    if i >= 0 && c.pastes[i].text >= 0 { c.pastes[i].wanted += 1 }
+}
+
+/// Whether a piece can be made for this client.
+pub fn is_wanted(c: Clip, client: int) -> bool {
+    c.pastes.any(fn(p) { p.client == client && p.text >= 0 && p.wanted > 0 })
+}
+
+/// The next piece for this client. The oldest of its pastes that wants one
+/// gets it.
+pub fn part(mut c: Clip, client: int) -> Part {
+    for i in 0..c.pastes.len {
+        let p = copy c.pastes[i]
+        if p.client != client || p.text < 0 || p.wanted == 0 { continue }
+        let end = cut(c, p.text, p.at)
+        var bytes = List[byte]()
+        (mut bytes).reserve(end - p.at)
+        for k in p.at..end { (mut bytes).push(byte_at(c, p.text, k)) }
+        c.pastes[i].at = end
+        c.pastes[i].wanted -= 1
+        if end == c.texts[p.text].len {
+            // Nothing is kept for a reader that has everything.
+            c.pastes[i].text = -1
+            let_go(mut c, p.text)
+        }
+        // Every piece that came was text, and `cut` cuts between characters.
+        return Part { client: client, object: p.object, text: str_from_utf8(bytes) else "" }
+    }
+    Part { client: -1, object: 0, text: "" }
+}
+
+// Where the piece from here ends: as far as a message goes, and never inside
+// a character. The bytes after a character's first have 10 on top.
+fn cut(c: Clip, slot: int, from: int) -> int {
+    if c.texts[slot].len - from <= PIECE then return c.texts[slot].len
+    var end = from + PIECE
+    while byte_at(c, slot, end) as int & 0xC0 == 0x80 { end -= 1 }
+    end
+}
+
+/// The client wants nothing more.
+pub fn end_paste(mut c: Clip, client: int, object: int) {
+    let i = paste_at(c, client, object)
+    if i >= 0 then drop_paste(mut c, i)
+}
+
+fn drop_paste(mut c: Clip, i: int) {
+    let slot = c.pastes[i].text
+    // The order says whose turn it is.
+    for k in i..c.pastes.len - 1 { c.pastes[k] = copy c.pastes[k + 1] }
+    let _ = (mut c.pastes).pop() else Paste { client: 0, object: 0, text: -1, at: 0, wanted: 0 }
+    let_go(mut c, slot)
+}
+
+/// Pastes of an old text that their client has no room for, where `mine`
+/// is what that client may have in memory beside texts. Each ends here.
+/// Answers the object of one, or 0 when all have room.
+pub fn crowded(mut c: Clip, client: int, mine: int) -> int {
+    if held(c, client) <= mine then return 0
+    for i in 0..c.pastes.len {
+        let p = copy c.pastes[i]
+        if p.client != client || p.text < 0 || p.text == c.now { continue }
+        c.pastes[i].text = -1
+        let_go(mut c, p.text)
+        return p.object
+    }
+    0
+}
+
+/// Why the paste ends that `crowded` answered.
+pub fn no_room() -> int {
+    PASTE_NO_MEMORY
+}
+
+/// The client is gone. What it copied stays; what was on its way does not.
+pub fn client_gone(mut c: Clip, client: int) {
+    var i: int = c.offers.len
+    while i > 0 {
+        i -= 1
+        if c.offers[i].client == client then drop_offer(mut c, i)
+    }
+    i = c.pastes.len
+    while i > 0 {
+        i -= 1
+        if c.pastes[i].client == client then drop_paste(mut c, i)
+    }
+    // The next client in this slot is somebody else.
+    if c.hand == client { c.hand = -1 }
+}
