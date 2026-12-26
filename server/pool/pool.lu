@@ -104,9 +104,17 @@ fn no_buffer() -> Buffer {
     }
 }
 
-/// A client asks for a pool. Answers its slot, or -1 when it was refused
-/// and told so.
-pub fn ask(mut b: Book, mut o: effect.Out, client: int, object: int, bytes: int) -> int {
+/// A client asks for a pool, and has used so many bytes of its allowance
+/// for other things. Answers the pool's slot, or -1 when it was refused and
+/// told so.
+pub fn ask(
+    mut b: Book,
+    mut o: effect.Out,
+    client: int,
+    object: int,
+    bytes: int,
+    _beside: int,
+) -> int {
     var free: int = b.pools.len
     var mine: int = 0
     var my_bytes: int = bytes

@@ -61,7 +61,8 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             keep(mut t, slot, m.surface, at)
         },
         wire.Request.DeskMakePool(m) => {
-            let at = pool.ask(mut t.desk.book, mut o, slot, m.pool, m.bytes)
+            let beside = desk.areas_of(t.desk, slot) * desk.AREA_BYTES
+            let at = pool.ask(mut t.desk.book, mut o, slot, m.pool, m.bytes, beside)
             if at >= 0 then keep(mut t, slot, m.pool, at)
         },
         wire.Request.DeskMakeWindow(m) => {
@@ -131,8 +132,10 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.SurfaceInput(m) => {
             let at = find(t, slot, m.object)
             if at >= 0 {
-                surface.numb(mut t.desk.faces[at].s, m.everywhere)
-                for one in m.rects { surface.feel(mut t.desk.faces[at].s, rect(one)) }
+                var some = List[zone.Rect]()
+                for one in m.rects { (mut some).push(rect(one)) }
+                let code = desk.feel(mut t.desk, at, m.everywhere, some)
+                if code != 0 then return wrong(m.object, code)
             }
         },
         wire.Request.SurfaceAccept(m) => {
