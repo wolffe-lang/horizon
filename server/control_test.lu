@@ -1,6 +1,7 @@
 // Scenarios against the server's core, with the generated client on the
 // other side and no clock but the one told here.
 use app
+use clip
 use control
 use input
 use pool
@@ -382,4 +383,23 @@ fn test_a_screen_is_saved_when_it_is_drawn() {
     assert(next.over && next.wrong == "" && next.lines.len == 1)
     assert(next.saves.len == 1 && next.saves[0] == "a file.px")
     assert(control.read("save").wrong != "")
+}
+
+fn test_the_clipboard() {
+    var g = stage()
+    expect(play(mut g, "copy one\\ttwo\\n\\\\\nwait clipboard one\\ttwo\\n\\\\"), "")
+    assert(clip.differs(g.t.clip, "one\ttwo\n\\") == -1)
+    // What is there is never said, for a secret may be.
+    assert(
+        failing(mut g, "limit 5\nwait clipboard one", -1) ==
+            "line 2: there are 9 bytes, and the first that differs is 4",
+    )
+    assert(
+        failing(mut g, "limit 5\nwait clipboard", -1) ==
+            "line 2: there are 9 bytes, and the first that differs is 1",
+    )
+    expect(play(mut g, "copy\nwait clipboard"), "")
+    assert(!clip.holds(g.t.clip))
+    assert(control.read("copy a\\q").wrong == "line 1 is no step: copy a\\q")
+    assert(control.read("wait clipboard a\\").wrong == "line 1 is no step: wait clipboard a\\")
 }
