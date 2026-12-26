@@ -5,7 +5,7 @@
 //! draws into memory, on a screen of 1280x800 or of the size given.
 //!
 //! ```text
-//! horizon-headless [--screen WxH] [--scenario FILE] [--session NAME [--accounts DIR]] DIR [-- PROGRAM ARGUMENT...]
+//! horizon-headless [--screen WxH] [--scenario FILE] [--session NAME [--accounts DIR]] [--shell "PROGRAM ARGUMENT..."] DIR [-- PROGRAM ARGUMENT...]
 //! ```
 //!
 //! With a program, it starts that with HORIZON_SOCKET set and ends when the
@@ -17,21 +17,31 @@
 //! failed, 2 when the file has a line that is no step. The module `control`
 //! says what the steps are. Without a scenario nobody touches the keyboard.
 //!
+//! With a shell, it starts that one as well, on a connection that may have
+//! panels, and again when it ends: at once, and at most three times in a
+//! minute. The words are split at spaces. **Only this program does that:** on
+//! a real screen nobody gets panels before the service manager starts the
+//! shell, for there more depends on who it is.
+//!
 //! With a session, it starts as the server for a real screen will: it
 //! becomes the user NAME for good if root started it, and DIR stands for
 //! /run/user, so that it listens at DIR/UID/horizon/display-1. The program
 //! gets the user's environment. The files passwd, group and login.defs are
 //! read from /etc or from the directory given.
 
+use app
 use conn
 use control
 use input
+use keeper
 use pixels
 use session
 use start
 use talk
 use std.env
 use std.fs
+use std.net
+use std.net.unix
 use std.os.random
 use std.process
 use std.signal
@@ -53,15 +63,61 @@ fn launch(argv: List[str]) -> int {
     child.slot
 }
 
-// Hear of every program that ended. Answers how `first` did, as a shell
-// says it, or -1 when it did not.
-fn reap(first: int) -> int {
-    var over: int = -1
+// Eight bytes as a number.
+fn number(bytes: List[byte], from: int) -> u64 {
+    var n: u64 = 0
+    for i in 0..8 { n = n << 8 | bytes[from + i] as int as u64 }
+    n
+}
+
+// Start the shell on a connection of its own, which says a ticket first that
+// nobody else knows. The program sees neither the ticket nor the difference.
+// Answers its number, or -1.
+fn launch_shell(mut d: conn.Door, argv: List[str]) -> int {
+    let secret = random.bytes(16) else |_| return -1
+    let high = number(secret, 0)
+    let low = number(secret, 8)
+    var line = unix.connect(d.path) else |e| {
+        say("no connection for {argv[0]}: {e}")
+        return -1
+    }
+    talk.await_shell(mut d.talk, high, low)
+    var child: int = -1
+    var why = ""
+    net.write_bytes(mut line, app.admit(high, low)) else |e| { why = "{e}" }
+    env.set("HORIZON_FD", "3") else |_| { why = "the environment is full" }
+    if why == "" {
+        // std hands down listeners, and a connected socket is as good.
+        let c = process.start_with(
+            process.from_argv(argv),
+            [net.Listener { fd: line.fd }],
+        ) else |e| {
+            why = "{e}"
+            process.Child { slot: -1 }
+        }
+        child = c.slot
+    }
+    env.unset("HORIZON_FD") else |_| {}
+    net.close(take line) else |_| {}
+    if why != "" { say("cannot start {argv[0]}: {why}") }
+    child
+}
+
+// A program that ended, and how, as a shell says it.
+struct Ended {
+    slot: int,
+    code: int,
+}
+
+// Every program that ended since the last look.
+fn reap() -> List[Ended] {
+    var all = List[Ended]()
     loop {
-        let one = process.poll() else |_| return over
-        if !one.changed then return over
-        let ended = process.is_exited(one.status) || process.is_signalled(one.status)
-        if ended && one.child.slot == first { over = process.shell_code(one.status) }
+        let one = process.poll() else |_| return all
+        if !one.changed then return all
+        if process.is_exited(one.status) || process.is_signalled(one.status) {
+            (mut all).push(Ended { slot: one.child.slot, code: process.shell_code(one.status) })
+        }
     }
 }
 
@@ -128,6 +184,7 @@ fn main() -> int {
     var width = 1280
     var height = 800
     var is_session = false
+    var shell = List[str]()
     while args.len > 1 && args[0].starts_with("--") && args[0] != "--" {
         let value = copy args[1]
         match copy args[0] {
@@ -140,6 +197,7 @@ fn main() -> int {
                 is_session = true
             },
             "--accounts" => { accounts = value },
+            "--shell" => { shell = value.split(" ") },
             "--screen" => {
                 let sides = value.split("x")
                 if sides.len != 2 then return usage()
@@ -220,6 +278,12 @@ fn main() -> int {
             return 1
         }
     }
+    var kept = keeper.keeper()
+    var bar: int = -1
+    var lost = false
+    if shell.len > 0 && keeper.may_start(mut kept, time.monotonic_ns()) {
+        bar = launch_shell(mut d, shell)
+    }
     var going = true
     var status: int = 0
     while going {
@@ -230,14 +294,31 @@ fn main() -> int {
             let came = conn.wait(mut d, ends | signal.child(), most, mut others)
             if came & ends != 0 { going = false }
             if came == signal.child() {
-                let code = reap(first)
-                if code >= 0 {
-                    script.exited = code
-                    // A scenario may still want to see what is left.
-                    if !playing { going = false }
+                for one in reap() {
+                    if one.slot == first {
+                        script.exited = one.code
+                        // A scenario may still want to see what is left.
+                        if !playing { going = false }
+                    }
+                    if one.slot == bar {
+                        bar = -1
+                        lost = true
+                    }
                 }
             }
             conn.work(mut d)
+            // Its connection ends with it, so what it had is gone by now.
+            if lost && d.talk.shell < 0 {
+                lost = false
+                if keeper.may_start(mut kept, time.monotonic_ns()) {
+                    bar = launch_shell(mut d, shell)
+                } else {
+                    say(
+                        "the shell ended {keeper.STARTS} times in a minute and is not started again",
+                    )
+                    talk.give_up_shell(mut d.talk)
+                }
+            }
             if conn.is_frame_due(d) { let _drawn = conn.draw(mut d) }
             // After the drawing, for a step may want to see all of it.
             if playing && going {

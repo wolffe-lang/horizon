@@ -1,0 +1,133 @@
+//! member: false
+//!
+//! A small shell for the rows: a wallpaper and a bar along the top, drawn
+//! with patterns. `horizon-bar KIND SEED HEIGHT`. A press on the bar with the
+//! left button opens a menu under it, and one with the right button ends the
+//! program on the spot, as a crash would.
+
+use far
+use patterns
+use std.env
+use std.fs
+
+struct Panel {
+    p: far.PanelId,
+    s: far.SurfaceId,
+}
+
+fn panel(
+    mut k: far.Connection,
+    out: far.OutputId,
+    layer: int,
+    edge: int,
+    h: int,
+    keep: int,
+) -> Panel {
+    let s = far.desk_make_surface(mut k.client, far.root_desk(k.client))
+    let p = far.shell_make_panel(mut k.client, far.root_shell(k.client), s, out)
+    let spot = far.Spot {
+        layer: layer,
+        edge: edge,
+        align: far.ALIGN_START,
+        gap: 0,
+        inset: 0,
+        width: 0,
+        height: h,
+        keep: keep,
+    }
+    let _a = far.panel_place(mut k.client, p, spot)
+    let _b = far.panel_open(mut k.client, p)
+    Panel { p: p, s: s }
+}
+
+fn main() -> int {
+    let args = env.args()
+    if args.len != 3 then return 2
+    let seed = args[1].to_int() else 0
+    let height = args[2].to_int() else 12
+    var k = far.connect("bar", ["core", "shell"]) else |e| {
+        print("bar: {e}")
+        return 3
+    }
+    if far.root(k.client, "shell") == 0 {
+        print("bar: this connection may have no panels")
+        return 4
+    }
+    let m = far.desk_make_pool(mut k.client, far.root_desk(k.client), 8388608)
+    var out = far.OutputId { id: 0 }
+    var path = ""
+    while path == "" {
+        let e = far.next_event(mut k) else |_| return 5
+        if e.kind == far.DESK_OUTPUT { out = (far.as_desk_output(e) else |_| return 5).output }
+        if e.kind == far.POOL_READY {
+            path = copy (far.as_pool_ready(e) else |_| return 5).memory.path
+        }
+    }
+    var file = fs.open_mode(path, 3) else |_| return 5
+    let _o = far.pool_opened(mut k.client, m)
+    // Both are open before the first is drawn, so that they come together.
+    let top = panel(mut k, out, far.LAYER_ABOVE, far.EDGE_TOP, height, height + 2)
+    let back = panel(mut k, out, far.LAYER_BACKGROUND, far.EDGE_EVERYWHERE, 0, 0)
+    // The menu and its surface, by number; 0 for none.
+    var popup: int = 0
+    var menu: int = 0
+    loop {
+        let e = far.next_event(mut k) else |_| return 0
+        if e.kind == far.SHELL_REPLACED || e.kind == far.LINK_GOODBYE then return 0
+        if e.kind == far.SURFACE_CONFIGURE {
+            let c = far.as_surface_configure(e) else |_| return 5
+            // Each surface has its own part of the pool.
+            let n = if e.object == back.s.id then 0 else if e.object == top.s.id then 1 else 2
+            let s = far.SurfaceId { id: e.object }
+            let offset = [0, 5242880, 6291456][n]
+            let bytes = patterns.bytes(args[0], seed + n, c.width, c.height)
+            let _at = fs.seek(mut file, offset) else |_| -1
+            fs.write_chunk(mut file, bytes) else |_| {}
+            let format = if args[0] == "tiles" then far.FORMAT_BGRX else far.FORMAT_BGRA
+            let b = far.pool_make_buffer(
+                mut k.client,
+                m,
+                offset,
+                c.width,
+                c.height,
+                c.width * 4,
+                format,
+            )
+            let _a = far.surface_accept(mut k.client, s, c.serial)
+            let _b = far.surface_attach(mut k.client, s, b)
+            let _c = far.surface_commit(mut k.client, s)
+            let _d = far.buffer_end(mut k.client, b)
+        }
+        if e.kind == far.POINTER_BUTTON {
+            let c = far.as_pointer_button(e) else |_| return 5
+            if c.down && c.button == 1 then return 7
+            if c.down && c.button == 0 && popup == 0 {
+                let under = far.desk_make_surface(mut k.client, far.root_desk(k.client))
+                let wish = far.Placement {
+                    anchor: far.Rect { x: 10, y: 0, width: 20, height: height },
+                    side: far.SIDE_BELOW,
+                    align: far.ALIGN_START,
+                    gap: 0,
+                    width: 50,
+                    height: 30,
+                }
+                menu = under.id
+                let made = far.desk_make_popup(
+                    mut k.client,
+                    far.root_desk(k.client),
+                    under,
+                    far.SurfaceId { id: top.s.id },
+                    far.POPUP_KIND_MENU,
+                    wish,
+                    c.serial,
+                )
+                popup = made.id
+            }
+        }
+        if e.kind == far.POPUP_DISMISSED {
+            let _p = far.popup_end(mut k.client, far.PopupId { id: popup })
+            let _s = far.surface_end(mut k.client, far.SurfaceId { id: menu })
+            popup = 0
+        }
+    }
+}

@@ -17,6 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 TIER = "release" if sys.argv[1:] == ["--release"] else "native"
 SERVER = os.path.join(ROOT, "target", TIER, "horizon-headless")
 STEADY = os.path.join(ROOT, "target", TIER, "horizon-steady")
+BAR = os.path.join(ROOT, "target", TIER, "horizon-bar")
 
 
 class Server:
@@ -127,7 +128,7 @@ def does_not_grow():
         assert after - before < 512, (before, after)
 
 
-def play(name, *program, text=None, screen="1280x800"):
+def play(name, *program, text=None, screen="1280x800", shell=None):
     """A scenario against the server with a program. Gives the exit status, the standard output and the last line of the other."""
     with tempfile.TemporaryDirectory(prefix="hz-") as there:
         path = os.path.join(ROOT, "tests", "server", "scenarios", name)
@@ -135,7 +136,7 @@ def play(name, *program, text=None, screen="1280x800"):
             path = os.path.join(there, "scenario")
             with open(path, "w") as f:
                 f.write(text)
-        done = subprocess.run([SERVER, "--scenario", path, "--screen", screen, there, *(["--", *program] if program else [])],
+        done = subprocess.run([SERVER, "--scenario", path, "--screen", screen, *(["--shell", shell] if shell else []), there, *(["--", *program] if program else [])],
                               env={"PATH": os.environ["PATH"], "HOME": there}, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
         assert not os.path.exists(os.path.join(there, "display-1")), "the socket is left behind"
     told = [l for l in done.stderr.splitlines() if "woke" not in l]
@@ -269,8 +270,62 @@ save {at("closed")}
         }, there)
 
 
+def shell():
+    """A shell with a bar and a wallpaper, started by the server on a connection that may have panels: it is drawn, opens a menu,
+    dies and is there again as before, with no window moved; and after the fourth end within a minute its strip is given back."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+        # The program ends when it is started with the server, and is a window when it is started by key: after the bar.
+        once = ("/bin/sh", "-c", 'mkdir "$0" 2>/dev/null && exit 0; exec "$@"', at("once"), STEADY, "pattern", "glass", "3")
+        again = "".join(f"""
+screen 30 5
+press right
+release right
+wait shell {n}
+wait panels 2
+screen 5 110
+save {at(f"again-{n}")}
+""" for n in (2, 3, 4))
+        code, out, last = play("", *once, screen="160x120", shell=f"{BAR} tiles 5 12", text=f"""
+wait shell 1
+wait panels 2
+wait exit 0
+key super+enter
+wait windows 1
+screen 5 110
+save {at("opened")}
+screen 30 5
+press left
+release left
+wait popups 1
+save {at("menu")}
+screen 5 110
+press left
+release left
+wait popups 0
+{again}
+screen 30 5
+press right
+release right
+wait panels 0
+pause 200
+screen 5 110
+save {at("given-up")}
+""")
+        assert (code, out) == (0, ""), (code, out, last)
+        assert last == "horizon-headless: the shell ended 4 times in a minute and is not started again", last
+        # Two thirds of the room under the strip of 14: a frame of 106 by 70 at 27, 32.
+        window = "window 29 34 102 66 glass 3 focused\n"
+        panels = "panel background 0 0 160 120 tiles 5\npanel above 0 0 160 12 tiles 6\n"
+        whole = panels + window + "cursor arrow 5 110\n"
+        compare({"opened": whole, "again-2": whole, "again-3": whole, "again-4": whole,
+                 "menu": panels + window + "popup menu 2 10 14 50 30 tiles 7\ncursor arrow 30 5\n",
+                 "given-up": window + "cursor arrow 5 110\n"}, there)
+
+
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.menu", menu)]
+        ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.menu", menu), ("real.shell", shell)]
 
 
 def main():
