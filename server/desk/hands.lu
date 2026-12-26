@@ -17,6 +17,9 @@ pub const CLOSE: int = 2
 pub const CANCEL: int = 3
 
 /// The protocol's cursor shapes the desk itself uses.
+pub const HIDDEN: int = 0
+
+/// The usual one.
 pub const ARROW: int = 1
 
 /// While a window is dragged.
@@ -57,7 +60,10 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
             if d.keyboards.len == 0 then effect.push(mut o, effect.Effect.Keyboards(false))
         },
         input.Input.PointerCame(device) => {
-            if d.pointers.len == 0 then effect.push(mut o, effect.Effect.Pointers(true))
+            if d.pointers.len == 0 {
+                effect.push(mut o, effect.Effect.Pointers(true))
+                harm_cursor(mut d)
+            }
             join(mut d.pointers, device)
         },
         input.Input.PointerLeft(_time, device) => {
@@ -66,6 +72,7 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
                 leave(mut d, mut o)
                 follow.over(mut d.follow, now, 0)
                 effect.push(mut o, effect.Effect.Pointers(false))
+                harm_cursor(mut d)
             }
         },
         input.Input.Moved(time, _device, dx, dy) => {
