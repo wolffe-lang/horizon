@@ -20,6 +20,8 @@
 //!                    `px W H`, then the colours of each row
 //! limit MS           how long each wait may take from here on; 5000 at first
 //! wait windows N     so many windows are on the screen
+//! wait panels N      so many panels, without what a dead shell left
+//! wait popups N      so many menus and hints
 //! wait title TEXT    the focused window has this title
 //! wait app TEXT      it has this application id
 //! wait size W H      its content is this large
@@ -88,6 +90,10 @@ const PICTURE: int = 25
 const EXIT: int = 26
 
 const SAVE: int = 27
+
+const PANELS: int = 28
+
+const POPUPS: int = 29
 
 // One line. Keys and buttons are each twice their number, and one more
 // when they go down.
@@ -300,6 +306,8 @@ fn kind(map: keymap.Keymap, w: List[str], rest: str, mut n: List[int]) -> int {
     if what == "title" then return TITLE
     if what == "app" then return APP
     if what == "windows" then return if numbers(w, 2, 1, 1, 0, mut n) then WINDOWS else 0
+    if what == "panels" then return if numbers(w, 2, 1, 1, 0, mut n) then PANELS else 0
+    if what == "popups" then return if numbers(w, 2, 1, 1, 0, mut n) then POPUPS else 0
     if what == "size" then return if numbers(w, 2, 2, 2, 1, mut n) then SIZE else 0
     if what == "picture" then return if w.len == 2 then PICTURE else 0
     if what == "exit" then return if numbers(w, 2, 1, 1, 0, mut n) then EXIT else 0
@@ -454,10 +462,19 @@ fn act(mut r: Run, mut t: talk.Talk, s: Step, now: int) -> str {
 // What is so instead of what a step waits for, or "" when that is so.
 fn missing(r: Run, t: talk.Talk, s: Step) -> str {
     if s.what == SAVE then return if t.desk.pace.due then "there is still something to draw" else ""
-    if s.what == WINDOWS {
+    if s.what == WINDOWS || s.what == PANELS || s.what == POPUPS {
         var count: int = 0
         for i in 0..t.desk.faces.len {
-            if t.desk.faces[i].window != 0 && desk.is_visible(t.desk, i) { count += 1 }
+            let number = if s.what == WINDOWS {
+                t.desk.faces[i].window
+            } else if s.what == POPUPS {
+                t.desk.faces[i].popup
+            } else if t.desk.faces[i].remains {
+                0
+            } else {
+                t.desk.faces[i].panel
+            }
+            if number != 0 && desk.is_visible(t.desk, i) { count += 1 }
         }
         return if count == s.n[0] then "" else "there are {count}"
     }

@@ -240,7 +240,6 @@ fn test_time_passes() {
 fn test_a_popup_is_no_window() {
     var g = stage()
     let d = app.root_desk(g.c)
-    let s = app.desk_make_surface(mut g.c, d)
     let wish = app.Placement {
         anchor: app.Rect { x: 0, y: 0, width: 10, height: 10 },
         side: app.SIDE_BELOW,
@@ -249,15 +248,18 @@ fn test_a_popup_is_no_window() {
         width: 50,
         height: 40,
     }
-    let _p = app.desk_make_popup(mut g.c, d, s, g.s, app.POPUP_KIND_HINT, wish, 0)
-    hear(mut g)
-    let b = app.pool_make_buffer(mut g.c, g.pool, 0, 50, 40, 200, 0)
-    let _x = app.surface_accept(mut g.c, s, g.serial)
-    let _y = app.surface_attach(mut g.c, s, b)
-    let _z = app.surface_commit(mut g.c, s)
-    hear(mut g)
-    assert(talk.draw(mut g.t, 1000 * MS).layers.len == 7)
-    var r = script("wait windows 1\nwait size 100 80")
+    for _ in 0..2 {
+        let s = app.desk_make_surface(mut g.c, d)
+        let _p = app.desk_make_popup(mut g.c, d, s, g.s, app.POPUP_KIND_HINT, wish, 0)
+        hear(mut g)
+        let b = app.pool_make_buffer(mut g.c, g.pool, 0, 50, 40, 200, 0)
+        let _x = app.surface_accept(mut g.c, s, g.serial)
+        let _y = app.surface_attach(mut g.c, s, b)
+        let _z = app.surface_commit(mut g.c, s)
+        hear(mut g)
+    }
+    assert(talk.draw(mut g.t, 1000 * MS).layers.len == 8)
+    var r = script("wait windows 1\nwait popups 2\nwait panels 0\nwait size 100 80")
     let told = control.turn(mut r, mut g.t, 1000 * MS)
     assert(told.over && told.wrong == "")
 }
