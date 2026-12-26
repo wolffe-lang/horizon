@@ -27,7 +27,9 @@ fn to_server(mut p: Pipe) {
                 let _ = server.send_surface_configure(mut p.s, 2, 1, 2560, 28, 1, 1, 0, 0, 0, 0)
             },
             server.Request.PanelPlace(m) =>
-                print("server: at edge {m.spot.edge}, keeps {m.spot.keep}"),
+                print(
+                    "server: at edge {m.spot.edge}, {m.spot.gap} and {m.spot.inset}, keeps {m.spot.keep}",
+                ),
             server.Request.DeskMakePopup(m) =>
                 print("server: popup {m.popup} on {m.parent}, serial {m.serial}"),
             server.Request.ShellChoose(m) =>
@@ -88,6 +90,22 @@ fn joined(may: List[str]) -> Pipe {
         c: shell.open("panel", ["core", "commands", "shell"]),
         s: server.open(room, ["core", "menus", "notices", "commands", "shell"], may),
     }
+}
+
+/// Asks for a place at the left edge, so far from it and along it, and with such a strip.
+fn asks(mut c: shell.Client, panel: shell.PanelId, gap: int, inset: int, keep: int) {
+    let place = shell.Spot {
+        layer: shell.LAYER_ABOVE,
+        edge: shell.EDGE_LEFT,
+        align: shell.ALIGN_START,
+        gap: gap,
+        inset: inset,
+        width: 64,
+        height: 64,
+        keep: keep,
+    }
+    let ok = shell.panel_place(mut c, panel, place)
+    print("asked for {gap}, {inset} and a strip of {keep}: {ok}")
 }
 
 fn item(id: int, inside: int, kind: int, label: str) -> server.Item {
@@ -206,6 +224,17 @@ fn main() {
             let m = shell.as_shell_show_wanted(e) else { continue }
             let _ = shell.shell_shown(mut p.c, root, m.serial, panel)
         }
+    }
+    to_server(mut p)
+
+    print("-- as far as the largest output there can be")
+    let side = shell.desk_make_surface(mut p.c, desk)
+    let wide = shell.shell_make_panel(mut p.c, root, side, output)
+    // Half of it is what the rule for strips allows; more is the same as half.
+    for keep in [8192, 16384, 16385] { asks(mut p.c, wide, 0, 0, keep) }
+    for far in [5000, 16384, 16385] {
+        asks(mut p.c, wide, far, 0 - far, 0)
+        asks(mut p.c, wide, 0 - far, far, 0)
     }
     to_server(mut p)
 

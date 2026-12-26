@@ -175,3 +175,21 @@ panel b right start 0 0 100 0 100
 want a 0 0 500 800
 want b 900 0 100 800
 want room 500 0 500 800
+
+case a-strip-on-the-largest-output
+output 16384 8640
+panel a left start 0 0 5000 0 5000
+want a 0 0 5000 8640
+want room 5000 0 11384 8640
+
+case no-more-than-half-of-it
+output 16384 8640
+panel a left start 0 0 9000 0 16384
+want a 0 0 9000 8640
+want room 8192 0 8192 8640
+
+case far-along-its-edge
+output 5120 1440
+panel dock bottom start 0 3000 800 64 0
+want dock 3000 1376 800 64
+want room 0 0 5120 1440
