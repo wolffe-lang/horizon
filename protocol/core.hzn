@@ -8,7 +8,7 @@ interface desk made by server root "The root of core." {
   event output = 1 (output: new output) "A monitor exists."
   event seat = 2 (seat: new seat) "The user's input devices."
   event limits = 3 (image_bytes: u64 range 0..1099511627776, server_pool_bytes: u64 range 0..1099511627776) "What the images on all the client's surfaces may add up to, each counted as stride times height, and what the pools of all clients together may. Sent before anything else in core."
-  fault bad_parent = 100 "The parent is not shown, or is not the topmost popup."
+  fault bad_parent = 100 "The parent has not been shown yet, or a menu is asked for on a hint or on a menu that has one already."
 }
 
 interface output made by server "One monitor." {
@@ -132,7 +132,7 @@ interface popup made by client "A menu, list or hint attached to a parent surfac
   request place = 1 (place: placement) "Asks for a new position; answered by placed and configure. A popup that does not fit on the side goes to the opposite one, then slides along it, then is made smaller."
   event placed = 1 (x: i32 range -65536..65536, y: i32 range -65536..65536, side: side) from live "Position relative to the parent. Belongs to the configure that follows."
   event dismissed = 2 () from live to dismissed "It is no longer shown. End it."
-  fault not_topmost = 100 "A popup of this popup still exists."
+  fault not_topmost = 100 "A popup on this popup is still open."
 }
 
 flags modifiers "Modifier keys and locks in effect." {

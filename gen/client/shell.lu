@@ -74,7 +74,7 @@ pub const DESK_SEAT: int = 17
 /// The event desk.limits.
 pub const DESK_LIMITS: int = 18
 
-/// The parent is not shown, or is not the topmost popup.
+/// The parent has not been shown yet, or a menu is asked for on a hint or on a menu that has one already.
 pub const DESK_FAULT_BAD_PARENT: int = 100
 
 /// The interface output: One monitor.
@@ -254,7 +254,7 @@ pub const POPUP_STATE_LIVE: int = 0
 /// A state of popup.
 pub const POPUP_STATE_DISMISSED: int = 1
 
-/// A popup of this popup still exists.
+/// A popup on this popup is still open.
 pub const POPUP_FAULT_NOT_TOPMOST: int = 100
 
 /// The interface seat: The user's input devices.
