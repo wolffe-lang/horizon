@@ -5,6 +5,7 @@ use std.fs
 use desk
 use effect
 use input
+use layout.popup
 use patterns
 use pixels
 use pool
@@ -71,28 +72,49 @@ fn index(name: str) -> int {
     -1
 }
 
-// A window of a client of its own, with its pixels in a pool's file, where
-// the scene wants it.
-fn window(mut d: desk.Desk, mut s: pixels.Screen, w: List[str], client: int) {
+// A buffer of `client` with a pattern in a pool's file. Its number is `id`,
+// and the pool's one more. Answers its slot.
+fn filled(
+    mut d: desk.Desk,
+    mut s: pixels.Screen,
+    client: int,
+    id: int,
+    kind: str,
+    seed: int,
+    w: int,
+    h: int,
+) -> int {
     var o = effect.out()
-    let width = number(w[3])
-    let height = number(w[4])
-    let bytes = patterns.bytes(w[5], number(w[6]), width, height)
+    let bytes = patterns.bytes(kind, seed, w, h)
     let tmp = env.get("TMPDIR") else "/tmp"
     let path = fs.join(tmp, "hz-{env.pid()}-scene")
     fs.write_bytes(path, bytes) else |_| { assert(false) }
-    let p = pool.ask(mut d.book, mut o, client, 30, bytes.len, 0)
+    let p = pool.ask(mut d.book, mut o, client, id + 1, bytes.len, 0)
     assert(p >= 0 && pixels.open_pool(mut s, p, path, bytes.len))
     fs.remove(path) else |_| {}
     while pool.piece(d.book).pool >= 0 { pool.wrote(mut d.book, mut o, pool.piece(d.book)) }
     pool.opened(mut d.book, mut o, p)
-    let format = if w[5] == "tiles" then 0 else 1
-    let b = pool.describe(mut d.book, p, 40, 0, width, height, width * 4, format)
+    let format = if kind == "tiles" then 0 else 1
+    let b = pool.describe(mut d.book, p, id, 0, w, h, w * 4, format)
     assert(b >= 0)
+    b
+}
+
+// The surface answers the size it was asked for with this buffer.
+fn answer(mut d: desk.Desk, mut o: effect.Out, at: int, b: int) {
+    assert(surface.accept(mut d.faces[at].s, d.faces[at].s.asked.serial) == 0)
+    desk.attach(mut d, mut o, at, b)
+    assert(desk.commit(mut d, mut o, at) == 0)
+}
+
+// A window of a client of its own, where the scene wants it.
+fn window(mut d: desk.Desk, mut o: effect.Out, mut s: pixels.Screen, w: List[str], client: int) {
+    let width = number(w[3])
+    let height = number(w[4])
+    let b = filled(mut d, mut s, client, 40, w[5], number(w[6]), width, height)
     let at = desk.make_surface(mut d, client, 5)
     desk.make_window(mut d, at, 6)
     desk.open_window(mut d, mut o, at)
-    assert(surface.accept(mut d.faces[at].s, o.serial) == 0)
     for i in 7..w.len {
         if w[i] == "opaque" {
             surface.uncover(mut d.faces[at].s)
@@ -102,11 +124,58 @@ fn window(mut d: desk.Desk, mut s: pixels.Screen, w: List[str], client: int) {
             )
         }
     }
-    desk.attach(mut d, mut o, at, b)
-    assert(desk.commit(mut d, mut o, at) == 0)
+    answer(mut d, mut o, at, b)
     // The newest window is the last one.
     let top = d.layout.spots.len - 1
     d.layout.spots[top].frame = zone.rect(number(w[1]) - 2, number(w[2]) - 2, width + 4, height + 4)
+}
+
+// Ask for a popup on a face; a menu as if its client had got a press.
+fn ask_popup(
+    mut d: desk.Desk,
+    mut o: effect.Out,
+    on: int,
+    kind: int,
+    object: int,
+    wish: popup.Wish,
+) -> int {
+    let client = d.faces[on].s.client
+    d.pressed_by = client
+    d.press = 1
+    let at = desk.make_surface(mut d, client, object)
+    assert(desk.make_popup(mut d, mut o, at, object + 1, on, kind, wish, 1) == 0)
+    at
+}
+
+fn under(x: int, y: int, w: int, h: int) -> popup.Wish {
+    popup.Wish {
+        anchor: zone.rect(x, y, 0, 0),
+        side: popup.BELOW,
+        align: popup.START,
+        gap: 0,
+        w: w,
+        h: h,
+    }
+}
+
+// A popup with its picture, where the scene wants it. Answers its face.
+fn popup_of(
+    mut d: desk.Desk,
+    mut o: effect.Out,
+    mut s: pixels.Screen,
+    w: List[str],
+    on: int,
+    object: int,
+) -> int {
+    let width = number(w[5])
+    let height = number(w[6])
+    let kind = if w[1] == "menu" then desk.MENU else desk.HINT
+    let at = ask_popup(mut d, mut o, on, kind, object, under(0, 0, width, height))
+    let client = d.faces[at].s.client
+    let b = filled(mut d, mut s, client, object + 50, w[7], number(w[8]), width, height)
+    answer(mut d, mut o, at, b)
+    d.faces[at].place = zone.rect(number(w[3]), number(w[4]), width, height)
+    at
 }
 
 // How many pixels are not as in the picture, a file of runs of colours.
@@ -162,12 +231,18 @@ fn play(name: str) -> int {
     var cursors = List[desk.Layer]()
     var clients = 0
     var focused = -1
+    var faces = List[int]()
     for i in 1..lines.len {
         let l = copy lines[i]
         if l[0] == "window" {
             clients += 1
-            window(mut d, mut s, l, clients)
-            if l.len > 7 && l[7] == "focused" { focused = d.layout.spots[clients - 1].window - 1 }
+            window(mut d, mut o, mut s, l, clients)
+            (mut faces).push(d.layout.spots[clients - 1].window - 1)
+            if l.len > 7 && l[7] == "focused" { focused = faces[faces.len - 1] }
+            continue
+        }
+        if l[0] == "popup" {
+            (mut faces).push(popup_of(mut d, mut o, mut s, l, faces[number(l[2]) - 1], 100 * i))
             continue
         }
         // The first cursor is the desk's own. More than one shows no screen.
@@ -208,12 +283,21 @@ fn test_the_pictures() {
         if play(n) > 0 { bad += 1 }
     }
     if bad > 0 { print("{bad} of {names.len} pictures are wrong") }
-    assert(bad == 0 && names.len == 16)
+    assert(bad == 0 && names.len == 19)
 }
 
 fn next(mut seed: int, below: int) -> int {
     seed = (seed * 1103515245 + 12345) % 2147483648
     seed / 65536 % below
+}
+
+// The faces of all popups that are open.
+fn popups(d: desk.Desk) -> List[int] {
+    var all = List[int]()
+    for i in 0..d.faces.len {
+        if d.faces[i].used && d.faces[i].popup != 0 { (mut all).push(i) }
+    }
+    all
 }
 
 // The colour of every pixel, into a list that is used again: as text it
@@ -237,9 +321,17 @@ fn test_every_frame_is_as_if_painted_anew() {
     }
     let _k = desk.hear(mut d, mut o, 0, input.Input.KeyboardCame(1))
     let _p = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
-    window(mut d, mut s, ["window", "5", "5", "40", "30", "tiles", "1"], 1)
-    window(mut d, mut s, ["window", "30", "20", "40", "30", "glass", "2"], 2)
-    window(mut d, mut s, ["window", "20", "30", "15", "25", "wild", "6"], 3)
+    window(mut d, mut o, mut s, ["window", "5", "5", "40", "30", "tiles", "1"], 1)
+    window(mut d, mut o, mut s, ["window", "30", "20", "40", "30", "glass", "2"], 2)
+    window(mut d, mut o, mut s, ["window", "20", "30", "15", "25", "wild", "6"], 3)
+    // Each client has two pictures for its popups.
+    var small = List[int]()
+    var wide = List[int]()
+    for c in 1..4 {
+        (mut small).push(filled(mut d, mut s, c, 50, "glass", 7 + c, 14, 10))
+        (mut wide).push(filled(mut d, mut s, c, 60, "tiles", 17 + c, 22, 8))
+    }
+    var object = 100
     zone.add(mut d.damage, d.screen)
     var seed = 11
     var before = List[int]()
@@ -250,9 +342,15 @@ fn test_every_frame_is_as_if_painted_anew() {
     var dragged = 0
     var shapes = 0
     var raised = 0
-    for turn in 0..900 {
+    var hints = 0
+    var menus = 0
+    var submenus = 0
+    var placed = 0
+    var ended = 0
+    var dismissed = 0
+    for turn in 0..1500 {
         now += 20 * MS
-        let what = next(mut seed, 12)
+        let what = next(mut seed, 18)
         let at = next(mut seed, 3)
         let top = d.layout.spots[2].window
         let shape = d.shape
@@ -289,9 +387,57 @@ fn test_every_frame_is_as_if_painted_anew() {
             )
             assert(desk.commit(mut d, mut o, at) == 0)
         }
-        if what > 9 && d.over >= 0 {
+        if (what == 10 || what == 11) && d.over >= 0 {
             let client = d.faces[d.over].s.client
             desk.cursor(mut d, client, d.entered, next(mut seed, 12))
+        }
+        // Popups: on a window or on another one, and with a new place.
+        let open = popups(d)
+        let one = if open.len > 0 then open[next(mut seed, open.len)] else -1
+        let wish = under(
+            next(mut seed, 40),
+            next(mut seed, 30),
+            if turn % 2 == 0 then 14 else 22,
+            if turn % 2 == 0 then 10 else 8,
+        )
+        let chain = desk.chain(d)
+        var new = -1
+        if (what == 12 || what == 13) && open.len < 6 {
+            let on = if what == 13 && one >= 0 then one else at
+            if desk.is_visible(d, on) { new = ask_popup(mut d, mut o, on, desk.HINT, object, wish) }
+            if new >= 0 { hints += 1 }
+        }
+        if what == 14 || what == 15 && chain.len > 0 && chain.len < 3 {
+            let on = if what == 15 then chain[chain.len - 1] else at
+            if desk.is_visible(d, on) { new = ask_popup(mut d, mut o, on, desk.MENU, object, wish) }
+            if new >= 0 && what == 14 { menus += 1 }
+            if new >= 0 && what == 15 { submenus += 1 }
+        }
+        object += 2
+        if what == 16 && one >= 0 {
+            desk.place_popup(mut d, mut o, one, wish)
+            new = one
+            placed += 1
+        }
+        if new >= 0 {
+            let b = if turn % 2 == 0 {
+                small[d.faces[new].s.client - 1]
+            } else {
+                wide[d.faces[new].s.client - 1]
+            }
+            answer(mut d, mut o, new, b)
+        }
+        if what == 17 && one >= 0 && desk.end_popup(mut d, mut o, one) == 0 {
+            desk.end_surface(mut d, one)
+            ended += 1
+        }
+        for i in 3..d.faces.len {
+            if d.faces[i].used && d.faces[i].dismissed {
+                dismissed += 1
+                assert(desk.end_popup(mut d, mut o, i) == 0)
+                desk.end_surface(mut d, i)
+            }
+            if !d.faces[i].used { pixels.forget(mut s, i) }
         }
         if d.over >= 0 { over += 1 }
         if d.layout.dragged > 0 { dragged += 1 }
@@ -317,9 +463,18 @@ fn test_every_frame_is_as_if_painted_anew() {
         }
     }
     let lively = drawn > 300 && over > 200 && dragged > 100 && shapes > 60 && raised > 10
-    if !lively {
+    let popping = hints > 50 &&
+        menus > 25 &&
+        submenus > 10 &&
+        placed > 30 &&
+        ended > 15 &&
+        dismissed > 50
+    if !lively || !popping {
         print("{drawn} drawn, {over} over, {dragged} dragged, {shapes} shapes, {raised} raised")
+        print("{hints} hints, {menus} menus, {submenus} submenus")
+        print("{placed} placed, {ended} ended, {dismissed} dismissed")
     }
+    assert(popping)
     assert(lively)
     pixels.end(take s)
 }
