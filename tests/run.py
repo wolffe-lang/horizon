@@ -1118,6 +1118,45 @@ def _():
         need(got == (0, "connected\n16 pools given\n1 refused\nstill connected\nended\n"), str(got))
 
 
+@row("real.many")
+def _():
+    """65,536 separate pieces of input before one commit cost the server little memory and time, as they come and when they count."""
+    most, line = 96, 0.5
+    with Desktop() as d:
+        p = d.start("many")
+        # A server that needs too much is stopped, before it takes the machine's memory.
+        seen, over = [0], threading.Event()
+        def watch():
+            while d.server.returncode is None and p.poll() is None and not over.is_set():
+                said = subprocess.run(["ps", "-o", "rss=", "-p", str(d.server.pid)], capture_output=True, text=True).stdout.strip()
+                seen[0] = max(seen[0], int(said or 0) // 1024)
+                if seen[0] > most:
+                    over.set()
+                    d.server.kill()
+                time.sleep(0.01)
+        watcher = threading.Thread(target=watch)
+        watcher.start()
+        # It must not wait for ever either: a slow server is stopped too.
+        slow = threading.Timer(60, d.server.kill)
+        slow.start()
+        at = {}
+        for said in p.stdout:
+            at[said.strip()] = time.monotonic()
+        slow.cancel()
+        watcher.join()
+        need(not over.is_set(), f"the server holds {seen[0]} MiB, more than {most}, after: {', '.join(at)}")
+        need(list(at) == ["connected", "sized", "memory", "first frame", "all pieces sent", "in force", "ended"], f"it says: {', '.join(at)}")
+        come, count = at["all pieces sent"] - at["first frame"], at["in force"] - at["all pieces sent"]
+        need(max(come, count) < line, f"{come:.2f} s as they come, {count:.2f} s to the next frame, more than {line}")
+        # Between two looks more may have been held: the system knows the most there ever was.
+        d.server.kill()
+        _, status, used = os.wait4(d.server.pid, 0)
+        d.server.returncode = -9
+        peak = used.ru_maxrss // (1048576 if sys.platform == "darwin" else 1024)
+        need(peak <= most, f"the server held {peak} MiB once, more than {most}")
+        return f"{peak} MiB, {come:.2f} s as they come, {count:.2f} s to the next frame"
+
+
 @row("real.fault")
 def _():
     """A broken rule ends this program and no other."""

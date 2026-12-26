@@ -299,6 +299,34 @@ fn pools() -> int {
     0
 }
 
+/// Shows its window, and then says in 65,536 pieces where the pointer can hit. No piece touches another. Many lie in
+/// the picture, and the others beside it.
+fn many() -> int {
+    var d = begin() else return 1
+    if !open_window(mut d) then return gone()
+    let p = draw(mut d) else return 1
+    if !show(mut d, p, 0, d.height) then return gone()
+    print("first frame")
+    var at = 0
+    while at < 65536 {
+        var some = List[app.Rect]()
+        for i in at..at + 64 {
+            (mut some).push(app.Rect { x: i % 256 * 2, y: i / 256 * 2, width: 1, height: 1 })
+        }
+        app.surface_input(mut d.k.client, d.surface, false, some)
+        at += 64
+    }
+    app.link_sync(mut d.k.client, 1)
+    while !d.synced {
+        if !turn(mut d) then return gone()
+    }
+    print("all pieces sent")
+    if !show(mut d, p, 1, 1) then return gone()
+    print("in force")
+    if !finish(mut d) then return gone()
+    0
+}
+
 /// Ends the surface under its window, which the rules forbid.
 fn fault() -> int {
     var d = begin() else return 1
@@ -316,6 +344,7 @@ fn main() -> int {
         "hold" => hold(),
         "large" => large(),
         "pools" => pools(),
+        "many" => many(),
         "fault" => fault(),
         _ => 2,
     }
