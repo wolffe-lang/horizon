@@ -14,6 +14,8 @@
 //! close [N]          ask a window to close
 //! hide N, show N     as another workspace will
 //! plug D, unplug D   keyboard or pointer
+//! copy TEXT          this text is on the clipboard, as if a program had copied it;
+//!                    \n, \t and \\ as above, and without a text it is empty
 //! pause MS           let time pass
 //! say TEXT           a line on the standard output
 //! save FILE          the screen, once nothing is left to be drawn, as text: a line
@@ -27,6 +29,7 @@
 //! wait app TEXT      it has this application id
 //! wait size W H      its content is this large
 //! wait picture       it showed a new picture after the last step that did something
+//! wait clipboard TEXT  the clipboard holds exactly this, or without a text nothing
 //! wait exit CODE     the program ended with this code
 //! ```
 //!
@@ -34,6 +37,7 @@
 //! Without it the focused window is meant. The scenario's end is the
 //! server's end, and so is a wait that takes too long.
 
+use clip
 use desk
 use input
 use keymap
@@ -75,6 +79,8 @@ const SAY: int = 13
 
 const LIMIT: int = 14
 
+const COPY: int = 15
+
 const PAUSE: int = 20
 
 // From here on: what is waited for.
@@ -97,6 +103,8 @@ const PANELS: int = 28
 const POPUPS: int = 29
 
 const SHELLS: int = 30
+
+const CLIPBOARD: int = 31
 
 // One line. Keys and buttons are each twice their number, and one more
 // when they go down.
@@ -243,6 +251,42 @@ fn spell(map: keymap.Keymap, text: str, mut to: List[int]) -> bool {
     b.len > 0
 }
 
+// A text with its line ends, tabs and backslashes; false when a backslash
+// stands before anything else.
+fn plain(text: str, mut to: List[byte]) -> bool {
+    let b = text.bytes()
+    var i: int = 0
+    while i < b.len {
+        var c = b[i]
+        if c as int == BACKSLASH {
+            i += 1
+            if i == b.len then return false
+            c = b[i]
+            if c as int == 'n' as int {
+                c = 10 as byte
+            } else if c as int == 't' as int {
+                c = 9 as byte
+            } else if c as int != BACKSLASH {
+                return false
+            }
+        }
+        (mut to).push(c)
+        i += 1
+    }
+    true
+}
+
+fn is_plain(text: str) -> bool {
+    var b = List[byte]()
+    plain(text, mut b)
+}
+
+fn spelled(text: str) -> str {
+    var b = List[byte]()
+    let _ = plain(text, mut b)
+    str_from_utf8(b) else ""
+}
+
 // Numbers from words, from `least` to `most` of them, none below `low`.
 fn numbers(w: List[str], from: int, least: int, most: int, low: int, mut to: List[int]) -> bool {
     if w.len - from < least || w.len - from > most then return false
@@ -303,11 +347,13 @@ fn kind(map: keymap.Keymap, w: List[str], rest: str, mut n: List[int]) -> int {
     if first == "pause" then return if numbers(w, 1, 1, 1, 0, mut n) then PAUSE else 0
     if first == "limit" then return if numbers(w, 1, 1, 1, 1, mut n) then LIMIT else 0
     if first == "say" then return SAY
+    if first == "copy" then return if is_plain(rest) then COPY else 0
     if first == "save" then return if rest != "" then SAVE else 0
     if first != "wait" || w.len < 2 then return 0
     let what = copy w[1]
     if what == "title" then return TITLE
     if what == "app" then return APP
+    if what == "clipboard" then return if is_plain(after(rest, what.len)) then CLIPBOARD else 0
     if what == "windows" then return if numbers(w, 2, 1, 1, 0, mut n) then WINDOWS else 0
     if what == "panels" then return if numbers(w, 2, 1, 1, 0, mut n) then PANELS else 0
     if what == "popups" then return if numbers(w, 2, 1, 1, 0, mut n) then POPUPS else 0
@@ -337,7 +383,12 @@ pub fn read(text: str) -> Run {
         var n = List[int]()
         let what = kind(map, w, rest, mut n)
         if what == 0 && wrong == "" { wrong = "line {i + 1} is no step: {l}" }
-        let words = if what == TITLE || what == APP then after(rest, w[1].len) else rest
+        var words = if what == TITLE || what == APP || what == CLIPBOARD {
+            after(rest, w[1].len)
+        } else {
+            rest
+        }
+        if what == COPY || what == CLIPBOARD { words = spelled(words) }
         (mut steps).push(Step { line: i + 1, what: what, n: n, text: words })
     }
     Run {
@@ -414,6 +465,10 @@ fn act(mut r: Run, mut t: talk.Talk, s: Step, now: int) -> str {
         r.limit = s.n[0]
         return ""
     }
+    if what == COPY {
+        talk.copy_text(mut t, s.text)
+        return ""
+    }
     if what == PLUG || what == UNPLUG {
         return plug(mut r, mut t, s.text == "keyboard", what == PLUG, now)
     }
@@ -483,6 +538,15 @@ fn missing(r: Run, t: talk.Talk, s: Step) -> str {
         return if count == s.n[0] then "" else "there are {count}"
     }
     if s.what == SHELLS then return if t.shells == s.n[0] then "" else "it was {t.shells} times"
+    if s.what == CLIPBOARD {
+        let at = clip.differs(t.clip, s.text)
+        // Not what is there: it may be a secret, and this is written down.
+        return if at < 0 {
+            ""
+        } else {
+            "there are {clip.length(t.clip)} bytes, and the first that differs is {at + 1}"
+        }
+    }
     if s.what == EXIT {
         if r.exited < 0 then return "it runs"
         return if r.exited == s.n[0] then "" else "it was {r.exited}"
