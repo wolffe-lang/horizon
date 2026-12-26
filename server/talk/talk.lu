@@ -12,7 +12,6 @@ use input
 use keys
 use pool
 use wire
-use zone
 
 /// How many clients there can be at once.
 pub const LINES: int = 100
@@ -234,7 +233,7 @@ pub fn settle(mut t: Talk, now: int) {
 
 /// A frame starts now; the pixels it needs have been read. Answers what
 /// must be drawn.
-pub fn draw(mut t: Talk, now: int) -> zone.Zone {
+pub fn draw(mut t: Talk, now: int) -> desk.Frame {
     var o = begin(t)
     let what = desk.draw(mut t.desk, mut o, now)
     carry(mut t, o)

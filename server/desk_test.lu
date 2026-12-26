@@ -693,3 +693,171 @@ fn test_no_wait_without_a_pointer() {
     let _l = desk.hear(mut t.d, mut t.o, 1010 * MS, input.Input.PointerLeft(1010 * MS, 2))
     assert(t.d.follow.due == -1 && t.d.focused == t.at[2])
 }
+
+fn spell(r: zone.Rect) -> str {
+    "{r.w}x{r.h} at {r.x},{r.y}"
+}
+
+// What is to be read, a line for each window.
+fn to_read(d: desk.Desk) -> str {
+    var text = ""
+    for r in desk.reads(d) {
+        let object = d.book.buffers[r.buffer].object
+        text += "{d.faces[r.at].s.client} from {object}:"
+        for x in r.part.rects { text += " {spell(x)}" }
+        text += "\n"
+    }
+    text
+}
+
+// The layers from the back to the front, a line for each.
+fn picture(d: desk.Desk, f: desk.Frame) -> str {
+    var text = ""
+    for l in f.layers {
+        match l {
+            desk.Layer.Plain(r, rgb) => {
+                let name = if rgb == desk.FOCUSED {
+                    "focused"
+                } else if rgb == desk.OTHER {
+                    "other"
+                } else {
+                    "{rgb}"
+                }
+                text += "{name} {spell(r)}\n"
+            },
+            desk.Layer.Picture(r, at, opaque) => {
+                text += "client {d.faces[at].s.client} {spell(r)}"
+                for x in opaque { text += " hides {spell(x)}" }
+                text += "\n"
+            },
+            desk.Layer.Cursor(r, shape) => {
+                text += "cursor {shape} {spell(r)}\n"
+            },
+        }
+    }
+    text
+}
+
+fn same(got: str, want: str) {
+    if got != want { print("got:\n{got}want:\n{want}") }
+    assert(got == want)
+}
+
+// Buffers are given back when their pixels have been read, never before,
+// and asking what to read changes nothing.
+fn test_what_a_frame_reads() {
+    var o = effect.out()
+    var d = start(mut o)
+    supplies(mut d, mut o, 1, 100, 80)
+    let at = desk.make_surface(mut d, 1, 5)
+    desk.make_window(mut d, at, 6)
+    desk.open_window(mut d, mut o, at)
+    assert(surface.accept(mut d.faces[at].s, o.serial) == 0)
+    same(to_read(d), "")
+    // The first picture is read whole.
+    show(mut d, mut o, at, 40)
+    same(to_read(d), "1 from 40: 100x80 at 0,0\n")
+    let _a = desk.draw(mut d, mut o, 0)
+    same(to_read(d), "")
+    // Then what changed, of the newest only, with what the skipped one said.
+    let _t = effect.drain(mut o)
+    surface.harm(mut d.faces[at].s, zone.rect(10, 20, 8, 16))
+    show(mut d, mut o, at, 41)
+    surface.harm(mut d.faces[at].s, zone.rect(90, 70, 50, 50))
+    show(mut d, mut o, at, 42)
+    expect(mut o, "release 1/41\n")
+    let before = to_read(d)
+    same(before, "1 from 42: 8x16 at 10,20 10x10 at 90,70\n")
+    same(to_read(d), before)
+    expect(mut o, "")
+    let f = desk.draw(mut d, mut o, 100 * MS)
+    assert(zone.total(f.damage) == 228)
+    expect(mut o, "release 1/40\n")
+    same(to_read(d), "")
+    // Another picture that is the same needs no reading, but lets the last
+    // one go.
+    show(mut d, mut o, at, 43)
+    same(to_read(d), "")
+    let g = desk.draw(mut d, mut o, 200 * MS)
+    assert(zone.is_clear(g.damage))
+    expect(mut o, "release 1/42\n")
+    // What is hidden is read when it can be seen again.
+    desk.hide(mut d, mut o, at, true)
+    surface.harm(mut d.faces[at].s, zone.rect(1, 2, 3, 4))
+    show(mut d, mut o, at, 40)
+    same(to_read(d), "")
+    desk.hide(mut d, mut o, at, false)
+    same(to_read(d), "1 from 40: 3x4 at 1,2\n")
+}
+
+// A client whose pixels cannot be read goes before the frame; what the
+// others change is still to be read.
+fn test_a_client_goes_between_reading_and_drawing() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 1, 100, 80)
+    let two = window(mut d, mut o, 2, 100, 80)
+    for at in [one, two] {
+        surface.harm(mut d.faces[at].s, zone.rect(0, 0, 9, 9))
+        show(mut d, mut o, at, 41)
+    }
+    same(to_read(d), "1 from 41: 9x9 at 0,0\n2 from 41: 9x9 at 0,0\n")
+    let old = desk.frame_of(d, two)
+    desk.client_gone(mut d, mut o, 2)
+    same(to_read(d), "1 from 41: 9x9 at 0,0\n")
+    let f = desk.draw(mut d, mut o, 100 * MS)
+    assert(zone.holds(f.damage, old.x, old.y) && !picture(d, f).contains("client 2"))
+}
+
+// The scene, from the back to the front.
+fn test_what_a_frame_draws() {
+    var o = effect.out()
+    var d = desk.desk(1200, 900, 20 * MS)
+    let empty = desk.draw(mut d, mut o, 0)
+    // No pointer, no cursor.
+    same(picture(d, empty), "")
+    assert(zone.total(empty.damage) == 1200 * 900)
+    let one = window(mut d, mut o, 1, 100, 80)
+    let two = window(mut d, mut o, 2, 60, 40)
+    let a = desk.content_of(d, one)
+    let b = desk.content_of(d, two)
+    let still = desk.draw(mut d, mut o, 100 * MS)
+    assert(zone.is_clear(still.damage))
+    let back = "other {a.w + 4}x2 at {a.x - 2},{a.y - 2}\n" +
+        "other {a.w + 4}x2 at {a.x - 2},{a.y + 80}\n" +
+        "other 2x80 at {a.x - 2},{a.y}\n" +
+        "other 2x80 at {a.x + 100},{a.y}\n" +
+        "client 1 100x80 at {a.x},{a.y}\n"
+    let front = "focused 64x2 at {b.x - 2},{b.y - 2}\n" +
+        "focused 64x2 at {b.x - 2},{b.y + 40}\n" +
+        "focused 2x40 at {b.x - 2},{b.y}\n" +
+        "focused 2x40 at {b.x + 60},{b.y}\n" +
+        "client 2 60x40 at {b.x},{b.y}"
+    same(picture(d, still), back + front + "\n")
+    // What the client says hides what is behind; and a cursor comes last.
+    surface.uncover(mut d.faces[two].s)
+    surface.cover(mut d.faces[two].s, zone.rect(3, 4, 20, 15))
+    assert(desk.commit(mut d, mut o, two) == 0)
+    let _p = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
+    let c = desk.cursor_at(d)
+    let more = desk.draw(mut d, mut o, 200 * MS)
+    same(picture(d, more), back + front + " hides 20x15 at 3,4\ncursor 1 32x32 at {c.x},{c.y}\n")
+    // It appeared, so its place is drawn, and again when it goes.
+    assert(is_only(more.damage, c))
+    d.shape = 0
+    let hidden = desk.draw(mut d, mut o, 300 * MS)
+    assert(!picture(d, hidden).contains("cursor"))
+    d.shape = 1
+    let _q = desk.hear(mut d, mut o, 0, input.Input.PointerLeft(400 * MS, 2))
+    let gone = desk.draw(mut d, mut o, 400 * MS)
+    assert(is_only(gone.damage, c) && !picture(d, gone).contains("cursor"))
+    // The one that is raised is last, with the other colour.
+    desk.hide(mut d, mut o, two, true)
+    let alone = desk.draw(mut d, mut o, 500 * MS)
+    same(picture(d, alone), back.replace("other", "focused"))
+    desk.hide(mut d, mut o, two, false)
+}
+
+fn is_only(z: zone.Zone, r: zone.Rect) -> bool {
+    zone.same(zone.bounds(z), r) && zone.total(z) == r.w * r.h
+}
