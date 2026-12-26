@@ -1,0 +1,33 @@
+-- every program may have it
+client: link.group
+client: link.ready
+-- a text of two pieces, and one byte too many for a message
+client: true false
+server: 2 offers 65513, serial 7
+server: 2 adds 65512
+server: 2 adds 1
+server: 2 is done
+client: offer.kept
+client: holds 1
+-- three questions ahead, the first before anything is known
+server: 3 asks, serial 8
+server: 3 wants more
+server: 3 wants more
+server: 3 wants more
+client: paste.starts
+client: a part of 65512
+client: a part of 1
+server: 3 ends
+server: 2 ends
+-- a refusal crosses with pieces that are on their way
+server: 4 offers 3, serial 9
+server: 5 asks, serial 9
+server: 4 adds 3
+server: 4 is done
+server: 5 wants more
+client: offer.refused
+client: paste.ended
+-- nothing comes after done
+server: 6 offers 1, serial 9
+server: 6 is done
+server: broken 7 on 6
