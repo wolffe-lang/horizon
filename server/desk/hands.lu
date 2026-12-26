@@ -258,6 +258,7 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
             let at = window_at(d, d.x, d.y)
             if at >= 0 {
                 let mods = keys.modifiers(d.keys) & !(keymap.CAPS | keymap.NUM)
+                // Its place does not change, only what is in front.
                 harm_window(mut d, at)
                 focus(mut d, mut o, at)
                 follow.over(mut d.follow, time, at + 1)
@@ -265,11 +266,9 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
                     floating.step(mut d.layout, floating.Event.DragBegan(at + 1, d.x, d.y))
                     leave(mut d, mut o)
                     keys.also(mut d.keys, keymap.NAMED + ESCAPE, CANCEL)
-                    harm_window(mut d, at)
                     return
                 }
                 floating.step(mut d.layout, floating.Event.Raised(at + 1))
-                harm_window(mut d, at)
             }
             d.grabbed = d.over
         }

@@ -317,6 +317,7 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
     let client = d.faces[at].s.client
     let grows = next.bytes - old.bytes
     if images_of(d, client) + grows > IMAGE_BYTES then return surface.TOO_MUCH
+    let claimed = copy d.faces[at].s.opaque
     var gone = List[int]()
     let fault = surface.commit(mut d.faces[at].s, mut o, mut gone)
     let_go(mut d, mut o, gone)
@@ -345,8 +346,24 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
         )
         harm_window(mut d, at)
         if first then focus(mut d, mut o, at)
+    } else {
+        harm_claims(mut d, at, claimed)
     }
     0
+}
+
+// Where a client says something else now of what hides the rest, the screen
+// may look different though no pixel of its own changed. A claim that is
+// only repeated costs nothing.
+fn harm_claims(mut d: Desk, at: int, old: zone.Zone) {
+    if !is_visible(d, at) then return
+    let c = content_of(d, at)
+    let new = copy d.faces[at].s.opaque
+    for pair in [[copy old, copy new], [new, old]] {
+        var only = copy pair[0]
+        for r in pair[1].rects { zone.cut(mut only, r) }
+        for r in only.rects { harm(mut d, zone.overlap(zone.moved(r, c.x, c.y), c)) }
+    }
 }
 
 /// The window goes from the screen at once; its surface can only be ended.

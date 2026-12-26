@@ -842,8 +842,22 @@ fn test_what_a_frame_draws() {
     let c = desk.cursor_at(d)
     let more = desk.draw(mut d, mut o, 200 * MS)
     same(picture(d, more), back + front + " hides 20x15 at 3,4\ncursor 1 32x32 at {c.x},{c.y}\n")
-    // It appeared, so its place is drawn, and again when it goes.
-    assert(is_only(more.damage, c))
+    // It appeared, so its place is drawn, and again when it goes. What the
+    // client says of its picture may look different where that is new.
+    let claim = zone.rect(b.x + 3, b.y + 4, 20, 15)
+    assert(zone.total(more.damage) == 1024 + 300)
+    for r in more.damage.rects {
+        assert(zone.same(zone.overlap(r, c), r) || zone.same(zone.overlap(r, claim), r))
+    }
+    // To say it again costs nothing, and to take a part back only that part.
+    surface.uncover(mut d.faces[two].s)
+    surface.cover(mut d.faces[two].s, zone.rect(3, 4, 20, 15))
+    assert(desk.commit(mut d, mut o, two) == 0 && zone.is_clear(d.damage))
+    surface.uncover(mut d.faces[two].s)
+    surface.cover(mut d.faces[two].s, zone.rect(3, 4, 20, 10))
+    assert(desk.commit(mut d, mut o, two) == 0)
+    assert(is_only(d.damage, zone.rect(b.x + 3, b.y + 14, 20, 5)))
+    let _part = desk.draw(mut d, mut o, 250 * MS)
     d.shape = 0
     let hidden = desk.draw(mut d, mut o, 300 * MS)
     assert(!picture(d, hidden).contains("cursor"))
