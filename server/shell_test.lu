@@ -134,6 +134,60 @@ fn test_who_may_have_panels() {
     assert(next.slot == p.slot && shell.root(next.c, "shell") == 0 && t.shell == -1)
 }
 
+// A connection whose starter says this ticket on it, and whose program then
+// greets as every program does. Answers what the program was told.
+fn handed(mut t: talk.Talk, high: u64, low: u64) -> str {
+    let slot = talk.join(mut t)
+    talk.hear(mut t, slot, shell.admit(high, low))
+    finish(mut t, slot)
+    var p = Peer {
+        c: shell.open("canopy", ["core", "shell"]),
+        slot: slot,
+        output: shell.OutputId { id: 0 },
+        serials: Map[int, u64](),
+    }
+    let told = hear(mut t, mut p)
+    if shell.root(p.c, "shell") > 0 then "granted" else told
+}
+
+// grant.ticket: good once, for the connection that shows it, and only the
+// last one that is awaited. Any other is a fault, on the first message.
+fn test_a_ticket_is_good_once() {
+    var t = start()
+    // Nothing is awaited, so not even the ticket that is all zeros is good.
+    assert(handed(mut t, 0, 0) == "link.fault 1 100 " && t.shell == -1)
+    talk.await_shell(mut t, 7, 9)
+    assert(handed(mut t, 7, 8) == "link.fault 1 100 " && handed(mut t, 6, 9) == "link.fault 1 100 ")
+    assert(handed(mut t, 9, 7) == "link.fault 1 100 " && t.shell == -1 && t.shells == 0)
+    // Guesses do not use it up.
+    assert(handed(mut t, 7, 9) == "granted" && t.shells == 1)
+    let mine = t.shell
+    assert(mine >= 0 && handed(mut t, 7, 9) == "link.fault 1 100 " && t.shell == mine)
+    // A newer one takes the older one's place.
+    talk.await_shell(mut t, 1, 2)
+    talk.await_shell(mut t, 3, 4)
+    assert(handed(mut t, 1, 2) == "link.fault 1 100 " && t.shell == mine)
+    assert(handed(mut t, 3, 4) == "granted" && t.shell != mine && t.shells == 2)
+    // Asking for the group is not enough.
+    let thief = joins(mut t, false)
+    assert(shell.root(thief.c, "shell") == 0)
+}
+
+// The service gives up: what the last shell left goes.
+fn test_no_shell_any_more() {
+    var t = start()
+    var p = joins(mut t, true)
+    let m = memory(mut t, mut p)
+    let q = opens(mut p, shell.LAYER_ABOVE, shell.EDGE_TOP, 0, 30, 30)
+    let _t = hear(mut t, mut p)
+    shows(mut p, m, q, 1200, 30)
+    let _u = hear(mut t, mut p)
+    talk.part(mut t, p.slot)
+    assert(desk.remains(t.desk).len == 1 && spell(t.desk.layout.area) == "0,30 1200x870")
+    talk.give_up_shell(mut t)
+    assert(desk.remains(t.desk).len == 0 && spell(t.desk.layout.area) == "0,0 1200x900")
+}
+
 // panel.place, as the shell says it: each edge by the protocol's number.
 fn test_every_edge_by_its_number() {
     for one in [

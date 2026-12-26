@@ -12,7 +12,11 @@ SERVER = os.path.join(ROOT, "server")
 # Only the program for PAX may come near the device calls: they do not build elsewhere.
 UNSAFE = {"backend/pax/device.lu"}
 # The directories that meet the world. Every other one is part of the core.
-WORLD = ("backend/", "conn/", "control/", "pixels/", "start/", "store/", "cases.lu", "headless.lu", "horizon.lu", "steady.lu")
+WORLD = ("backend/", "conn/", "control/", "pixels/", "start/", "store/", "cases.lu", "headless.lu", "horizon.lu",
+         "steady.lu", "bar.lu", "far/")
+# Whoever may call one of these can give a program panels. On a real screen nobody does before the service manager starts the shell.
+GRANTS = re.compile(r"\b(?:await_shell|grant_shell)\s*\(")
+MAY_GRANT = {"headless.lu", "talk/talk.lu"}
 # `os.users` only reads text that it is given.
 CORE_STD = {"math", "list", "map", "str", "option", "cmp", "os.users", "x.crypto.sha2"}
 REACH = re.compile(r"\b(fs|net|os|time|env|random)_[a-z_]+\s*\(")
@@ -65,6 +69,8 @@ def faults(files):
             found.append(f"{path}: unsafe code belongs in {', '.join(sorted(UNSAFE))}")
         if not path.startswith("pixels/") and any(u.split(".")[0] == "pigment" for u in uses):
             found.append(f"{path}: only pixels/ may use pigment")
+        if path not in MAY_GRANT and not path.endswith("_test.lu") and GRANTS.search(body):
+            found.append(f"{path}: only {', '.join(sorted(MAY_GRANT))} may give a program panels")
         if any(u == "pigment.rows" or u.startswith("pigment.rows.") for u in uses):
             found.append(f"{path}: pigment.rows is private to pigment")
         if path.startswith(WORLD) or path.endswith("_test.lu"):
@@ -121,6 +127,8 @@ def self_test():
         ("headless.lu", "use backend.pax", "must not reach backend.pax"),
         ("backend/backend.lu", "use backend.pax", "scene_test.lu must not reach backend.pax, which backend/backend.lu uses"),
         ("horizon.lu", "use control", "must not reach control"),
+        ("horizon.lu", "fn f() { talk.await_shell(mut t, 1, 2) }", "may give a program panels"),
+        ("conn/conn.lu", "fn f() { talk.grant_shell(mut d.talk, 0) }", "may give a program panels"),
         ("horizon.lu", "use backend.headless", "must not reach backend.headless"),
     ]
     for path, text, want in plants:

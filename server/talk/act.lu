@@ -97,7 +97,9 @@ fn rect(r: wire.Rect) -> zone.Rect {
 // Carry out one request.
 fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
     match r {
-        wire.Request.LinkAdmit(m) => { return wrong(m.object, BAD_TICKET) },
+        wire.Request.LinkAdmit(m) => {
+            if !admit(mut t, slot, m.ticket_high, m.ticket_low) then return wrong(m.object, BAD_TICKET)
+        },
         wire.Request.LinkHello(_m) => greet(mut t, slot),
         wire.Request.DeskMakeSurface(m) => {
             if t.lines[slot].surfaces >= SURFACES then return wrong(m.object, OVER_LIMIT)
