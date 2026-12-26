@@ -27,8 +27,9 @@ pub fn end(take s: Screen) {
 }
 
 /// Paint the damaged parts again, with 0xRRGGBB behind everything.
-pub fn paint(mut s: Screen, behind: int, _damage: zone.Zone) {
-    let parts = List[pigment.Rect]()
+pub fn paint(mut s: Screen, behind: int, damage: zone.Zone) {
+    var parts = List[pigment.Rect]()
+    for r in damage.rects { (mut parts).push(pigment.rect(r.x, r.y, r.w, r.h)) }
     let back = pigment.rgb(behind >> 16 & 255, behind >> 8 & 255, behind & 255)
     // It names no picture, so there is none that could be missing.
     pigment.compose(mut s.renderer, mut s.frame, back, List[pigment.Layer](), parts, 1) else |_| {}
