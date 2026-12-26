@@ -1,8 +1,10 @@
-// The display server. No dependency but wolf's standard library so far.
+// The display server. Beside wolf's standard library it uses pigment, which
+// is linked in at the commit that wolf-toolchain.toml names.
+// `ffi` is pigment's, for memory and shared files; nothing else here has it.
 // `exec` is for signals, waiting and starting the session's program.
 pkg {
     name: "horizon",
     version: "0.0.1",
     edition: "1",
-    capabilities: [env, exec, fs, net],
+    capabilities: [env, exec, ffi, fs, net],
 }

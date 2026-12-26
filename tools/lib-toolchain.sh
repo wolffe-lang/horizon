@@ -32,4 +32,8 @@ want=$(toml_value std rev)
 [ -f "$WOLF_STD/STD-REV" ] || fail_pin "no std tree at $WOLF_STD"
 have=$(cat "$WOLF_STD/STD-REV")
 [ "$have" = "$want" ] || fail_pin "std identity: have $have, pin wants $want"
+# server/pigment is a link to this.
+want=$(toml_value pigment rev)
+have=$(cat "$HORIZON_ROOT/.wolf-bin/pigment/REV" 2>/dev/null || echo none)
+[ "$have" = "$want" ] || fail_pin "pigment identity: have $have, pin wants $want"
 export WOLF LUPIN WOLF_STD

@@ -25,6 +25,12 @@ aarch64-apple-darwin = "b8c153dcc3e0f88d53de905cb9b89604ed5ff0de2e057a5056ee9b08
 x86_64-unknown-linux-gnu = "4a88f2af64298e8972f65052ddf438ac4e9a5dbd52cd0423b32de88267aea882"
 aarch64-unknown-linux-gnu = "6cd048c0d73dafb63403a4409157ebff476c7a2738d81b1a04406b8fe023f329"
 
+# The drawing library. It is linked into the server as server/pigment: as a
+# package of its own `wolf test` could not see it.
+[pigment]
+repo = "wolffe-lang/pigment"
+rev = "9a0701a8821717aadd192ffd1a7d3e300051901f"
+
 [std]
 repo = "wolffe-lang/wolf-std"
 rev = "20e8daba49745fa56d92bfd3d6a3c76de0457f4d"
