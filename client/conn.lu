@@ -1,17 +1,23 @@
 //! A client's socket. This file is not a program or a module of its own: put it beside a generated client file, such
 //! as gen/client/app.lu, in one directory, and import that directory.
 //!
-//! A program with nothing else to wait for calls `next_event`. A program that waits for other things too adds `line` to
-//! its own `std.poll` waiter, for READ, and for WRITE as well while `wants_write`; then it calls `read_ready` or
-//! `write_ready`, and `next` until there is nothing. It must do that before each wait: an event that was read already
-//! wakes nobody. `socket` and `socket_to_write` are the same for `os_wait_ready`. Only `connect` and `next_event` wait.
+//! A program with nothing else to wait for calls `next_event`. A program that waits for other things too gives the
+//! connection to its own `std.poll` waiter with `watch`, for READ, and for WRITE as well while `wants_write`; then it calls
+//! `read_ready` or `write_ready`, and `next` until there is nothing. It must do that before each wait: an event that was read
+//! already wakes nobody. `socket` and `socket_to_write` are the same for `os_wait_ready`. Only `connect` and `next_event` wait.
+//!
+//! A program may be started with a connection that has grants. `connect` finds it by itself, by HORIZON_FD. While such a
+//! program writes to it, a broken pipe is ignored, so it must not listen for that signal itself.
 //!
 //! A program that runs for days wraps each turn of its loop in a `region`. An event is in the memory of whoever asked for
 //! it, and so is all that the program makes in that turn: without a region none of it is given back before the program ends.
 //! What a turn must leave behind goes into storage that was made outside.
 
+use std.fs
 use std.net
 use std.net.unix
+use std.poll
+use std.signal
 
 /// Why there is no connection.
 pub error ConnectErrors = {
@@ -25,17 +31,30 @@ pub error ConnectErrors = {
     turned_away,
     /// The server and this program do not understand each other, or `name` or `groups` is too long.
     broken,
-    /// The program was started with a connection, which this version cannot take over.
+    /// HORIZON_FD is set, but does not name a connection that this program was started with.
     inherited,
     /// This system has no unix sockets.
+    unsupported,
+}
+
+/// Why a waiter does not take the connection: the same as for any file or socket.
+pub error WatchErrors = {
+    /// It is there already, or the interest is none.
+    invalid,
+    /// The waiter is full, or the connection is closed.
+    io,
+    /// This system has no such waiter.
     unsupported,
 }
 
 /// A client with its socket. Requests go to `client`; they are sent by `write_ready` or `next_event`.
 pub struct Connection {
     client: Client,
-    /// The socket, for a waiter. Reading, writing and closing it are this file's business.
+    /// The socket that was dialled; `watch` gives it to a waiter. Reading, writing and closing it are this file's business.
     line: net.Socket,
+    /// Or the one that the program was started with. std has it as a file.
+    file: fs.File,
+    handed: bool,
     /// Whether the server may still say something.
     reading: bool,
     /// Whether the server still takes something.
@@ -49,6 +68,9 @@ const TO_WRITE: int = 4611686018427387904
 
 const PIECE: int = 65536
 
+/// What std calls a socket among the kinds of files.
+const SOCKET_KIND: int = 5
+
 /// Where the server listens: HORIZON_SOCKET, or the session's own place.
 fn place() -> str ! {unsupported} {
     let named = env_get("HORIZON_SOCKET") else ""
@@ -57,21 +79,61 @@ fn place() -> str ! {unsupported} {
     "/run/user/{uid}/horizon/display-1"
 }
 
-/// Connects, asks for groups, and waits until the server has answered. A group that was not given has the root 0.
-pub fn connect(name: str, groups: List[str]) -> Connection ! ConnectErrors {
-    // Going on without the connection it was given would lose the groups that came with it.
-    if (env_get("HORIZON_FD") else "") != "" {
-        return inherited
-    }
+fn dial() -> net.Socket ! {no_server, denied, unsupported} {
     let at = place()?
-    let line = unix.connect(at) else |e| match e {
+    unix.connect(at) else |e| match e {
         not_found => { return no_server },
         refused => { return no_server },
         denied => { return denied },
         unsupported => { return unsupported },
         io => { return no_server },
     }
-    var k = Connection { client: open(name, groups), line: line, reading: true, writing: true }
+}
+
+/// The connection that the program was started with. It is taken over once: afterwards nothing names it, and no program
+/// that this one starts gets it.
+fn take_over(named: str) -> fs.File ! {inherited} {
+    let n = named.to_int() else return inherited
+    // " 3" is not how a starter writes 3.
+    if "{n}" != named {
+        return inherited
+    }
+    // std takes only what is open, came with the start and is none of 0 to 2, and marks it so that it goes no further.
+    var f = fs.adopt(n) else return inherited
+    let what = fs.fstat_record(mut f) else {
+        fs.close(take f) else |_| {}
+        return inherited
+    }
+    if what.kind != SOCKET_KIND {
+        fs.close(take f) else |_| {}
+        return inherited
+    }
+    fs.set_nonblock(mut f, true) else return inherited
+    env_unset("HORIZON_FD") else return inherited
+    f
+}
+
+/// Connects, asks for groups, and waits until the server has answered. A group that was not given has the root 0.
+/// With HORIZON_FD set the connection is there already, made by whoever started the program, and has the grants that
+/// came with it. Only the first call finds it; one after that dials, and gets what every program gets.
+pub fn connect(name: str, groups: List[str]) -> Connection ! ConnectErrors {
+    var line = net.Socket { fd: -1 }
+    var file = fs.File { fd: -1 }
+    let named = env_get("HORIZON_FD") else ""
+    if named != "" {
+        // Dialling instead would lose the grants, and the program would not know why.
+        file = take_over(named)?
+    } else {
+        line = dial()?
+    }
+    var k = Connection {
+        client: open(name, groups),
+        line: line,
+        file: file,
+        handed: named != "",
+        reading: true,
+        writing: true,
+    }
     // The server cannot answer what was never sent.
     if unwritten(k.client).event != "" {
         close(take k)
@@ -96,14 +158,20 @@ pub fn connect(name: str, groups: List[str]) -> Connection ! ConnectErrors {
     }
 }
 
+/// Adds the connection to a waiter, for `poll.READ`, `poll.WRITE` or both, and gives its key there.
+pub fn watch(mut w: poll.Waiter, k: Connection, interest: int) -> int ! WatchErrors {
+    if k.handed then return poll.add_file(mut w, k.file, interest)?
+    poll.add_socket(mut w, k.line, interest)?
+}
+
 /// The socket, for a wait of the program's own.
 pub fn socket(k: Connection) -> int {
-    k.line.fd + SOCKET
+    if k.handed then k.file.fd else k.line.fd + SOCKET
 }
 
 /// The socket as a wait takes it to ask whether it can be written.
 pub fn socket_to_write(k: Connection) -> int {
-    k.line.fd + SOCKET + TO_WRITE
+    socket(k) + TO_WRITE
 }
 
 /// Whether something waits to be sent. Only then is it worth waiting for room.
@@ -116,6 +184,13 @@ pub fn is_open(k: Connection) -> bool {
     k.reading
 }
 
+fn read_some(mut k: Connection) -> List[byte] ! {ended} {
+    if k.handed {
+        return fs.read_chunk(mut k.file, PIECE) else return ended
+    }
+    net_read_bytes(k.line.fd, PIECE) else return ended
+}
+
 /// Reads what is there. With nothing there it returns at once.
 pub fn read_ready(mut k: Connection) {
     if !k.reading then return
@@ -126,7 +201,7 @@ pub fn read_ready(mut k: Connection) {
             return
         }
         if there.len == 0 then return
-        let bytes = net_read_bytes(k.line.fd, PIECE) else |_| {
+        let bytes = read_some(mut k) else |_| {
             k.reading = false
             return
         }
@@ -134,12 +209,38 @@ pub fn read_ready(mut k: Connection) {
     }
 }
 
+fn write_some(mut k: Connection) -> int ! {busy, ended} {
+    if !k.handed {
+        return net_write_some(k.line.fd, output(k.client)) else |e| match e {
+            busy => { return busy },
+            _ => { return ended },
+        }
+    }
+    // Writing to a file whose other end is gone would end the program. Only while it writes is that turned off, for a
+    // program started meanwhile would inherit it.
+    let pipe = signal.broken_pipe()
+    let off = (signal.ignored() else 0) & pipe != 0
+    if !off { signal.ignore(pipe) else return ended }
+    var why = 0
+    let n = fs.write_some(mut k.file, output(k.client)) else |e| {
+        why = match e {
+            busy => 1,
+            _ => 2,
+        }
+        0
+    }
+    if !off { signal.reset(pipe) else |_| {} }
+    if why == 1 then return busy
+    if why == 2 then return ended
+    n
+}
+
 /// Sends what the socket takes now.
 pub fn write_ready(mut k: Connection) {
     while wants_write(k) {
         // `output` is a copy of all that waits, and is given back here.
         region part {
-            let n = net_write_some(k.line.fd, output(k.client)) else |e| {
+            let n = write_some(mut k) else |e| {
                 match e {
                     busy => {},
                     // What the server said last, such as a fault, can still be read.
@@ -173,5 +274,5 @@ pub fn next_event(mut k: Connection) -> Event ! {closed} {
 
 /// Closes the socket. The server ends everything the client had.
 pub fn close(take k: Connection) {
-    net.close(take k.line) else |_| {}
+    if k.handed { fs.close(take k.file) else |_| {} } else { net.close(take k.line) else |_| {} }
 }

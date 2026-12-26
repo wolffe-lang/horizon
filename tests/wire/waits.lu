@@ -37,7 +37,7 @@ fn main() -> int {
     var master = pair.master
     fs.close(take pair.slave) else |_| {}
     var w = poll.open() else return 7
-    let display = poll.add_socket(mut w, k.line, poll.READ) else return 8
+    let display = app.watch(mut w, k, poll.READ) else return 8
     let program = poll.add_file(mut w, master, poll.READ) else return 9
     var ran = Ran { text: List[byte](), status: -1 }
     var talks = true

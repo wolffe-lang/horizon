@@ -2,6 +2,8 @@
 
 // Small clients for the rows of client/conn.lu. The first argument says which.
 use app
+use std.process
+use std.signal
 
 /// Opens, says which groups were given, then prints events until the server closes.
 fn plain() -> int {
@@ -78,6 +80,32 @@ fn quiet() -> int {
     0
 }
 
+/// As `plain`, and says what is left of the connection it was started with: its name, and the descriptor for a program
+/// started later. Then it writes to a server that is gone.
+fn handed(number: str) -> int {
+    var k = app.connect("handed", ["core"]) else |e| {
+        print("no connection: {e}")
+        return 0
+    }
+    print("core {app.root(k.client, "core")}, named {env_get("HORIZON_FD") else "no more"}")
+    let look = "if (: <&{number}) 2>/dev/null; then echo open below; else echo shut below; fi"
+    let child = process.start(process.from_argv(["/bin/sh", "-c", look])) else return 3
+    let _ = process.wait(take child) else return 3
+    loop {
+        let e = app.next_event(mut k) else |_| { break }
+        print(app.name_of(e.kind))
+    }
+    let desk = app.root_desk(k.client)
+    for _ in 0..3 {
+        let _ = app.desk_make_surface(mut k.client, desk)
+        app.write_ready(mut k)
+    }
+    let quiet = (signal.ignored() else 0) & signal.broken_pipe() != 0
+    print("closed, writes {app.wants_write(k)}, broken pipes ignored {quiet}")
+    app.close(take k)
+    0
+}
+
 /// Asks with a name that is too long.
 fn mute() -> int {
     let k = app.connect("x".repeat(65), ["core"]) else |e| {
@@ -95,6 +123,7 @@ fn main() -> int {
         "both" => both(),
         "quiet" => quiet(),
         "mute" => mute(),
+        "handed" => handed(if args.len > 1 then args[1] else ""),
         _ => 2,
     }
 }
