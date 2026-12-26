@@ -23,7 +23,7 @@ Allowed in state `new`. Leads to state `admitted`. Faults: `bad_ticket`.
 
 #### Request 2: `hello`
 
-Opens the conversation. The name is for logs only.
+Opens the conversation. The name is for logs only. 32 wishes are more than there are groups: 12 are planned.
 Allowed in state `new`, `admitted`. Leads to state `greeted`.
 
 | Argument | Type |

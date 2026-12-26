@@ -962,7 +962,7 @@ pub struct KeyboardGone {
     object: int,
 }
 
-/// This surface has the keyboard now.
+/// This surface has the keyboard now. held is the keys already down, at most 32, which is more than hands hold: a further one is left out.
 pub struct KeyboardEnter {
     /// The id of the keyboard it is for.
     object: int,
@@ -2892,7 +2892,7 @@ pub fn as_keyboard_gone(e: Event) -> KeyboardGone ! {other} {
     read_keyboard_gone(e.object)
 }
 
-/// This surface has the keyboard now.
+/// This surface has the keyboard now. held is the keys already down, at most 32, which is more than hands hold: a further one is left out.
 pub fn as_keyboard_enter(e: Event) -> KeyboardEnter ! {other} {
     if e.kind != KEYBOARD_ENTER then return other
     var c = cursor(take copy e.bytes)
@@ -3006,7 +3006,7 @@ pub fn root_notices(c: Client) -> NoticesId {
     NoticesId { id: root(c, "notices") }
 }
 
-/// Tells the user. With about, dealing with it shows that window. The new object's id is 0 if nothing was sent.
+/// Tells the user. With about, dealing with it shows that window. It has at most 4 buttons, for it asks one short question: a program with more to ask opens a window. The new object's id is 0 if nothing was sent.
 pub fn notices_post(mut c: Client, notices_: NoticesId, title: str, text: str, weight: int, about: WindowId, actions: List[Action]) -> NoticeId {
     if !may_ask(c, notices_.id, NOTICES, 0) then return NoticeId { id: 0 }
     let fresh = NoticeId { id: make(mut c, NOTICE) }

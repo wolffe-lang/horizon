@@ -524,7 +524,7 @@ Ends the object.
 
 #### Event 1: `enter`
 
-This surface has the keyboard now.
+This surface has the keyboard now. held is the keys already down, at most 32, which is more than hands hold: a further one is left out.
 
 | Argument | Type |
 |---|---|

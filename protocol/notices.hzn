@@ -17,7 +17,7 @@ enum closing "Why a notice is over." {
 }
 
 interface notices made by server root "The root of notices." {
-  request post = 1 (notice: new notice, title: string max 256, text: string max 2048, weight: weight, about: ref core.window or none, actions: list max 4 of action) "Tells the user. With about, dealing with it shows that window."
+  request post = 1 (notice: new notice, title: string max 256, text: string max 2048, weight: weight, about: ref core.window or none, actions: list max 4 of action) "Tells the user. With about, dealing with it shows that window. It has at most 4 buttons, for it asks one short question: a program with more to ask opens a window."
 }
 
 interface notice made by client "One thing told." {

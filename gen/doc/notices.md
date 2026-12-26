@@ -12,7 +12,7 @@ Made by the server: the root of the group.
 
 #### Request 1: `post`
 
-Tells the user. With about, dealing with it shows that window.
+Tells the user. With about, dealing with it shows that window. It has at most 4 buttons, for it asks one short question: a program with more to ask opens a window.
 
 | Argument | Type |
 |---|---|
