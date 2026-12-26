@@ -204,7 +204,7 @@ Allowed in state `sized`, `shown`. Takes effect at the next applying request.
 
 #### Request 3: `opaque`
 
-Where nothing behind can be seen. The first after a commit replaces, further ones before the next commit add. A bgrx picture needs none: it is opaque everywhere.
+Where nothing behind can be seen. The first after a commit replaces, further ones before the next commit add. The server may use less than was claimed. A bgrx picture needs none: it is opaque everywhere.
 Allowed in state `waiting`, `sized`, `shown`. Takes effect at the next applying request.
 
 | Argument | Type |
@@ -213,7 +213,7 @@ Allowed in state `waiting`, `sized`, `shown`. Takes effect at the next applying 
 
 #### Request 4: `input`
 
-Where the pointer can hit. The first after a commit replaces, further ones before the next commit add. With everywhere, all of it can.
+Where the pointer can hit. The first after a commit replaces, further ones before the next commit add. It is kept exactly. Once one says everywhere, all of it can until the commit.
 Allowed in state `waiting`, `sized`, `shown`. Takes effect at the next applying request.
 
 | Argument | Type |
