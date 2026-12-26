@@ -121,12 +121,18 @@ pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> Frame {
 }
 
 /// Every face that can be seen, from the back to the front: each window, and
-/// directly over it its hints.
+/// directly over it its hints; over them all the menus, each with its hints.
 pub fn stack(d: Desk) -> List[int] {
     var all = List[int]()
-    let hints = popups(d)
+    var hints = List[int]()
+    for i in popups(d) {
+        if d.faces[i].kind == HINT { (mut hints).push(i) }
+    }
     for spot in d.layout.spots {
         if is_visible(d, spot.window - 1) { pile(d, mut all, hints, spot.window - 1) }
+    }
+    for i in chain(d) {
+        if is_visible(d, i) { pile(d, mut all, hints, i) }
     }
     all
 }

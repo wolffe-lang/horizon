@@ -93,7 +93,8 @@ pub fn modifiers(k: Keys) -> int {
     bits
 }
 
-fn is_down(k: Keys, key: int) -> bool {
+/// Whether the key is down on any keyboard.
+pub fn is_down(k: Keys, key: int) -> bool {
     for d in k.down {
         if d.key == key then return true
     }

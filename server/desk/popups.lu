@@ -1,4 +1,5 @@
 use effect
+use layout.follow
 use layout.popup
 use surface
 use zone
@@ -16,9 +17,18 @@ pub const MENU: int = 0
 /// It takes no input at all.
 pub const HINT: int = 1
 
+// What the user meets, and may want otherwise: whether a window that gets
+// the focus while a menu is open, such as a new one, closes that menu.
+const FOCUS_CLOSES_MENUS: bool = true
+
+// The same: whether Super with the left button, pressed beside an open menu,
+// drags the window there in one go, or only closes the menu.
+const DRAG_BESIDE_MENUS: bool = true
+
 /// The surface becomes a popup of `parent`, at the place that is wished for
 /// in pixels of the parent. Answers 0 or a fault. What the client could not
-/// know is no fault: the popup is dismissed at once.
+/// know is no fault: the popup is dismissed at once. A menu needs the serial
+/// of a press.
 pub fn make_popup(
     mut d: Desk,
     mut o: effect.Out,
@@ -27,24 +37,89 @@ pub fn make_popup(
     parent: int,
     kind: int,
     wish: popup.Wish,
+    serial: int,
 ) -> int {
     let crossed = d.faces[parent].dismissed
     if !crossed {
         if !surface.is_shown(d.faces[parent].s) then return BAD_PARENT
-        if kind == MENU && d.faces[parent].kind == HINT then return BAD_PARENT
+        if kind == MENU && (d.faces[parent].kind == HINT || has_menu(d, parent)) then return BAD_PARENT
+    }
+    let wanted = kind == HINT || is_wanted(d, d.faces[at].s.client, serial)
+    let refused = crossed || !is_visible(d, parent) || !wanted
+    if !refused && kind == MENU && d.faces[parent].popup == 0 {
+        // There is one chain. This is how one menu follows another in a bar.
+        close_chain(mut d, mut o)
+        d.opened_with = serial
+        // The focus does not follow the pointer until it is closed.
+        follow.over(mut d.follow, 0, 0)
     }
     d.faces[at].popup = number
     d.faces[at].parent = parent
     d.faces[at].kind = kind
-    // Menus are not built yet.
-    if crossed || !is_visible(d, parent) || kind == MENU {
+    if refused {
         d.faces[at].dismissed = true
         effect.push(mut o, effect.Effect.Dismissed(d.faces[at].s.client, number))
         return 0
     }
     place_popup(mut d, mut o, at, wish)
     d.faces[at].age = o.serial
+    give_keys(mut d, mut o)
     0
+}
+
+// Whether a menu stands on this menu. On a window there may be one: a new
+// one takes its place.
+fn has_menu(d: Desk, at: int) -> bool {
+    if d.faces[at].popup == 0 then return false
+    for i in chain(d) {
+        if d.faces[i].parent == at then return true
+    }
+    false
+}
+
+// Whether the user wants a menu of this client: it got the latest press, or
+// the open chain is its own and was opened with this one. Else a key that a
+// menu gets, or a shortcut, would keep its submenus from opening.
+fn is_wanted(d: Desk, client: int, serial: int) -> bool {
+    if serial <= 0 then return false
+    if client == d.pressed_by && serial == d.press then return true
+    let menus = chain(d)
+    menus.len > 0 && d.faces[menus[0]].s.client == client && serial == d.opened_with
+}
+
+// A key or button went down, and this client was told so; -1 for nobody.
+fn note_press(mut d: Desk, client: int, serial: int) {
+    d.pressed_by = client
+    d.press = if client >= 0 then serial else 0
+}
+
+/// The open menus, each standing on the one before. There is one chain.
+pub fn chain(d: Desk) -> List[int] {
+    var all = List[int]()
+    for i in popups(d) {
+        if d.faces[i].kind == MENU { (mut all).push(i) }
+    }
+    all
+}
+
+// Close every menu, and all that stands on them.
+fn close_chain(mut d: Desk, mut o: effect.Out) {
+    let menus = chain(d)
+    if menus.len == 0 then return
+    var these = [menus[0]]
+    for i in standing_on(d, menus[0]) { (mut these).push(i) }
+    dismiss_all(mut d, mut o, these)
+}
+
+// The menu at a place on the screen, or -1. Hints are never hit, and a menu
+// has no place before its first picture.
+fn menu_at(d: Desk, menus: List[int], x: int, y: int) -> int {
+    var i: int = menus.len
+    while i > 0 {
+        i -= 1
+        if zone.has(content_of(d, menus[i]), x, y) then return menus[i]
+    }
+    -1
 }
 
 // Where popups may stand.
@@ -110,27 +185,36 @@ fn show_popup(mut d: Desk, mut o: effect.Out, at: int, answered: bool, claimed: 
 /// The client ends its popup. Answers 0 or a fault.
 pub fn end_popup(mut d: Desk, mut o: effect.Out, at: int) -> int {
     if standing_on(d, at).len > 0 then return NOT_TOPMOST
-    if !d.faces[at].dismissed then take_off(mut d, mut o, at)
+    if !d.faces[at].dismissed {
+        harm_window(mut d, at)
+        lose_pointer(mut d, mut o, at)
+        drop_picture(mut d, mut o, at)
+    }
     d.faces[at].popup = 0
     d.faces[at].parent = -1
+    give_keys(mut d, mut o)
     0
 }
 
-// The user or the server closes a popup. It shows nothing from here on, and
-// whatever its client asks for it may have crossed with this.
-fn dismiss(mut d: Desk, mut o: effect.Out, at: int) {
-    harm_window(mut d, at)
-    d.faces[at].dismissed = true
-    effect.push(mut o, effect.Effect.Dismissed(d.faces[at].s.client, d.faces[at].popup))
-    drop_picture(mut d, mut o, at)
-}
-
-// Dismiss these, which are given with the oldest first, from the newest on.
+// The user or the server closes these popups, which are given with the
+// oldest first, and nothing is left standing on them. They go from the
+// newest on. They show nothing from here on, and whatever their client asks
+// for them may have crossed with this. Keyboard and pointer go first, and
+// straight to where they belong afterwards.
 fn dismiss_all(mut d: Desk, mut o: effect.Out, these: List[int]) {
-    var i: int = these.len
-    while i > 0 {
-        i -= 1
-        dismiss(mut d, mut o, these[i])
+    if these.len == 0 then return
+    for i in these {
+        if is_visible(d, i) then harm(mut d, content_of(d, i))
+    }
+    for i in these { d.faces[i].dismissed = true }
+    for i in these { lose_pointer(mut d, mut o, i) }
+    give_keys(mut d, mut o)
+    var n: int = these.len
+    while n > 0 {
+        n -= 1
+        let at = these[n]
+        effect.push(mut o, effect.Effect.Dismissed(d.faces[at].s.client, d.faces[at].popup))
+        drop_picture(mut d, mut o, at)
     }
 }
 
@@ -145,12 +229,6 @@ fn forget_popups(mut d: Desk, client: int) {
             d.faces[all[i]].dismissed = true
         }
     }
-}
-
-// The popup goes from the screen, and its buffers go back.
-fn take_off(mut d: Desk, mut o: effect.Out, at: int) {
-    harm_window(mut d, at)
-    drop_picture(mut d, mut o, at)
 }
 
 // Every popup that was not dismissed, the oldest first.
