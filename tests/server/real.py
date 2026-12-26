@@ -170,12 +170,23 @@ def deep():
         assert os.listdir(there) == [], "something is left behind"
 
 
-def pictures():
-    """The program's own screen, saved by a scenario, against what draw.py draws of the same scene: a window where it opens,
-    held with Super and the left button, while it is dragged, where it is dropped, in another size, and under a second one."""
+def compare(scenes, there):
+    """Every saved screen against what draw.py draws of the scene with its name."""
     spec = importlib.util.spec_from_file_location("draw", os.path.join(ROOT, "tests", "server", "draw.py"))
     draw = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(draw)
+    bad = []
+    for name, scene in scenes.items():
+        with open(os.path.join(there, name)) as f:
+            got = f.read()
+        if got != draw.text(draw.draw("screen 160 120\n" + scene)):
+            bad.append(name)
+    assert not bad, f"not as drawn: {', '.join(bad)}"
+
+
+def pictures():
+    """The program's own screen, saved by a scenario, against what draw.py draws of the same scene: a window where it opens,
+    held with Super and the left button, while it is dragged, where it is dropped, in another size, and under a second one."""
     with tempfile.TemporaryDirectory(prefix="hz-") as there:
         def at(name):
             return os.path.join(there, name)
@@ -209,17 +220,57 @@ save {at("covered")}
             "resized": "window 64 -18 50 40 glass 3 focused\ncursor arrow 135 50\n",
             "covered": "window 64 -18 50 40 glass 3\nwindow 29 22 102 76 glass 3 focused\ncursor arrow 30 100\n",
         }
-        bad = []
-        for name, scene in scenes.items():
-            with open(at(name)) as f:
-                got = f.read()
-            if got != draw.text(draw.draw("screen 160 120\n" + scene)):
-                bad.append(name)
-        assert not bad, f"not as drawn: {', '.join(bad)}"
+        compare(scenes, there)
+
+
+def menu():
+    """A program's menu: a press opens it under the pointer, over the window's edge; a press on it is the program's; Super and the
+    left button on the window close it and drag that; and a press beside it closes it and does nothing else."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+        code, out, last = play("", STEADY, "menu", "glass", "3", screen="160x120", text=f"""
+wait windows 1
+screen 90 80
+press left
+release left
+wait title open
+save {at("open")}
+screen 100 90
+press left
+release left
+wait title chosen
+screen 40 40
+down super
+press left
+wait title gone
+move 10 -5
+release left
+up super
+save {at("dragged")}
+press left
+release left
+wait title open
+save {at("again")}
+screen 5 110
+press left
+release left
+wait title gone
+wait windows 1
+save {at("closed")}
+""")
+        assert (code, out, last) == (0, "", ""), (code, out, last)
+        window = "window 39 17 102 76 glass 3 focused\n"
+        compare({
+            "open": "window 29 22 102 76 glass 3 focused\npopup menu 1 61 58 50 30 glass 4\ncursor arrow 90 80\n",
+            "dragged": window + "cursor arrow 50 35\n",
+            "again": window + "popup menu 1 11 18 50 30 glass 4\ncursor arrow 50 35\n",
+            "closed": window + "cursor arrow 5 110\n",
+        }, there)
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures)]
+        ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.menu", menu)]
 
 
 def main():

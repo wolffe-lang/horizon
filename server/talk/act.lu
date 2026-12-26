@@ -215,7 +215,17 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             let parent = find(t, slot, m.parent)
             if at >= 0 && parent >= 0 {
                 let how = wish(m.place)
-                let code = desk.make_popup(mut t.desk, mut o, at, m.popup, parent, m.kind, how)
+                let serial = if m.serial < SERIALS then m.serial as int else 0
+                let code = desk.make_popup(
+                    mut t.desk,
+                    mut o,
+                    at,
+                    m.popup,
+                    parent,
+                    m.kind,
+                    how,
+                    serial,
+                )
                 if code != 0 then return wrong(m.object, code)
                 keep(mut t, slot, m.popup, at)
             }

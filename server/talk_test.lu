@@ -793,7 +793,7 @@ fn test_a_hint_from_start_to_end() {
     assert(told.contains("link.fault ") && told.ends_with(" {p.id} 100\n"))
 }
 
-// Until menus are built, each is dismissed at once. What was sent before
+// A menu that no press asked for is dismissed at once. What was sent before
 // the client read that is no fault.
 fn test_a_popup_is_dismissed_at_once() {
     var t = start()
@@ -859,6 +859,43 @@ fn test_what_crosses_with_a_dismissal() {
     let _h = talk.draw(mut t, 2000 * MS)
     expect(names(mut t, mut a.p), "")
     assert(t.lines[a.p.slot].surfaces == 1)
+}
+
+// popup.hostage: a client that hangs with a menu open cannot keep it.
+fn test_a_client_that_hangs_keeps_no_menu() {
+    var t = start()
+    var a = shown(mut t)
+    let at = desk.find(t.desk, a.p.slot, a.s.id)
+    let c = desk.content_of(t.desk, at)
+    let _m = talk.feel(
+        mut t,
+        1 * MS,
+        input.Input.Moved(1, 2, c.x + 9 - t.desk.x, c.y + 9 - t.desk.y),
+    )
+    let _b = talk.feel(mut t, 2 * MS, input.Input.ButtonChanged(2, 2, 0, true))
+    let _r = talk.feel(mut t, 3 * MS, input.Input.ButtonChanged(3, 2, 0, false))
+    let d = app.root_desk(a.p.c)
+    let s = app.desk_make_surface(mut a.p.c, d)
+    let press = t.desk.press as u64
+    let _p = app.desk_make_popup(mut a.p.c, d, s, a.s, app.POPUP_KIND_MENU, below(), press)
+    let told = names(mut t, mut a.p)
+    if !told.ends_with("popup.placed\nsurface.configure\nkeyboard.leave\nkeyboard.enter\n") {
+        print(told)
+    }
+    assert(told.ends_with("popup.placed\nsurface.configure\nkeyboard.leave\nkeyboard.enter\n"))
+    let menu = desk.find(t.desk, a.p.slot, s.id)
+    assert(desk.chain(t.desk).len == 1 && t.desk.keys.surface == s.id)
+    // It answers nothing from here on. The desktop's own chord works.
+    let _s = talk.feel(mut t, 4 * MS, input.Input.KeyChanged(4, 1, 227, true))
+    let _e = talk.feel(mut t, 5 * MS, input.Input.KeyChanged(5, 1, 40, true))
+    let _f = talk.feel(mut t, 6 * MS, input.Input.KeyChanged(6, 1, 40, false))
+    let _g = talk.feel(mut t, 7 * MS, input.Input.KeyChanged(7, 1, 227, false))
+    assert(t.chores.starts == 1 && desk.chain(t.desk).len == 1)
+    // A press on its window closes the menu, though it was never drawn.
+    let _h = talk.feel(mut t, 8 * MS, input.Input.ButtonChanged(8, 2, 0, true))
+    let _i = talk.feel(mut t, 9 * MS, input.Input.ButtonChanged(9, 2, 0, false))
+    assert(desk.chain(t.desk).len == 0 && t.desk.faces[menu].dismissed)
+    assert(t.desk.keys.surface == a.s.id)
 }
 
 fn test_faults_of_popups() {

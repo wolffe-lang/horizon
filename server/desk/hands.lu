@@ -43,7 +43,13 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
             if down && follow.press(mut d.follow) {
                 focus(mut d, mut o, d.follow.focused - 1)
             }
+            let fresh = down && !keys.is_down(d.keys, key)
+            let before = o.serial
             let action = keys.change(mut d.keys, mut o, now, time, device, key, down)
+            // Only a client that is told of a key gives it a serial.
+            if fresh {
+                note_press(mut d, if o.serial > before then d.keys.client else -1, o.serial)
+            }
             act(mut d, mut o, action)
         },
         input.Input.KeysLost(device) => { return device },
@@ -163,8 +169,14 @@ fn window_at(d: Desk, x: int, y: int) -> int {
 
 // The surface that wants the pointer there, or -1.
 fn surface_at(d: Desk, x: int, y: int) -> int {
-    let at = window_at(d, x, y)
+    let menus = chain(d)
+    let menu = menu_at(d, menus, x, y)
+    let at = if menu >= 0 then menu else window_at(d, x, y)
     if at < 0 then return -1
+    // While a menu is open, no other client gets the pointer.
+    if menus.len > 0 && d.faces[at].s.client != d.faces[menus[0]].s.client {
+        return -1
+    }
     let c = content_of(d, at)
     let now = copy d.faces[at].s.now
     let inside = x >= c.x && y >= c.y && x < c.x + now.w && y < c.y + now.h
@@ -231,13 +243,18 @@ fn point(mut d: Desk, mut o: effect.Out, time: int, x: int, y: int) {
 // is down nothing is told, and it is made up for at the release.
 fn wander(mut d: Desk, now: int) {
     d.strayed = d.pressed.len > 0 || d.layout.dragged > 0
-    if d.strayed then return
+    if d.strayed || chain(d).len > 0 then return
     let on = window_at(d, d.x, d.y) + 1
     if on == d.follow.on {
         follow.moved(mut d.follow, now)
     } else {
         follow.over(mut d.follow, now, on)
     }
+}
+
+// Super alone, locks aside: with the left button it drags a window.
+fn is_dragging_chord(d: Desk) -> bool {
+    keys.modifiers(d.keys) & !(keymap.CAPS | keymap.NUM) == keymap.SUPER
 }
 
 fn is_pressed(d: Desk, button: int) -> bool {
@@ -253,16 +270,32 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
         let _entered = find_pointer(mut d, mut o)
         let first = d.pressed.len == 0
         (mut d.pressed).push(Pressed { device: device, button: button })
-        if already || d.layout.dragged > 0 then return
-        if first {
+        if already then return
+        // Until it turns out that a client is told of it.
+        note_press(mut d, -1, 0)
+        if d.layout.dragged > 0 then return
+        let menus = chain(d)
+        let menu = menu_at(d, menus, d.x, d.y)
+        let drags = first && button == LEFT && is_dragging_chord(d)
+        if menus.len > 0 && (menu < 0 || drags) {
+            close_chain(mut d, mut o)
+            if menu >= 0 || !drags || !DRAG_BESIDE_MENUS {
+                // Nobody gets it, nor what follows until all buttons are up.
+                leave(mut d, mut o)
+                d.grabbed = -1
+                return
+            }
+        }
+        if first && menu >= 0 {
+            d.grabbed = d.over
+        } else if first {
             let at = window_at(d, d.x, d.y)
             if at >= 0 {
-                let mods = keys.modifiers(d.keys) & !(keymap.CAPS | keymap.NUM)
                 // Its place does not change, only what is in front.
                 harm_window(mut d, at)
                 focus(mut d, mut o, at)
                 follow.over(mut d.follow, time, at + 1)
-                if button == LEFT && mods == keymap.SUPER {
+                if drags {
                     floating.step(mut d.layout, floating.Event.DragBegan(at + 1, d.x, d.y))
                     leave(mut d, mut o)
                     keys.also(mut d.keys, keymap.NAMED + ESCAPE, CANCEL)
@@ -288,6 +321,7 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
     }
     if d.grabbed >= 0 {
         let serial = effect.next(mut o)
+        if down then note_press(mut d, d.faces[d.grabbed].s.client, serial)
         effect.push(
             mut o,
             effect.Effect.Button(

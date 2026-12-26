@@ -8,6 +8,9 @@
 //! steady titles N     one client that changes its title N times
 //! steady pattern KIND SEED   one window with a pattern, in any size that it
 //!                     is asked for, until the server ends
+//! steady menu KIND SEED   the same, and a press opens a menu there, 50 by 30
+//!                     with the next pattern; the title says `open`, `gone`
+//!                     when it was dismissed, and `chosen` for a press on it
 //! steady commits N     one client that commits N times: another picture, one
 //!                     cell of it new, and where it can be hit and hides
 //! steady hold         one client with a window, until its input ends
@@ -93,13 +96,22 @@ fn repaint(mut f: Far, p: app.PoolId, s: app.SurfaceId, m: app.SurfaceConfigure)
 }
 
 // Draw the pattern in this size and show it.
-fn draw(mut f: Far, p: app.PoolId, s: app.SurfaceId, mut file: fs.File, m: app.SurfaceConfigure) {
+fn draw(
+    mut f: Far,
+    p: app.PoolId,
+    s: app.SurfaceId,
+    mut file: fs.File,
+    m: app.SurfaceConfigure,
+    nth: int,
+) {
     let args = env.args()
-    let all = patterns.bytes(args[1], args[2].to_int() else 0, m.width, m.height)
-    let _at = fs.seek(mut file, 0) else |_| -1
+    let all = patterns.bytes(args[1], (args[2].to_int() else 0) + nth, m.width, m.height)
+    // Each surface has a half of the pool.
+    let offset = nth * 2097152
+    let _at = fs.seek(mut file, offset) else |_| -1
     fs.write_chunk(mut file, all) else |_| {}
     let format = if args[1] == "tiles" then app.FORMAT_BGRX else app.FORMAT_BGRA
-    let b = app.pool_make_buffer(mut f.c, p, 0, m.width, m.height, m.width * 4, format)
+    let b = app.pool_make_buffer(mut f.c, p, offset, m.width, m.height, m.width * 4, format)
     let _a = app.surface_accept(mut f.c, s, m.serial)
     let _b = app.surface_attach(mut f.c, s, b)
     let _d = app.surface_damage(
@@ -143,7 +155,28 @@ fn commits(times: int) -> int {
     0
 }
 
-fn pattern() -> int {
+// A menu under the place where the pointer is, in 1/256 pixels.
+fn open_menu(mut f: Far, on: app.SurfaceId, x: int, y: int, serial: u64) -> Menu {
+    let d = app.root_desk(f.c)
+    let s = app.desk_make_surface(mut f.c, d)
+    let wish = app.Placement {
+        anchor: app.Rect { x: x / 256, y: y / 256, width: 0, height: 0 },
+        side: app.SIDE_BELOW,
+        align: app.ALIGN_START,
+        gap: 0,
+        width: 50,
+        height: 30,
+    }
+    let p = app.desk_make_popup(mut f.c, d, s, on, app.POPUP_KIND_MENU, wish, serial)
+    Menu { p: p, s: s }
+}
+
+struct Menu {
+    p: app.PopupId,
+    s: app.SurfaceId,
+}
+
+fn pattern(menus: bool) -> int {
     var f = dial()
     let _ready = until(mut f, app.SEAT_KEYBOARD)
     let d = app.root_desk(f.c)
@@ -155,14 +188,43 @@ fn pattern() -> int {
     let _p = app.pool_opened(mut f.c, p)
     let _o = app.window_open(mut f.c, w)
     speak(mut f)
+    var menu = Menu { p: app.PopupId { id: 0 }, s: app.SurfaceId { id: 0 } }
+    var x: int = 0
+    var y: int = 0
     loop {
         let e = until_any(mut f)
         if e.kind == app.BROKEN || e.kind == app.LINK_GOODBYE || e.kind == app.LINK_FAULT then return 0
         if e.kind == app.SURFACE_CONFIGURE {
             let m = app.as_surface_configure(e) else return 1
-            draw(mut f, p, s, mut file, m)
-            speak(mut f)
+            if e.object == s.id {
+                draw(mut f, p, s, mut file, m, 0)
+            } else {
+                draw(mut f, p, menu.s, mut file, m, 1)
+                let _t = app.window_title(mut f.c, w, "open")
+            }
         }
+        if e.kind == app.POINTER_ENTER {
+            let m = app.as_pointer_enter(e) else return 1
+            x = m.x
+            y = m.y
+        }
+        if e.kind == app.POINTER_MOTION {
+            let m = app.as_pointer_motion(e) else return 1
+            x = m.x
+            y = m.y
+        }
+        if e.kind == app.POINTER_BUTTON && menus {
+            let m = app.as_pointer_button(e) else return 1
+            if m.down && menu.p.id != 0 { let _t = app.window_title(mut f.c, w, "chosen") }
+            if m.down && menu.p.id == 0 { menu = open_menu(mut f, s, x, y, m.serial) }
+        }
+        if e.kind == app.POPUP_DISMISSED {
+            let _p = app.popup_end(mut f.c, menu.p)
+            let _s = app.surface_end(mut f.c, menu.s)
+            menu.p = app.PopupId { id: 0 }
+            let _t = app.window_title(mut f.c, w, "gone")
+        }
+        speak(mut f)
     }
 }
 
@@ -226,7 +288,7 @@ fn main() -> int {
     let what = if args.len > 0 then args[0] else ""
     if what == "echo" then return echo()
     if what == "commits" && args.len == 2 then return commits(args[1].to_int() else 0)
-    if what == "pattern" && args.len == 3 then return pattern()
+    if (what == "pattern" || what == "menu") && args.len == 3 then return pattern(what == "menu")
     let times = if args.len > 1 then (args[1].to_int() else 0) else 1
     var done: int = 0
     if what == "lives" {

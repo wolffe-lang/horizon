@@ -1,0 +1,9 @@
+# A menu of the window behind, its submenu, and a hint on each: they are over the window in front, the submenu over all of them.
+screen 80 60
+window 5 5 40 30 tiles 1 focused
+window 24 14 40 30 glass 2
+popup menu 1 12 8 22 26 tiles 3
+popup hint 3 3 4 30 9 tiles 4
+popup menu 3 16 6 24 20 glass 5
+popup hint 5 10 12 20 7 tiles 6
+cursor arrow 50 30

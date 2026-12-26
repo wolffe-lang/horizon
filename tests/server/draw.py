@@ -6,11 +6,13 @@
 
 Each `pictures/NAME.scene` says what stands where; `NAME.px` is the picture. Neither the server nor its graphics library has a
 part in either. The rules are few: the desk's colour, then each window from the back to the front (a border of two pixels, then
-its pixels), then the cursor. Values are blended as they are stored, and x/255 is rounded to the nearest whole number.
+its pixels) and directly over it its hints, then the menus, each with its hints, then the cursor. Values are blended as they are stored, and x/255 is rounded to the nearest whole number.
 
     screen W H                          first line
     window X Y W H PATTERN SEED [focused] [opaque X Y W H]
                                         X Y W H is the content; the border stands around it
+    popup KIND ON X Y W H PATTERN SEED  a menu or a hint, without a border, on the ON-th window or popup of the scene, counted
+                                        from 1; X Y is from the corner of that one's content
     cursor SHAPE X Y                    the point it points at
 
 A `.px` file is `px W H`, then a line for each row: colours as RRGGBB, `N*RRGGBB` for N alike.
@@ -66,6 +68,31 @@ def cursors():
     return shapes
 
 
+def in_order(lines):
+    """The windows and popups from the back to the front, with X and Y from the corner of the screen."""
+    faces = []
+    for words in lines:
+        if words[0] == "window":
+            faces.append(["window", None, words])
+        elif words[0] == "popup":
+            kind, on = words[1], int(words[2]) - 1
+            if kind not in ("menu", "hint") or not 0 <= on < len(faces):
+                raise SystemExit(f"draw: what is {words}?")
+            under = faces[on][2]
+            place = [str(int(words[3]) + int(under[1])), str(int(words[4]) + int(under[2]))]
+            faces.append([kind, on, ["popup", *place, *words[5:]]])
+
+    def with_hints(i):
+        found = [faces[i][2]]
+        for j, (kind, on, _) in enumerate(faces):
+            if kind == "hint" and on == i:
+                found += with_hints(j)
+        return found
+
+    # A menu stands on the one before it, so the scene has them in order.
+    return [words for layer in ("window", "menu") for i, face in enumerate(faces) if face[0] == layer for words in with_hints(i)]
+
+
 def draw(scene):
     """The rows of the picture, as lists of 0xRRGGBB."""
     lines = [line.split() for line in scene.split("\n") if line.strip() and not line.startswith("#")]
@@ -78,8 +105,9 @@ def draw(scene):
         if 0 <= x < width and 0 <= y < height:
             rows[y][x] = over(argb, rows[y][x])
 
-    for words in lines[1:]:
-        if words[0] == "window":
+    for words in in_order(lines[1:]) + [words for words in lines[1:] if words[0] not in ("window", "popup")]:
+        if words[0] in ("window", "popup"):
+            border = BORDER if words[0] == "window" else 0
             left, top, w, h, seed = *map(int, words[1:5]), int(words[6])
             rest, colour, solid = words[7:], OTHER, None
             if rest[:1] == ["focused"]:
@@ -88,8 +116,8 @@ def draw(scene):
                 solid, rest = [int(n) for n in rest[1:5]], rest[5:]
             if rest:
                 raise SystemExit(f"draw: what is {rest}?")
-            for y in range(-BORDER, h + BORDER):
-                for x in range(-BORDER, w + BORDER):
+            for y in range(-border, h + border):
+                for x in range(-border, w + border):
                     if 0 <= x < w and 0 <= y < h:
                         argb = pattern(words[5], seed, x, y)
                         if solid and solid[0] <= x < solid[0] + solid[2] and solid[1] <= y < solid[1] + solid[3]:
@@ -154,6 +182,12 @@ def self_test():
         at = [draw(f"screen 40 40\nwindow {x} {y} 20 20 {kind} 1\n") for x, y in ((5, 5), (6, 5), (5, 6))]
         inside = [[row[8:24] for row in rows[8:24]] for rows in at]
         assert inside[0] != inside[1] and inside[0] != inside[2] and inside[1] != inside[2]
+    # The hint is over its window and under the next one; the menu is over all, and what stands on it over that.
+    stacked = draw("screen 9 9\nwindow 2 2 1 1 tiles 0\nwindow 5 2 1 1 tiles 1\npopup menu 1 0 0 5 1 tiles 2\n"
+                   "popup hint 1 0 1 5 1 tiles 3\npopup hint 3 1 0 1 1 tiles 4\n")
+    paint = lambda seed, x: pattern("tiles", seed, x, 0) & 0xFFFFFF
+    assert stacked[2][2:7] == [paint(2, 0), paint(4, 0), paint(2, 2), paint(2, 3), paint(2, 4)]
+    assert stacked[3][2:9] == [paint(3, 0)] + [OTHER] * 5 + [DESK], stacked[3]
     print("PASS draw.self-test")
 
 

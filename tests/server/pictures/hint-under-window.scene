@@ -1,0 +1,7 @@
+# A hint is just over its own window, so the one in front covers half of it. One hint is on the other.
+screen 80 60
+window 5 5 30 30 tiles 1
+window 34 14 40 30 tiles 2 focused
+popup hint 1 18 14 26 12 glass 3
+popup hint 3 4 6 14 22 tiles 4
+popup hint 2 25 -6 10 12 tiles 5

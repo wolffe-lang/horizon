@@ -1,0 +1,5 @@
+# They went with their window, which was dragged half off the screen.
+screen 80 60
+window 50 -10 50 40 tiles 1 focused
+popup menu 1 20 25 40 20 glass 3
+popup hint 1 -8 2 30 16 glass 4
