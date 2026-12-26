@@ -1,9 +1,16 @@
+use std.env
+use std.fs
+// What is on the screen, pixel by pixel, against the pictures in
+// tests/server/pictures, which another program drew from the same scenes.
+use desk
+use effect
+use input
 use pixels
+use pool
+use surface
 use zone
 
-const NIGHT: int = 0x1D2330
-
-const LEAF: int = 0x204060
+const MS: int = 1000000
 
 // Only what is damaged is painted again, to the pixel, and what lies beyond
 // the screen is no matter.
@@ -12,19 +19,216 @@ fn test_the_damaged_parts_are_painted() {
         assert(false)
         return
     }
-    var all = zone.empty()
-    zone.add(mut all, zone.rect(0, 0, 80, 60))
-    pixels.paint(mut s, NIGHT, all)
-    var some = zone.empty()
-    zone.add(mut some, zone.rect(3, 4, 10, 20))
-    zone.add(mut some, zone.rect(70, 50, 100, 100))
-    pixels.paint(mut s, LEAF, some)
-    pixels.paint(mut s, 0, zone.empty())
+    let all = zone.rect(0, 0, 80, 60)
+    pixels.paint(mut s, desk.Frame { damage: area([copy all]), layers: List[desk.Layer]() })
+    let some = area([zone.rect(3, 4, 10, 20), zone.rect(70, 50, 100, 100)])
+    let leaf = [desk.Layer.Plain(all, 0x204060)]
+    pixels.paint(mut s, desk.Frame { damage: copy some, layers: leaf })
+    pixels.paint(mut s, desk.Frame { damage: zone.empty(), layers: List[desk.Layer]() })
     for y in 0..60 {
         for x in 0..80 {
-            let want = if zone.holds(some, x, y) then LEAF else NIGHT
+            let want = if zone.holds(some, x, y) then 0x204060 else desk.BEHIND
             assert(pixels.pixel(s, x, y) == want)
         }
     }
     pixels.end(take s)
+}
+
+fn area(rects: List[zone.Rect]) -> zone.Zone {
+    var z = zone.empty()
+    for r in rects { zone.add(mut z, r) }
+    z
+}
+
+fn number(text: str) -> int {
+    text.to_int() else {
+        print("no number: {text}")
+        assert(false)
+        0
+    }
+}
+
+// n / 255, to the nearest.
+fn nearest(n: int) -> int {
+    (2 * n + 255) / 510
+}
+
+// The same patterns as in draw.py: each pixel's colour depends on its place.
+fn pattern(kind: str, seed: int, x: int, y: int) -> int {
+    let r = x * 3 + y * 5 + seed & 255
+    let g = y * 11 + seed * 17 & 255
+    let b = x * 7 + seed * 31 & 255
+    if kind == "tiles" then return 255 << 24 | r << 16 | g << 8 | b
+    let a = x * 13 + y * 29 + seed & 255
+    if kind == "glass" then return a << 24 | nearest(r * a) << 16 | nearest(g * a) << 8 | nearest(b * a)
+    // More colour than alpha, which no client should send.
+    (a & 127) << 24 | (r | 128) << 16 | (g | 128) << 8 | (b | 128)
+}
+
+fn index(name: str) -> int {
+    let names = [
+        "hidden",
+        "arrow",
+        "text",
+        "hand",
+        "busy",
+        "cross",
+        "move",
+        "no_drop",
+        "resize_across",
+        "resize_down",
+        "resize_falling",
+        "resize_rising",
+    ]
+    for i in 0..names.len {
+        if names[i] == name then return i
+    }
+    assert(false)
+    -1
+}
+
+// A window of a client of its own, with its pixels in a pool's file, where
+// the scene wants it.
+fn window(mut d: desk.Desk, mut s: pixels.Screen, w: List[str], client: int) {
+    var o = effect.out()
+    let width = number(w[3])
+    let height = number(w[4])
+    var bytes = List[byte]()
+    for y in 0..height {
+        for x in 0..width {
+            let c = pattern(w[5], number(w[6]), x, y)
+            for k in 0..4 { (mut bytes).push((c >> 8 * k & 255) as byte) }
+        }
+    }
+    let tmp = env.get("TMPDIR") else "/tmp"
+    let path = fs.join(tmp, "hz-{env.pid()}-scene")
+    fs.write_bytes(path, bytes) else |_| { assert(false) }
+    let p = pool.ask(mut d.book, mut o, client, 30, bytes.len)
+    assert(p >= 0 && pixels.open_pool(mut s, p, path, bytes.len))
+    fs.remove(path) else |_| {}
+    while pool.piece(d.book).pool >= 0 { pool.wrote(mut d.book, mut o, pool.piece(d.book)) }
+    pool.opened(mut d.book, mut o, p)
+    let format = if w[5] == "tiles" then 0 else 1
+    let b = pool.describe(mut d.book, p, 40, 0, width, height, width * 4, format)
+    assert(b >= 0)
+    let at = desk.make_surface(mut d, client, 5)
+    desk.make_window(mut d, at, 6)
+    desk.open_window(mut d, mut o, at)
+    assert(surface.accept(mut d.faces[at].s, o.serial) == 0)
+    for i in 7..w.len {
+        if w[i] == "opaque" {
+            surface.uncover(mut d.faces[at].s)
+            surface.cover(
+                mut d.faces[at].s,
+                zone.rect(number(w[i + 1]), number(w[i + 2]), number(w[i + 3]), number(w[i + 4])),
+            )
+        }
+    }
+    desk.attach(mut d, mut o, at, b)
+    assert(desk.commit(mut d, mut o, at) == 0)
+    // The newest window is the last one.
+    let top = d.layout.spots.len - 1
+    d.layout.spots[top].frame = zone.rect(number(w[1]) - 2, number(w[2]) - 2, width + 4, height + 4)
+}
+
+// How many pixels are not as in the picture, a file of runs of colours.
+fn wrong(s: pixels.Screen, name: str) -> int {
+    let text = fs.read_text("tests/server/pictures/{name}.px") else ""
+    let lines = text.lines()
+    assert(lines.len > 1)
+    var bad = 0
+    for y in 0..lines.len - 1 {
+        var x = 0
+        for run in lines[y + 1].split(" ") {
+            let half = run.split("*")
+            let count = if half.len == 2 then number(half[0]) else 1
+            let want = hex(half[half.len - 1])
+            for _ in 0..count {
+                let got = pixels.pixel(s, x, y)
+                if got != want {
+                    if bad == 0 { print("{name}: {x},{y} is {got}, not {want}") }
+                    bad += 1
+                }
+                x += 1
+            }
+        }
+    }
+    bad
+}
+
+fn hex(text: str) -> int {
+    var n = 0
+    for b in text.bytes() {
+        let c = b as int
+        n = n * 16 + if c >= 97 then c - 87 else c - 48
+    }
+    n
+}
+
+// Set the scene up, draw one frame, and compare.
+fn play(name: str) -> int {
+    let text = fs.read_text("tests/server/pictures/{name}.scene") else ""
+    var lines = List[List[str]]()
+    for l in text.lines() {
+        if l != "" && !l.starts_with("#") { (mut lines).push(l.split(" ")) }
+    }
+    assert(lines.len > 0 && lines[0][0] == "screen")
+    let w = number(lines[0][1])
+    let h = number(lines[0][2])
+    var d = desk.desk(w, h, 20 * MS)
+    var o = effect.out()
+    var s = pixels.screen(w, h) else {
+        assert(false)
+        return 1
+    }
+    var cursors = List[desk.Layer]()
+    var clients = 0
+    var focused = -1
+    for i in 1..lines.len {
+        let l = copy lines[i]
+        if l[0] == "window" {
+            clients += 1
+            window(mut d, mut s, l, clients)
+            if l.len > 7 && l[7] == "focused" { focused = d.layout.spots[clients - 1].window - 1 }
+            continue
+        }
+        // The first cursor is the desk's own. More than one shows no screen.
+        let x = number(l[2])
+        let y = number(l[3])
+        if d.pointers.len == 0 {
+            let _c = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
+            d.x = x
+            d.y = y
+            d.shape = index(l[1])
+        } else {
+            let half = desk.CURSOR / 2
+            let at = zone.rect(x - half, y - half, desk.CURSOR, desk.CURSOR)
+            (mut cursors).push(desk.Layer.Cursor(at, index(l[1])))
+        }
+    }
+    d.focused = focused
+    zone.add(mut d.damage, d.screen)
+    for r in desk.reads(d) {
+        let from = copy d.book.buffers[r.buffer]
+        assert(pixels.fetch(mut s, r.at, from, r.part) == pixels.READ)
+    }
+    var f = desk.draw(mut d, mut o, 0)
+    for c in cursors { (mut f.layers).push(copy c) }
+    pixels.paint(mut s, f)
+    let bad = wrong(s, name)
+    pixels.end(take s)
+    bad
+}
+
+fn test_the_pictures() {
+    var names = List[str]()
+    for n in fs.read_dir("tests/server/pictures") else List[str]() {
+        if n.ends_with(".scene") { (mut names).push(n.replace(".scene", "")) }
+    }
+    var bad = 0
+    for n in names {
+        if play(n) > 0 { bad += 1 }
+    }
+    if bad > 0 { print("{bad} of {names.len} pictures are wrong") }
+    assert(bad == 0 && names.len == 16)
 }

@@ -1,6 +1,7 @@
 //! Pixels. The only part of the server that has any: it draws what the desk
 //! decided, with pigment, and nobody else here uses that.
 
+use desk
 use pigment
 use pool
 use zone
@@ -67,13 +68,21 @@ pub fn end(take s: Screen) {
     pigment.end_bitmap(take s.frame)
 }
 
-/// Paint the damaged parts again, with 0xRRGGBB behind everything.
-pub fn paint(mut s: Screen, behind: int, damage: zone.Zone) {
+/// Draw the frame: inside its damage, its layers over the desk's own colour.
+pub fn paint(mut s: Screen, f: desk.Frame) {
     var parts = List[pigment.Rect]()
-    for r in damage.rects { (mut parts).push(pigment.rect(r.x, r.y, r.w, r.h)) }
-    let back = pigment.rgb(behind >> 16 & 255, behind >> 8 & 255, behind & 255)
-    // It names no picture, so there is none that could be missing.
-    pigment.compose(mut s.renderer, mut s.frame, back, List[pigment.Layer](), parts, 1) else |_| {}
+    for r in f.damage.rects { (mut parts).push(rect(r)) }
+    let layers = List[pigment.Layer]()
+    // Each layer's picture is there, or it would not be in the list.
+    pigment.compose(mut s.renderer, mut s.frame, colour(desk.BEHIND), layers, parts, 1) else |_| {}
+}
+
+fn rect(r: zone.Rect) -> pigment.Rect {
+    pigment.rect(r.x, r.y, r.w, r.h)
+}
+
+fn colour(rgb: int) -> pigment.Color {
+    pigment.rgb(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255)
 }
 
 /// The colour of a pixel as 0xRRGGBB.
@@ -116,6 +125,7 @@ pub fn fetch(mut s: Screen, at: int, b: pool.Buffer, part: zone.Zone) -> int {
         if s.owners[k] == b.pool { i = k }
     }
     if i < 0 then return SHORT
+    make_room(mut s, at)
     let had = copy s.pictures[at]
     // Another size or kind is another picture, and is read whole: what was
     // not damaged may look different now.
@@ -138,9 +148,13 @@ pub fn fetch(mut s: Screen, at: int, b: pool.Buffer, part: zone.Zone) -> int {
     READ
 }
 
+fn make_room(mut s: Screen, at: int) {
+    while s.pictures.len <= at { (mut s.pictures).push(nothing()) }
+}
+
 /// The surface shows nothing any more.
 pub fn forget(mut s: Screen, at: int) {
-    while s.pictures.len <= at { (mut s.pictures).push(nothing()) }
+    make_room(mut s, at)
     if s.pictures[at].image == 0 then return
     pigment.drop_image(mut s.renderer, s.pictures[at].image) else |_| {}
     s.pictures[at] = nothing()

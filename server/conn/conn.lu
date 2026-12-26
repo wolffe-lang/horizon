@@ -313,7 +313,7 @@ pub fn draw(mut d: Door) -> desk.Frame {
         hang_up(mut d, slot)
     }
     let what = talk.draw(mut d.talk, time.monotonic_ns())
-    pixels.paint(mut d.screen, desk.BEHIND, what.damage)
+    pixels.paint(mut d.screen, what)
     chores(mut d)
     what
 }
