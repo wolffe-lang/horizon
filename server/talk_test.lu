@@ -814,6 +814,53 @@ fn test_a_popup_is_dismissed_at_once() {
     assert(t.lines[a.p.slot].surfaces == 1 && t.desk.layout.spots.len == 1)
 }
 
+// popup.crossed: all that a client may have sent before it read that its
+// popups are gone. None of it is a fault, and every buffer comes back.
+fn test_what_crosses_with_a_dismissal() {
+    var t = start()
+    var a = shown(mut t)
+    let d = app.root_desk(a.p.c)
+    let s = app.desk_make_surface(mut a.p.c, d)
+    let p = app.desk_make_popup(mut a.p.c, d, s, a.s, app.POPUP_KIND_HINT, below(), 0)
+    let n = t.serial + 1
+    let _t = hear(mut t, mut a.p)
+    let b = app.pool_make_buffer(mut a.p.c, a.pool, 0, 50, 40, 200, 0)
+    let b2 = app.pool_make_buffer(mut a.p.c, a.pool, 0, 9, 9, 200, 0)
+    let _x = app.surface_accept(mut a.p.c, s, n as u64)
+    let _y = app.surface_attach(mut a.p.c, s, b)
+    let _z = app.surface_commit(mut a.p.c, s)
+    expect(names(mut t, mut a.p), "")
+    let _f = talk.draw(mut t, 1000 * MS)
+    let _g = names(mut t, mut a.p)
+    // The user hides the window. All of this was on its way.
+    let w = desk.find(t.desk, a.p.slot, a.s.id)
+    talk.hide(mut t, w, true)
+    let _1 = app.popup_place(mut a.p.c, p, below())
+    let _2 = app.surface_accept(mut a.p.c, s, 999)
+    let _3 = app.surface_attach(mut a.p.c, s, b2)
+    let _4 = app.surface_damage(mut a.p.c, s, [app.Rect { x: 0, y: 0, width: 8, height: 8 }])
+    let _5 = app.surface_opaque(mut a.p.c, s, [app.Rect { x: 0, y: 0, width: 8, height: 8 }])
+    let _6 = app.surface_input(mut a.p.c, s, false, [app.Rect { x: 0, y: 0, width: 8, height: 8 }])
+    let _7 = app.surface_want_frame(mut a.p.c, s)
+    let _8 = app.surface_commit(mut a.p.c, s)
+    let s2 = app.desk_make_surface(mut a.p.c, d)
+    let p2 = app.desk_make_popup(mut a.p.c, d, s2, s, app.POPUP_KIND_HINT, below(), 0)
+    // The picture that was shown, and the one that came too late.
+    expect(
+        names(mut t, mut a.p),
+        "popup.dismissed\nbuffer.release\nkeyboard.leave\nbuffer.release\npopup.dismissed\n",
+    )
+    assert(desk.areas_of(t.desk, a.p.slot) == 0)
+    // The older one first: it was gone, so nothing stood on it.
+    let _9 = app.popup_end(mut a.p.c, p)
+    let _10 = app.surface_end(mut a.p.c, s)
+    let _11 = app.popup_end(mut a.p.c, p2)
+    let _12 = app.surface_end(mut a.p.c, s2)
+    let _h = talk.draw(mut t, 2000 * MS)
+    expect(names(mut t, mut a.p), "")
+    assert(t.lines[a.p.slot].surfaces == 1)
+}
+
 fn test_faults_of_popups() {
     for which in 0..2 {
         var t = start()

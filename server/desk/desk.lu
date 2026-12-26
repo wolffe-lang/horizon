@@ -326,6 +326,11 @@ pub fn resize(mut d: Desk, mut o: effect.Out, at: int, w: int, h: int) {
 /// A client's buffer, named by its slot in the book, is the next content.
 pub fn attach(mut d: Desk, mut o: effect.Out, at: int, buffer: int) {
     pool.hold(mut d.book, buffer)
+    if d.faces[at].dismissed {
+        // It goes back at once.
+        let_go(mut d, mut o, [buffer])
+        return
+    }
     let b = copy d.book.buffers[buffer]
     var gone = List[int]()
     surface.attach(
@@ -465,6 +470,8 @@ pub fn end_surface(mut d: Desk, at: int) {
 
 // Take a window from the layout, and the user's hands from it.
 fn withdraw(mut d: Desk, mut o: effect.Out, at: int) {
+    let on = standing_on(d, at)
+    dismiss_all(mut d, mut o, on)
     harm_window(mut d, at)
     if d.layout.dragged == at + 1 then stop_drag(mut d)
     floating.step(mut d.layout, floating.Event.Closed(at + 1))
@@ -476,6 +483,7 @@ fn withdraw(mut d: Desk, mut o: effect.Out, at: int) {
 /// is said to it.
 pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
     var quiet = effect.out()
+    forget_popups(mut d, client)
     for i in 0..d.faces.len {
         if !d.faces[i].used || d.faces[i].s.client != client { continue }
         harm_window(mut d, i)
@@ -517,6 +525,10 @@ fn front(d: Desk, but: int) -> int {
 
 /// Hide a window or show it again. No client can ask for this.
 pub fn hide(mut d: Desk, mut o: effect.Out, at: int, hidden: bool) {
+    if hidden {
+        let on = standing_on(d, at)
+        dismiss_all(mut d, mut o, on)
+    }
     harm_window(mut d, at)
     d.faces[at].hidden = hidden
     harm_window(mut d, at)
@@ -547,8 +559,10 @@ pub fn focus(mut d: Desk, mut o: effect.Out, at: int) {
     }
 }
 
-/// The screen has another size or scale.
+/// The screen has another size or scale. No popup's place holds any more.
 pub fn set_screen(mut d: Desk, mut o: effect.Out, w: int, h: int, scale_num: int, scale_den: int) {
+    let all = popups(d)
+    dismiss_all(mut d, mut o, all)
     d.screen = zone.rect(0, 0, w, h)
     d.scale_num = scale_num
     d.scale_den = scale_den

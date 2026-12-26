@@ -56,7 +56,6 @@ fn room(d: Desk) -> zone.Rect {
 /// an answer, but only one at a time: of what it asks meanwhile the newest
 /// is sent once it has answered.
 pub fn place_popup(mut d: Desk, mut o: effect.Out, at: int, wish: popup.Wish) {
-    if d.faces[at].dismissed then return
     let c = content_of(d, d.faces[at].parent)
     var there = copy wish
     there.anchor = zone.moved(wish.anchor, c.x, c.y)
@@ -114,6 +113,37 @@ pub fn end_popup(mut d: Desk, mut o: effect.Out, at: int) -> int {
     d.faces[at].popup = 0
     d.faces[at].parent = -1
     0
+}
+
+// The user or the server closes a popup. It shows nothing from here on, and
+// whatever its client asks for it may have crossed with this.
+fn dismiss(mut d: Desk, mut o: effect.Out, at: int) {
+    harm_window(mut d, at)
+    d.faces[at].dismissed = true
+    effect.push(mut o, effect.Effect.Dismissed(d.faces[at].s.client, d.faces[at].popup))
+    drop_picture(mut d, mut o, at)
+}
+
+// Dismiss these, which are given with the oldest first, from the newest on.
+fn dismiss_all(mut d: Desk, mut o: effect.Out, these: List[int]) {
+    var i: int = these.len
+    while i > 0 {
+        i -= 1
+        dismiss(mut d, mut o, these[i])
+    }
+}
+
+// The popups of a client that is gone. Nobody is told.
+fn forget_popups(mut d: Desk, client: int) {
+    let all = popups(d)
+    var i: int = all.len
+    while i > 0 {
+        i -= 1
+        if d.faces[all[i]].s.client == client {
+            harm_window(mut d, all[i])
+            d.faces[all[i]].dismissed = true
+        }
+    }
 }
 
 // The popup goes from the screen, and its buffers go back.

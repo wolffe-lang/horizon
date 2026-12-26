@@ -454,6 +454,8 @@ fn test_a_popup_needs_a_parent_that_is_shown() {
     // Not before its first picture.
     assert(desk.make_popup(mut d, mut o, s, 61, hint, desk.HINT, under(0, 0)) == desk.BAD_PARENT)
     reply(mut d, mut o, hint, 40, 30, 70)
+    // popup.parents: nobody can press on a hint, so no menu comes from one.
+    assert(desk.make_popup(mut d, mut o, s, 61, hint, desk.MENU, under(0, 0)) == desk.BAD_PARENT)
     assert(desk.make_popup(mut d, mut o, s, 61, hint, desk.HINT, under(0, 0)) == 0)
     assert(desk.end_popup(mut d, mut o, hint) == desk.NOT_TOPMOST)
     assert(desk.end_popup(mut d, mut o, s) == 0)
@@ -464,6 +466,99 @@ fn test_a_popup_needs_a_parent_that_is_shown() {
     assert(desk.end_popup(mut d, mut o, hint) == 0)
     assert(is_only(d.damage, box) && !desk.is_visible(d, hint))
     assert("{desk.stack(d)}" == "{[one]}" && d.book.pools.len > 0)
+}
+
+// What a window with popups on it looks like: a hint, one on that, one on
+// that one, and another on the window that came between them.
+struct Tree {
+    window: int,
+    first: int,
+    second: int,
+    other: int,
+    third: int,
+}
+
+fn tree(mut d: desk.Desk, mut o: effect.Out) -> Tree {
+    let w = window(mut d, mut o, 1, 100, 80)
+    let a = popped(mut d, mut o, 1, 60, w, desk.HINT, under(90, 70))
+    reply(mut d, mut o, a, 40, 30, 70)
+    let b = popped(mut d, mut o, 1, 62, a, desk.HINT, under(35, 25))
+    reply(mut d, mut o, b, 40, 30, 72)
+    let c = popped(mut d, mut o, 1, 64, w, desk.HINT, under(0, 0))
+    reply(mut d, mut o, c, 40, 30, 74)
+    // The last one was never shown.
+    let e = popped(mut d, mut o, 1, 66, b, desk.HINT, under(35, 25))
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+    let _t = effect.drain(mut o)
+    Tree { window: w, first: a, second: b, other: c, third: e }
+}
+
+// Each picture was the last use of its memory.
+const NEWEST_FIRST: str = "dismissed 1/67\ndismissed 1/65\npool-gone 3\ndismissed 1/63\npool-gone 2\ndismissed 1/61\npool-gone 1\n"
+
+// popup.dismiss: whatever takes their window away takes them all, newest
+// first, and leaves nothing of them on the screen.
+fn test_popups_go_with_what_they_stand_on() {
+    for which in 0..3 {
+        var o = effect.out()
+        var d = start(mut o)
+        let t = tree(mut d, mut o)
+        let last = desk.content_of(d, t.second)
+        let before = d.images[1] else 0
+        if which == 0 { desk.hide(mut d, mut o, t.window, true) }
+        if which == 1 { desk.end_window(mut d, mut o, t.window) }
+        if which == 2 { desk.set_screen(mut d, mut o, 1200, 900, 2, 1) }
+        let told = effect.drain(mut o)
+        if !told.starts_with(NEWEST_FIRST) { print("{which}:\n{told}") }
+        assert(told.starts_with(NEWEST_FIRST) && told.split("dismissed").len == 5)
+        for i in [t.first, t.second, t.other, t.third] { assert(!desk.is_visible(d, i)) }
+        assert(
+            zone.holds(d.damage, last.x, last.y) && zone.holds(d.damage, last.x + 39, last.y + 29),
+        )
+        // Their pictures count no more against what their client may have.
+        let left = if which == 1 then 0 else 32000
+        assert(before == 32000 + 3 * 4800 && (d.images[1] else 0) == left)
+        // Shown again, the window comes without them.
+        desk.hide(mut d, mut o, t.window, false)
+        assert(desk.stack(d).len == (if which == 1 then 0 else 1))
+    }
+}
+
+// A window that the user hid has a picture, and its client cannot know.
+fn test_a_popup_on_a_hidden_window() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 1, 100, 80)
+    desk.hide(mut d, mut o, one, true)
+    let _h = popped(mut d, mut o, 1, 60, one, desk.HINT, under(0, 0))
+    expect(mut o, "dismissed 1/61\n")
+}
+
+fn test_a_client_goes_with_its_popups() {
+    for popup_first in [true, false] {
+        var o = effect.out()
+        var d = start(mut o)
+        // With a free slot before its window, the popup comes first there.
+        let early = desk.make_surface(mut d, 1, 90)
+        let two = window(mut d, mut o, 2, 60, 40)
+        let one = window(mut d, mut o, 1, 100, 80)
+        if popup_first { desk.end_surface(mut d, early) }
+        let hint = popped(mut d, mut o, 1, 60, one, desk.HINT, under(90, 70))
+        assert((hint == early) == popup_first)
+        reply(mut d, mut o, hint, 40, 30, 70)
+        let c = desk.content_of(d, one)
+        let _f = desk.draw(mut d, mut o, 100 * MS)
+        let _t = effect.drain(mut o)
+        desk.client_gone(mut d, mut o, 1)
+        let told = effect.drain(mut o)
+        if told.contains(" 1/") { print(told) }
+        assert(!told.contains(" 1/"))
+        // Exactly these two and the border of the window that has the
+        // keyboard now, which overlaps them.
+        assert(zone.holds(d.damage, c.x - 2, c.y - 2) && zone.holds(d.damage, c.x + 129, c.y + 99))
+        assert(!zone.holds(d.damage, 95, 75) && !zone.holds(d.damage, c.x + 129, c.y + 69))
+        assert("{desk.stack(d)}" == "{[two]}" && (d.images[1] else 0) == 0)
+    }
 }
 
 fn test_a_held_button_keeps_the_pointer() {
