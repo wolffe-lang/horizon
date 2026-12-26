@@ -8,6 +8,8 @@
 //! steady titles N     one client that changes its title N times
 //! steady pattern KIND SEED   one window with a pattern, in any size that it
 //!                     is asked for, until the server ends
+//! steady commits N     one client that commits N times: another picture, one
+//!                     cell of it new, and where it can be hit and hides
 //! steady hold         one client with a window, until its input ends
 //! steady echo         one that does what a user would see: what is typed
 //!                     becomes its title, `exit` and Enter end it with 3, a
@@ -53,7 +55,14 @@ fn until(mut f: Far, kind: int) -> app.Event {
     }
 }
 
-fn window(mut f: Far) -> app.WindowId {
+// A window that is on the screen.
+struct Shown {
+    w: app.WindowId,
+    s: app.SurfaceId,
+    p: app.PoolId,
+}
+
+fn window(mut f: Far) -> Shown {
     let _ready = until(mut f, app.SEAT_KEYBOARD)
     let d = app.root_desk(f.c)
     let s = app.desk_make_surface(mut f.c, d)
@@ -61,8 +70,8 @@ fn window(mut f: Far) -> app.WindowId {
     let _t = app.window_title(mut f.c, w, "steady")
     let _o = app.window_open(mut f.c, w)
     let e = until(mut f, app.SURFACE_CONFIGURE)
-    let asked = app.as_surface_configure(e) else return w
     let p = app.desk_make_pool(mut f.c, d, 65536)
+    let asked = app.as_surface_configure(e) else return Shown { w: w, s: s, p: p }
     let _r = until(mut f, app.POOL_READY)
     let _p = app.pool_opened(mut f.c, p)
     let b = app.pool_make_buffer(mut f.c, p, 0, 100, 80, 400, 0)
@@ -71,7 +80,7 @@ fn window(mut f: Far) -> app.WindowId {
     let _w = app.surface_want_frame(mut f.c, s)
     let _c = app.surface_commit(mut f.c, s)
     let _f = until(mut f, app.SURFACE_FRAME)
-    w
+    Shown { w: w, s: s, p: p }
 }
 
 // Show a picture of the size that was asked for.
@@ -100,6 +109,38 @@ fn draw(mut f: Far, p: app.PoolId, s: app.SurfaceId, mut file: fs.File, m: app.S
     )
     let _c = app.surface_commit(mut f.c, s)
     let _e = app.buffer_end(mut f.c, b)
+}
+
+fn commits(times: int) -> int {
+    var f = dial()
+    let shown = window(mut f)
+    let s = shown.s
+    let p = shown.p
+    let a = app.pool_make_buffer(mut f.c, p, 0, 100, 80, 400, app.FORMAT_BGRA)
+    let b = app.pool_make_buffer(mut f.c, p, 32000, 100, 80, 400, app.FORMAT_BGRA)
+    for i in 0..times {
+        region one {
+            let x = i % 12 * 8
+            let _a = app.surface_attach(mut f.
+                c, s, app.BufferId { id: if i % 2 == 0 then a.id else b.id })
+            let _d = app.surface_damage(mut f.c, s, [app.Rect { x: x, y: 0, width: 8, height: 16 }])
+            let _o = app.surface_opaque(mut f.c, s, [app.Rect { x: x, y: 20, width: 9, height: 9 }])
+            let _i = app.surface_input(
+                mut f.c,
+                s,
+                false,
+                [app.Rect { x: x, y: 0, width: 50, height: 50 }],
+            )
+            let _w = app.surface_want_frame(mut f.c, s)
+            let _c = app.surface_commit(mut f.c, s)
+            if i % 50 == 0 {
+                let _s = app.link_sync(mut f.c, 1)
+                if until(mut f, app.LINK_SYNCED).kind != app.LINK_SYNCED then return 1
+            }
+        }
+    }
+    print("commits {times}")
+    0
 }
 
 fn pattern() -> int {
@@ -184,6 +225,7 @@ fn main() -> int {
     let args = env.args()
     let what = if args.len > 0 then args[0] else ""
     if what == "echo" then return echo()
+    if what == "commits" && args.len == 2 then return commits(args[1].to_int() else 0)
     if what == "pattern" && args.len == 3 then return pattern()
     let times = if args.len > 1 then (args[1].to_int() else 0) else 1
     var done: int = 0
@@ -198,7 +240,7 @@ fn main() -> int {
         }
     } else {
         var f = dial()
-        let w = window(mut f)
+        let w = window(mut f).w
         for i in 0..times {
             region one {
                 let _t = app.window_title(mut f.c, w, "title {i}")

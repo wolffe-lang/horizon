@@ -117,9 +117,11 @@ def does_not_grow():
         # First to the high-water mark, then ten times as much.
         s.run("lives", "200")
         s.run("titles", "20000")
+        s.run("commits", "5000")
         before = s.resident()
         s.run("lives", "2000")
         s.run("titles", "200000")
+        s.run("commits", "100000")
         after = s.resident()
         print(f"     {before} KiB, then {after} KiB")
         assert after - before < 512, (before, after)
