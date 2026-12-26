@@ -171,6 +171,37 @@ fn test_where_the_client_feels_the_pointer() {
     expect(mut o, "pointer-leave 1/5\n")
 }
 
+// Pieces that lie over each other and over the picture's edge: inside, any
+// of them counts, and beyond the edge none does.
+fn test_input_across_the_edge_of_the_picture() {
+    var o = effect.out()
+    var d = start(mut o)
+    let at = window(mut d, mut o, 1, 100, 80)
+    surface.numb(mut d.faces[at].s, false)
+    for r in [
+        zone.rect(80, 60, 500, 500),
+        zone.rect(90, 70, 40, 40),
+        zone.rect(-30, -30, 40, 40),
+        zone.rect(-30, 5, 35, 200),
+    ] {
+        surface.feel(mut d.faces[at].s, r)
+    }
+    assert(desk.commit(mut d, mut o, at) == 0)
+    let c = desk.content_of(d, at)
+    var hits = 0
+    for y in -4..85 {
+        for x in -4..105 {
+            point(mut d, mut o, 10, c.x + x, c.y + y)
+            let inside = x >= 0 && y >= 0 && x < 100 && y < 80
+            let want = inside && (x >= 80 && y >= 60 || x < 10 && y < 10 || x < 5 && y >= 5)
+            assert((d.over == at) == want)
+            if want { hits += 1 }
+        }
+    }
+    // 20 by 20, 10 by 10, and 5 by 75 of which 5 by 5 were counted.
+    assert(hits == 850)
+}
+
 fn test_a_held_button_keeps_the_pointer() {
     var o = effect.out()
     var d = start(mut o)

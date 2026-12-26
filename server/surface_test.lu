@@ -1,3 +1,4 @@
+use std.time
 use effect
 use surface
 use zone
@@ -140,6 +141,47 @@ fn test_areas_are_cut_as_they_come() {
     surface.feel(mut s, zone.rect(16384, 0, 9, 9))
     surface.feel(mut s, zone.rect(-9, 0, 9, 9))
     assert(s.next_input.rects.len == 1)
+}
+
+// Pieces that cross are kept as they were sent. Cut against each other,
+// these 80 would become many times as many.
+fn test_input_is_kept_as_it_was_sent() {
+    var o = effect.out()
+    var gone = List[int]()
+    var s = shown(mut o, mut gone)
+    for i in 0..40 {
+        surface.numb(mut s, false)
+        surface.feel(mut s, zone.rect(0, i * 2, 100, 1))
+        surface.feel(mut s, zone.rect(i * 2, 0, 1, 80))
+    }
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    for y in 0..80 {
+        for x in 0..100 {
+            assert(surface.feels(s, x, y) == (y % 2 == 0 || x % 2 == 0 && x < 80))
+        }
+    }
+    let kept = pieces(s.input)
+    if kept != 80 { print("{kept} pieces") }
+    assert(kept == 80)
+}
+
+// As many pieces as a client can send in one turn cost what each of them
+// costs, and not the square of their number. Kept as sent they take well
+// under a millisecond; compared with each other, hundreds, and gigabytes.
+fn test_many_pieces_of_input_are_cheap() {
+    var o = effect.out()
+    var gone = List[int]()
+    var s = shown(mut o, mut gone)
+    let start = time.monotonic_ns()
+    for i in 0..4096 {
+        surface.numb(mut s, false)
+        surface.feel(mut s, zone.rect(i % 64 * 4, i / 64 * 4, 3, 3))
+    }
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    let ms = (time.monotonic_ns() - start) / 1000000
+    if ms >= 100 { print("{ms} ms") }
+    assert(ms < 100)
+    assert(surface.feels(s, 4, 4) && surface.feels(s, 0, 78) && !surface.feels(s, 3, 3))
 }
 
 fn test_only_the_newest_commit_counts() {
@@ -295,4 +337,8 @@ fn test_much_damage_is_joined_and_never_lost() {
     assert(s.damage.rects.len <= 64 && !zone.is_clear(said))
     for r in s.damage.rects { zone.cut(mut said, r) }
     assert(zone.is_clear(said))
+}
+
+fn pieces(z: zone.Zone) -> int {
+    z.rects.len
 }
