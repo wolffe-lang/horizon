@@ -186,7 +186,8 @@ fn test_a_window_from_start_to_end() {
     expect(hear(mut t, mut p), "")
     let what = talk.draw(mut t, 1020 * MS)
     assert(zone.total(what) == 128 && zone.holds(what, 202, 152))
-    expect(hear(mut t, mut p), "surface.frame 1040000000 20000000\nbuffer.release\n")
+    // The free buffer first: who is told to draw needs one.
+    expect(hear(mut t, mut p), "buffer.release\nsurface.frame 1040000000 20000000\n")
     // A key, its text, and its release.
     let _k = talk.feel(mut t, 5 * MS, input.Input.KeyChanged(4 * MS, 1, 4, true))
     let _l = talk.feel(mut t, 6 * MS, input.Input.KeyChanged(6 * MS, 1, 4, false))

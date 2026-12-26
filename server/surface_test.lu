@@ -222,3 +222,26 @@ fn test_ending() {
     surface.finish(mut s, mut gone)
     assert(let_go(mut gone) == "[]")
 }
+
+// A client may damage any number of places before a frame. The server keeps
+// few rectangles, and they cover every place.
+fn test_much_damage_is_joined_and_never_lost() {
+    var o = effect.out()
+    var gone = List[int]()
+    var s = shown(mut o, mut gone)
+    var said = zone.empty()
+    for turn in 0..4 {
+        surface.attach(mut s, picture(11 + turn, 100, 80), mut gone)
+        for i in 0..80 {
+            let n = turn * 80 + i
+            let r = zone.rect(n * 37 % 98, n * 53 % 79, 1 + n % 2, 1)
+            surface.harm(mut s, r)
+            zone.add(mut said, r)
+        }
+        assert(said.rects.len > 64 && s.next_damage.rects.len <= 64)
+        assert(surface.commit(mut s, mut o, mut gone) == 0)
+    }
+    assert(s.damage.rects.len <= 64 && !zone.is_clear(said))
+    for r in s.damage.rects { zone.cut(mut said, r) }
+    assert(zone.is_clear(said))
+}
