@@ -1,0 +1,337 @@
+// Panels on the desk: a screen of 1200 by 900, client 1 with windows and
+// client 7 with panels. The rules for places alone are in tests/cases/panels.
+use desk
+use effect
+use input
+use layout.floating
+use layout.panels
+use layout.popup
+use pool
+use surface
+use zone
+
+const MS: int = 1000000
+
+const SHELL: int = 7
+
+fn start(mut o: effect.Out) -> desk.Desk {
+    var d = desk.desk(1200, 900, 20 * MS)
+    let _a = desk.hear(mut d, mut o, 0, input.Input.KeyboardCame(1))
+    let _b = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
+    let _t = effect.drain(mut o)
+    d
+}
+
+fn same(got: str, want: str) {
+    if got != want { print("got:\n{got}want:\n{want}") }
+    assert(got == want)
+}
+
+// A buffer of this size, whose numbers begin with `id`. Answers its slot.
+fn buffer(mut d: desk.Desk, mut o: effect.Out, client: int, id: int, w: int, h: int) -> int {
+    let p = pool.ask(mut d.book, mut o, client, id, w * h * 4 + 4096, 0)
+    while pool.piece(d.book).pool >= 0 { pool.wrote(mut d.book, mut o, pool.piece(d.book)) }
+    let b = pool.describe(mut d.book, p, id + 1, 0, w, h, w * 4, 0)
+    assert(p >= 0 && b >= 0)
+    pool.end_pool(mut d.book, mut o, p)
+    b
+}
+
+// Commit a picture of this size, answering what was asked for, if anything
+// was. Answers the fault.
+fn commit(mut d: desk.Desk, mut o: effect.Out, at: int, w: int, h: int) -> int {
+    let client = d.faces[at].s.client
+    let id = o.serial * 10 + 100000
+    let b = buffer(mut d, mut o, client, id, w, h)
+    let _n = effect.next(mut o)
+    if d.faces[at].s.asked.serial > 0 {
+        assert(surface.accept(mut d.faces[at].s, d.faces[at].s.asked.serial) == 0)
+    }
+    desk.attach(mut d, mut o, at, b)
+    let code = desk.commit(mut d, mut o, at)
+    pool.end_buffer(mut d.book, mut o, b)
+    if code == 0 then desk.settle(mut d, mut o)
+    code
+}
+
+fn window(mut d: desk.Desk, mut o: effect.Out, object: int, w: int, h: int) -> int {
+    let at = desk.make_surface(mut d, 1, object)
+    desk.make_window(mut d, at, object + 1)
+    desk.open_window(mut d, mut o, at)
+    assert(commit(mut d, mut o, at, w, h) == 0)
+    let _t = effect.drain(mut o)
+    at
+}
+
+fn at_edge(layer: int, edge: int, w: int, h: int, keep: int) -> desk.Spot {
+    desk.Spot {
+        layer: layer,
+        p: panels.Panel {
+            edge: edge,
+            align: panels.START,
+            gap: 0,
+            inset: 0,
+            w: w,
+            h: h,
+            keep: keep,
+        },
+    }
+}
+
+fn bar() -> desk.Spot {
+    at_edge(desk.ABOVE, panels.TOP, 0, 28, 30)
+}
+
+fn dock() -> desk.Spot {
+    at_edge(desk.ABOVE, panels.LEFT, 50, 0, 60)
+}
+
+fn paper() -> desk.Spot {
+    at_edge(desk.BACKGROUND, panels.EVERYWHERE, 0, 0, 0)
+}
+
+// A panel that is open and has no picture yet.
+fn opened(mut d: desk.Desk, mut o: effect.Out, object: int, spot: desk.Spot) -> int {
+    let at = desk.make_surface(mut d, SHELL, object)
+    desk.make_panel(mut d, at, object + 1)
+    assert(desk.place_panel(mut d, mut o, at, spot) == 0)
+    assert(desk.open_panel(mut d, mut o, at) == 0)
+    at
+}
+
+// The panel draws itself in the size that it was asked for.
+fn paint(mut d: desk.Desk, mut o: effect.Out, at: int) {
+    let w = copy d.faces[at].s.asked.wanted
+    assert(w.w > 0 && commit(mut d, mut o, at, w.w, w.h) == 0)
+}
+
+fn panel(mut d: desk.Desk, mut o: effect.Out, object: int, spot: desk.Spot) -> int {
+    let at = opened(mut d, mut o, object, spot)
+    paint(mut d, mut o, at)
+    let _t = effect.drain(mut o)
+    at
+}
+
+fn spell(r: zone.Rect) -> str {
+    "{r.x},{r.y} {r.w}x{r.h}"
+}
+
+fn frame(d: desk.Desk, at: int) -> str {
+    spell(desk.frame_of(d, at))
+}
+
+fn stand(mut d: desk.Desk, at: int, x: int, y: int) {
+    let i = floating.find(d.layout, at + 1)
+    let f = copy d.layout.spots[i].frame
+    d.layout.spots[i].frame = zone.rect(x, y, f.w, f.h)
+}
+
+fn test_a_bar_is_opened_and_drawn() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 10, 100, 80)
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+    let b = opened(mut d, mut o, 20, bar())
+    // The width is the server's, and the size is no demand.
+    same(effect.drain(mut o), "configure 7/20 #{o.serial} 1200x28 at 1/1 state=0\n")
+    assert(!desk.is_visible(d, b) && zone.is_clear(d.damage))
+    // It keeps nothing before it can be seen.
+    assert(spell(d.layout.area) == "0,0 1200x900")
+    paint(mut d, mut o, b)
+    assert(spell(desk.content_of(d, b)) == "0,0 1200x28" && spell(d.layout.area) == "0,30 1200x870")
+    assert("{desk.stack(d)}" == "{[one, b]}" && d.focused == one)
+    let f = desk.draw(mut d, mut o, 200 * MS)
+    assert(zone.total(f.damage) == 1200 * 28 && f.layers.len == 4 + 1 + 1 + 1)
+}
+
+// panel.place: what does not go together, and a panel that was never placed.
+fn test_bad_spots() {
+    var o = effect.out()
+    var d = start(mut o)
+    let bad = [
+        at_edge(desk.ABOVE, panels.TOP, 0, 0, 0),
+        at_edge(desk.ABOVE, panels.LEFT, 0, 40, 0),
+        at_edge(desk.ABOVE, panels.MIDDLE, 40, 40, 10),
+        at_edge(desk.ABOVE, panels.MIDDLE, 40, 0, 0),
+        at_edge(desk.ABOVE, panels.EVERYWHERE, 0, 0, 10),
+        at_edge(desk.ABOVE, panels.EVERYWHERE, 40, 40, 0),
+    ]
+    let at = desk.make_surface(mut d, SHELL, 20)
+    desk.make_panel(mut d, at, 21)
+    assert(desk.open_panel(mut d, mut o, at) == desk.NO_SPOT)
+    for s in bad { assert(desk.place_panel(mut d, mut o, at, s) == desk.BAD_SPOT) }
+    assert(desk.open_panel(mut d, mut o, at) == desk.NO_SPOT)
+}
+
+// panel.grow: a dock that chooses its length needs no answer to change it.
+fn test_a_dock_grows_in_one_commit() {
+    var o = effect.out()
+    var d = start(mut o)
+    var spot = at_edge(desk.ABOVE, panels.BOTTOM, 300, 50, 0)
+    spot.p.align = panels.CENTRE
+    let at = panel(mut d, mut o, 20, spot)
+    assert(spell(desk.content_of(d, at)) == "450,850 300x50")
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+    let _t = effect.drain(mut o)
+    spot.p.w = 400
+    assert(desk.place_panel(mut d, mut o, at, spot) == 0)
+    same(effect.drain(mut o), "")
+    // Nothing changes before its picture does.
+    assert(spell(desk.content_of(d, at)) == "450,850 300x50" && zone.is_clear(d.damage))
+    assert(commit(mut d, mut o, at, 400, 50) == 0)
+    assert(!effect.drain(mut o).contains("configure"))
+    assert(spell(desk.content_of(d, at)) == "400,850 400x50")
+    assert(zone.total(desk.draw(mut d, mut o, 200 * MS).damage) == 400 * 50)
+}
+
+// panel.size
+fn test_wrong_lengths() {
+    for which in 0..5 {
+        var o = effect.out()
+        var d = start(mut o)
+        let at = opened(mut d, mut o, 20, bar())
+        if which == 0 { assert(commit(mut d, mut o, at, 1199, 28) == surface.BAD_SIZE) }
+        if which == 1 { assert(commit(mut d, mut o, at, 1200, 29) == surface.BAD_SIZE) }
+        if which < 2 { continue }
+        paint(mut d, mut o, at)
+        var spot = bar()
+        spot.p.h = 40
+        if which == 2 { assert(commit(mut d, mut o, at, 1200, 40) == surface.BAD_SIZE) }
+        if which > 2 { assert(desk.place_panel(mut d, mut o, at, spot) == 0) }
+        // The old picture is wrong for the new place, and a new one right.
+        if which == 3 { assert(desk.commit(mut d, mut o, at) == surface.BAD_SIZE) }
+        if which == 4 { assert(commit(mut d, mut o, at, 1200, 40) == 0) }
+    }
+}
+
+// panel.keep: the one that is opened first has its whole edge.
+fn test_strips_in_the_order_of_opening() {
+    for bar_first in [true, false] {
+        var o = effect.out()
+        var d = start(mut o)
+        let a = opened(mut d, mut o, 20, if bar_first then bar() else dock())
+        let b = opened(mut d, mut o, 22, if bar_first then dock() else bar())
+        // The second is drawn first, and still gives way to the first.
+        paint(mut d, mut o, b)
+        let _t = effect.drain(mut o)
+        paint(mut d, mut o, a)
+        let told = effect.drain(mut o)
+        assert(
+            told.contains("configure 7/22 ") &&
+                told.contains(if bar_first then "50x870" else "1140x28"),
+        )
+        // It keeps its old length until it has drawn the new one.
+        paint(mut d, mut o, b)
+        let first = spell(desk.content_of(d, a))
+        let second = spell(desk.content_of(d, b))
+        if bar_first {
+            same("{first} {second}\n", "0,0 1200x28 0,30 50x870\n")
+        } else {
+            same("{first} {second}\n", "0,0 50x900 60,0 1140x28\n")
+        }
+        assert(spell(d.layout.area) == "60,30 1140x870")
+    }
+}
+
+// Half of the screen stays for windows, whatever is asked.
+fn test_half_of_the_screen_stays() {
+    var o = effect.out()
+    var d = start(mut o)
+    let _a = panel(mut d, mut o, 20, at_edge(desk.ABOVE, panels.TOP, 0, 28, 4096))
+    let _b = panel(mut d, mut o, 22, at_edge(desk.ABOVE, panels.LEFT, 50, 0, 4096))
+    assert(spell(d.layout.area) == "600,450 600x450")
+    let _c = panel(mut d, mut o, 24, at_edge(desk.ABOVE, panels.RIGHT, 50, 0, 100))
+    assert(spell(d.layout.area) == "600,450 600x450")
+}
+
+// panel.keep_whole: windows, strip and panel change in one frame, and only
+// with the panel's picture.
+fn test_windows_give_way_with_the_picture() {
+    var o = effect.out()
+    var d = start(mut o)
+    let low = window(mut d, mut o, 10, 100, 80)
+    let high = window(mut d, mut o, 12, 100, 80)
+    stand(mut d, low, 300, 300)
+    stand(mut d, high, 0, 0)
+    let hint = desk.make_surface(mut d, 1, 14)
+    let wish = popup.Wish {
+        anchor: zone.rect(0, 0, 0, 0),
+        side: popup.BELOW,
+        align: popup.START,
+        gap: 0,
+        w: 40,
+        h: 30,
+    }
+    assert(desk.make_popup(mut d, mut o, hint, 15, low, desk.HINT, wish, 0) == 0)
+    let b = panel(mut d, mut o, 20, at_edge(desk.ABOVE, panels.TOP, 0, 28, 0))
+    // It lies over the window and moves nothing, for it keeps nothing.
+    assert(frame(d, high) == "0,0 104x84" && !d.faces[hint].dismissed)
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+    assert(desk.place_panel(mut d, mut o, b, bar()) == 0)
+    assert(frame(d, high) == "0,0 104x84" && zone.is_clear(d.damage))
+    assert(commit(mut d, mut o, b, 1200, 28) == 0)
+    assert(frame(d, high) == "0,30 104x84" && frame(d, low) == "300,300 104x84")
+    assert(d.faces[hint].dismissed)
+    let f = desk.draw(mut d, mut o, 200 * MS)
+    assert(zone.holds(f.damage, 0, 0) && zone.holds(f.damage, 103, 113))
+    assert(!zone.holds(f.damage, 104, 113) && !zone.holds(f.damage, 300, 300))
+    // A new window opens in the room.
+    let more = window(mut d, mut o, 16, 100, 80)
+    assert(desk.frame_of(d, more).y >= 30)
+    // The strip is given back, and nobody moves.
+    desk.end_panel(mut d, mut o, b)
+    assert(spell(d.layout.area) == "0,0 1200x900" && frame(d, high) == "0,30 104x84")
+    assert(!desk.is_visible(d, b) && desk.stack(d).len == 3)
+    assert(zone.holds(d.damage, 1199, 27))
+}
+
+// panel.layers, as they are drawn.
+fn test_the_order_of_layers() {
+    var o = effect.out()
+    var d = start(mut o)
+    let over = panel(mut d, mut o, 20, at_edge(desk.OVERLAY, panels.MIDDLE, 40, 40, 0))
+    let above = panel(mut d, mut o, 22, bar())
+    let later = panel(mut d, mut o, 24, dock())
+    let one = window(mut d, mut o, 10, 100, 80)
+    let below = panel(mut d, mut o, 26, at_edge(desk.BELOW, panels.RIGHT, 50, 0, 0))
+    let back = panel(mut d, mut o, 28, paper())
+    // A menu of the window, as if it had been pressed.
+    d.pressed_by = 1
+    d.press = 1
+    let menu = desk.make_surface(mut d, 1, 12)
+    let wish = popup.Wish {
+        anchor: zone.rect(0, 0, 0, 0),
+        side: popup.BELOW,
+        align: popup.START,
+        gap: 0,
+        w: 40,
+        h: 30,
+    }
+    assert(desk.make_popup(mut d, mut o, menu, 13, one, desk.MENU, wish, 1) == 0)
+    assert(commit(mut d, mut o, menu, 40, 30) == 0)
+    same("{desk.stack(d)}\n", "{[back, below, one, above, later, menu, over]}\n")
+    // The panel over everything takes the focus from nobody.
+    assert(d.focused == one)
+}
+
+// The screen changes: panels are asked again, those with a chosen length as
+// well, and the strips are worked out anew.
+fn test_the_screen_changes_under_panels() {
+    var o = effect.out()
+    var d = start(mut o)
+    let b = panel(mut d, mut o, 20, bar())
+    let chosen = panel(mut d, mut o, 22, at_edge(desk.ABOVE, panels.BOTTOM, 300, 50, 0))
+    let one = window(mut d, mut o, 10, 100, 80)
+    stand(mut d, one, 1096, 816)
+    let _t = effect.drain(mut o)
+    desk.set_screen(mut d, mut o, 800, 600, 2, 1)
+    let told = effect.drain(mut o)
+    if !told.contains("configure 7/20 ") { print(told) }
+    assert(told.contains(" 800x28 at 2/1 state=0\n") && told.contains(" 300x50 at 2/1 state=0\n"))
+    assert(spell(d.layout.area) == "0,30 800x570" && frame(d, one) == "696,516 104x84")
+    paint(mut d, mut o, b)
+    assert(
+        spell(desk.content_of(d, b)) == "0,0 800x28" &&
+            spell(desk.content_of(d, chosen)) == "0,550 300x50",
+    )
+}

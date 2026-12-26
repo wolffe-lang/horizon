@@ -1,6 +1,7 @@
 use std.map
 use desk
 use effect
+use layout.panels
 use layout.popup
 use pool
 use surface
@@ -50,6 +51,30 @@ fn wish(p: wire.Placement) -> popup.Wish {
         gap: p.gap,
         w: p.width,
         h: p.height,
+    }
+}
+
+// Where a panel should be. The protocol counts the edges in its own way.
+fn spot(s: wire.Spot) -> desk.Spot {
+    let edges = [
+        panels.MIDDLE,
+        panels.TOP,
+        panels.BOTTOM,
+        panels.LEFT,
+        panels.RIGHT,
+        panels.EVERYWHERE,
+    ]
+    desk.Spot {
+        layer: s.layer,
+        p: panels.Panel {
+            edge: edges[s.edge],
+            align: s.align,
+            gap: s.gap,
+            inset: s.inset,
+            w: s.width,
+            h: s.height,
+            keep: s.keep,
+        },
     }
 }
 
@@ -279,14 +304,36 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.NoticeChange(_m) => {},
         wire.Request.NoticeEnd(_m) => {},
         wire.Request.NoticesPost(_m) => {},
-        wire.Request.PanelEnd(_m) => {},
         wire.Request.PanelKeyboard(_m) => {},
-        wire.Request.PanelOpen(_m) => {},
-        wire.Request.PanelPlace(_m) => {},
         wire.Request.ShellAnswer(_m) => {},
         wire.Request.ShellChoose(_m) => {},
         wire.Request.ShellEndProgram(_m) => {},
-        wire.Request.ShellMakePanel(_m) => {},
+        wire.Request.ShellMakePanel(m) => {
+            let at = find(t, slot, m.surface)
+            if at >= 0 {
+                desk.make_panel(mut t.desk, at, m.panel)
+                keep(mut t, slot, m.panel, at)
+            }
+        },
+        wire.Request.PanelPlace(m) => {
+            let at = find(t, slot, m.object)
+            let code = if at >= 0 then desk.place_panel(mut t.desk, mut o, at, spot(m.spot)) else 0
+            if code != 0 then return wrong(m.object, code)
+        },
+        wire.Request.PanelOpen(m) => {
+            let at = find(t, slot, m.object)
+            let code = if at >= 0 then desk.open_panel(mut t.desk, mut o, at) else 0
+            if code != 0 then return wrong(m.object, code)
+        },
+        wire.Request.PanelEnd(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 {
+                let s = t.desk.faces[at].s.object
+                desk.end_panel(mut t.desk, mut o, at)
+                wire.move_to(mut t.lines[slot].wire, s, RETIRED)
+            }
+            lose(mut t, slot, m.object)
+        },
         wire.Request.ShellMenuTaken(_m) => {},
         wire.Request.ShellNoticeAct(_m) => {},
         wire.Request.ShellNoticeClose(_m) => {},
