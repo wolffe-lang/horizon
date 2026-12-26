@@ -1,0 +1,269 @@
+use effect
+use layout.floating
+use layout.panels
+use surface
+use zone
+
+/// The protocol's fault for an edge, lengths and a strip that do not go
+/// together.
+pub const BAD_SPOT: int = 100
+
+/// The protocol's fault for a panel that opens and was never placed.
+pub const NO_SPOT: int = 101
+
+/// The protocol's layers: under everything.
+pub const BACKGROUND: int = 0
+
+/// Under all windows.
+pub const BELOW: int = 1
+
+/// Over all windows.
+pub const ABOVE: int = 3
+
+/// Over everything, menus too.
+pub const OVERLAY: int = 4
+
+/// Where a panel is, and what it keeps free of windows.
+pub struct Spot {
+    layer: int,
+    p: panels.Panel,
+}
+
+fn no_spot() -> Spot {
+    Spot {
+        layer: BACKGROUND,
+        p: panels.Panel {
+            edge: panels.MIDDLE,
+            align: panels.START,
+            gap: 0,
+            inset: 0,
+            w: 0,
+            h: 0,
+            keep: 0,
+        },
+    }
+}
+
+/// The surface becomes a panel.
+pub fn make_panel(mut d: Desk, at: int, number: int) {
+    d.faces[at].panel = number
+}
+
+/// Where the panel wants to be. Before it is open it counts at once,
+/// afterwards with the next commit. Answers 0 or a fault.
+pub fn place_panel(mut d: Desk, mut o: effect.Out, at: int, spot: Spot) -> int {
+    if !panels.is_spot(spot.p.edge, spot.p.w, spot.p.h, spot.p.keep) then return BAD_SPOT
+    d.faces[at].next_spot = copy spot
+    d.faces[at].has_spot = true
+    d.faces[at].placed = true
+    if d.faces[at].opened then tell_length(mut d, mut o, at, false)
+    0
+}
+
+/// Everything about the panel is set. Answers 0 or a fault.
+pub fn open_panel(mut d: Desk, mut o: effect.Out, at: int) -> int {
+    if !d.faces[at].placed then return NO_SPOT
+    d.faces[at].spot = copy d.faces[at].next_spot
+    d.faces[at].has_spot = false
+    d.faces[at].opened = true
+    // No panel is newer.
+    d.faces[at].age = o.serial + 1
+    tell_length(mut d, mut o, at, true)
+    0
+}
+
+// Whether this is a panel that its shell has opened, and that shell lives.
+fn is_open(d: Desk, i: int) -> bool {
+    d.faces[i].used && d.faces[i].panel != 0 && d.faces[i].opened && !d.faces[i].remains
+}
+
+// Every panel that is on the screen, the one opened first at the front of
+// the list. What a dead shell left is not among them.
+fn shown_panels(d: Desk) -> List[int] {
+    var all = List[int]()
+    for i in 0..d.faces.len {
+        if is_open(d, i) && surface.is_shown(d.faces[i].s) then insert(d, mut all, i)
+    }
+    all
+}
+
+/// What is left of a shell that is gone, in the same order: its strips, and
+/// its pictures behind the windows.
+pub fn remains(d: Desk) -> List[int] {
+    var all = List[int]()
+    for i in 0..d.faces.len {
+        if d.faces[i].used && d.faces[i].remains then insert(d, mut all, i)
+    }
+    all
+}
+
+// The shell of this panel is gone. Its strip stays, so that no window moves
+// now and again when the next shell is there, and so does a picture behind
+// the windows. Answers whether anything does.
+fn outlive(mut d: Desk, at: int) -> bool {
+    let shown = is_open(d, at) && surface.is_shown(d.faces[at].s)
+    let behind = d.faces[at].spot.layer == BACKGROUND
+    if !shown || !behind && d.faces[at].spot.p.keep == 0 then return false
+    if !behind then harm_window(mut d, at)
+    let picture = surface.outlive(mut d.faces[at].s)
+    d.faces[at].opened = behind && picture
+    d.faces[at].remains = true
+    d.faces[at].s.client = -1
+    true
+}
+
+// What the old shell left goes in one step, once every panel that the next
+// one has opened has a picture. So there is one change, and it is seen whole.
+fn exchange(mut d: Desk) {
+    var ready = false
+    for i in 0..d.faces.len {
+        if !is_open(d, i) { continue }
+        if !surface.is_shown(d.faces[i].s) then return
+        ready = true
+    }
+    if ready then clear_remains(mut d)
+}
+
+fn clear_remains(mut d: Desk) {
+    for i in remains(d) {
+        harm_window(mut d, i)
+        d.faces[i].used = false
+    }
+}
+
+/// There will be no next shell: the windows get the whole room back.
+pub fn give_up_shell(mut d: Desk, mut o: effect.Out) {
+    clear_remains(mut d)
+    lay_out(mut d, mut o, false)
+}
+
+// Ask for the lengths that the panel left to the server, if they are others
+// than it knows, or in any case. One that chose both is not asked: it knows.
+fn tell_length(mut d: Desk, mut o: effect.Out, at: int, always: bool) {
+    let spot = if d.faces[at].has_spot then copy d.faces[at].next_spot else copy d.faces[at].spot
+    // Its place among those on the screen, as if it were there.
+    var specs = List[panels.Panel]()
+    var mine: int = -1
+    for i in shown_panels(d) {
+        if mine < 0 && d.faces[i].age >= d.faces[at].age {
+            mine = specs.len
+            (mut specs).push(copy spot.p)
+        }
+        if i != at then (mut specs).push(copy d.faces[i].spot.p)
+    }
+    if mine < 0 {
+        mine = specs.len
+        (mut specs).push(copy spot.p)
+    }
+    var places = List[zone.Rect]()
+    let _room = panels.arrange(d.screen, specs, mut places)
+    let r = copy places[mine]
+    let w = if spot.p.w > 0 then 0 else r.w
+    let h = if spot.p.h > 0 then 0 else r.h
+    if !always && w == d.faces[at].told_w && h == d.faces[at].told_h then return
+    d.faces[at].told_w = w
+    d.faces[at].told_h = h
+    let wanted = surface.Wanted {
+        w: r.w,
+        h: r.h,
+        scale_num: d.scale_num,
+        scale_den: d.scale_den,
+        state: 0,
+    }
+    if always && d.faces[at].s.asked.serial == 0 {
+        surface.ask(mut d.faces[at].s, mut o, wanted)
+    } else {
+        surface.configure(mut d.faces[at].s, mut o, wanted)
+    }
+}
+
+// Whether a panel's next content may have this size: what the panel chose
+// itself, pending or in force, and else what it was asked for last.
+fn has_length(d: Desk, at: int, w: int, h: int) -> bool {
+    let spot = if d.faces[at].has_spot then copy d.faces[at].next_spot else copy d.faces[at].spot
+    let answers = d.faces[at].s.next_serial > 0
+    let asked = if answers {
+        copy d.faces[at].s.asked.wanted
+    } else {
+        copy d.faces[at].s.accepted.wanted
+    }
+    panels.fits(spot.p.w, asked.w, w) && panels.fits(spot.p.h, asked.h, h)
+}
+
+// A panel has new content. Its place, its strip and the windows change with
+// it in one step.
+fn show_panel(mut d: Desk, mut o: effect.Out, at: int, claimed: zone.Zone) {
+    if d.faces[at].has_spot {
+        d.faces[at].spot = copy d.faces[at].next_spot
+        d.faces[at].has_spot = false
+    }
+    exchange(mut d)
+    lay_out(mut d, mut o, false)
+    harm_claims(mut d, at, claimed)
+}
+
+/// The client ends its panel. What it kept is given back at once.
+pub fn end_panel(mut d: Desk, mut o: effect.Out, at: int) {
+    let on = standing_on(d, at)
+    dismiss_all(mut d, mut o, on)
+    harm_window(mut d, at)
+    drop_picture(mut d, mut o, at)
+    d.faces[at].panel = 0
+    d.faces[at].opened = false
+    // It may have been the one that the change of shells waited for.
+    exchange(mut d)
+    lay_out(mut d, mut o, false)
+}
+
+// Put every panel where it belongs, and the windows into the room that is
+// left. Whoever left a length to the server is told, if it is another one
+// now, or `always`.
+fn lay_out(mut d: Desk, mut o: effect.Out, always: bool) {
+    let shown = shown_panels(d)
+    let room = put(mut d, shown)
+    // The windows stay in the old shell's room as long as there is one, and
+    // the new panels stand as if it were not there.
+    let old = remains(d)
+    let theirs = put(mut d, old)
+    change_room(mut d, mut o, if old.len > 0 then theirs else room)
+    for i in 0..d.faces.len {
+        if is_open(d, i) then tell_length(mut d, mut o, i, always)
+    }
+}
+
+// Put these panels where they belong. Answers the room that they leave.
+fn put(mut d: Desk, these: List[int]) -> zone.Rect {
+    var specs = List[panels.Panel]()
+    for i in these { (mut specs).push(copy d.faces[i].spot.p) }
+    var places = List[zone.Rect]()
+    let room = panels.arrange(d.screen, specs, mut places)
+    for n in 0..these.len {
+        let i = these[n]
+        // Until it has answered, a panel is as large as its picture.
+        let now = copy d.faces[i].s.now
+        let there = zone.rect(places[n].x, places[n].y, now.w, now.h)
+        if !zone.same(there, d.faces[i].place) {
+            harm_window(mut d, i)
+            d.faces[i].place = copy there
+            harm_window(mut d, i)
+        }
+    }
+    room
+}
+
+// The windows give way, all in one step. Windows that have to draw anew for
+// it will be waited for here, once there are any.
+fn change_room(mut d: Desk, mut o: effect.Out, room: zone.Rect) {
+    if zone.same(room, d.layout.area) then return
+    // No popup's place holds any more.
+    let all = popups(d)
+    dismiss_all(mut d, mut o, all)
+    let before = copy d.layout.spots
+    floating.step(mut d.layout, floating.Event.RoomChanged(room))
+    for i in 0..before.len {
+        let to = copy d.layout.spots[i].frame
+        if zone.same(before[i].frame, to) || !is_visible(d, before[i].window - 1) { continue }
+        harm(mut d, before[i].frame)
+        harm(mut d, to)
+    }
+}

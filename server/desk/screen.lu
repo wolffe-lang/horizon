@@ -10,8 +10,9 @@ pub fn frame_of(d: Desk, at: int) -> zone.Rect {
     if spot < 0 then zone.rect(0, 0, 0, 0) else copy d.layout.spots[spot].frame
 }
 
-/// Where the content of a window or a popup stands.
+/// Where the content of a window, a popup or a panel stands.
 pub fn content_of(d: Desk, at: int) -> zone.Rect {
+    if d.faces[at].panel != 0 then return copy d.faces[at].place
     if d.faces[at].popup != 0 && d.faces[at].parent >= 0 {
         let under = content_of(d, d.faces[at].parent)
         return zone.moved(d.faces[at].place, under.x, under.y)
@@ -29,7 +30,8 @@ fn harm(mut d: Desk, r: zone.Rect) {
 // that stands on it.
 fn harm_window(mut d: Desk, at: int) {
     if !is_visible(d, at) then return
-    harm(mut d, if d.faces[at].popup != 0 then content_of(d, at) else frame_of(d, at))
+    let framed = d.faces[at].popup == 0 && d.faces[at].panel == 0
+    harm(mut d, if framed then frame_of(d, at) else content_of(d, at))
     for i in standing_on(d, at) {
         if is_visible(d, i) then harm(mut d, content_of(d, i))
     }
@@ -120,28 +122,46 @@ pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> Frame {
     Frame { damage: drawn, layers: layers(d) }
 }
 
-/// Every face that can be seen, from the back to the front: each window, and
-/// directly over it its hints; over them all the menus, each with its hints.
+/// Every face that can be seen, from the back to the front: the panels under
+/// the windows, the windows, the panels over them, the menus, and the panels
+/// over everything. Directly over each face are its hints, and within a layer
+/// the later opened is on top.
 pub fn stack(d: Desk) -> List[int] {
     var all = List[int]()
     var hints = List[int]()
     for i in popups(d) {
         if d.faces[i].kind == HINT { (mut hints).push(i) }
     }
+    var bars = List[int]()
+    // A dead shell's strip has no picture.
+    for i in remains(d) {
+        if is_visible(d, i) { (mut bars).push(i) }
+    }
+    for i in shown_panels(d) { (mut bars).push(i) }
+    pile_layer(d, mut all, hints, bars, BACKGROUND)
+    pile_layer(d, mut all, hints, bars, BELOW)
     for spot in d.layout.spots {
         if is_visible(d, spot.window - 1) { pile(d, mut all, hints, spot.window - 1) }
     }
+    pile_layer(d, mut all, hints, bars, ABOVE)
     for i in chain(d) {
         if is_visible(d, i) { pile(d, mut all, hints, i) }
     }
+    pile_layer(d, mut all, hints, bars, OVERLAY)
     all
+}
+
+fn pile_layer(d: Desk, mut all: List[int], hints: List[int], bars: List[int], layer: int) {
+    for i in bars {
+        if d.faces[i].spot.layer == layer { pile(d, mut all, hints, i) }
+    }
 }
 
 fn layers(d: Desk) -> List[Layer] {
     var all = List[Layer]()
     for at in stack(d) {
         let c = content_of(d, at)
-        if d.faces[at].popup != 0 {
+        if d.faces[at].popup != 0 || d.faces[at].panel != 0 {
             (mut all).push(Layer.Picture(c, at, copy d.faces[at].s.opaque.rects))
             continue
         }

@@ -5,6 +5,7 @@ use std.fs
 use desk
 use effect
 use input
+use layout.panels
 use layout.popup
 use patterns
 use pixels
@@ -284,6 +285,61 @@ fn test_the_pictures() {
     }
     if bad > 0 { print("{bad} of {names.len} pictures are wrong") }
     assert(bad == 0 && names.len == 19)
+}
+
+// A shell dies, and its memory with it. Its wallpaper is still what it was,
+// also where a window that lay over it goes away.
+fn test_the_wallpaper_of_a_dead_shell() {
+    var d = desk.desk(80, 60, 20 * MS)
+    var o = effect.out()
+    var s = pixels.screen(80, 60) else {
+        assert(false)
+        return
+    }
+    let b = filled(mut d, mut s, 7, 40, "tiles", 5, 80, 60)
+    let at = desk.make_surface(mut d, 7, 5)
+    desk.make_panel(mut d, at, 6)
+    let spot = desk.Spot {
+        layer: desk.BACKGROUND,
+        p: panels.Panel {
+            edge: panels.EVERYWHERE,
+            align: panels.START,
+            gap: 0,
+            inset: 0,
+            w: 0,
+            h: 0,
+            keep: 0,
+        },
+    }
+    assert(desk.place_panel(mut d, mut o, at, spot) == 0)
+    assert(desk.open_panel(mut d, mut o, at) == 0)
+    answer(mut d, mut o, at, b)
+    frame(mut d, mut o, mut s, 0)
+    var before = List[int]()
+    shot(s, 80, 60, mut before)
+    assert(before[0] != desk.BEHIND && before[4799] != desk.BEHIND)
+    window(mut d, mut o, mut s, ["window", "20", "20", "20", "10", "tiles", "9"], 1)
+    frame(mut d, mut o, mut s, 100 * MS)
+    let pool_of = d.book.buffers[b].pool
+    desk.client_gone(mut d, mut o, 7)
+    pixels.close_pool(mut s, pool_of)
+    // Its slots are used again by another client.
+    let _other = filled(mut d, mut s, 2, 40, "glass", 1, 80, 60)
+    desk.client_gone(mut d, mut o, 1)
+    zone.add(mut d.damage, d.screen)
+    frame(mut d, mut o, mut s, 200 * MS)
+    for i in 0..before.len { assert(pixels.pixel(s, i % 80, i / 80) == before[i]) }
+    pixels.end(take s)
+}
+
+// Read what is new, and draw one frame.
+fn frame(mut d: desk.Desk, mut o: effect.Out, mut s: pixels.Screen, now: int) {
+    for r in desk.reads(d) {
+        let from = copy d.book.buffers[r.buffer]
+        assert(pixels.fetch(mut s, r.at, from, r.part) == pixels.READ)
+    }
+    let f = desk.draw(mut d, mut o, now)
+    pixels.paint(mut s, f)
 }
 
 fn next(mut seed: int, below: int) -> int {

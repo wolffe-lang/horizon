@@ -124,7 +124,7 @@ fn menu_at(d: Desk, menus: List[int], x: int, y: int) -> int {
 
 // Where popups may stand.
 fn room(d: Desk) -> zone.Rect {
-    copy d.screen
+    copy d.layout.area
 }
 
 /// The client wants its popup elsewhere, or in another size. It always gets
@@ -236,15 +236,20 @@ fn popups(d: Desk) -> List[int] {
     var all = List[int]()
     for i in 0..d.faces.len {
         if !d.faces[i].used || d.faces[i].popup == 0 || d.faces[i].dismissed { continue }
-        (mut all).push(i)
-        var n: int = all.len - 1
-        while n > 0 && d.faces[all[n - 1]].age > d.faces[i].age {
-            all[n] = all[n - 1]
-            n -= 1
-        }
-        all[n] = i
+        insert(d, mut all, i)
     }
     all
+}
+
+// Put a face into a list that has the oldest first.
+fn insert(d: Desk, mut all: List[int], i: int) {
+    (mut all).push(i)
+    var n: int = all.len - 1
+    while n > 0 && d.faces[all[n - 1]].age > d.faces[i].age {
+        all[n] = all[n - 1]
+        n -= 1
+    }
+    all[n] = i
 }
 
 // Every popup that stands on a face, or on one that does, the oldest first.

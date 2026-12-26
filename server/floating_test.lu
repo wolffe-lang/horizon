@@ -123,8 +123,127 @@ fn test_the_area_shrinks() {
     floating.step(mut f, floating.Event.DragBegan(2, 300, 200))
     floating.step(mut f, floating.Event.DragMoved(1199, 899))
     floating.step(mut f, floating.Event.DragEnded)
-    floating.step(mut f, floating.Event.AreaChanged(zone.rect(0, 0, 640, 480)))
-    // What was well inside does not move; the other keeps a grip inside.
-    assert(zone.same(f.spots[0].frame, zone.rect(200, 150, 800, 600)))
+    floating.step(mut f, floating.Event.RoomChanged(zone.rect(0, 0, 640, 480)))
+    // What was inside is too large now and begins where the room does; the
+    // other, which the user had put over the edge, keeps a grip inside.
+    assert(zone.same(f.spots[0].frame, zone.rect(0, 0, 800, 600)))
     assert(zone.same(f.spots[1].frame, zone.rect(576, 416, 800, 600)))
+}
+
+// One way a window gives way: where it is, the old and the new room, and
+// where it goes.
+struct Way {
+    name: str,
+    frame: zone.Rect,
+    old: zone.Rect,
+    room: zone.Rect,
+    want: zone.Rect,
+}
+
+// room.moves
+fn test_windows_give_way() {
+    let whole = zone.rect(0, 0, 1000, 800)
+    let bar = zone.rect(0, 30, 1000, 770)
+    let dock = zone.rect(60, 30, 940, 770)
+    let both = zone.rect(0, 30, 940, 700)
+    let all = [
+        Way {
+            name: "clear of the strip",
+            frame: zone.rect(5, 40, 200, 100),
+            old: copy whole,
+            room: copy bar,
+            want: zone.rect(5, 40, 200, 100),
+        },
+        Way {
+            name: "just clear",
+            frame: zone.rect(5, 30, 200, 100),
+            old: copy whole,
+            room: copy bar,
+            want: zone.rect(5, 30, 200, 100),
+        },
+        Way {
+            name: "one pixel under it",
+            frame: zone.rect(5, 29, 200, 100),
+            old: copy whole,
+            room: copy bar,
+            want: zone.rect(5, 30, 200, 100),
+        },
+        Way {
+            name: "at the top",
+            frame: zone.rect(5, 0, 200, 100),
+            old: copy whole,
+            room: copy bar,
+            want: zone.rect(5, 30, 200, 100),
+        },
+        Way {
+            name: "in a corner of two strips",
+            frame: zone.rect(0, 0, 200, 100),
+            old: copy whole,
+            room: copy dock,
+            want: zone.rect(60, 30, 200, 100),
+        },
+        Way {
+            name: "right and bottom",
+            frame: zone.rect(800, 700, 200, 100),
+            old: copy whole,
+            room: copy both,
+            want: zone.rect(740, 630, 200, 100),
+        },
+        Way {
+            name: "exactly as large as the room",
+            frame: zone.rect(0, 0, 1000, 770),
+            old: copy whole,
+            room: copy bar,
+            want: zone.rect(0, 30, 1000, 770),
+        },
+        Way {
+            name: "larger than the room",
+            frame: zone.rect(0, 0, 1000, 800),
+            old: copy whole,
+            room: copy both,
+            want: zone.rect(0, 30, 1000, 800),
+        },
+        Way {
+            name: "over the top edge by the user",
+            frame: zone.rect(5, -1, 200, 100),
+            old: copy whole,
+            room: copy bar,
+            want: zone.rect(5, -1, 200, 100),
+        },
+        Way {
+            name: "far over the top edge",
+            frame: zone.rect(5, -20, 200, 100),
+            old: copy whole,
+            room: copy bar,
+            want: zone.rect(5, -6, 200, 100),
+        },
+        Way {
+            name: "the room grows again",
+            frame: zone.rect(5, 30, 200, 100),
+            old: copy bar,
+            room: copy whole,
+            want: zone.rect(5, 30, 200, 100),
+        },
+    ]
+    for w in all {
+        let got = floating.give_way(w.frame, w.old, w.room)
+        if !zone.same(got, w.want) { print("{w.name}: {got.x},{got.y} {got.w}x{got.h}") }
+        assert(zone.same(got, w.want))
+    }
+}
+
+// The dragged window stays in the hand, and goes back into the room.
+fn test_the_room_changes_during_a_drag() {
+    var f = start()
+    open(mut f, 1)
+    f.spots[0].frame = zone.rect(0, 0, 200, 100)
+    floating.step(mut f, floating.Event.DragBegan(1, 10, 10))
+    floating.step(mut f, floating.Event.DragMoved(300, 15))
+    floating.step(mut f, floating.Event.RoomChanged(zone.rect(0, 30, 1200, 870)))
+    assert(zone.same(f.spots[0].frame, zone.rect(290, 5, 200, 100)))
+    floating.step(mut f, floating.Event.DragCancelled)
+    assert(zone.same(f.spots[0].frame, zone.rect(0, 30, 200, 100)))
+    // A new window opens in the room.
+    open(mut f, 2)
+    assert(f.spots[1].frame.y >= 30 && f.spots[1].frame.y + f.spots[1].frame.h <= 900)
 }

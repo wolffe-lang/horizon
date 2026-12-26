@@ -7,8 +7,13 @@ use zone
 /// How far a new window stands from the one opened before it.
 pub const STEP: int = 32
 
-/// How much of a window stays on the screen when the screen shrinks.
+/// How much of a window stays in the room when the room shrinks.
 pub const GRIP: int = 64
+
+// What the user meets, and may want otherwise: whether windows are moved out
+// of the way when the room shrinks, for a bar for example, or only keep a
+// grip in it and lie under the bar. They are never made smaller.
+const WINDOWS_GIVE_WAY: bool = true
 
 /// One window's place, frame included.
 pub struct Spot {
@@ -45,8 +50,8 @@ pub enum Event {
     DragEnded,
     /// the window goes back to where it was
     DragCancelled,
-    /// the part of the screen for windows
-    AreaChanged(zone.Rect),
+    /// the part of the screen for windows, which panels may make smaller
+    RoomChanged(zone.Rect),
 }
 
 /// No windows, in this area.
@@ -117,6 +122,36 @@ fn gripped(at: int, size: int, start: int, room: int) -> int {
     most(least(at, start + room - GRIP), start + GRIP - size)
 }
 
+// The least move that brings a stretch into the room; one that is longer
+// begins where the room does.
+fn brought(at: int, size: int, start: int, room: int) -> int {
+    most(least(at, start + room - size), start)
+}
+
+/// Where a window goes when the room changes. One that was wholly inside is
+/// so again, moved by the least. One that hung over an edge was put there by
+/// the user, and only a grip of it is kept inside.
+pub fn give_way(frame: zone.Rect, old: zone.Rect, room: zone.Rect) -> zone.Rect {
+    let inside = frame.x >= old.x &&
+        frame.y >= old.y &&
+        frame.x + frame.w <= old.x + old.w &&
+        frame.y + frame.h <= old.y + old.h
+    if inside && WINDOWS_GIVE_WAY {
+        return zone.rect(
+            brought(frame.x, frame.w, room.x, room.w),
+            brought(frame.y, frame.h, room.y, room.h),
+            frame.w,
+            frame.h,
+        )
+    }
+    zone.rect(
+        gripped(frame.x, frame.w, room.x, room.w),
+        gripped(frame.y, frame.h, room.y, room.h),
+        frame.w,
+        frame.h,
+    )
+}
+
 /// Apply one event. Events about windows that are not here do nothing.
 pub fn step(mut f: Floating, e: Event) {
     match e {
@@ -171,15 +206,19 @@ pub fn step(mut f: Floating, e: Event) {
             }
             f.dragged = 0
         },
-        Event.AreaChanged(area) => {
-            f.area = copy area
+        Event.RoomChanged(room) => {
+            let old = copy f.area
+            f.area = copy room
             for i in 0..f.spots.len {
-                let now = copy f.spots[i].frame
-                let x = gripped(now.x, now.w, area.x, area.w)
-                let y = gripped(now.y, now.h, area.y, area.h)
+                // The one that the user holds stays in the hand, but the
+                // place it may go back to changes.
+                if f.spots[i].window == f.dragged {
+                    f.home = give_way(f.home, old, room)
+                    continue
+                }
                 f.spots[i] = Spot {
                     window: f.spots[i].window,
-                    frame: zone.rect(x, y, now.w, now.h),
+                    frame: give_way(f.spots[i].frame, old, room),
                 }
             }
         },
