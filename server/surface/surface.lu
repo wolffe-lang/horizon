@@ -170,14 +170,21 @@ pub fn attach(mut s: Surface, p: Picture, mut gone: List[int]) {
     s.next = copy p
 }
 
-/// More of what will differ, in content pixels.
-pub fn harm(mut s: Surface, r: zone.Rect) {
-    grow(mut s.next_damage, r)
+// No picture reaches further. What a client says beyond is dropped at once,
+// for the picture itself may come after it.
+fn most() -> zone.Rect {
+    zone.rect(0, 0, 16384, 16384)
 }
 
-/// Start the next opaque area anew; `cover` adds to it.
+/// More of what will differ, in content pixels.
+pub fn harm(mut s: Surface, r: zone.Rect) {
+    grow(mut s.next_damage, zone.overlap(r, most()))
+}
+
+/// Say that the next commit changes the opaque area; `cover` adds to it. The
+/// first since a commit starts it anew.
 pub fn uncover(mut s: Surface) {
-    zone.clear(mut s.next_opaque)
+    if !s.has_opaque then zone.clear(mut s.next_opaque)
     s.has_opaque = true
 }
 
@@ -185,19 +192,24 @@ pub fn uncover(mut s: Surface) {
 /// what was said, so this one is never simplified: past 64 pieces the rest
 /// is not used, which only costs time.
 pub fn cover(mut s: Surface, r: zone.Rect) {
-    if s.next_opaque.rects.len < 64 then zone.add(mut s.next_opaque, r)
+    if s.next_opaque.rects.len < 64 then zone.add(mut s.next_opaque, zone.overlap(r, most()))
 }
 
-/// Start the next input area anew: everywhere, or what `feel` adds.
+/// Say that the next commit changes the input area: everywhere, or what
+/// `feel` adds. The first since a commit starts it anew, and once it is
+/// everywhere it stays so until the commit.
 pub fn numb(mut s: Surface, everywhere: bool) {
-    zone.clear(mut s.next_input)
-    s.next_everywhere = everywhere
+    if !s.has_input {
+        zone.clear(mut s.next_input)
+        s.next_everywhere = false
+    }
+    if everywhere { s.next_everywhere = true }
     s.has_input = true
 }
 
 /// More of the next input area.
 pub fn feel(mut s: Surface, r: zone.Rect) {
-    zone.add(mut s.next_input, r)
+    zone.add(mut s.next_input, zone.overlap(r, most()))
 }
 
 /// The next content answers this configure. Answers a fault code, or 0.
