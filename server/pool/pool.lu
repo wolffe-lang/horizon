@@ -113,7 +113,7 @@ pub fn ask(
     client: int,
     object: int,
     bytes: int,
-    _beside: int,
+    beside: int,
 ) -> int {
     var free: int = b.pools.len
     var mine: int = 0
@@ -133,7 +133,7 @@ pub fn ask(
             my_bytes += p.bytes
         }
     }
-    if mine >= CLIENT_POOLS || my_bytes > CLIENT_BYTES {
+    if mine >= CLIENT_POOLS || my_bytes + beside > CLIENT_BYTES {
         effect.push(mut o, effect.Effect.PoolRefused(client, object, OVER_ALLOWANCE))
         return -1
     }
