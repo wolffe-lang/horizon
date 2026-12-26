@@ -5,6 +5,10 @@
 //! its own `std.poll` waiter, for READ, and for WRITE as well while `wants_write`; then it calls `read_ready` or
 //! `write_ready`, and `next` until there is nothing. It must do that before each wait: an event that was read already
 //! wakes nobody. `socket` and `socket_to_write` are the same for `os_wait_ready`. Only `connect` and `next_event` wait.
+//!
+//! A program that runs for days wraps each turn of its loop in a `region`. An event is in the memory of whoever asked for
+//! it, and so is all that the program makes in that turn: without a region none of it is given back before the program ends.
+//! What a turn must leave behind goes into storage that was made outside.
 
 use std.net
 use std.net.unix
@@ -115,44 +119,54 @@ pub fn is_open(k: Connection) -> bool {
 /// Reads what is there. With nothing there it returns at once.
 pub fn read_ready(mut k: Connection) {
     if !k.reading then return
-    let (there, _) = os_wait_ready([socket(k)], 0, 0) else {
-        k.reading = false
-        return
+    // What was read is given back here. The client keeps its own copy.
+    region part {
+        let (there, _) = os_wait_ready([socket(k)], 0, 0) else {
+            k.reading = false
+            return
+        }
+        if there.len == 0 then return
+        let bytes = net_read_bytes(k.line.fd, PIECE) else |_| {
+            k.reading = false
+            return
+        }
+        feed(mut k.client, bytes)
     }
-    if there.len == 0 then return
-    let bytes = net_read_bytes(k.line.fd, PIECE) else |_| {
-        k.reading = false
-        return
-    }
-    feed(mut k.client, bytes)
 }
 
 /// Sends what the socket takes now.
 pub fn write_ready(mut k: Connection) {
     while wants_write(k) {
-        let n = net_write_some(k.line.fd, output(k.client)) else |e| {
-            match e {
-                busy => {},
-                // What the server said last, such as a fault, can still be read.
-                _ => { k.writing = false },
+        // `output` is a copy of all that waits, and is given back here.
+        region part {
+            let n = net_write_some(k.line.fd, output(k.client)) else |e| {
+                match e {
+                    busy => {},
+                    // What the server said last, such as a fault, can still be read.
+                    _ => { k.writing = false },
+                }
+                return
             }
-            return
+            taken(mut k.client, n)
         }
-        taken(mut k.client, n)
     }
 }
 
 /// The next event. It sends what waits to be sent, and waits for the server. `closed` comes after the last event.
+/// A program that runs for days calls it in a `region`, one for each turn of its loop, or every event stays in memory.
 pub fn next_event(mut k: Connection) -> Event ! {closed} {
     loop {
-        let e = next(mut k.client)
+        // Only the event itself is kept, and not what it took to read it.
+        let e = copy region { next(mut k.client) }
         if e.kind == BROKEN then return closed
         if e.kind != NOTHING then return e
         write_ready(mut k)
         if !k.reading then return closed
-        var over = [socket(k)]
-        if wants_write(k) then (mut over).push(socket_to_write(k))
-        let _ = os_wait_ready(over, 0, -1) else return closed
+        region part {
+            var over = [socket(k)]
+            if wants_write(k) then (mut over).push(socket_to_write(k))
+            let _ = os_wait_ready(over, 0, -1) else return closed
+        }
         read_ready(mut k)
     }
 }
