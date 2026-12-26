@@ -2,11 +2,11 @@
 //! backend adds; nothing here ever waits for one client. A turn does a
 //! bounded amount for each, so that nobody can hold up the others.
 
+use desk
 use pace
 use pool
 use store
 use talk
-use zone
 use std.env
 use std.fs
 use std.net
@@ -282,7 +282,7 @@ pub fn is_frame_due(d: Door) -> bool {
 }
 
 /// A frame starts. Answers what must be drawn.
-pub fn draw(mut d: Door) -> zone.Zone {
+pub fn draw(mut d: Door) -> desk.Frame {
     let what = talk.draw(mut d.talk, time.monotonic_ns())
     chores(mut d)
     what

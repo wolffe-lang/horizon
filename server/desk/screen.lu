@@ -37,10 +37,52 @@ pub fn settle(mut d: Desk, mut o: effect.Out) {
     if due then pace.ask(mut d.pace)
 }
 
-/// A frame starts now. Every visible window's new pixels have been read:
-/// what they change is added to the damage, buffers no longer needed go,
-/// and those who asked are told when to draw again. Answers what to draw.
-pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> zone.Zone {
+/// The desk behind every window.
+pub const BEHIND: int = 0x1D2330
+
+/// The border of the window with the keyboard.
+pub const FOCUSED: int = 0x6AA5FF
+
+/// The border of any other window.
+pub const OTHER: int = 0x4A5160
+
+/// Pixels to fetch before a frame.
+pub struct Read {
+    /// The face whose picture they are for, and the buffer they are in.
+    at: int,
+    buffer: int,
+    /// Which of them, in the buffer's own pixels.
+    part: zone.Zone,
+}
+
+/// One thing to put on the screen, all in the screen's pixels.
+pub enum Layer {
+    /// where, colour: this colour alone
+    Plain(zone.Rect, int),
+    /// where, face, and the parts that its client says hide what is
+    /// behind, counted from the picture's corner
+    Picture(zone.Rect, int, List[zone.Rect]),
+    /// where, shape: a cursor
+    Cursor(zone.Rect, int),
+}
+
+/// What a frame draws: these parts of the screen, and on each of them these
+/// layers over `BEHIND`, the first one lowest.
+pub struct Frame {
+    damage: zone.Zone,
+    layers: List[Layer],
+}
+
+/// What must be read before the next `draw`. It changes nothing, so a
+/// client whose pixels cannot be read may go, and this be asked again.
+pub fn reads(_d: Desk) -> List[Read] {
+    List[Read]()
+}
+
+/// A frame starts now. What `reads` named has been read: what it changes is
+/// added to the damage, buffers no longer needed go, and those who asked
+/// are told when to draw again. Answers what to draw.
+pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> Frame {
     let next = pace.begin(mut d.pace, now)
     var gone = List[int]()
     for i in 0..d.faces.len {
@@ -59,5 +101,9 @@ pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> zone.Zone {
     }
     let drawn = copy d.damage
     zone.clear(mut d.damage)
-    drawn
+    Frame { damage: drawn, layers: layers(d) }
+}
+
+fn layers(_d: Desk) -> List[Layer] {
+    List[Layer]()
 }

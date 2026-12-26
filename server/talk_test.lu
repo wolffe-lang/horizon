@@ -184,7 +184,7 @@ fn test_a_window_from_start_to_end() {
     let _h = app.surface_want_frame(mut p.c, s)
     let _i = app.surface_commit(mut p.c, s)
     expect(hear(mut t, mut p), "")
-    let what = talk.draw(mut t, 1020 * MS)
+    let what = talk.draw(mut t, 1020 * MS).damage
     assert(zone.total(what) == 128 && zone.holds(what, 202, 152))
     // The free buffer first: who is told to draw needs one.
     expect(hear(mut t, mut p), "buffer.release\nsurface.frame 1040000000 20000000\n")
@@ -634,10 +634,10 @@ fn test_only_the_newest_picture_is_kept() {
     }
     expect(names(mut t, mut a.p), "buffer.release\nbuffer.release\n")
     // All three places are drawn.
-    let what = talk.draw(mut t, 1020 * MS)
+    let what = talk.draw(mut t, 1020 * MS).damage
     assert(zone.total(what) == 75)
     expect(names(mut t, mut a.p), "buffer.release\n")
-    assert(talk.draw(mut t, 1040 * MS).rects.len == 0)
+    assert(talk.draw(mut t, 1040 * MS).damage.rects.len == 0)
     expect(names(mut t, mut a.p), "")
 }
 
