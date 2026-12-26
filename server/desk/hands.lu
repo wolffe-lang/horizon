@@ -144,9 +144,31 @@ pub fn close(d: Desk, mut o: effect.Out, at: int) {
     effect.push(mut o, effect.Effect.CloseWanted(d.faces[at].s.client, d.faces[at].window))
 }
 
+// The panel that the user types into, itself or a menu on it; or -1. What
+// closes a window means this one then: the user looks at it, and not at the
+// window behind.
+fn typed_panel(d: Desk) -> int {
+    let menus = chain(d)
+    if menus.len > 0 {
+        let on = d.faces[menus[0]].parent
+        return if PANEL_MENUS_TAKE_CLOSE && on >= 0 && d.faces[on].panel != 0 then on else -1
+    }
+    if d.typists.len > 0 then d.typists[d.typists.len - 1] else -1
+}
+
 fn act(mut d: Desk, mut o: effect.Out, action: int) {
     if action == START then effect.push(mut o, effect.Effect.StartProgram)
-    if action == CLOSE && d.focused >= 0 then close(d, mut o, d.focused)
+    if action == CLOSE {
+        let panel = typed_panel(d)
+        if panel >= 0 {
+            effect.push(
+                mut o,
+                effect.Effect.PanelCloseWanted(d.faces[panel].s.client, d.faces[panel].panel),
+            )
+        } else if d.focused >= 0 {
+            close(d, mut o, d.focused)
+        }
+    }
     let window = d.layout.dragged
     if action == CANCEL && window > 0 {
         harm_window(mut d, window - 1)
@@ -167,11 +189,43 @@ fn window_at(d: Desk, x: int, y: int) -> int {
     -1
 }
 
+// The front one of these panels in this layer that wants the pointer there,
+// or -1. Where a panel's input says no, what is beneath it is meant: the
+// panel's own shadow, or all of a hidden dock but one row.
+fn panel_at(d: Desk, bars: List[int], layer: int, x: int, y: int) -> int {
+    var i: int = bars.len
+    while i > 0 {
+        i -= 1
+        let at = bars[i]
+        if d.faces[at].spot.layer != layer { continue }
+        let c = content_of(d, at)
+        if zone.has(c, x, y) && surface.feels(d.faces[at].s, d.areas, x - c.x, y - c.y) then return at
+    }
+    -1
+}
+
+// What is meant at a place on the screen, from the front to the back, as it
+// is drawn: a panel, a menu, a window with its border, or -1.
+fn hit(d: Desk, menus: List[int], x: int, y: int) -> int {
+    let bars = shown_panels(d)
+    let menu = menu_at(d, menus, x, y)
+    let first = is_chain_over_all(d, menus)
+    if first && menu >= 0 then return menu
+    let over = panel_at(d, bars, OVERLAY, x, y)
+    if over >= 0 then return over
+    if menu >= 0 then return menu
+    let above = panel_at(d, bars, ABOVE, x, y)
+    if above >= 0 then return above
+    let window = window_at(d, x, y)
+    if window >= 0 then return window
+    let below = panel_at(d, bars, BELOW, x, y)
+    if below >= 0 then below else panel_at(d, bars, BACKGROUND, x, y)
+}
+
 // The surface that wants the pointer there, or -1.
 fn surface_at(d: Desk, x: int, y: int) -> int {
     let menus = chain(d)
-    let menu = menu_at(d, menus, x, y)
-    let at = if menu >= 0 then menu else window_at(d, x, y)
+    let at = hit(d, menus, x, y)
     if at < 0 then return -1
     // While a menu is open, no other client gets the pointer.
     if menus.len > 0 && d.faces[at].s.client != d.faces[menus[0]].s.client {
@@ -243,8 +297,10 @@ fn point(mut d: Desk, mut o: effect.Out, time: int, x: int, y: int) {
 // is down nothing is told, and it is made up for at the release.
 fn wander(mut d: Desk, now: int) {
     d.strayed = d.pressed.len > 0 || d.layout.dragged > 0
-    if d.strayed || chain(d).len > 0 then return
-    let on = window_at(d, d.x, d.y) + 1
+    if d.strayed || chain(d).len > 0 || d.typists.len > 0 then return
+    // On a panel no focus is on its way.
+    let at = hit(d, List[int](), d.x, d.y)
+    let on = if at >= 0 && d.faces[at].window != 0 then at + 1 else 0
     if on == d.follow.on {
         follow.moved(mut d.follow, now)
     } else {
@@ -275,7 +331,8 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
         note_press(mut d, -1, 0)
         if d.layout.dragged > 0 then return
         let menus = chain(d)
-        let menu = menu_at(d, menus, d.x, d.y)
+        let at = hit(d, menus, d.x, d.y)
+        let menu = if at >= 0 && d.faces[at].popup != 0 then at else -1
         let drags = first && button == LEFT && is_dragging_chord(d)
         if menus.len > 0 && (menu < 0 || drags) {
             close_chain(mut d, mut o)
@@ -286,14 +343,25 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
                 return
             }
         }
-        if first && menu >= 0 {
+        let panel = at >= 0 && d.faces[at].panel != 0
+        if panel && drags {
+            // The server's own chord, and nothing to drag.
+            leave(mut d, mut o)
+            return
+        }
+        // A press beside the panel that has the keyboard takes it away, and
+        // counts where it lands. One on a menu is not beside it.
+        if menu < 0 {
+            press_panel(mut d, if panel then at else -1)
+            if first && at >= 0 && !panel then focus(mut d, mut o, at)
+            give_keys(mut d, mut o)
+        }
+        if first && (menu >= 0 || panel) {
             d.grabbed = d.over
         } else if first {
-            let at = window_at(d, d.x, d.y)
             if at >= 0 {
                 // Its place does not change, only what is in front.
                 harm_window(mut d, at)
-                focus(mut d, mut o, at)
                 follow.over(mut d.follow, time, at + 1)
                 if drags {
                     floating.step(mut d.layout, floating.Event.DragBegan(at + 1, d.x, d.y))

@@ -304,7 +304,6 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.NoticeChange(_m) => {},
         wire.Request.NoticeEnd(_m) => {},
         wire.Request.NoticesPost(_m) => {},
-        wire.Request.PanelKeyboard(_m) => {},
         wire.Request.ShellAnswer(_m) => {},
         wire.Request.ShellChoose(_m) => {},
         wire.Request.ShellEndProgram(_m) => {},
@@ -319,6 +318,10 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             let at = find(t, slot, m.object)
             let code = if at >= 0 then desk.place_panel(mut t.desk, mut o, at, spot(m.spot)) else 0
             if code != 0 then return wrong(m.object, code)
+        },
+        wire.Request.PanelKeyboard(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 then desk.type_into(mut t.desk, at, m.when_)
         },
         wire.Request.PanelOpen(m) => {
             let at = find(t, slot, m.object)
@@ -565,6 +568,9 @@ fn tell(mut t: Talk, e: effect.Effect) {
                     interval as u64,
                 )
             }
+        },
+        effect.Effect.PanelCloseWanted(c, p) => {
+            if listens(t, c) { let _ = wire.send_panel_close_wanted(mut t.lines[c].wire, p) }
         },
         effect.Effect.Placed(c, p, x, y, side) => {
             if listens(t, c) { let _ = wire.send_popup_placed(mut t.lines[c].wire, p, x, y, side) }

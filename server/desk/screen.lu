@@ -144,10 +144,13 @@ pub fn stack(d: Desk) -> List[int] {
         if is_visible(d, spot.window - 1) { pile(d, mut all, hints, spot.window - 1) }
     }
     pile_layer(d, mut all, hints, bars, ABOVE)
-    for i in chain(d) {
+    let menus = chain(d)
+    let last = is_chain_over_all(d, menus)
+    if last { pile_layer(d, mut all, hints, bars, OVERLAY) }
+    for i in menus {
         if is_visible(d, i) { pile(d, mut all, hints, i) }
     }
-    pile_layer(d, mut all, hints, bars, OVERLAY)
+    if !last { pile_layer(d, mut all, hints, bars, OVERLAY) }
     all
 }
 

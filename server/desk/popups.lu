@@ -21,6 +21,13 @@ pub const HINT: int = 1
 // the focus while a menu is open, such as a new one, closes that menu.
 const FOCUS_CLOSES_MENUS: bool = true
 
+// The same for a menu that stands on a panel, such as one of the bar.
+const FOCUS_CLOSES_PANEL_MENUS: bool = false
+
+// The same: whether the chord that closes a window means the panel while a
+// menu that stands on it is open, or still the window behind.
+const PANEL_MENUS_TAKE_CLOSE: bool = true
+
 // The same: whether Super with the left button, pressed beside an open menu,
 // drags the window there in one go, or only closes the menu.
 const DRAG_BESIDE_MENUS: bool = true
@@ -100,6 +107,24 @@ pub fn chain(d: Desk) -> List[int] {
         if d.faces[i].kind == MENU { (mut all).push(i) }
     }
     all
+}
+
+// Whether the menus stand on a panel that is over everything. Then they are
+// over that, and else under it: what the server asks the user is drawn
+// there, and no program's menu may cover it.
+fn is_chain_over_all(d: Desk, menus: List[int]) -> bool {
+    if menus.len == 0 then return false
+    let on = d.faces[menus[0]].parent
+    on >= 0 && d.faces[on].panel != 0 && d.faces[on].spot.layer == OVERLAY
+}
+
+// Whether the open menus close when a window gets the focus.
+fn closes_for_focus(d: Desk) -> bool {
+    let menus = chain(d)
+    if menus.len == 0 then return false
+    let on = d.faces[menus[0]].parent
+    let bars = on >= 0 && d.faces[on].panel != 0
+    if bars then FOCUS_CLOSES_PANEL_MENUS else FOCUS_CLOSES_MENUS
 }
 
 // Close every menu, and all that stands on them.

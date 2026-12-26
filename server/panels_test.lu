@@ -524,3 +524,393 @@ fn point(mut d: desk.Desk, mut o: effect.Out, x: int, y: int) {
     let _a = desk.hear(mut d, mut o, 0, input.Input.Moved(0, 2, x - d.x, y - d.y))
     desk.settle(mut d, mut o)
 }
+
+// Commit what is there once more, with this input area.
+fn feels(mut d: desk.Desk, mut o: effect.Out, at: int, r: zone.Rect) {
+    assert(desk.feel(mut d, at, false, [copy r]) == 0)
+    assert(desk.commit(mut d, mut o, at) == 0)
+    desk.settle(mut d, mut o)
+}
+
+fn button(mut d: desk.Desk, mut o: effect.Out, time: int, down: bool) {
+    let _a = desk.hear(mut d, mut o, time, input.Input.ButtonChanged(time, 2, 0, down))
+    desk.settle(mut d, mut o)
+}
+
+fn key(mut d: desk.Desk, mut o: effect.Out, k: int, down: bool) {
+    let _a = desk.hear(mut d, mut o, 0, input.Input.KeyChanged(0, 1, k, down))
+    desk.settle(mut d, mut o)
+}
+
+fn click(mut d: desk.Desk, mut o: effect.Out, x: int, y: int) {
+    point(mut d, mut o, x, y)
+    button(mut d, mut o, 0, true)
+    button(mut d, mut o, 0, false)
+}
+
+const SUPER: int = 227
+
+const Q_KEY: int = 20
+
+const A_KEY: int = 4
+
+// panel.layers: whoever is seen at a place gets the pointer there, over the
+// whole screen, with every layer and two windows on it.
+fn test_the_pointer_goes_to_what_is_seen() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 10, 300, 200)
+    let two = window(mut d, mut o, 12, 200, 300)
+    stand(mut d, one, 0, 0)
+    stand(mut d, two, 200, 100)
+    let _a = panel(mut d, mut o, 20, bar())
+    let _b = panel(mut d, mut o, 22, at_edge(desk.ABOVE, panels.LEFT, 50, 300, 0))
+    let _c = panel(mut d, mut o, 24, at_edge(desk.OVERLAY, panels.TOP, 100, 100, 0))
+    let _e = panel(mut d, mut o, 26, at_edge(desk.BELOW, panels.RIGHT, 900, 0, 0))
+    let _p = panel(mut d, mut o, 28, paper())
+    stand(mut d, one, 0, 0)
+    var met = List[int]()
+    var y = 3
+    while y < 900 {
+        var x = 3
+        while x < 1200 {
+            point(mut d, mut o, x, y)
+            var want = -1
+            for i in desk.stack(d) {
+                if zone.has(desk.content_of(d, i), x, y) { want = i }
+                // A window's border is its own, and nobody gets the pointer.
+                if d.faces[i].window != 0 && zone.has(desk.frame_of(d, i), x, y) && want != i {
+                    want = -1
+                }
+            }
+            if d.over != want { print("{x},{y}: {d.over}, not {want}") }
+            assert(d.over == want)
+            var new = true
+            for m in met {
+                if m == want { new = false }
+            }
+            if new { (mut met).push(want) }
+            x += 23
+        }
+        y += 19
+    }
+    // All seven were met, and a border.
+    assert(met.len == 8)
+}
+
+// panel.hidden: a dock that hides wants one row, and a panel leaves its own
+// shadow out. There the pointer and a press reach what is beneath.
+fn test_where_a_panel_wants_nothing() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 10, 100, 80)
+    stand(mut d, one, 300, 816)
+    let b = panel(mut d, mut o, 20, at_edge(desk.ABOVE, panels.BOTTOM, 0, 50, 0))
+    feels(mut d, mut o, b, zone.rect(0, 49, 1200, 1))
+    point(mut d, mut o, 310, 899)
+    assert(d.over == b)
+    point(mut d, mut o, 310, 870)
+    assert(d.over == one)
+    let _t = effect.drain(mut o)
+    button(mut d, mut o, 10, true)
+    assert(effect.drain(mut o).contains("button 1 "))
+    button(mut d, mut o, 11, false)
+    // On the bare desk it is nobody.
+    point(mut d, mut o, 50, 870)
+    assert(d.over == -1)
+}
+
+// A press on a panel is its client's, raises no window and moves no focus;
+// with Super it is the server's own and does nothing.
+fn test_a_press_on_a_panel() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 10, 100, 80)
+    let two = window(mut d, mut o, 12, 100, 80)
+    stand(mut d, one, 0, 0)
+    stand(mut d, two, 0, 0)
+    let b = panel(mut d, mut o, 20, at_edge(desk.ABOVE, panels.TOP, 0, 28, 0))
+    let before = desk.stack(d)
+    point(mut d, mut o, 9, 9)
+    assert(effect.drain(mut o).contains("pointer-enter 7/20 #{o.serial} 2304,2304\n"))
+    button(mut d, mut o, 10, true)
+    same(effect.drain(mut o), "button 7 #{o.serial} t=10 0 down=true mods=64\n")
+    // It keeps the pointer while the button is down.
+    point(mut d, mut o, 9, 60)
+    assert(effect.drain(mut o).starts_with("motion 7 "))
+    button(mut d, mut o, 11, false)
+    assert(d.focused == two && "{desk.stack(d)}" == "{before}")
+    point(mut d, mut o, 9, 9)
+    key(mut d, mut o, SUPER, true)
+    let _t = effect.drain(mut o)
+    button(mut d, mut o, 12, true)
+    point(mut d, mut o, 200, 300)
+    button(mut d, mut o, 13, false)
+    let told = effect.drain(mut o)
+    assert(!told.contains("button") && d.layout.dragged == 0 && d.focused == two)
+    assert(b >= 0 && frame(d, two) == "0,0 104x84")
+}
+
+// panel.keyboard, never and when_clicked: from a press on it until a press
+// elsewhere, which counts where it lands. The window stays the focused one.
+fn test_a_panel_that_is_typed_into_when_clicked() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 10, 100, 80)
+    let two = window(mut d, mut o, 12, 100, 80)
+    stand(mut d, one, 100, 100)
+    stand(mut d, two, 400, 100)
+    let never = panel(mut d, mut o, 20, bar())
+    let c = opened(mut d, mut o, 22, at_edge(desk.ABOVE, panels.BOTTOM, 0, 40, 0))
+    desk.type_into(mut d, c, desk.WHEN_CLICKED)
+    paint(mut d, mut o, c)
+    click(mut d, mut o, 9, 9)
+    assert(d.keys.surface == 12 && d.over == never)
+    let _t = effect.drain(mut o)
+    point(mut d, mut o, 9, 890)
+    let _u = effect.drain(mut o)
+    button(mut d, mut o, 10, true)
+    // The keyboard first, and the window hears no more than that it lost it.
+    let n = o.serial
+    same(
+        effect.drain(mut o),
+        "keyboard-leave 1/12\nkeyboard-enter 7/22 #{n - 1} held=[] mods=64\nbutton 7 #{n} t=10 0 down=true mods=64\n",
+    )
+    button(mut d, mut o, 11, false)
+    assert(d.focused == two)
+    let _v = effect.drain(mut o)
+    key(mut d, mut o, A_KEY, true)
+    assert(effect.drain(mut o).starts_with("key 7 "))
+    key(mut d, mut o, A_KEY, false)
+    // Elsewhere: straight to the window that is pressed, and it gets it.
+    point(mut d, mut o, 110, 110)
+    let _w = effect.drain(mut o)
+    button(mut d, mut o, 20, true)
+    let told = effect.drain(mut o)
+    if !told.starts_with("keyboard-leave 7/22\nkeyboard-enter 1/10 ") { print(told) }
+    assert(
+        told.starts_with("keyboard-leave 7/22\nkeyboard-enter 1/10 ") && told.contains("button 1 "),
+    )
+    assert(!told.contains("1/12 #") || !told.contains("keyboard-enter 1/12"))
+    assert(d.focused == one)
+    button(mut d, mut o, 21, false)
+}
+
+// panel.keyboard, while_shown: from its first picture on. The last one that
+// asked has it, and then the one before; a new window does not take it.
+fn test_panels_that_are_typed_into_while_shown() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 10, 100, 80)
+    var spots = [
+        at_edge(desk.OVERLAY, panels.MIDDLE, 300, 40, 0),
+        at_edge(desk.OVERLAY, panels.MIDDLE, 200, 40, 0),
+    ]
+    let a = opened(mut d, mut o, 20, spots[0])
+    desk.type_into(mut d, a, desk.WHILE_SHOWN)
+    // It is not asked before it is seen.
+    assert(d.keys.surface == 10)
+    assert(commit(mut d, mut o, a, 300, 40) == 0)
+    assert(d.keys.surface == 20 && d.focused == one)
+    let b = opened(mut d, mut o, 22, spots[1])
+    desk.type_into(mut d, b, desk.WHILE_SHOWN)
+    paint(mut d, mut o, b)
+    assert(d.keys.surface == 22)
+    let two = window(mut d, mut o, 12, 100, 80)
+    assert(d.focused == two && d.keys.surface == 22)
+    desk.end_panel(mut d, mut o, b)
+    assert(d.keys.surface == 20)
+    // It changes its mind with a commit, and not before.
+    desk.type_into(mut d, a, desk.NEVER)
+    assert(d.keys.surface == 20)
+    assert(desk.commit(mut d, mut o, a) == 0)
+    assert(d.keys.surface == 12)
+    desk.type_into(mut d, a, desk.WHILE_SHOWN)
+    assert(desk.commit(mut d, mut o, a) == 0)
+    assert(d.keys.surface == 20)
+    // Its program dies, and the window has the keyboard again.
+    desk.client_gone(mut d, mut o, SHELL)
+    assert(d.keys.surface == 12 && d.typists.len == 0)
+}
+
+// A press elsewhere takes the keyboard from all of them, or the one before
+// would have it, and the user went to a window.
+fn test_a_press_elsewhere_ends_all_typing() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 10, 100, 80)
+    stand(mut d, one, 100, 700)
+    for n in 0..2 {
+        let at = opened(mut d, mut o, 20 + 2 * n, at_edge(desk.OVERLAY, panels.MIDDLE, 200, 40, 0))
+        desk.type_into(mut d, at, desk.WHILE_SHOWN)
+        paint(mut d, mut o, at)
+    }
+    assert(d.typists.len == 2)
+    // On the one that has it, nothing changes.
+    click(mut d, mut o, 600, 450)
+    assert(d.keys.surface == 22 && d.typists.len == 1)
+    click(mut d, mut o, 110, 710)
+    assert(d.keys.surface == 10 && d.typists.len == 0)
+}
+
+// panel.still: while a panel is typed into, the pointer moves no focus.
+fn test_the_focus_is_still_while_a_panel_is_typed_into() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 10, 100, 80)
+    let two = window(mut d, mut o, 12, 100, 80)
+    stand(mut d, one, 100, 700)
+    stand(mut d, two, 400, 700)
+    // On its way already when the panel comes.
+    point(mut d, mut o, 110, 710)
+    assert(d.follow.due > 0)
+    let at = opened(mut d, mut o, 20, at_edge(desk.OVERLAY, panels.MIDDLE, 200, 40, 0))
+    desk.type_into(mut d, at, desk.WHILE_SHOWN)
+    paint(mut d, mut o, at)
+    desk.rest(mut d, mut o, 500 * MS)
+    point(mut d, mut o, 120, 720)
+    desk.rest(mut d, mut o, 900 * MS)
+    assert(d.focused == two && d.keys.surface == 20 && d.over == one)
+    // When it is gone the next motion counts, and on a panel none does.
+    desk.end_panel(mut d, mut o, at)
+    point(mut d, mut o, 121, 720)
+    assert(d.follow.due > 0)
+    let b = panel(mut d, mut o, 24, bar())
+    point(mut d, mut o, 9, 9)
+    assert(d.over == b && d.follow.due < 0)
+}
+
+// panel.close_key: it means what the user types into.
+fn test_the_close_chord_and_panels() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 10, 100, 80)
+    let at = opened(mut d, mut o, 20, at_edge(desk.OVERLAY, panels.MIDDLE, 200, 40, 0))
+    desk.type_into(mut d, at, desk.WHILE_SHOWN)
+    paint(mut d, mut o, at)
+    let _t = effect.drain(mut o)
+    key(mut d, mut o, SUPER, true)
+    let _u = effect.drain(mut o)
+    key(mut d, mut o, Q_KEY, true)
+    same(effect.drain(mut o), "panel-close-wanted 7/21\n")
+    key(mut d, mut o, Q_KEY, false)
+    desk.end_panel(mut d, mut o, at)
+    let _v = effect.drain(mut o)
+    key(mut d, mut o, Q_KEY, true)
+    same(effect.drain(mut o), "close-wanted 1/11\n")
+    assert(d.focused == one)
+}
+
+// A menu of this panel, opened by a press on it.
+fn bar_menu(mut d: desk.Desk, mut o: effect.Out, on: int, object: int) -> int {
+    let c = desk.content_of(d, on)
+    click(mut d, mut o, c.x + 9, c.y + 9)
+    let m = desk.make_surface(mut d, SHELL, object)
+    let wish = popup.Wish {
+        anchor: zone.rect(9, 0, 0, c.h),
+        side: popup.BELOW,
+        align: popup.START,
+        gap: 0,
+        w: 60,
+        h: 40,
+    }
+    assert(desk.make_popup(mut d, mut o, m, object + 1, on, desk.MENU, wish, d.press) == 0)
+    assert(!d.faces[m].dismissed && commit(mut d, mut o, m, 60, 40) == 0)
+    m
+}
+
+// panel.popups: a menu of the bar opens in the room, has the keyboard, and
+// closes by a press elsewhere. A new window takes the focus and leaves the
+// menu open, and the close chord is the panel's.
+fn test_a_menu_of_the_bar() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 10, 100, 80)
+    let b = panel(mut d, mut o, 20, bar())
+    let m = bar_menu(mut d, mut o, b, 30)
+    // The strip is 30 high and the bar 28: the room is where popups go.
+    assert(spell(desk.content_of(d, m)) == "9,30 60x40" && d.keys.surface == 30)
+    let two = window(mut d, mut o, 12, 100, 80)
+    assert(d.focused == two && d.keys.surface == 30 && !d.faces[m].dismissed)
+    let _t = effect.drain(mut o)
+    key(mut d, mut o, SUPER, true)
+    key(mut d, mut o, Q_KEY, true)
+    key(mut d, mut o, Q_KEY, false)
+    key(mut d, mut o, SUPER, false)
+    assert(effect.drain(mut o).contains("panel-close-wanted 7/21\n") && !d.faces[m].dismissed)
+    click(mut d, mut o, 700, 700)
+    assert(d.faces[m].dismissed && d.keys.surface == 12 && d.focused == two)
+    // Another strip closes it as well, and its panel's end.
+    let k = bar_menu(mut d, mut o, b, 32)
+    let e = panel(mut d, mut o, 22, dock())
+    assert(d.faces[k].dismissed && e >= 0 && one >= 0)
+    let n = bar_menu(mut d, mut o, b, 34)
+    desk.end_panel(mut d, mut o, b)
+    assert(d.faces[n].dismissed && d.keys.surface == 12)
+}
+
+// Menus are under the panels over everything, but for those of such a panel.
+fn test_menus_and_the_panels_over_everything() {
+    for own in [false, true] {
+        var o = effect.out()
+        var d = start(mut o)
+        let b = panel(mut d, mut o, 20, bar())
+        let over = panel(mut d, mut o, 22, at_edge(desk.OVERLAY, panels.TOP, 200, 200, 0))
+        let on = if own then over else b
+        let m = bar_menu(mut d, mut o, on, 30)
+        if own {
+            // It lies over its own panel.
+            let wish = popup.Wish {
+                anchor: zone.rect(20, 20, 0, 0),
+                side: popup.BELOW,
+                align: popup.START,
+                gap: 0,
+                w: 60,
+                h: 40,
+            }
+            desk.place_popup(mut d, mut o, m, wish)
+            assert(commit(mut d, mut o, m, 60, 40) == 0)
+        }
+        let c = desk.content_of(d, m)
+        let stack = desk.stack(d)
+        let top = stack[stack.len - 1]
+        assert(top == (if own then m else over))
+        point(mut d, mut o, c.x + 5, c.y + 5)
+        let seen = zone.has(desk.content_of(d, over), c.x + 5, c.y + 5)
+        let want = if own then m else over
+        if d.over != want || !seen {
+            print("{own}: {d.over} not {want}, menu {spell(c)}, seen {seen}, {d.x},{d.y}")
+        }
+        assert(d.over == want && seen)
+    }
+}
+
+// Neither pointer nor keyboard can stay in a panel that goes: one that ends,
+// and one whose shell dies, whether its strip stays or not.
+fn test_a_panel_that_goes_under_the_pointer() {
+    for which in 0..3 {
+        var o = effect.out()
+        var d = start(mut o)
+        let one = window(mut d, mut o, 10, 100, 80)
+        let keep = if which == 2 then 28 else 0
+        let b = opened(mut d, mut o, 20, at_edge(desk.ABOVE, panels.TOP, 0, 28, keep))
+        desk.type_into(mut d, b, desk.WHEN_CLICKED)
+        paint(mut d, mut o, b)
+        stand(mut d, one, 0, 0)
+        point(mut d, mut o, 9, 9)
+        button(mut d, mut o, 10, true)
+        assert(d.over == b && d.grabbed == b && d.keys.surface == 20)
+        if which == 0 {
+            desk.end_panel(mut d, mut o, b)
+        } else {
+            desk.client_gone(mut d, mut o, SHELL)
+        }
+        assert(d.grabbed == -1 && d.over == -1)
+        assert(d.typists.len == 0 && d.keys.surface == 10)
+        assert(desk.remains(d).len == (if which == 2 then 1 else 0))
+        let _t = effect.drain(mut o)
+        button(mut d, mut o, 11, false)
+        let told = effect.drain(mut o)
+        assert(!told.contains("button") && told.contains("pointer-enter 1/10 ") && d.over == one)
+    }
+}

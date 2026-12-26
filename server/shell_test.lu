@@ -1,6 +1,7 @@
 // Conversations with a shell: the generated client on one side, and nothing
 // between it and the server but bytes in memory.
 use desk
+use input
 use pool
 use shell
 use talk
@@ -283,4 +284,79 @@ fn test_a_shell_dies_anywhere() {
     // It died with nothing, with a bar or a wallpaper, and with both.
     if left[0] == 0 || left[1] == 0 || left[2] == 0 { print("{left}") }
     assert(left[0] > 0 && left[1] > 0 && left[2] > 0)
+}
+
+fn press(mut t: talk.Talk, k: int, down: bool) {
+    let _a = talk.feel(mut t, 1 * MS, input.Input.KeyChanged(1, 1, k, down))
+    talk.settle(mut t, 1 * MS)
+}
+
+// panel.keyboard and panel.close_key, as the shell is told.
+fn test_a_panel_that_is_typed_into() {
+    var t = start()
+    let _k = talk.feel(mut t, 0, input.Input.KeyboardCame(1))
+    let _p = talk.feel(mut t, 0, input.Input.PointerCame(2))
+    var p = joins(mut t, true)
+    let m = memory(mut t, mut p)
+    let q = opens(mut p, shell.LAYER_OVERLAY, shell.EDGE_MIDDLE, 300, 40, 0)
+    let _w = shell.panel_keyboard(mut p.c, q.p, shell.KEYBOARD_USE_WHILE_SHOWN)
+    // It is open already, so it counts with the picture.
+    assert(hear(mut t, mut p) == "surface.configure ")
+    shows(mut p, m, q, 300, 40)
+    // The pointer rests in the middle of the screen.
+    assert(hear(mut t, mut p) == "keyboard.enter pointer.enter ")
+    press(mut t, 4, true)
+    press(mut t, 4, false)
+    assert(listen(mut t, mut p) == "keyboard.key keyboard.text keyboard.key ")
+    press(mut t, 227, true)
+    press(mut t, 20, true)
+    assert(listen(mut t, mut p) == "keyboard.modifiers panel.close_wanted ")
+    press(mut t, 20, false)
+    press(mut t, 227, false)
+    // It has not ended the surface yet, or it would not look at these.
+    let _x = shell.panel_end(mut p.c, q.p)
+    let told = hear(mut t, mut p)
+    if told != "keyboard.modifiers pointer.leave keyboard.leave " { print(told) }
+    assert(told == "keyboard.modifiers pointer.leave keyboard.leave ")
+}
+
+// One shell after another dies with a bar and a wallpaper on the screen. The
+// server keeps what one may leave, and no more storage than two need.
+fn test_a_thousand_shells() {
+    var t = start()
+    var faces = 0
+    var buffers = 0
+    var pools = 0
+    for i in 0..1000 {
+        // As the server does with each turn.
+        region life {
+            var p = joins(mut t, true)
+            let m = memory(mut t, mut p)
+            let a = opens(mut p, shell.LAYER_ABOVE, shell.EDGE_TOP, 0, 30, 30 + i % 2)
+            let b = opens(mut p, shell.LAYER_BACKGROUND, shell.EDGE_EVERYWHERE, 0, 0, 0)
+            let _t = hear(mut t, mut p)
+            shows(mut p, m, a, 1200, 30)
+            shows(mut p, m, b, 1200, 900)
+            let _u = hear(mut t, mut p)
+            let _d = talk.draw(mut t, i * 1000 * MS)
+            let _v = listen(mut t, mut p)
+            talk.part(mut t, p.slot)
+            talk.settle(mut t, 0)
+            talk.chores_done(mut t)
+            assert(
+                desk.remains(t.desk).len == 2 &&
+                    spell(t.desk.layout.area) == "0,{30 + i % 2} 1200x{870 - i % 2}",
+            )
+            if i == 1 {
+                faces = t.desk.faces.len
+                buffers = t.desk.book.buffers.len
+                pools = t.desk.book.pools.len
+            }
+            if i > 1 {
+                let same = t.desk.faces.len == faces && t.desk.book.buffers.len == buffers
+                assert(same && t.desk.book.pools.len == pools)
+            }
+        }
+    }
+    assert(t.lines.len == 1 && faces <= 4)
 }

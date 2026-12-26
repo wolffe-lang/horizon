@@ -1,5 +1,6 @@
 use effect
 use layout.floating
+use layout.follow
 use layout.panels
 use surface
 use zone
@@ -22,6 +23,15 @@ pub const ABOVE: int = 3
 
 /// Over everything, menus too.
 pub const OVERLAY: int = 4
+
+/// When a panel has the keyboard, by the protocol: never.
+pub const NEVER: int = 0
+
+/// From a press on it until a press elsewhere.
+pub const WHEN_CLICKED: int = 1
+
+/// From its first picture until it ends, or a press elsewhere.
+pub const WHILE_SHOWN: int = 2
 
 /// Where a panel is, and what it keeps free of windows.
 pub struct Spot {
@@ -58,6 +68,48 @@ pub fn place_panel(mut d: Desk, mut o: effect.Out, at: int, spot: Spot) -> int {
     d.faces[at].placed = true
     if d.faces[at].opened then tell_length(mut d, mut o, at, false)
     0
+}
+
+/// When the panel wants the keyboard. Before it is open it counts at once,
+/// afterwards with the next commit.
+pub fn type_into(mut d: Desk, at: int, when_: int) {
+    d.faces[at].next_typing = when_
+    if !d.faces[at].opened { d.faces[at].typing = when_ }
+}
+
+// The keyboard is this panel's from now on, as far as no menu has it. The
+// focused window stays the focused one, and the focus does not follow the
+// pointer meanwhile.
+fn start_typing(mut d: Desk, at: int) {
+    stop_typing(mut d, at)
+    (mut d.typists).push(at)
+    follow.over(mut d.follow, 0, 0)
+}
+
+fn stop_typing(mut d: Desk, at: int) {
+    var kept = List[int]()
+    for i in d.typists {
+        if i != at then (mut kept).push(i)
+    }
+    (mut d.typists).reset()
+    for i in kept { (mut d.typists).push(i) }
+}
+
+// Something was pressed on this panel, or elsewhere with -1. Every other
+// panel loses the keyboard, not only the last: the user went elsewhere.
+fn press_panel(mut d: Desk, at: int) {
+    let stays = at >= 0 && has_typist(d, at)
+    let wants = at >= 0 && d.faces[at].typing == WHEN_CLICKED
+    if d.typists.len == 0 && !wants then return
+    (mut d.typists).reset()
+    if stays || wants { start_typing(mut d, at) }
+}
+
+fn has_typist(d: Desk, at: int) -> bool {
+    for i in d.typists {
+        if i == at then return true
+    }
+    false
 }
 
 /// Everything about the panel is set. Answers 0 or a fault.
@@ -192,11 +244,17 @@ fn has_length(d: Desk, at: int, w: int, h: int) -> bool {
 
 // A panel has new content. Its place, its strip and the windows change with
 // it in one step.
-fn show_panel(mut d: Desk, mut o: effect.Out, at: int, claimed: zone.Zone) {
+fn show_panel(mut d: Desk, mut o: effect.Out, at: int, claimed: zone.Zone, first: bool) {
     if d.faces[at].has_spot {
         d.faces[at].spot = copy d.faces[at].next_spot
         d.faces[at].has_spot = false
     }
+    let before = d.faces[at].typing
+    let now = d.faces[at].next_typing
+    d.faces[at].typing = now
+    if now == WHILE_SHOWN && (first || before != now) { start_typing(mut d, at) }
+    if now == NEVER && before != now { stop_typing(mut d, at) }
+    give_keys(mut d, mut o)
     exchange(mut d)
     lay_out(mut d, mut o, false)
     harm_claims(mut d, at, claimed)
@@ -207,6 +265,9 @@ pub fn end_panel(mut d: Desk, mut o: effect.Out, at: int) {
     let on = standing_on(d, at)
     dismiss_all(mut d, mut o, on)
     harm_window(mut d, at)
+    lose_pointer(mut d, mut o, at)
+    stop_typing(mut d, at)
+    give_keys(mut d, mut o)
     drop_picture(mut d, mut o, at)
     d.faces[at].panel = 0
     d.faces[at].opened = false

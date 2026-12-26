@@ -57,6 +57,9 @@ pub struct Face {
     next_spot: Spot,
     has_spot: bool,
     placed: bool,
+    /// When it has the keyboard, and from the next commit on.
+    typing: int,
+    next_typing: int,
     /// Its shell is gone, and this stays until the next one is there. It
     /// belongs to no client.
     remains: bool,
@@ -144,6 +147,8 @@ pub struct Desk {
     press: int,
     /// The serial that the open chain of menus was opened with.
     opened_with: int,
+    /// The panels that want the keyboard, the one that has it last.
+    typists: List[int],
 }
 
 /// An empty desk on a screen of this size. Frames are `interval` apart.
@@ -180,6 +185,7 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         pressed_by: -1,
         press: 0,
         opened_with: 0,
+        typists: List[int](),
     }
     zone.add(mut d.damage, zone.rect(0, 0, w, h))
     d
@@ -221,6 +227,8 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
             next_spot: no_spot(),
             has_spot: false,
             placed: false,
+            typing: NEVER,
+            next_typing: NEVER,
             remains: false,
             told_w: 0,
             told_h: 0,
@@ -257,6 +265,8 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
     d.faces[at].panel = 0
     d.faces[at].has_spot = false
     d.faces[at].placed = false
+    d.faces[at].typing = NEVER
+    d.faces[at].next_typing = NEVER
     d.faces[at].remains = false
     d.faces[at].kind = -1
     d.faces[at].dismissed = false
@@ -436,7 +446,7 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
         return 0
     }
     if d.faces[at].panel != 0 {
-        show_panel(mut d, mut o, at, claimed)
+        show_panel(mut d, mut o, at, claimed, first)
         return 0
     }
     // Whatever size the client made of it, this was the answer.
@@ -533,6 +543,8 @@ pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
     for i in 0..d.faces.len {
         if !d.faces[i].used || d.faces[i].s.client != client { continue }
         if stays && outlive(mut d, i) {
+            lose_pointer(mut d, mut quiet, i)
+            stop_typing(mut d, i)
             surface.forget(mut d.faces[i].s, mut d.areas)
             continue
         }
@@ -540,6 +552,7 @@ pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
         if d.layout.dragged == i + 1 then stop_drag(mut d)
         floating.step(mut d.layout, floating.Event.Closed(i + 1))
         lose_pointer(mut d, mut quiet, i)
+        stop_typing(mut d, i)
         surface.forget(mut d.faces[i].s, mut d.areas)
         d.faces[i].used = false
     }
@@ -598,7 +611,7 @@ pub fn focus(mut d: Desk, mut o: effect.Out, at: int) {
     let before = d.focused
     d.focused = at
     follow.set(mut d.follow, at + 1)
-    if FOCUS_CLOSES_MENUS then close_chain(mut d, mut o)
+    if closes_for_focus(d) then close_chain(mut d, mut o)
     give_keys(mut d, mut o)
     for i in [before, at] {
         if i >= 0 && d.faces[i].opened {
@@ -608,10 +621,17 @@ pub fn focus(mut d: Desk, mut o: effect.Out, at: int) {
     }
 }
 
-// The keyboard is the topmost menu's, and else the focused window's.
+// The keyboard is the topmost menu's, or else that of the panel that asked
+// for it last, or else the focused window's.
 fn give_keys(mut d: Desk, mut o: effect.Out) {
     let menus = chain(d)
-    let at = if menus.len > 0 then menus[menus.len - 1] else d.focused
+    let at = if menus.len > 0 {
+        menus[menus.len - 1]
+    } else if d.typists.len > 0 {
+        d.typists[d.typists.len - 1]
+    } else {
+        d.focused
+    }
     if at >= 0 {
         keys.focus(mut d.keys, mut o, d.faces[at].s.client, d.faces[at].s.object)
     } else {
