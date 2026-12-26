@@ -18,6 +18,17 @@ pub const NO_ROOM: int = 2
 // The protocol's number for pixels with alpha.
 const SEE_THROUGH: int = 1
 
+// The cursors' two colours.
+const DARK: int = 0x101418
+
+const LIGHT: int = 0xF4F6FA
+
+// One colour as a picture of any size.
+struct Plain {
+    rgb: int,
+    image: int,
+}
+
 // What a surface shows, in the server's own memory; `image` is 0 for nothing.
 struct Picture {
     image: int,
@@ -36,6 +47,9 @@ pub struct Screen {
     /// The files, and which pool each of them is.
     files: List[pigment.Shared],
     owners: List[int],
+    plains: List[Plain],
+    // The renderer's number for each cursor's shape, or 0.
+    cursors: List[int],
     /// How many pixels were read from clients.
     fetched: int,
 }
@@ -53,6 +67,8 @@ pub fn screen(w: int, h: int) -> Screen ! {no_memory} {
         pictures: List[Picture](),
         files: List[pigment.Shared](),
         owners: List[int](),
+        plains: List[Plain](),
+        cursors: List[int](),
         fetched: 0,
     }
 }
@@ -72,9 +88,61 @@ pub fn end(take s: Screen) {
 pub fn paint(mut s: Screen, f: desk.Frame) {
     var parts = List[pigment.Rect]()
     for r in f.damage.rects { (mut parts).push(rect(r)) }
-    let layers = List[pigment.Layer]()
+    var layers = List[pigment.Layer]()
+    for l in f.layers {
+        match l {
+            desk.Layer.Plain(r, rgb) => add(mut layers, plain(mut s, rgb), r),
+            desk.Layer.Picture(r, at, opaque) => {
+                add(mut layers, if at < s.pictures.len then s.pictures[at].image else 0, r)
+                let last = layers.len - 1
+                if last >= 0 {
+                    for o in opaque { (mut layers[last].opaque).push(rect(o)) }
+                }
+            },
+            desk.Layer.Cursor(r, shape) => add(mut layers, cursor(mut s, shape), r),
+        }
+    }
     // Each layer's picture is there, or it would not be in the list.
     pigment.compose(mut s.renderer, mut s.frame, colour(desk.BEHIND), layers, parts, 1) else |_| {}
+}
+
+// All of the picture with this number at r; 0 is none.
+fn add(mut to: List[pigment.Layer], image: int, r: zone.Rect) {
+    if image > 0 { (mut to).push(pigment.layer(image, pigment.rect(0, 0, r.w, r.h), r.x, r.y)) }
+}
+
+// The renderer's number for one colour. There are only a few.
+fn plain(mut s: Screen, rgb: int) -> int {
+    for p in s.plains {
+        if p.rgb == rgb then return p.image
+    }
+    let image = pigment.solid(mut s.renderer, colour(rgb)) else |_| return 0
+    (mut s.plains).push(Plain { rgb: rgb, image: image })
+    image
+}
+
+// The cursor's picture, a square with its point in the middle, made when it
+// is first shown.
+fn cursor(mut s: Screen, shape: int) -> int {
+    while s.cursors.len <= shape { (mut s.cursors).push(0) }
+    if s.cursors[shape] > 0 then return s.cursors[shape]
+    let side = desk.CURSOR
+    var b = pigment.bitmap(side, side, pigment.BGRA) else return 0
+    let a = pigment.area(b)
+    let drawn = art(shape)
+    for y in 0..drawn.rows.len {
+        let row = drawn.rows[y].bytes()
+        for x in 0..row.len {
+            let mark = row[x] as int
+            // A dot is nothing.
+            if mark == 46 { continue }
+            let ink = if mark == 35 then DARK else LIGHT
+            let at = pigment.rect(side / 2 + drawn.x + x, side / 2 + drawn.y + y, 1, 1)
+            pigment.fill(mut b, a, at, colour(ink))
+        }
+    }
+    s.cursors[shape] = pigment.add_image(mut s.renderer, take b)
+    s.cursors[shape]
 }
 
 fn rect(r: zone.Rect) -> pigment.Rect {

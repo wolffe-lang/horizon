@@ -1,0 +1,252 @@
+//! The cursors, drawn for horizon: # is dark, o is light, . is nothing.
+
+/// Where the top left of a cursor stands from the point it points at, and
+/// its rows.
+pub struct Art {
+    x: int,
+    y: int,
+    rows: List[str],
+}
+
+/// The cursor of this shape, by the protocol's number. None has more than 16
+/// pixels on any side of its point.
+pub fn art(shape: int) -> Art {
+    match shape {
+        // arrow
+        1 =>
+            Art {
+                x: 0,
+                y: 0,
+                rows: [
+                    "#",
+                    "##",
+                    "#o#",
+                    "#oo#",
+                    "#ooo#",
+                    "#oooo#",
+                    "#ooooo#",
+                    "#oooooo#",
+                    "#ooooooo#",
+                    "#oooo####",
+                    "#oo#oo#",
+                    "#o#.#o#",
+                    "##..#oo#",
+                    "#....#o#",
+                    "......#",
+                ],
+            },
+        // text
+        2 =>
+            Art {
+                x: -3,
+                y: -8,
+                rows: [
+                    "###.###",
+                    "#oo#oo#",
+                    "###o###",
+                    "..#o#",
+                    "..#o#",
+                    "..#o#",
+                    "..#o#",
+                    "..#o#",
+                    "..#o#",
+                    "..#o#",
+                    "..#o#",
+                    "..#o#",
+                    "..#o#",
+                    "###o###",
+                    "#oo#oo#",
+                    "###.###",
+                ],
+            },
+        // hand
+        3 =>
+            Art {
+                x: -4,
+                y: 0,
+                rows: [
+                    "....##",
+                    "...#oo#",
+                    "...#oo#",
+                    "...#oo#",
+                    "...#oo###",
+                    "...#oo#oo##",
+                    ".###oo#oo#o#",
+                    "#oo#oooooo#o#",
+                    "#ooooooooooo#",
+                    ".#oooooooooo#",
+                    ".#oooooooooo#",
+                    "..#oooooooo#",
+                    "..#oooooooo#",
+                    "...#oooooo#",
+                    "...########",
+                ],
+            },
+        // busy
+        4 =>
+            Art {
+                x: -5,
+                y: -7,
+                rows: [
+                    "###########",
+                    "#ooooooooo#",
+                    ".#ooooooo#",
+                    ".#o#####o#",
+                    "..#o###o#",
+                    "...#o#o#",
+                    "....#o#",
+                    "...#o#o#",
+                    "..#oo#oo#",
+                    ".#ooo#ooo#",
+                    ".#oo###oo#",
+                    "#oo#####oo#",
+                    "#ooooooooo#",
+                    "###########",
+                ],
+            },
+        // cross
+        5 =>
+            Art {
+                x: -7,
+                y: -7,
+                rows: [
+                    "......###",
+                    "......#o#",
+                    "......#o#",
+                    "......#o#",
+                    "......#o#",
+                    "......#o#",
+                    "#######o#######",
+                    "#ooooooooooooo#",
+                    "#######o#######",
+                    "......#o#",
+                    "......#o#",
+                    "......#o#",
+                    "......#o#",
+                    "......#o#",
+                    "......###",
+                ],
+            },
+        // move
+        6 =>
+            Art {
+                x: -7,
+                y: -7,
+                rows: [
+                    ".......#",
+                    "......#o#",
+                    ".....#ooo#",
+                    "....#ooooo#",
+                    "...####o####",
+                    "..##..#o#..##",
+                    ".#o####o####o#",
+                    "#ooooooooooooo#",
+                    ".#o####o####o#",
+                    "..##..#o#..##",
+                    "...####o####",
+                    "....#ooooo#",
+                    ".....#ooo#",
+                    "......#o#",
+                    ".......#",
+                ],
+            },
+        // no_drop
+        7 =>
+            Art {
+                x: -7,
+                y: -7,
+                rows: [
+                    "....#######",
+                    "..##ooooooo##",
+                    ".#oooo###oooo#",
+                    ".#oo##...##oo#",
+                    "#oooo#.....#oo#",
+                    "#oo#oo#....#oo#",
+                    "#oo##oo#....#o#",
+                    "#oo#.#oo#...#o#",
+                    "#oo#..#oo#.#oo#",
+                    "#oo#...#oo##oo#",
+                    "#oo#....#oo#oo#",
+                    ".#oo##..#ooo##",
+                    ".#oooo###oooo#",
+                    "..##ooooooo##",
+                    "....#######",
+                ],
+            },
+        // resize_across
+        8 =>
+            Art {
+                x: -7,
+                y: -4,
+                rows: [
+                    "...##...##",
+                    "..#o#...#o#",
+                    ".#oo#####oo#",
+                    "#ooooooooooo#",
+                    ".#oo#####oo#",
+                    "..#o#...#o#",
+                    "...##...##",
+                ],
+            },
+        // resize_down
+        9 =>
+            Art {
+                x: -4,
+                y: -7,
+                rows: [
+                    "....#",
+                    "...#o#",
+                    "..#ooo#",
+                    ".#ooooo#",
+                    ".###o###",
+                    "...#o#",
+                    "...#o#",
+                    "...#o#",
+                    ".###o###",
+                    ".#ooooo#",
+                    "..#ooo#",
+                    "...#o#",
+                    "....#",
+                ],
+            },
+        // resize_falling
+        10 =>
+            Art {
+                x: -6,
+                y: -6,
+                rows: [
+                    "#######",
+                    "#ooooo#",
+                    "#oooo#",
+                    "#ooooo#",
+                    "#oo#ooo#...##",
+                    "#o#.#ooo#.#o#",
+                    "##...#ooo#oo#",
+                    "......#ooooo#",
+                    ".......#oooo#",
+                    "......#ooooo#",
+                    "......#######",
+                ],
+            },
+        // resize_rising
+        11 =>
+            Art {
+                x: -6,
+                y: -6,
+                rows: [
+                    "......#######",
+                    "......#ooooo#",
+                    ".......#oooo#",
+                    "......#ooooo#",
+                    "##...#ooo#oo#",
+                    "#o#.#ooo#.#o#",
+                    "#oo#ooo#...##",
+                    "#ooooo#",
+                    "#oooo#",
+                    "#ooooo#",
+                    "#######",
+                ],
+            },
+        _ => Art { x: 0, y: 0, rows: List[str]() },
+    }
+}
