@@ -1,0 +1,522 @@
+// The clipboard, with the generated client on one side and the server on the
+// other, and nothing between them but bytes in memory.
+use app
+use clip
+use desk
+use effect
+use input
+use pool
+use talk
+
+const MS: int = 1000000
+
+// The key C, and Escape, which types nothing.
+const KEY: int = 6
+
+const LONG: int = 65512
+
+struct Peer {
+    c: app.Client,
+    slot: int,
+    surface: app.SurfaceId,
+    /// The serial of the latest key or button that went down, and of the
+    /// latest event of another kind.
+    press: u64,
+    other: u64,
+    /// What it was told, but for input and pictures, and the text it got.
+    told: str,
+    text: str,
+    parts: List[int],
+}
+
+fn start() -> talk.Talk {
+    var t = talk.talk(1200, 900, 20 * MS)
+    for i in 0..40 { talk.name_path(mut t, "/mem/{i}") }
+    let _a = talk.feel(mut t, 0, input.Input.KeyboardCame(1))
+    let _b = talk.feel(mut t, 0, input.Input.PointerCame(2))
+    t
+}
+
+fn note(mut p: Peer, e: app.Event) {
+    let name = app.name_of(e.kind)
+    if e.kind == app.PASTE_PART {
+        let m = app.as_paste_part(e) else return
+        p.text += m.text
+        (mut p.parts).push(m.text.len)
+        return
+    }
+    if e.kind == app.KEYBOARD_KEY {
+        let m = app.as_keyboard_key(e) else return
+        if m.press == app.PRESS_PRESSED { p.press = m.serial } else { p.other = m.serial }
+        return
+    }
+    if e.kind == app.POINTER_BUTTON {
+        let m = app.as_pointer_button(e) else return
+        if m.down { p.press = m.serial } else { p.other = m.serial }
+        return
+    }
+    if e.kind == app.KEYBOARD_ENTER {
+        let m = app.as_keyboard_enter(e) else return
+        p.other = m.serial
+        p.told += "{name}\n"
+        return
+    }
+    if e.kind == app.PASTE_STARTS {
+        let m = app.as_paste_starts(e) else return
+        p.told += "{name} {m.bytes}\n"
+        return
+    }
+    if e.kind == app.PASTE_ENDED {
+        let m = app.as_paste_ended(e) else return
+        p.told += "{name} {m.why}\n"
+        return
+    }
+    if e.kind == app.OFFER_REFUSED {
+        let m = app.as_offer_refused(e) else return
+        p.told += "{name} {m.why}\n"
+        return
+    }
+    if e.kind == app.CLIPBOARD_HOLDS {
+        let m = app.as_clipboard_holds(e) else return
+        p.told += "{name} {m.contents}\n"
+        return
+    }
+    if e.kind == app.LINK_FAULT {
+        let m = app.as_link_fault(e) else return
+        p.told += "{name} {m.object_} {m.code}\n"
+        return
+    }
+    if name.starts_with("offer.") || e.kind == app.POOL_REFUSED { p.told += "{name}\n" }
+}
+
+fn settle(mut t: talk.Talk) {
+    talk.settle(mut t, 0)
+    let wrong = talk.look(mut t)
+    for w in wrong { print(w) }
+    assert(wrong.len == 0)
+}
+
+// Carry out what the client has said, and nothing for it to read.
+fn say(mut t: talk.Talk, mut p: Peer) {
+    let up = app.output(p.c)
+    app.taken(mut p.c, up.len)
+    talk.hear(mut t, p.slot, up)
+    while talk.serve(mut t, p.slot, 7) {}
+    while pool.piece(t.desk.book).pool >= 0 { talk.wrote(mut t, pool.piece(t.desk.book)) }
+    settle(mut t)
+}
+
+fn read(mut t: talk.Talk, mut p: Peer) {
+    let down = talk.to_send(t, p.slot)
+    talk.sent(mut t, p.slot, down.len)
+    app.feed(mut p.c, down)
+    loop {
+        let e = app.next(mut p.c)
+        if e.kind == app.NOTHING || e.kind == app.BROKEN { break }
+        note(mut p, e)
+    }
+}
+
+// Both ways until nothing is left to do. Answers what it was told since the
+// last look, and forgets it.
+fn hear(mut t: talk.Talk, mut p: Peer) -> str {
+    say(mut t, mut p)
+    read(mut t, mut p)
+    while talk.is_busy(t) {
+        settle(mut t)
+        read(mut t, mut p)
+    }
+    let told = copy p.told
+    p.told = ""
+    told
+}
+
+// A client with a window of 100 by 80 on the screen.
+fn shown(mut t: talk.Talk) -> Peer {
+    var p = Peer {
+        c: app.open("peer", ["core", "clipboard"]),
+        slot: talk.join(mut t),
+        surface: app.SurfaceId { id: 0 },
+        press: 0,
+        other: 0,
+        told: "",
+        text: "",
+        parts: List[int](),
+    }
+    let _hello = hear(mut t, mut p)
+    let d = app.root_desk(p.c)
+    p.surface = app.desk_make_surface(mut p.c, d)
+    let w = app.desk_make_window(mut p.c, d, p.surface)
+    let _o = app.window_open(mut p.c, w)
+    let m = app.desk_make_pool(mut p.c, d, 32000)
+    let _told = hear(mut t, mut p)
+    let _p = app.pool_opened(mut p.c, m)
+    let a = app.pool_make_buffer(mut p.c, m, 0, 100, 80, 400, 0)
+    let s = copy p.surface
+    let _x = app.surface_accept(
+        mut p.c,
+        s,
+        t.desk.faces[t.desk.faces.len - 1].s.asked.serial as u64,
+    )
+    let _y = app.surface_attach(mut p.c, s, a)
+    let _z = app.surface_commit(mut p.c, s)
+    // From here on it has the keyboard, and `told` keeps what it hears.
+    say(mut t, mut p)
+    p
+}
+
+fn key(mut t: talk.Talk, usage: int) {
+    let _d = talk.feel(mut t, MS, input.Input.KeyChanged(MS, 1, usage, true))
+    let _u = talk.feel(mut t, MS, input.Input.KeyChanged(MS, 1, usage, false))
+}
+
+// A click on the window of this client, wherever another one leaves it free.
+fn click(mut t: talk.Talk, slot: int) {
+    for i in 0..t.desk.faces.len {
+        if !t.desk.faces[i].used || t.desk.faces[i].s.client != slot { continue }
+        let c = desk.content_of(t.desk, i)
+        for corner in [[2, 2], [c.w - 2, 2], [2, c.h - 2], [c.w - 2, c.h - 2]] {
+            let x = c.x + corner[0] - t.desk.x
+            let y = c.y + corner[1] - t.desk.y
+            let _m = talk.feel(mut t, MS, input.Input.Moved(MS, 2, x, y))
+            if t.desk.over == i { break }
+        }
+        assert(t.desk.over == i)
+        let _d = talk.feel(mut t, MS, input.Input.ButtonChanged(MS, 2, 0, true))
+        let _u = talk.feel(mut t, MS, input.Input.ButtonChanged(MS, 2, 0, false))
+        return
+    }
+    assert(false)
+}
+
+// The whole of an offer. Answers its number.
+fn offers(mut p: Peer, serial: u64, text: str) -> app.OfferId {
+    let clipboard = app.root_clipboard(p.c)
+    let o = app.clipboard_offer(mut p.c, clipboard, serial, text.len)
+    if text.len > 0 then assert(app.offer_add(mut p.c, o, text))
+    let _d = app.offer_done(mut p.c, o)
+    o
+}
+
+fn asks(mut p: Peer, serial: u64) -> app.PasteId {
+    let clipboard = app.root_clipboard(p.c)
+    p.text = ""
+    (mut p.parts).reset()
+    app.clipboard_paste(mut p.c, clipboard, serial)
+}
+
+fn expect(got: str, want: str) {
+    if got != want { print("got:\n{got}want:\n{want}") }
+    assert(got == want)
+}
+
+// The numbers of rooms that there are, and that are free.
+fn rooms(t: talk.Talk) -> str {
+    "{t.clip.rooms.len} {t.clip.free.len}"
+}
+
+fn many(what: str, n: int) -> str {
+    let one = what.bytes()
+    var b = List[byte]()
+    for i in 0..n * one.len { (mut b).push(one[i % one.len]) }
+    str_from_utf8(b) else ""
+}
+
+fn test_one_copies_and_another_pastes() {
+    var t = start()
+    var a = shown(mut t)
+    expect(hear(mut t, mut a), "clipboard.holds 0\nkeyboard.enter\n")
+    key(mut t, KEY)
+    let _t = hear(mut t, mut a)
+    let _o = offers(mut a, copy a.press, "höllow")
+    expect(hear(mut t, mut a), "offer.kept\nclipboard.holds 1\n")
+    // The next program with the keyboard knows it before it has that.
+    var b = shown(mut t)
+    expect(hear(mut t, mut b), "clipboard.holds 1\nkeyboard.enter\n")
+    key(mut t, KEY)
+    let _u = hear(mut t, mut b)
+    let _p = asks(mut b, copy b.press)
+    expect(hear(mut t, mut b), "paste.starts 7\n")
+    expect(b.text, "höllow")
+    // Nothing is told to the one behind.
+    expect(hear(mut t, mut a), "")
+    // An empty copy empties it.
+    let _e = offers(mut b, copy b.press, "")
+    expect(hear(mut t, mut b), "offer.kept\nclipboard.holds 0\n")
+    expect(hear(mut t, mut a), "")
+    let _q = asks(mut b, copy b.press)
+    expect(hear(mut t, mut b), "paste.ended 0\n")
+}
+
+fn test_the_users_hand() {
+    var t = start()
+    var a = shown(mut t)
+    let _s = hear(mut t, mut a)
+    // Without a press: nothing, a made-up number, and that of `enter`.
+    for serial in [0, 1, a.other, 18446744073709551615] {
+        let _o = offers(mut a, serial, "no")
+        let _p = asks(mut a, serial)
+        expect(hear(mut t, mut a), "offer.refused 0\npaste.ended 1\n")
+    }
+    key(mut t, KEY)
+    let _k = hear(mut t, mut a)
+    // The key going up is no press.
+    let _n = offers(mut a, copy a.other, "no")
+    expect(hear(mut t, mut a), "offer.refused 0\n")
+    let old = copy a.press
+    // Keys that follow in the same program are no harm.
+    for _ in 0..3 { key(mut t, KEY) }
+    let _o = offers(mut a, old, "one")
+    expect(hear(mut t, mut a), "offer.kept\nclipboard.holds 1\n")
+    var b = shown(mut t)
+    let _b = hear(mut t, mut b)
+    // Only the focus went there: that is no press.
+    let _p = asks(mut a, old)
+    expect(hear(mut t, mut a), "paste.starts 3\n")
+    let _q = asks(mut b, old)
+    expect(hear(mut t, mut b), "paste.ended 1\n")
+    // Now it is, and the first may do neither any more.
+    key(mut t, KEY)
+    let _m = offers(mut a, old, "two")
+    let _r = asks(mut a, copy a.press)
+    expect(hear(mut t, mut a), "offer.refused 0\npaste.ended 1\n")
+    // A click is a press too, and what was right before stays wrong.
+    click(mut t, a.slot)
+    let _c = hear(mut t, mut a)
+    let _w = offers(mut a, old, "two")
+    expect(hear(mut t, mut a), "offer.refused 0\n")
+    let _x = offers(mut a, copy a.press, "two")
+    expect(hear(mut t, mut a), "offer.kept\n")
+}
+
+fn test_the_next_in_a_slot_is_somebody_else() {
+    var t = start()
+    var a = shown(mut t)
+    key(mut t, KEY)
+    let _a = hear(mut t, mut a)
+    let _o = offers(mut a, copy a.press, "stays")
+    let _p = app.clipboard_offer(mut a.c, app.root_clipboard(a.c), a.press, 1000)
+    say(mut t, mut a)
+    assert(clip.held(t.clip, a.slot) == 1000)
+    talk.part(mut t, a.slot)
+    // The text is there, and what was on its way is not.
+    assert(clip.differs(t.clip, "stays") == -1 && clip.all(t.clip) == 5)
+    var b = shown(mut t)
+    let _b = hear(mut t, mut b)
+    assert(b.slot == a.slot)
+    let _q = asks(mut b, copy a.press)
+    expect(hear(mut t, mut b), "paste.ended 1\n")
+}
+
+fn test_until_it_is_whole_the_old_text_counts() {
+    var t = start()
+    var a = shown(mut t)
+    key(mut t, KEY)
+    let _a = hear(mut t, mut a)
+    let _o = offers(mut a, copy a.press, "old")
+    let o = app.clipboard_offer(mut a.c, app.root_clipboard(a.c), a.press, 6)
+    let _x = app.offer_add(mut a.c, o, "new")
+    let _p = asks(mut a, copy a.press)
+    let _h = hear(mut t, mut a)
+    expect(a.text, "old")
+    // Two at once: the one that is done last counts.
+    let _s = offers(mut a, copy a.press, "between")
+    let _y = app.offer_add(mut a.c, o, "est")
+    let _z = app.offer_done(mut a.c, o)
+    let _e = app.offer_end(mut a.c, o)
+    let _q = asks(mut a, copy a.press)
+    let _i = hear(mut t, mut a)
+    expect(a.text, "newest")
+}
+
+fn test_lengths() {
+    for which in 0..3 {
+        var t = start()
+        var a = shown(mut t)
+        key(mut t, KEY)
+        let _a = hear(mut t, mut a)
+        let o = app.clipboard_offer(mut a.c, app.root_clipboard(a.c), a.press, 5)
+        let _x = app.offer_add(mut a.c, o, if which == 0 then "sixsix" else "four")
+        if which == 1 { let _y = app.offer_add(mut a.c, o, "ab") }
+        let _z = app.offer_done(mut a.c, o)
+        let code = if which == 2 then clip.TOO_SHORT else clip.TOO_LONG
+        expect(hear(mut t, mut a), "link.fault {o.id} {code}\n")
+        assert(!clip.holds(t.clip))
+    }
+}
+
+fn test_pieces_end_between_characters() {
+    // One byte before a character of four, and then as many as go in.
+    let texts = ["", many("a", LONG), many("a", LONG + 1), "a" + many("\u{1F43A}", 40000)]
+    let wanted = [List[int](), [LONG], [LONG, 1], [LONG - 3, LONG, 28980]]
+    for which in 0..4 {
+        let text = copy texts[which]
+        var t = start()
+        talk.copy_text(mut t, text)
+        var a = shown(mut t)
+        key(mut t, KEY)
+        let _a = hear(mut t, mut a)
+        let p = asks(mut a, copy a.press)
+        // Asked for ahead, and more than there are.
+        for _ in 0..20 { let _m = app.paste_more(mut a.c, p) }
+        let told = hear(mut t, mut a)
+        assert(told == if text == "" then "paste.ended 0\n" else "paste.starts {text.len}\n")
+        assert(a.text == text)
+        assert(a.parts.len == wanted[which].len)
+        for i in 0..a.parts.len { assert(a.parts[i] == wanted[which][i]) }
+    }
+}
+
+fn test_a_reader_sets_its_own_pace() {
+    var t = start()
+    let text = many("0123456789abcdef", 40000)
+    talk.copy_text(mut t, text)
+    var a = shown(mut t)
+    key(mut t, KEY)
+    let _a = hear(mut t, mut a)
+    let p = asks(mut a, copy a.press)
+    let _h = hear(mut t, mut a)
+    // One piece, and nothing more until it is wanted.
+    assert(a.parts.len == 1)
+    let _i = hear(mut t, mut a)
+    assert(a.parts.len == 1)
+    // It wants all, and reads none: little is written for it.
+    for _ in 0..9 { let _m = app.paste_more(mut a.c, p) }
+    say(mut t, mut a)
+    for _ in 0..20 { settle(mut t) }
+    assert(talk.waiting(t, a.slot) < 2 * LONG && !talk.is_busy(t))
+    // Another one is served meanwhile.
+    var b = shown(mut t)
+    key(mut t, KEY)
+    let _b = hear(mut t, mut b)
+    let _q = asks(mut b, copy b.press)
+    let _j = hear(mut t, mut b)
+    assert(b.parts.len == 1)
+    let _k = hear(mut t, mut a)
+    assert(a.text == text && a.parts.len == 10)
+    // It has everything, and nothing is kept for it.
+    assert(clip.held(t.clip, a.slot) == 0)
+}
+
+fn test_a_new_copy_while_one_reads() {
+    var t = start()
+    let old = many("old ", 50000)
+    talk.copy_text(mut t, old)
+    var a = shown(mut t)
+    key(mut t, KEY)
+    let _a = hear(mut t, mut a)
+    let p = asks(mut a, copy a.press)
+    let _h = hear(mut t, mut a)
+    talk.copy_text(mut t, "new")
+    // The old one is the reader's now, and goes when it has all.
+    assert(clip.held(t.clip, a.slot) == old.len && clip.all(t.clip) == old.len + 3)
+    for _ in 0..3 { let _m = app.paste_more(mut a.c, p) }
+    let _i = hear(mut t, mut a)
+    assert(a.text == old && clip.all(t.clip) == 3)
+    // With no room for it the paste ends, and the program goes on.
+    talk.copy_text(mut t, old)
+    let q = asks(mut a, copy a.press)
+    let _j = hear(mut t, mut a)
+    let _m = app.desk_make_pool(mut a.c, app.root_desk(a.c), pool.CLIENT_BYTES - 32000)
+    let _n = hear(mut t, mut a)
+    talk.copy_text(mut t, "newer")
+    let _o = app.paste_more(mut a.c, q)
+    expect(hear(mut t, mut a), "paste.ended 2\n")
+    assert(clip.all(t.clip) == 5 && !talk.is_over(t, a.slot))
+}
+
+fn test_a_text_is_memory_of_the_program() {
+    var t = start()
+    var a = shown(mut t)
+    key(mut t, KEY)
+    let _a = hear(mut t, mut a)
+    let c = app.root_clipboard(a.c)
+    // Its window's pool counts too.
+    let room = pool.CLIENT_BYTES - 32000
+    let _x = app.clipboard_offer(mut a.c, c, a.press, room + 1)
+    expect(hear(mut t, mut a), "offer.refused 1\n")
+    let o = app.clipboard_offer(mut a.c, c, a.press, room)
+    expect(hear(mut t, mut a), "")
+    // All of it is taken, for pools and for texts.
+    assert(clip.held(t.clip, a.slot) == room)
+    let _m = app.desk_make_pool(mut a.c, app.root_desk(a.c), 4096)
+    let _y = app.clipboard_offer(mut a.c, c, a.press, 1)
+    expect(hear(mut t, mut a), "pool.refused\noffer.refused 1\n")
+    let _e = app.offer_end(mut a.c, o)
+    let _z = offers(mut a, copy a.press, "one")
+    expect(hear(mut t, mut a), "offer.kept\nclipboard.holds 1\n")
+    // What is kept is the server's.
+    assert(clip.held(t.clip, a.slot) == 0)
+}
+
+fn test_rooms_are_used_again() {
+    var t = start()
+    let text = many("0123456789abcdef", 10000)
+    for _ in 0..5 { talk.copy_text(mut t, text) }
+    // The new text is whole before the old one goes.
+    assert(rooms(t) == "6 3")
+    talk.copy_text(mut t, "")
+    assert(rooms(t) == "6 6" && clip.all(t.clip) == 0)
+    var a = shown(mut t)
+    key(mut t, KEY)
+    let _a = hear(mut t, mut a)
+    let _o = app.clipboard_offer(mut a.c, app.root_clipboard(a.c), a.press, 200000)
+    let _x = app.offer_add(mut a.c, _o, many("a", 65000))
+    let _y = app.offer_add(mut a.c, _o, many("a", 1000))
+    say(mut t, mut a)
+    assert(rooms(t) == "6 4")
+    talk.part(mut t, a.slot)
+    assert(rooms(t) == "6 6")
+}
+
+fn test_all_texts_and_all_pools_share_one_total() {
+    var t = start()
+    var each = List[Peer]()
+    // Four programs, each with its window's pool and a text of all the rest it may have.
+    for _ in 0..4 {
+        var p = shown(mut t)
+        key(mut t, KEY)
+        let _a = hear(mut t, mut p)
+        let clipboard = app.root_clipboard(p.c)
+        let _o = app.clipboard_offer(mut p.c, clipboard, p.press, pool.CLIENT_BYTES - 32000)
+        expect(hear(mut t, mut p), "")
+        (mut each).push(copy p)
+    }
+    // Nothing is left for a fifth, neither for a pool nor for a text.
+    let slot = talk.join(mut t)
+    let c = app.open("fifth", ["core", "clipboard"])
+    var q = copy each[0]
+    q.c = c
+    q.slot = slot
+    q.told = ""
+    let _hello = hear(mut t, mut q)
+    let desk_ = app.root_desk(q.c)
+    let _m = app.desk_make_pool(mut q.c, desk_, 4096)
+    expect(hear(mut t, mut q), "pool.refused\n")
+    // One of the four goes, and there is room again.
+    talk.part(mut t, each[3].slot)
+    let _n = app.desk_make_pool(mut q.c, desk_, 4096)
+    expect(hear(mut t, mut q), "")
+}
+
+fn test_a_text_waits_for_room_in_the_total() {
+    var t = start()
+    var o = effect.out()
+    for i in 0..4 {
+        let slot = talk.join(mut t)
+        assert(slot == i)
+        let _p = pool.ask(
+            mut t.desk.book,
+            mut o,
+            slot,
+            1,
+            if i == 3 then pool.CLIENT_BYTES - 32000 else pool.CLIENT_BYTES,
+            0,
+        )
+    }
+    var a = shown(mut t)
+    key(mut t, KEY)
+    let _a = hear(mut t, mut a)
+    let _o = offers(mut a, copy a.press, "a")
+    expect(hear(mut t, mut a), "offer.refused 2\n")
+}
