@@ -75,8 +75,15 @@ pub struct Frame {
 
 /// What must be read before the next `draw`. It changes nothing, so a
 /// client whose pixels cannot be read may go, and this be asked again.
-pub fn reads(_d: Desk) -> List[Read] {
-    List[Read]()
+pub fn reads(d: Desk) -> List[Read] {
+    var todo = List[Read]()
+    for i in 0..d.faces.len {
+        if is_visible(d, i) && !zone.is_clear(d.faces[i].s.damage) {
+            let part = copy d.faces[i].s.damage
+            (mut todo).push(Read { at: i, buffer: d.faces[i].s.now.slot, part: part })
+        }
+    }
+    todo
 }
 
 /// A frame starts now. What `reads` named has been read: what it changes is
@@ -104,6 +111,26 @@ pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> Frame {
     Frame { damage: drawn, layers: layers(d) }
 }
 
-fn layers(_d: Desk) -> List[Layer] {
-    List[Layer]()
+fn layers(d: Desk) -> List[Layer] {
+    var all = List[Layer]()
+    for spot in d.layout.spots {
+        let at = spot.window - 1
+        if !is_visible(d, at) { continue }
+        let f = copy spot.frame
+        let c = content_of(d, at)
+        let rgb = if at == d.focused then FOCUSED else OTHER
+        for side in [
+            zone.rect(f.x, f.y, f.w, BORDER),
+            zone.rect(f.x, c.y + c.h, f.w, BORDER),
+            zone.rect(f.x, c.y, BORDER, c.h),
+            zone.rect(c.x + c.w, c.y, BORDER, c.h),
+        ] {
+            (mut all).push(Layer.Plain(side, rgb))
+        }
+        (mut all).push(Layer.Picture(c, at, copy d.faces[at].s.opaque.rects))
+    }
+    if d.pointers.len > 0 && d.shape != HIDDEN {
+        (mut all).push(Layer.Cursor(cursor_at(d), d.shape))
+    }
+    all
 }
