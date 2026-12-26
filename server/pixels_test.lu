@@ -210,3 +210,112 @@ fn test_the_pictures() {
     if bad > 0 { print("{bad} of {names.len} pictures are wrong") }
     assert(bad == 0 && names.len == 16)
 }
+
+fn next(mut seed: int, below: int) -> int {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    seed / 65536 % below
+}
+
+fn shot(s: pixels.Screen, h: int) -> List[str] {
+    var all = List[str]()
+    for y in 0..h { (mut all).push(pixels.row(s, y)) }
+    all
+}
+
+// damage.honest: whatever happens on the desk, after each frame the screen
+// is what it would be if all of it were painted anew. A place that somebody
+// forgot to mark as damaged shows here, wherever it is.
+fn test_every_frame_is_as_if_painted_anew() {
+    var d = desk.desk(80, 60, 20 * MS)
+    var o = effect.out()
+    var s = pixels.screen(80, 60) else {
+        assert(false)
+        return
+    }
+    let _k = desk.hear(mut d, mut o, 0, input.Input.KeyboardCame(1))
+    let _p = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
+    window(mut d, mut s, ["window", "5", "5", "40", "30", "tiles", "1"], 1)
+    window(mut d, mut s, ["window", "30", "20", "40", "30", "glass", "2"], 2)
+    window(mut d, mut s, ["window", "20", "30", "15", "25", "wild", "6"], 3)
+    zone.add(mut d.damage, d.screen)
+    var seed = 11
+    var now = 0
+    // What the story really did. It is worth nothing if it does little.
+    var drawn = 0
+    var over = 0
+    var dragged = 0
+    var shapes = 0
+    var raised = 0
+    for turn in 0..900 {
+        now += 20 * MS
+        let what = next(mut seed, 12)
+        let at = next(mut seed, 3)
+        let top = d.layout.spots[2].window
+        let shape = d.shape
+        if what < 3 {
+            let dx = next(mut seed, 25) - 12
+            let dy = next(mut seed, 21) - 10
+            let _m = desk.hear(mut d, mut o, now, input.Input.Moved(now, 2, dx, dy))
+        }
+        if what == 3 && d.layout.dragged == 0 {
+            // Somewhere on a window.
+            let c = desk.content_of(d, at)
+            let dx = c.x + next(mut seed, 15) - d.x
+            let dy = c.y + next(mut seed, 25) - d.y
+            let _m = desk.hear(mut d, mut o, now, input.Input.Moved(now, 2, dx, dy))
+        }
+        // Super first, then the button: a drag if a window is there.
+        let held = d.pressed.len > 0
+        if (what == 4 || what == 5) && !held {
+            let _s = desk.hear(mut d, mut o, now, input.Input.KeyChanged(now, 1, 227, what == 4))
+            let _b = desk.hear(mut d, mut o, now, input.Input.ButtonChanged(now, 2, 0, true))
+        }
+        if what == 6 && held {
+            let _b = desk.hear(mut d, mut o, now, input.Input.ButtonChanged(now, 2, 0, false))
+        }
+        if what == 8 { desk.hide(mut d, mut o, at, next(mut seed, 4) == 0) }
+        if what == 9 {
+            // The same picture again, a part of it said to be new, and
+            // another claim of what hides the rest.
+            surface.harm(mut d.faces[at].s, zone.rect(next(mut seed, 40), next(mut seed, 30), 9, 5))
+            surface.uncover(mut d.faces[at].s)
+            surface.cover(
+                mut d.faces[at].s,
+                zone.rect(next(mut seed, 40), next(mut seed, 30), 9, 5),
+            )
+            assert(desk.commit(mut d, mut o, at) == 0)
+        }
+        if what > 9 && d.over >= 0 {
+            let client = d.faces[d.over].s.client
+            desk.cursor(mut d, client, d.entered, next(mut seed, 12))
+        }
+        if d.over >= 0 { over += 1 }
+        if d.layout.dragged > 0 { dragged += 1 }
+        if d.shape != shape { shapes += 1 }
+        if d.layout.spots[2].window != top { raised += 1 }
+        desk.settle(mut d, mut o)
+        let _told = effect.drain(mut o)
+        for r in desk.reads(d) {
+            let from = copy d.book.buffers[r.buffer]
+            assert(pixels.fetch(mut s, r.at, from, r.part) == pixels.READ)
+        }
+        let f = desk.draw(mut d, mut o, now)
+        if !zone.is_clear(f.damage) { drawn += 1 }
+        pixels.paint(mut s, f)
+        let before = shot(s, 60)
+        pixels.paint(mut s, desk.
+            Frame { damage: area([zone.rect(0, 0, 80, 60)]), layers: copy f.layers })
+        for y in 0..60 {
+            if pixels.row(s, y) != before[y] {
+                print("turn {turn}, after {what}: row {y} was forgotten")
+                assert(false)
+            }
+        }
+    }
+    let lively = drawn > 300 && over > 200 && dragged > 100 && shapes > 60 && raised > 10
+    if !lively {
+        print("{drawn} drawn, {over} over, {dragged} dragged, {shapes} shapes, {raised} raised")
+    }
+    assert(lively)
+    pixels.end(take s)
+}
