@@ -195,7 +195,7 @@ Allowed in state `sized`, `shown`. Takes effect at the next applying request.
 
 #### Request 2: `damage`
 
-What differs from the content now shown. Adds to earlier damage.
+What differs from the content now shown. Adds to earlier damage: more than 64 rectangles go in as many requests as they need, before one commit.
 Allowed in state `sized`, `shown`. Takes effect at the next applying request.
 
 | Argument | Type |
@@ -204,7 +204,7 @@ Allowed in state `sized`, `shown`. Takes effect at the next applying request.
 
 #### Request 3: `opaque`
 
-Where nothing behind can be seen. Replaces.
+Where nothing behind can be seen. Replaces. A bgrx picture needs none: it is opaque everywhere.
 Allowed in state `waiting`, `sized`, `shown`. Takes effect at the next applying request.
 
 | Argument | Type |
@@ -242,7 +242,7 @@ Allowed in state `sized`, `shown`. Leads to state `shown`. Applies everything pe
 
 #### Event 1: `configure`
 
-Draw at this size, scale and state. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut.
+Draw at this size, scale and state. A length in points is that many times scale_num / scale_den pixels, to the nearest, halves up. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut.
 Allowed in state `waiting`, `sized`, `shown`. Leads from state `waiting` to `sized`.
 
 | Argument | Type |
@@ -259,7 +259,7 @@ Allowed in state `waiting`, `sized`, `shown`. Leads from state `waiting` to `siz
 
 #### Event 2: `frame`
 
-Draw now for the next refresh.
+Draw now for the next refresh. Buffers that became free by the last one were released before this.
 
 | Argument | Type |
 |---|---|
@@ -303,7 +303,7 @@ Allowed in state `fresh`.
 
 #### Request 3: `limits`
 
-0 means no limit. Before open, applies at open.
+In pixels, 0 for no limit; send them again when the scale changes. Before open, applies at open.
 Takes effect at the next applying request of `surface`. Faults: `bad_limits`.
 
 | Argument | Type |
@@ -611,7 +611,7 @@ Why no memory was given.
 
 | Value | Name | Meaning |
 |---|---|---|
-| 0 | `bgrx` | Blue, green, red, ignored. Opaque. |
+| 0 | `bgrx` | Blue, green, red, ignored. Opaque everywhere, whatever opaque said. |
 | 1 | `bgra` | Blue, green, red, alpha; colour already multiplied by alpha. |
 
 ## Enum `wanted_state`

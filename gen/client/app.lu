@@ -401,7 +401,7 @@ pub const POOL_PROBLEM_OVER_ALLOWANCE: int = 0
 /// The machine is short of memory, or the pools of all clients together have reached their limit.
 pub const POOL_PROBLEM_NO_MEMORY: int = 1
 
-/// Blue, green, red, ignored. Opaque.
+/// Blue, green, red, ignored. Opaque everywhere, whatever opaque said.
 pub const FORMAT_BGRX: int = 0
 
 /// Blue, green, red, alpha; colour already multiplied by alpha.
@@ -812,7 +812,7 @@ pub struct SurfaceId {
     id: int,
 }
 
-/// Draw at this size, scale and state. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut.
+/// Draw at this size, scale and state. A length in points is that many times scale_num / scale_den pixels, to the nearest, halves up. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut.
 pub struct SurfaceConfigure {
     /// The id of the surface it is for.
     object: int,
@@ -827,7 +827,7 @@ pub struct SurfaceConfigure {
     round_bottom: int,
 }
 
-/// Draw now for the next refresh.
+/// Draw now for the next refresh. Buffers that became free by the last one were released before this.
 pub struct SurfaceFrame {
     /// The id of the surface it is for.
     object: int,
@@ -2322,7 +2322,7 @@ fn check_event(kind: int, mut c: Cursor) -> bool {
     }
 }
 
-/// An event's name, for messages to people.
+/// A message's name, for messages to people.
 fn event_name(kind: int) -> str {
     match kind {
         5 => "link.group",
@@ -2364,6 +2364,54 @@ fn event_name(kind: int) -> str {
         75 => "menu.opening",
         79 => "notice.acted",
         80 => "notice.closed",
+        _ => "nothing",
+    }
+}
+
+/// A message's name, for messages to people.
+fn own_name(kind: int) -> str {
+    match kind {
+        1 => "link.admit",
+        2 => "link.hello",
+        3 => "link.sync",
+        4 => "link.pong",
+        12 => "desk.make_surface",
+        13 => "desk.make_pool",
+        14 => "desk.make_window",
+        15 => "desk.make_popup",
+        21 => "pool.end",
+        22 => "pool.opened",
+        23 => "pool.make_buffer",
+        26 => "buffer.end",
+        28 => "surface.end",
+        29 => "surface.attach",
+        30 => "surface.damage",
+        31 => "surface.opaque",
+        32 => "surface.input",
+        33 => "surface.accept",
+        34 => "surface.want_frame",
+        35 => "surface.commit",
+        38 => "window.end",
+        39 => "window.title",
+        40 => "window.app_id",
+        41 => "window.limits",
+        42 => "window.parent",
+        43 => "window.background",
+        44 => "window.open",
+        45 => "window.ask_state",
+        46 => "window.ask_attention",
+        48 => "popup.end",
+        49 => "popup.place",
+        56 => "pointer.cursor_shape",
+        57 => "pointer.cursor_image",
+        69 => "menus.make_menu",
+        70 => "menu.end",
+        71 => "menu.put",
+        72 => "menu.remove",
+        73 => "menu.commit",
+        76 => "notices.post",
+        77 => "notice.end",
+        78 => "notice.change",
         _ => "nothing",
     }
 }
@@ -2598,13 +2646,13 @@ pub fn surface_attach(mut c: Client, surface_: SurfaceId, buffer: BufferId) -> b
     write_surface_attach(mut c.out, surface_.id, buffer)
 }
 
-/// What differs from the content now shown. Adds to earlier damage. The answer is false if nothing was sent.
+/// What differs from the content now shown. Adds to earlier damage: more than 64 rectangles go in as many requests as they need, before one commit. The answer is false if nothing was sent.
 pub fn surface_damage(mut c: Client, surface_: SurfaceId, rects: List[Rect]) -> bool {
     if !may_ask(c, surface_.id, SURFACE, 0) then return false
     write_surface_damage(mut c.out, surface_.id, rects)
 }
 
-/// Where nothing behind can be seen. Replaces. The answer is false if nothing was sent.
+/// Where nothing behind can be seen. Replaces. A bgrx picture needs none: it is opaque everywhere. The answer is false if nothing was sent.
 pub fn surface_opaque(mut c: Client, surface_: SurfaceId, rects: List[Rect]) -> bool {
     if !may_ask(c, surface_.id, SURFACE, 0) then return false
     write_surface_opaque(mut c.out, surface_.id, rects)
@@ -2634,7 +2682,7 @@ pub fn surface_commit(mut c: Client, surface_: SurfaceId) -> bool {
     write_surface_commit(mut c.out, surface_.id)
 }
 
-/// Draw at this size, scale and state. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut.
+/// Draw at this size, scale and state. A length in points is that many times scale_num / scale_den pixels, to the nearest, halves up. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut.
 pub fn as_surface_configure(e: Event) -> SurfaceConfigure ! {other} {
     if e.kind != SURFACE_CONFIGURE then return other
     var c = cursor(take copy e.bytes)
@@ -2644,7 +2692,7 @@ pub fn as_surface_configure(e: Event) -> SurfaceConfigure ! {other} {
     m
 }
 
-/// Draw now for the next refresh.
+/// Draw now for the next refresh. Buffers that became free by the last one were released before this.
 pub fn as_surface_frame(e: Event) -> SurfaceFrame ! {other} {
     if e.kind != SURFACE_FRAME then return other
     var c = cursor(take copy e.bytes)
@@ -2673,7 +2721,7 @@ pub fn window_app_id(mut c: Client, window_: WindowId, id: str) -> bool {
     write_window_app_id(mut c.out, window_.id, id)
 }
 
-/// 0 means no limit. Before open, applies at open. The answer is false if nothing was sent.
+/// In pixels, 0 for no limit; send them again when the scale changes. Before open, applies at open. The answer is false if nothing was sent.
 pub fn window_limits(mut c: Client, window_: WindowId, min_width: int, min_height: int, max_width: int, max_height: int) -> bool {
     if !may_ask(c, window_.id, WINDOW, 0) then return false
     write_window_limits(mut c.out, window_.id, min_width, min_height, max_width, max_height)
@@ -3516,6 +3564,43 @@ fn end_message(mut w: Writer, object: int, kind: int) -> bool {
     true
 }
 
+/// A message that broke a rule of its description, or that its object's state did not allow, so that nothing was sent.
+pub struct Unwritten {
+    /// Its name, such as "pool.ready" or "surface.damage", or "" for none.
+    event: str,
+    object: int,
+    why: str,
+}
+
+/// The rule that the first message that could not be sent broke.
+fn reason(w: Writer) -> str {
+    let rule = w.lost_rule
+    if rule == RULE_RANGE then return "{w.lost_a} is not in {w.lost_b} to {w.lost_c}"
+    if rule == RULE_FLAGS then return "{w.lost_a} has unknown flags"
+    if rule == RULE_VALUE then return "{w.lost_a} is not a declared value"
+    if rule == RULE_LONG then return "a string of {w.lost_a} bytes, at most {w.lost_b}"
+    if rule == RULE_ZERO then return "a string with a zero byte"
+    if rule == RULE_COUNT then return "a list of {w.lost_a}, at most {w.lost_b}"
+    if rule == RULE_NO_OBJECT then return "no object where one is needed"
+    if rule == RULE_STATE then return "the object is in state {w.lost_a}"
+    if rule == RULE_LARGE then return "a message of {w.lost_a} bytes, at most {w.lost_b}"
+    ""
+}
+
+fn lost(w: Writer) -> Unwritten {
+    Unwritten {
+        event: if w.lost_kind == 0 then "" else own_name(w.lost_kind),
+        object: w.lost_object,
+        why: reason(w),
+    }
+}
+
+fn forget_lost(mut w: Writer) {
+    w.lost_kind = 0
+    w.lost_object = 0
+    w.lost_rule = 0
+}
+
 /// Takes back the last message if it is of this kind, on this object, and still whole here.
 fn take_back(mut w: Writer, object: int, kind: int) -> bool {
     if w.last_kind != kind || w.last_object != object || w.start < w.taken || w.start >= w.size {
@@ -3657,6 +3742,18 @@ pub fn root(c: Client, group: str) -> int {
 /// Asks for `link.synced` with this token, once everything sent before it is processed.
 pub fn link_sync(mut c: Client, token: u64) -> bool {
     write_link_sync(mut c.out, 1, token)
+}
+
+/// The first request that could not be written, since the start or since `clear_unwritten`. That is always a mistake of
+/// this program's, such as more than 64 rectangles in one `damage`: nothing was sent, and the server knows nothing of
+/// it. A request on an object that is ended is none of these.
+pub fn unwritten(c: Client) -> Unwritten {
+    lost(c.out)
+}
+
+/// Forgets it, so that the next one is remembered.
+pub fn clear_unwritten(mut c: Client) {
+    forget_lost(mut c.out)
 }
 
 fn event(kind: int, object: int, bytes: List[byte]) -> Event {

@@ -108,7 +108,8 @@ fn at_work(object: int, interface: int, fresh: int) -> Client {
 }
 
 fn left(c: Client, object: int, interface: int) -> str {
-    if (c.interfaces[object] else 0) != interface then "the object is there or gone" else ""
+    if (c.interfaces[object] else 0) != interface then return "the object is there or gone"
+    unwritten(c).why
 }
 
 fn sent_desk_make_surface(mut t: Tally) {
