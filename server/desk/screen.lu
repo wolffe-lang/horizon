@@ -111,12 +111,19 @@ pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> Frame {
     Frame { damage: drawn, layers: layers(d) }
 }
 
+/// Every face that can be seen, from the back to the front.
+pub fn stack(d: Desk) -> List[int] {
+    var all = List[int]()
+    for spot in d.layout.spots {
+        if is_visible(d, spot.window - 1) { (mut all).push(spot.window - 1) }
+    }
+    all
+}
+
 fn layers(d: Desk) -> List[Layer] {
     var all = List[Layer]()
-    for spot in d.layout.spots {
-        let at = spot.window - 1
-        if !is_visible(d, at) { continue }
-        let f = copy spot.frame
+    for at in stack(d) {
+        let f = frame_of(d, at)
         let c = content_of(d, at)
         let rgb = if at == d.focused then FOCUSED else OTHER
         for side in [
