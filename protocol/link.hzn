@@ -28,7 +28,7 @@ enum farewell "Why the server is closing an innocent connection." {
 interface link made by nobody "Object 1 on every connection." {
   states new, admitted, greeted
   request admit = 1 (ticket_high: u64, ticket_low: u64) from new to admitted faults bad_ticket "Sent by the starter of a program."
-  request hello = 2 (name: string max 64, takes_descriptors: bool, wishes: list max 32 of wish) from new, admitted to greeted "Opens the conversation. The name is for logs only."
+  request hello = 2 (name: string max 64, takes_descriptors: bool, wishes: list max 32 of wish) from new, admitted to greeted "Opens the conversation. The name is for logs only. 32 wishes are more than there are groups: 12 are planned."
   request sync = 3 (token: u64) from greeted "Asks for synced once everything before it is processed."
   request pong = 4 (token: u64) from greeted "Answers ping."
   event group = 1 (name: string max 32, version: u32, root: new root) "A group was given; root is its first object."

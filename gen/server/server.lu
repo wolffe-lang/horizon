@@ -1078,7 +1078,7 @@ pub struct LinkAdmit {
     ticket_low: u64,
 }
 
-/// Opens the conversation. The name is for logs only.
+/// Opens the conversation. The name is for logs only. 32 wishes are more than there are groups: 12 are planned.
 pub struct LinkHello {
     /// The id of the link it is for.
     object: int,
@@ -1348,7 +1348,7 @@ pub struct MenuCommit {
     object: int,
 }
 
-/// Tells the user. With about, dealing with it shows that window.
+/// Tells the user. With about, dealing with it shows that window. It has at most 4 buttons, for it asks one short question: a program with more to ask opens a window.
 pub struct NoticesPost {
     /// The id of the notices it is for.
     object: int,
@@ -4287,7 +4287,7 @@ pub fn send_keyboard_gone(mut s: Server, object: int) -> bool {
     true
 }
 
-/// This surface has the keyboard now. The answer is false if it could not be sent.
+/// This surface has the keyboard now. held is the keys already down, at most 32, which is more than hands hold: a further one is left out. The answer is false if it could not be sent.
 pub fn send_keyboard_enter(mut s: Server, object: int, serial: u64, surface: int, held: List[int], modifiers: int) -> bool {
     if !may_send(s, object, KEYBOARD, 0) then return false
     if !write_keyboard_enter(mut s.out, object, serial, surface, held, modifiers) then return false

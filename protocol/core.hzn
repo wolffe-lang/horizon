@@ -199,7 +199,7 @@ interface pointer made by server "All mice together." {
 
 interface keyboard made by server "All keyboards together." {
   event gone = 0 () ends "The last keyboard was removed."
-  event enter = 1 (serial: u64, surface: ref surface, held: list max 32 of u32, modifiers: modifiers) "This surface has the keyboard now."
+  event enter = 1 (serial: u64, surface: ref surface, held: list max 32 of u32, modifiers: modifiers) "This surface has the keyboard now. held is the keys already down, at most 32, which is more than hands hold: a further one is left out."
   event leave = 2 (surface: ref surface) "It no longer has. Treat every key as up."
   event key = 3 (serial: u64, time: u64, key: u32, symbol: u32, shifted: u32, press: press, modifiers: modifiers) "A key changed or repeats."
   event text = 4 (cause: u64, text: string max 256) "Text to insert."
