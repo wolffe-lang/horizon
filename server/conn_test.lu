@@ -104,6 +104,9 @@ fn turn(mut d: conn.Door) {
     conn.work(mut d)
     if conn.is_frame_due(d) { let _z = conn.draw(mut d) }
     conn.send(mut d)
+    let wrong = talk.look(mut d.talk)
+    for w in wrong { print(w) }
+    assert(wrong.len == 0)
 }
 
 // Turns until nothing is left to do for this client.

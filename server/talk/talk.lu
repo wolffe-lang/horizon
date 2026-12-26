@@ -51,6 +51,8 @@ pub struct Chores {
     unname: List[int],
     drop: List[int],
     starts: int,
+    /// Mistakes of the server's that `look` will tell of.
+    mistakes: List[str],
 }
 
 /// All clients, and the desk.
@@ -70,7 +72,7 @@ pub fn talk(w: int, h: int, interval: int) -> Talk {
         lines: List[Line](),
         serial: 0,
         paths: List[str](),
-        chores: Chores { unname: List[int](), drop: List[int](), starts: 0 },
+        chores: Chores { unname: List[int](), drop: List[int](), starts: 0, mistakes: List[str]() },
     }
 }
 
@@ -161,6 +163,14 @@ pub fn waiting(t: Talk, slot: int) -> int {
 /// That many of them were sent.
 pub fn sent(mut t: Talk, slot: int, n: int) {
     wire.taken(mut t.lines[slot].wire, n)
+}
+
+/// What could not be written to a client since the last look, a line for
+/// each: always a mistake of the server's. Look at the end of every turn.
+pub fn look(mut t: Talk) -> List[str] {
+    let told = copy t.chores.mistakes
+    (mut t.chores.mistakes).reset()
+    told
 }
 
 /// Whether the client is to be put out once its last bytes were tried.

@@ -6,6 +6,7 @@ use input
 use keys
 use pool
 use talk
+use wire
 use zone
 
 const MS: int = 1000000
@@ -39,6 +40,10 @@ fn finish(mut t: talk.Talk, slot: int) {
     while talk.serve(mut t, slot, 7) {}
     while pool.piece(t.desk.book).pool >= 0 { talk.wrote(mut t, pool.piece(t.desk.book)) }
     talk.settle(mut t, 0)
+    // Whatever a client does, the server never fails to write.
+    let wrong = talk.look(mut t)
+    for w in wrong { print(w) }
+    assert(wrong.len == 0)
 }
 
 // The same, and then what the client is told, a line for each event.
@@ -850,7 +855,15 @@ fn answer(where: str, bytes: int, room: bool) -> str {
         let next = pool.piece(t.desk.book)
         if room then talk.wrote(mut t, next) else talk.failed(mut t, next.pool)
     }
+    let wrong = talk.look(mut t)
     let told = names(mut t, mut p)
+    // Only a mistake of the server's is told of.
+    if where.len > 108 {
+        assert(wrong.len == 1 && wrong[0].contains("pool.ready"))
+        assert(wrong[0].contains("a string of {where.len} bytes, at most 108"))
+    } else {
+        assert(wrong.len == if where == "" then 1 else 0)
+    }
     // A refused pool leaves nothing behind, and the client goes on.
     let refused = told == "pool.refused\n"
     assert(refused == (pool.find_pool(t.desk.book, p.slot, m.id) < 0))
@@ -874,4 +887,53 @@ fn test_every_pool_is_answered_once() {
     expect(answer(path(109), 4096, true), "pool.refused\n")
     // Nobody named a path.
     expect(answer("", 4096, true), "pool.refused\n")
+}
+
+// A client on a screen that is wider than the protocol can say.
+fn misinformed(mut t: talk.Talk) -> Peer {
+    var p = peer(mut t, ["core"])
+    let up = app.output(p.c)
+    app.taken(mut p.c, up.len)
+    talk.hear(mut t, p.slot, up)
+    while talk.serve(mut t, p.slot, 7) {}
+    p
+}
+
+// What cannot be written is told, once, also if its client has left and
+// another has its place by then.
+fn test_what_cannot_be_written_is_told() {
+    var t = talk.talk(20000, 900, 20 * MS)
+    let p = misinformed(mut t)
+    let wrong = talk.look(mut t)
+    assert(wrong.len == 1 && wrong[0].contains("output.info") && wrong[0].contains("20000"))
+    assert(talk.look(mut t).len == 0)
+    talk.part(mut t, p.slot)
+    let q = misinformed(mut t)
+    assert(q.slot == p.slot)
+    talk.part(mut t, q.slot)
+    assert(talk.join(mut t) == p.slot)
+    let late = talk.look(mut t)
+    assert(late.len == 1 && late[0].contains("output.info"))
+    assert(talk.look(mut t).len == 0)
+}
+
+// A client that comes to a used place has nothing of what was granted to
+// the one before it.
+fn test_a_grant_ends_with_its_client() {
+    var t = talk.talk(1200, 900, 20 * MS)
+    let first = talk.join(mut t)
+    t.lines[first].wire.serves["shell"] = true
+    wire.permit(mut t.lines[first].wire, "shell")
+    talk.part(mut t, first)
+    var p = peer(mut t, ["shell"])
+    assert(p.slot == first)
+    push(mut t, mut p)
+    app.feed(mut p.c, talk.to_send(t, p.slot))
+    let no = app.as_link_group_refused(app.next(mut p.c)) else {
+        assert(false)
+        return
+    }
+    // Any other reason means that the grant still counted.
+    if no.reason != wire.REFUSAL_NOT_PERMITTED { print("refused for {no.reason}") }
+    assert(no.name == "shell" && no.reason == wire.REFUSAL_NOT_PERMITTED)
 }

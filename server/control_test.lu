@@ -56,6 +56,9 @@ fn hear(mut g: Stage) {
     while talk.serve(mut g.t, g.slot, 7) {}
     while pool.piece(g.t.desk.book).pool >= 0 { talk.wrote(mut g.t, pool.piece(g.t.desk.book)) }
     talk.settle(mut g.t, 0)
+    let wrong = talk.look(mut g.t)
+    for w in wrong { print(w) }
+    assert(wrong.len == 0)
     let down = talk.to_send(g.t, g.slot)
     talk.sent(mut g.t, g.slot, down.len)
     app.feed(mut g.c, down)
