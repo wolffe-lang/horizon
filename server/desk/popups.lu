@@ -100,7 +100,8 @@ fn show_popup(mut d: Desk, mut o: effect.Out, at: int, answered: bool, claimed: 
         harm_claims(mut d, at, claimed)
         return
     }
-    harm(mut d, content_of(d, at))
+    // Where it was, with all that stands on it, and then where it is.
+    harm_window(mut d, at)
     d.faces[at].place = copy d.faces[at].sent_place
     harm_window(mut d, at)
     send_place(mut d, mut o, at)

@@ -411,6 +411,31 @@ fn test_a_popup_moves_with_its_picture() {
     assert(zone.holds(f.damage, old.x, old.y) && zone.holds(f.damage, new.x + 49, new.y + 29))
 }
 
+// What stands on it moves too, and both of its old places are drawn again.
+fn test_a_popup_moves_with_what_stands_on_it() {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 1, 100, 80)
+    let c = desk.content_of(d, one)
+    let hint = popped(mut d, mut o, 1, 60, one, desk.HINT, under(20, 20))
+    reply(mut d, mut o, hint, 40, 30, 70)
+    let more = popped(mut d, mut o, 1, 62, hint, desk.HINT, under(100, 0))
+    reply(mut d, mut o, more, 40, 30, 72)
+    let _f = desk.draw(mut d, mut o, 100 * MS)
+    desk.place_popup(mut d, mut o, hint, under(20, 120))
+    reply(mut d, mut o, hint, 40, 30, 74)
+    let f = desk.draw(mut d, mut o, 200 * MS)
+    assert(zone.total(f.damage) == 4 * 1200)
+    for y in [20, 120] {
+        for x in [20, 120] {
+            assert(
+                zone.holds(f.damage, c.x + x, c.y + y) &&
+                    zone.holds(f.damage, c.x + x + 39, c.y + y + 29),
+            )
+        }
+    }
+}
+
 // popup.follows: it stands on its window when that is dragged, and is just
 // over it: another window covers both.
 fn test_a_hint_goes_with_its_window() {
