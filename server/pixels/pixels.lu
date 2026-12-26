@@ -110,13 +110,31 @@ pub fn close_pool(mut s: Screen, slot: int) {
 }
 
 /// Read what changed of a surface's picture. Answers READ, or why not.
-pub fn fetch(mut s: Screen, at: int, b: pool.Buffer, _part: zone.Zone) -> int {
-    let format = if b.format == SEE_THROUGH then pigment.BGRA else pigment.BGRX
-    let empty = pigment.bitmap(b.w, b.h, format) else return NO_ROOM
-    forget(mut s, at)
-    let image = pigment.add_image(mut s.renderer, take empty)
-    s.pictures[at] = Picture { image: image, w: b.w, h: b.h, format: b.format }
-    if b.w < 0 then return SHORT
+pub fn fetch(mut s: Screen, at: int, b: pool.Buffer, part: zone.Zone) -> int {
+    var i = -1
+    for k in 0..s.owners.len {
+        if s.owners[k] == b.pool { i = k }
+    }
+    if i < 0 then return SHORT
+    let had = copy s.pictures[at]
+    // Another size or kind is another picture, and is read whole: what was
+    // not damaged may look different now.
+    let new = had.image == 0 || had.w != b.w || had.h != b.h || had.format != b.format
+    if new {
+        forget(mut s, at)
+        let format = if b.format == SEE_THROUGH then pigment.BGRA else pigment.BGRX
+        let empty = pigment.bitmap(b.w, b.h, format) else return NO_ROOM
+        let image = pigment.add_image(mut s.renderer, take empty)
+        s.pictures[at] = Picture { image: image, w: b.w, h: b.h, format: b.format }
+    }
+    let from = pigment.Layout { at: b.offset, stride: b.stride, w: b.w, h: b.h }
+    let image = s.pictures[at].image
+    let parts = if new then [zone.rect(0, 0, b.w, b.h)] else copy part.rects
+    for r in parts {
+        let p = pigment.rect(r.x, r.y, r.w, r.h)
+        pigment.fetch_image(mut s.renderer, image, s.files[i], from, p) else |_| return SHORT
+        s.fetched += r.w * r.h
+    }
     READ
 }
 

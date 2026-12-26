@@ -577,6 +577,18 @@ fn shows(mut p: Painter, b: app.BufferId, x: int, y: int, w: int, h: int) {
     let _c = app.surface_commit(mut p.f.c, p.s)
 }
 
+// Another window of the same client, which shows this picture.
+fn another(mut d: conn.Door, mut p: Painter, b: app.BufferId) {
+    let root = app.root_desk(p.f.c)
+    let s = app.desk_make_surface(mut p.f.c, root)
+    let w = app.desk_make_window(mut p.f.c, root, s)
+    let _o = app.window_open(mut p.f.c, w)
+    rest(mut d, mut p.f)
+    let _x = app.surface_accept(mut p.f.c, s, p.f.serial)
+    let _a = app.surface_attach(mut p.f.c, s, b)
+    let _c = app.surface_commit(mut p.f.c, s)
+}
+
 // Turns until the clock has let a frame pass.
 fn frames(mut d: conn.Door, mut f: Far) {
     speak(mut f)
@@ -654,7 +666,8 @@ fn test_a_picture_that_can_be_seen_through() {
 }
 
 // pool.shrunk: a client cuts its pool short, and then commits. It is told
-// and goes; the frame has the other client's new pixels, and not one of its.
+// and goes, once, though two of its windows show those pixels; the frame has
+// the other client's new ones.
 fn test_a_pool_that_is_cut_short() {
     var d = start("short") else {
         assert(false)
@@ -676,7 +689,8 @@ fn test_a_pool_that_is_cut_short() {
     fs.truncate(mut bad.file, PICTURE + 4000) else |_| { assert(false) }
     frames(mut d, mut bad.f)
     assert(bad.f.open && heard(mut bad.f) == "")
-    // Its last rows are missing now.
+    // Its last rows are missing now, in two windows at once.
+    another(mut d, mut bad, next)
     shows(mut bad, next, 0, 0, 100, 80)
     let c = paint(mut good, 2, 0)
     shows(mut good, c, 0, 0, 100, 80)

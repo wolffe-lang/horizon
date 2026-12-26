@@ -641,6 +641,20 @@ fn test_only_the_newest_picture_is_kept() {
     expect(names(mut t, mut a.p), "")
 }
 
+// When the server has no memory for a picture, its client did nothing
+// wrong: it hears goodbye and not a fault, and the server says so.
+fn test_no_memory_for_a_picture() {
+    var t = start()
+    var a = shown(mut t)
+    let _t = hear(mut t, mut a.p)
+    let todo = desk.reads(t.desk)
+    assert(todo.len == 1)
+    assert(talk.unread(mut t, todo[0].buffer, false) == a.p.slot)
+    let wrong = talk.look(mut t)
+    assert(wrong.len == 1 && wrong[0].contains("no memory"))
+    expect(names(mut t, mut a.p), "link.goodbye\n")
+}
+
 // frame.once and frame.hidden
 fn test_a_wish_for_a_frame() {
     var t = start()
