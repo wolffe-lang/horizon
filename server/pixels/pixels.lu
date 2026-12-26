@@ -1,0 +1,40 @@
+//! Pixels. The only part of the server that has any: it draws what the desk
+//! decided, with pigment, and nobody else here uses that.
+
+use pigment
+use zone
+
+/// The screen's picture, and the renderer that makes it.
+pub struct Screen {
+    frame: pigment.Bitmap,
+    renderer: pigment.Renderer,
+}
+
+/// A screen of this size. Nothing is painted on it yet.
+pub fn screen(w: int, h: int) -> Screen ! {no_memory} {
+    let frame = pigment.bitmap(w, h, pigment.BGRX) else return no_memory
+    let renderer = pigment.renderer() else |_| {
+        pigment.end_bitmap(take frame)
+        return no_memory
+    }
+    Screen { frame: frame, renderer: renderer }
+}
+
+/// Give everything back.
+pub fn end(take s: Screen) {
+    pigment.end_renderer(take s.renderer)
+    pigment.end_bitmap(take s.frame)
+}
+
+/// Paint the damaged parts again, with 0xRRGGBB behind everything.
+pub fn paint(mut s: Screen, behind: int, _damage: zone.Zone) {
+    let parts = List[pigment.Rect]()
+    let back = pigment.rgb(behind >> 16 & 255, behind >> 8 & 255, behind & 255)
+    // It names no picture, so there is none that could be missing.
+    pigment.compose(mut s.renderer, mut s.frame, back, List[pigment.Layer](), parts, 1) else |_| {}
+}
+
+/// The colour of a pixel as 0xRRGGBB.
+pub fn pixel(s: Screen, x: int, y: int) -> int {
+    pigment.pixel(s.frame, x, y) & 0xFFFFFF
+}

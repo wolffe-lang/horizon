@@ -1,0 +1,30 @@
+use pixels
+use zone
+
+const NIGHT: int = 0x1D2330
+
+const LEAF: int = 0x204060
+
+// Only what is damaged is painted again, to the pixel, and what lies beyond
+// the screen is no matter.
+fn test_the_damaged_parts_are_painted() {
+    var s = pixels.screen(80, 60) else {
+        assert(false)
+        return
+    }
+    var all = zone.empty()
+    zone.add(mut all, zone.rect(0, 0, 80, 60))
+    pixels.paint(mut s, NIGHT, all)
+    var some = zone.empty()
+    zone.add(mut some, zone.rect(3, 4, 10, 20))
+    zone.add(mut some, zone.rect(70, 50, 100, 100))
+    pixels.paint(mut s, LEAF, some)
+    pixels.paint(mut s, 0, zone.empty())
+    for y in 0..60 {
+        for x in 0..80 {
+            let want = if zone.holds(some, x, y) then LEAF else NIGHT
+            assert(pixels.pixel(s, x, y) == want)
+        }
+    }
+    pixels.end(take s)
+}
