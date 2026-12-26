@@ -1,4 +1,5 @@
 use std.time
+use areas
 use effect
 use surface
 use zone
@@ -66,21 +67,22 @@ fn test_the_first_commit() {
 }
 
 fn test_nothing_shows_before_the_commit() {
+    var a = areas.areas()
     var o = effect.out()
     var gone = List[int]()
     var s = shown(mut o, mut gone)
     surface.uncover(mut s)
     surface.cover(mut s, zone.rect(0, 0, 100, 80))
     surface.numb(mut s, false)
-    surface.feel(mut s, zone.rect(0, 0, 10, 10))
+    surface.feel(mut s, mut a, zone.rect(0, 0, 10, 10))
     surface.attach(mut s, picture(11, 100, 80), mut gone)
     surface.harm(mut s, zone.rect(5, 5, 3, 2))
     surface.want_frame(mut s)
     assert(s.now.slot == 10 && zone.is_clear(s.damage) && zone.is_clear(s.opaque))
-    assert(surface.feels(s, 50, 50) && !s.wants)
+    assert(surface.feels(s, a, 50, 50) && !s.wants)
     assert(surface.commit(mut s, mut o, mut gone) == 0)
     assert(s.now.slot == 11 && zone.total(s.damage) == 6 && zone.total(s.opaque) == 8000)
-    assert(surface.feels(s, 9, 9) && !surface.feels(s, 50, 50) && s.wants)
+    assert(surface.feels(s, a, 9, 9) && !surface.feels(s, a, 50, 50) && s.wants)
     // The old one goes when the new one has been read, and only then.
     assert(let_go(mut gone) == "[]")
     surface.taken(mut s, mut gone)
@@ -88,13 +90,14 @@ fn test_nothing_shows_before_the_commit() {
     // What is not said again stays, but for damage and the wish.
     s.wants = false
     assert(surface.commit(mut s, mut o, mut gone) == 0)
-    assert(zone.total(s.opaque) == 8000 && !surface.feels(s, 50, 50))
+    assert(zone.total(s.opaque) == 8000 && !surface.feels(s, a, 50, 50))
     assert(zone.is_clear(s.damage) && !s.wants && let_go(mut gone) == "[]")
 }
 
 // Two requests before one commit add up, and the first after it starts
 // anew, though what it said before stays until the next commit.
 fn test_areas_add_up_within_a_commit() {
+    var a = areas.areas()
     var o = effect.out()
     var gone = List[int]()
     var s = shown(mut o, mut gone)
@@ -102,65 +105,67 @@ fn test_areas_add_up_within_a_commit() {
         surface.uncover(mut s)
         surface.cover(mut s, zone.rect(x, 0, 10, 10))
         surface.numb(mut s, false)
-        surface.feel(mut s, zone.rect(x, 0, 10, 10))
+        surface.feel(mut s, mut a, zone.rect(x, 0, 10, 10))
     }
     assert(surface.commit(mut s, mut o, mut gone) == 0)
     assert(zone.total(s.opaque) == 200 && zone.holds(s.opaque, 0, 0) && zone.holds(s.opaque, 49, 9))
-    assert(surface.feels(s, 0, 0) && surface.feels(s, 49, 9) && !surface.feels(s, 20, 5))
+    assert(surface.feels(s, a, 0, 0) && surface.feels(s, a, 49, 9) && !surface.feels(s, a, 20, 5))
     surface.uncover(mut s)
     surface.cover(mut s, zone.rect(20, 0, 5, 5))
     surface.numb(mut s, false)
-    surface.feel(mut s, zone.rect(20, 0, 5, 5))
-    assert(zone.total(s.opaque) == 200 && !surface.feels(s, 20, 0))
+    surface.feel(mut s, mut a, zone.rect(20, 0, 5, 5))
+    assert(zone.total(s.opaque) == 200 && !surface.feels(s, a, 20, 0))
     assert(surface.commit(mut s, mut o, mut gone) == 0)
-    assert(zone.total(s.opaque) == 25 && surface.feels(s, 20, 0) && !surface.feels(s, 0, 0))
+    assert(zone.total(s.opaque) == 25 && surface.feels(s, a, 20, 0) && !surface.feels(s, a, 0, 0))
     // Everywhere stays, whatever else is said, until the commit after.
     surface.numb(mut s, true)
     surface.numb(mut s, false)
-    surface.feel(mut s, zone.rect(20, 0, 5, 5))
+    surface.feel(mut s, mut a, zone.rect(20, 0, 5, 5))
     assert(surface.commit(mut s, mut o, mut gone) == 0)
-    assert(surface.feels(s, 70, 70))
+    assert(surface.feels(s, a, 70, 70))
     surface.numb(mut s, false)
     assert(surface.commit(mut s, mut o, mut gone) == 0)
-    assert(!surface.feels(s, 70, 70) && !surface.feels(s, 20, 0))
+    assert(!surface.feels(s, a, 70, 70) && !surface.feels(s, a, 20, 0))
 }
 
 // No picture is wider or higher than 16384, so nothing beyond is kept, not
 // even until the commit.
 fn test_areas_are_cut_as_they_come() {
+    var a = areas.areas()
     var s = surface.surface(1, 5)
     surface.uncover(mut s)
     surface.numb(mut s, false)
     let all = zone.rect(-65536, -65536, 131072, 131072)
     surface.cover(mut s, all)
-    surface.feel(mut s, all)
+    surface.feel(mut s, mut a, all)
     surface.harm(mut s, all)
     for z in [copy s.next_opaque, copy s.next_damage] {
         assert(zone.total(z) == 16384 * 16384 && zone.holds(z, 0, 0) && zone.holds(z, 16383, 16383))
     }
-    surface.feel(mut s, zone.rect(16384, 0, 9, 9))
-    surface.feel(mut s, zone.rect(-9, 0, 9, 9))
-    assert(s.next_input.len == 1 && zone.same(s.next_input[0], zone.rect(0, 0, 16384, 16384)))
+    surface.feel(mut s, mut a, zone.rect(16384, 0, 9, 9))
+    surface.feel(mut s, mut a, zone.rect(-9, 0, 9, 9))
+    assert(s.next_input.count == 1 && zone.same(a.rects[0], zone.rect(0, 0, 16384, 16384)))
 }
 
 // Pieces that cross are kept as they were sent. Cut against each other,
 // these 80 would become many times as many.
 fn test_input_is_kept_as_it_was_sent() {
+    var a = areas.areas()
     var o = effect.out()
     var gone = List[int]()
     var s = shown(mut o, mut gone)
     for i in 0..40 {
         surface.numb(mut s, false)
-        surface.feel(mut s, zone.rect(0, i * 2, 100, 1))
-        surface.feel(mut s, zone.rect(i * 2, 0, 1, 80))
+        surface.feel(mut s, mut a, zone.rect(0, i * 2, 100, 1))
+        surface.feel(mut s, mut a, zone.rect(i * 2, 0, 1, 80))
     }
     assert(surface.commit(mut s, mut o, mut gone) == 0)
     for y in 0..80 {
         for x in 0..100 {
-            assert(surface.feels(s, x, y) == (y % 2 == 0 || x % 2 == 0 && x < 80))
+            assert(surface.feels(s, a, x, y) == (y % 2 == 0 || x % 2 == 0 && x < 80))
         }
     }
-    let kept = pieces(s.input)
+    let kept = s.input.count
     if kept != 80 { print("{kept} pieces") }
     assert(kept == 80)
 }
@@ -169,19 +174,20 @@ fn test_input_is_kept_as_it_was_sent() {
 // costs, and not the square of their number. Kept as sent they take well
 // under a millisecond; compared with each other, hundreds, and gigabytes.
 fn test_many_pieces_of_input_are_cheap() {
+    var a = areas.areas()
     var o = effect.out()
     var gone = List[int]()
     var s = shown(mut o, mut gone)
     let start = time.monotonic_ns()
     for i in 0..4096 {
         surface.numb(mut s, false)
-        surface.feel(mut s, zone.rect(i % 64 * 4, i / 64 * 4, 3, 3))
+        surface.feel(mut s, mut a, zone.rect(i % 64 * 4, i / 64 * 4, 3, 3))
     }
     assert(surface.commit(mut s, mut o, mut gone) == 0)
     let ms = (time.monotonic_ns() - start) / 1000000
     if ms >= 100 { print("{ms} ms") }
     assert(ms < 100)
-    assert(surface.feels(s, 4, 4) && surface.feels(s, 0, 78) && !surface.feels(s, 3, 3))
+    assert(surface.feels(s, a, 4, 4) && surface.feels(s, a, 0, 78) && !surface.feels(s, a, 3, 3))
 }
 
 fn test_only_the_newest_commit_counts() {
@@ -337,8 +343,4 @@ fn test_much_damage_is_joined_and_never_lost() {
     assert(s.damage.rects.len <= 64 && !zone.is_clear(said))
     for r in s.damage.rects { zone.cut(mut said, r) }
     assert(zone.is_clear(said))
-}
-
-fn pieces(l: List[zone.Rect]) -> int {
-    l.len
 }

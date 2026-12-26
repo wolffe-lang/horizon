@@ -5,6 +5,7 @@
 //! Buffers are named by their slots in the pool book. The book counts who
 //! uses them, so every function that lets one go adds it to `gone`.
 
+use areas
 use effect
 use zone
 
@@ -55,7 +56,7 @@ pub struct Surface {
     next: Picture,
     next_damage: zone.Zone,
     next_opaque: zone.Zone,
-    next_input: List[zone.Rect],
+    next_input: areas.Chain,
     next_everywhere: bool,
     has_opaque: bool,
     has_input: bool,
@@ -71,7 +72,9 @@ pub struct Surface {
     sent: int,
     // As it was sent. Cut against each other, as in a zone, many pieces
     // would cost the square of their number.
-    input: List[zone.Rect],
+    input: areas.Chain,
+    // The last one, until `tidy` gives it back.
+    done: areas.Chain,
     everywhere: bool,
     wants: bool,
     // The picture last read into the server's image, and whether `now` is a
@@ -102,7 +105,7 @@ pub fn surface(client: int, object: int) -> Surface {
         next: nothing(),
         next_damage: zone.empty(),
         next_opaque: zone.empty(),
-        next_input: List[zone.Rect](),
+        next_input: areas.none(),
         next_everywhere: true,
         has_opaque: false,
         has_input: false,
@@ -113,7 +116,8 @@ pub fn surface(client: int, object: int) -> Surface {
         opaque: zone.empty(),
         next_sent: 0,
         sent: 0,
-        input: List[zone.Rect](),
+        input: areas.none(),
+        done: areas.none(),
         everywhere: true,
         wants: false,
         read: nothing(),
@@ -152,7 +156,7 @@ pub fn renew(mut s: Surface, client: int, object: int) {
     s.next = nothing()
     zone.clear(mut s.next_damage)
     zone.clear(mut s.next_opaque)
-    (mut s.next_input).reset()
+    s.next_input = areas.none()
     s.next_everywhere = true
     s.has_opaque = false
     s.has_input = false
@@ -161,7 +165,8 @@ pub fn renew(mut s: Surface, client: int, object: int) {
     s.now = nothing()
     zone.clear(mut s.damage)
     zone.clear(mut s.opaque)
-    (mut s.input).reset()
+    s.input = areas.none()
+    s.done = areas.none()
     s.next_sent = 0
     s.sent = 0
     s.everywhere = true
@@ -209,19 +214,16 @@ pub fn cover(mut s: Surface, r: zone.Rect) {
 /// `feel` adds. The first since a commit starts it anew, and once it is
 /// everywhere it stays so until the commit.
 pub fn numb(mut s: Surface, everywhere: bool) {
-    if !s.has_input {
-        (mut s.next_input).reset()
-        s.next_everywhere = false
-    }
+    if !s.has_input { s.next_everywhere = false }
     if everywhere { s.next_everywhere = true }
     s.has_input = true
 }
 
 /// More of the next input area.
-pub fn feel(mut s: Surface, r: zone.Rect) {
+pub fn feel(mut s: Surface, mut a: areas.Areas, r: zone.Rect) {
     s.next_sent += 1
     let kept = zone.overlap(r, most())
-    if !zone.is_empty(kept) then (mut s.next_input).push(copy kept)
+    if !zone.is_empty(kept) then areas.push(mut a, mut s.next_input, kept)
 }
 
 /// The next content answers this configure. Answers a fault code, or 0.
@@ -266,11 +268,9 @@ pub fn commit(mut s: Surface, mut o: effect.Out, mut gone: List[int]) -> int {
         s.has_opaque = false
     }
     if s.has_input {
-        (mut s.input).reset()
-        // Everywhere needs no pieces.
-        if !s.next_everywhere {
-            for r in s.next_input { (mut s.input).push(copy r) }
-        }
+        s.done = copy s.input
+        s.input = copy s.next_input
+        s.next_input = areas.none()
         s.sent = if s.next_everywhere then 0 else s.next_sent
         s.next_sent = 0
         s.everywhere = s.next_everywhere
@@ -338,12 +338,21 @@ pub fn taken(mut s: Surface, mut gone: List[int]) {
 }
 
 /// Whether the pointer at (x, y) of the content is this surface's.
-pub fn feels(s: Surface, x: int, y: int) -> bool {
-    if s.everywhere then return true
-    for r in s.input {
-        if zone.has(r, x, y) then return true
-    }
-    false
+pub fn feels(s: Surface, a: areas.Areas, x: int, y: int) -> bool {
+    s.everywhere || areas.holds(a, s.input, x, y)
+}
+
+/// Give back the input that a commit replaced. Everywhere needs no pieces.
+pub fn tidy(mut s: Surface, mut a: areas.Areas) {
+    areas.drop(mut a, mut s.done)
+    if s.everywhere then areas.drop(mut a, mut s.input)
+}
+
+/// The surface ends: give back all of its input.
+pub fn forget(mut s: Surface, mut a: areas.Areas) {
+    areas.drop(mut a, mut s.done)
+    areas.drop(mut a, mut s.input)
+    areas.drop(mut a, mut s.next_input)
 }
 
 /// Answer the wish for a frame, if there is one.
