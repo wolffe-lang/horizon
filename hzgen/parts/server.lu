@@ -192,6 +192,9 @@ fn refuse(mut s: Server, object: int, code: int) -> Request {
 
 /// The next request that passed every check; `More` when there is none; `Broken` once, when a rule was broken.
 pub fn next(mut s: Server) -> Request {
+    // After `admit`, which the starter of the program said, comes the program's own first message. It counts from 1.
+    // This waits until here, so that a fault for `admit` itself names that one.
+    if s.sequence == 2 && (s.states[1] else 0) == LINK_STATE_ADMITTED { s.sequence = 1 }
     while !s.stopped {
         let have = s.inbox.len - s.start
         let head = s.inbox[s.start..s.start + if have < 16 then have else 16]
