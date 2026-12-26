@@ -1193,7 +1193,7 @@ pub struct SurfaceOpaque {
     rects: List[Rect],
 }
 
-/// Where the pointer can hit. The first after a commit replaces, further ones before the next commit add. It is kept exactly. Once one says everywhere, all of it can until the commit.
+/// Where the pointer can hit. The first after a commit replaces, further ones before the next commit add. It is kept exactly. Once one says everywhere, all of it can until the commit. A connection may have 65,536 rectangles, those not yet committed and those in force together: one more is over_limit. Each counts 32 bytes against pool_bytes.
 pub struct SurfaceInput {
     /// The id of the surface it is for.
     object: int,
@@ -4620,7 +4620,7 @@ pub const FAULT_WRONG_STATE: int = 7
 /// A new id is not higher than the last, or in the other side's half.
 pub const FAULT_BAD_ID: int = 8
 
-/// Too many objects.
+/// Too many objects, or too many rectangles of input.
 pub const FAULT_OVER_LIMIT: int = 9
 
 /// The client left too much unread.
