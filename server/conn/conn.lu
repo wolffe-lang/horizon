@@ -4,8 +4,10 @@
 
 use desk
 use pace
+use pixels
 use pool
 use store
+use surface
 use talk
 use std.env
 use std.fs
@@ -47,6 +49,7 @@ struct Plug {
 pub struct Door {
     talk: talk.Talk,
     store: store.Store,
+    screen: pixels.Screen,
     waiter: poll.Waiter,
     listener: int,
     listening: int,
@@ -97,12 +100,15 @@ pub fn open(
     }
     let path = fs.join(dir, "display-1")
     let l = listen(path)?
+    let size = copy t.desk.screen
+    let screen = pixels.screen(size.w, size.h) else |_| return unusable
     let files = store.store(mem, secret, pool.PIECE) else |_| return unusable
     var w = poll.open() else |_| return unusable
     let key = poll.add_listener(mut w, l) else |_| return unusable
     Door {
         talk: t,
         store: files,
+        screen: screen,
         waiter: w,
         listener: l.fd,
         listening: key,
@@ -266,12 +272,23 @@ fn blank(mut d: Door) {
     let last = p.offset + p.bytes == d.talk.desk.book.pools[p.pool].bytes
     var done = true
     store.zero(mut d.store, p.pool, p.offset, p.bytes, last) else |_| { done = false }
+    if last && done {
+        let bytes = d.talk.desk.book.pools[p.pool].bytes
+        done = pixels.open_pool(mut d.screen, p.pool, d.talk.paths[p.pool], bytes)
+    }
     if done then talk.wrote(mut d.talk, p) else talk.failed(mut d.talk, p.pool)
 }
 
 fn chores(mut d: Door) {
     for slot in d.talk.chores.unname { store.unname(mut d.store, slot) }
-    for slot in d.talk.chores.drop { store.drop(mut d.store, slot) }
+    for slot in d.talk.chores.drop {
+        pixels.close_pool(mut d.screen, slot)
+        store.drop(mut d.store, slot)
+    }
+    for at in 0..d.talk.desk.faces.len {
+        let f = copy d.talk.desk.faces[at].used
+        if !f || !surface.is_shown(d.talk.desk.faces[at].s) { pixels.forget(mut d.screen, at) }
+    }
     (mut d.talk.chores.unname).reset()
     (mut d.talk.chores.drop).reset()
 }
@@ -281,9 +298,22 @@ pub fn is_frame_due(d: Door) -> bool {
     pace.ready(d.talk.desk.pace, time.monotonic_ns())
 }
 
-/// A frame starts. Answers what must be drawn.
+/// A frame starts: read what the clients changed, then draw. A client whose
+/// pixels cannot be read goes first, so a frame is whole or not begun.
+/// Answers what was drawn.
 pub fn draw(mut d: Door) -> desk.Frame {
+    for r in desk.reads(d.talk.desk) {
+        // Its client may be gone since the last one.
+        if !d.talk.desk.faces[r.at].used { continue }
+        let from = copy d.talk.desk.book.buffers[r.buffer]
+        let how = pixels.fetch(mut d.screen, r.at, from, r.part)
+        if how == pixels.READ { continue }
+        let slot = talk.unread(mut d.talk, r.buffer, how == pixels.SHORT)
+        offer(mut d, slot)
+        hang_up(mut d, slot)
+    }
     let what = talk.draw(mut d.talk, time.monotonic_ns())
+    pixels.paint(mut d.screen, desk.BEHIND, what.damage)
     chores(mut d)
     what
 }
@@ -297,32 +327,36 @@ fn mind(mut d: Door, slot: int, room: bool) {
 
 /// Send each client what its socket takes, and put out those who are over.
 pub fn send(mut d: Door) {
-    for slot in 0..d.plugs.len {
-        if !d.plugs[slot].open { continue }
-        // A full socket is left alone until it says that it has room: what
-        // waits is copied to be offered, and that can be a mebibyte.
-        if d.plugs[slot].writing && !talk.is_over(d.talk, slot) { continue }
-        var gone = false
-        var full = false
-        var s = net.Socket { fd: d.plugs[slot].fd }
-        while !gone && !full && talk.waiting(d.talk, slot) > 0 {
-            d.writes += 1
-            let n = net.write_some(mut s, talk.to_send(d.talk, slot)) else |e| {
-                match e {
-                    busy => { full = true },
-                    _ => { gone = true },
-                }
-                0
-            }
-            talk.sent(mut d.talk, slot, n)
-        }
-        if gone || talk.is_over(d.talk, slot) {
-            hang_up(mut d, slot)
-            chores(mut d)
-            continue
-        }
-        if full != d.plugs[slot].writing { mind(mut d, slot, full) }
+    for slot in 0..d.plugs.len { offer(mut d, slot) }
+}
+
+fn offer(mut d: Door, slot: int) {
+    if !d.plugs[slot].open then return
+    // A full socket is left alone until it says that it has room: what waits
+    // is copied to be offered, and that can be a mebibyte.
+    if d.plugs[slot].writing && !talk.is_over(d.talk, slot) {
+        return
     }
+    var gone = false
+    var full = false
+    var s = net.Socket { fd: d.plugs[slot].fd }
+    while !gone && !full && talk.waiting(d.talk, slot) > 0 {
+        d.writes += 1
+        let n = net.write_some(mut s, talk.to_send(d.talk, slot)) else |e| {
+            match e {
+                busy => { full = true },
+                _ => { gone = true },
+            }
+            0
+        }
+        talk.sent(mut d.talk, slot, n)
+    }
+    if gone || talk.is_over(d.talk, slot) {
+        hang_up(mut d, slot)
+        chores(mut d)
+        return
+    }
+    if full != d.plugs[slot].writing { mind(mut d, slot, full) }
 }
 
 /// The server ends: tell each client, close everything, and leave neither
@@ -335,6 +369,7 @@ pub fn close(take d: Door) {
     send(mut e)
     for slot in 0..e.plugs.len { hang_up(mut e, slot) }
     chores(mut e)
+    pixels.end(take e.screen)
     net.close_listener(take net.Listener { fd: e.listener }) else |_| {}
     poll.close(take e.waiter) else |_| {}
 }

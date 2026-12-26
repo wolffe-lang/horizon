@@ -9,6 +9,7 @@ use std.time
 use app
 use conn
 use input
+use pixels
 use pool
 use talk
 
@@ -60,8 +61,11 @@ struct Far {
     s: net.Socket,
     open: bool,
     told: str,
-    /// The newest size it was asked for.
+    /// The newest size it was asked for, and where its newest pool is.
     serial: u64,
+    path: str,
+    /// The object and the code of its fault.
+    fault: str,
 }
 
 fn dial(d: conn.Door) -> Far {
@@ -69,7 +73,7 @@ fn dial(d: conn.Door) -> Far {
         assert(false)
         net.Socket { fd: -1 }
     }
-    Far { c: app.open("far", ["core"]), s: s, open: true, told: "", serial: 0 }
+    Far { c: app.open("far", ["core"]), s: s, open: true, told: "", serial: 0, path: "", fault: "" }
 }
 
 fn speak(mut f: Far) {
@@ -92,6 +96,14 @@ fn listen(mut f: Far) {
         if e.kind == app.SURFACE_CONFIGURE {
             let m = app.as_surface_configure(e) else { break }
             f.serial = m.serial
+        }
+        if e.kind == app.POOL_READY {
+            let m = app.as_pool_ready(e) else { break }
+            f.path = m.memory.path
+        }
+        if e.kind == app.LINK_FAULT {
+            let m = app.as_link_fault(e) else { break }
+            f.fault = "{m.object_} {m.code}"
         }
         f.told += "{app.name_of(e.kind)}\n"
         if e.kind == app.BROKEN { break }
@@ -510,4 +522,196 @@ fn test_a_directory_that_is_too_deep() {
     if why != "deep" { print(why) }
     assert(why == "deep" && !fs.exists(dir + "d"))
     fs.remove_dir_all(above) else |_| {}
+}
+
+// A client with a pool that has room for three pictures of 100 by 80, and
+// its file open to write in.
+struct Painter {
+    f: Far,
+    file: fs.File,
+    pool: app.PoolId,
+    s: app.SurfaceId,
+    w: app.WindowId,
+}
+
+const PICTURE: int = 32000
+
+fn painter(mut d: conn.Door) -> Painter {
+    var f = dial(d)
+    rest(mut d, mut f)
+    let root = app.root_desk(f.c)
+    let s = app.desk_make_surface(mut f.c, root)
+    let w = app.desk_make_window(mut f.c, root, s)
+    let _o = app.window_open(mut f.c, w)
+    let m = pool_of(mut d, mut f, 3 * PICTURE)
+    // To read and write, neither made nor cut.
+    let file = fs.open_mode(f.path, 3) else |_| fs.File { fd: -1 }
+    let _p = app.pool_opened(mut f.c, m)
+    let _x = app.surface_accept(mut f.c, s, f.serial)
+    rest(mut d, mut f)
+    Painter { f: f, file: file, pool: m, s: s, w: w }
+}
+
+// The pixel at (x, y) of picture n. Its alpha is 0x80 or more.
+fn colour(n: int, x: int, y: int) -> int {
+    128 + (x + y * 3) % 128 << 24 | (x + n * 40) % 128 << 16 | (y + n) % 128 << 8 | n
+}
+
+// Draw picture n in its own place in the pool, and give its buffer.
+fn paint(mut p: Painter, n: int, format: int) -> app.BufferId {
+    var bytes = List[byte]()
+    for y in 0..80 {
+        for x in 0..100 {
+            let c = colour(n, x, y)
+            for k in 0..4 { (mut bytes).push((c >> 8 * k & 255) as byte) }
+        }
+    }
+    let _at = fs.seek(mut p.file, n * PICTURE) else |_| -1
+    fs.write_chunk(mut p.file, bytes) else |_| { assert(false) }
+    app.pool_make_buffer(mut p.f.c, p.pool, n * PICTURE, 100, 80, 400, format)
+}
+
+fn shows(mut p: Painter, b: app.BufferId, x: int, y: int, w: int, h: int) {
+    let _a = app.surface_attach(mut p.f.c, p.s, b)
+    let _d = app.surface_damage(mut p.f.c, p.s, [app.Rect { x: x, y: y, width: w, height: h }])
+    let _c = app.surface_commit(mut p.f.c, p.s)
+}
+
+// Turns until the clock has let a frame pass.
+fn frames(mut d: conn.Door, mut f: Far) {
+    speak(mut f)
+    let start = time.monotonic_ns()
+    while time.monotonic_ns() - start < 60 * MS {
+        turn(mut d)
+        listen(mut f)
+    }
+}
+
+// What the server has of the only surface: every pixel must be picture n,
+// and picture m inside the rectangle. `top` is laid over alpha.
+fn has(mut d: conn.Door, at: int, n: int, m: int, r: app.Rect, top: int) -> bool {
+    for y in 0..80 {
+        for x in 0..100 {
+            let inside = x >= r.x && y >= r.y && x < r.x + r.width && y < r.y + r.height
+            let want = colour(if inside then m else n, x, y) | top << 24
+            let got = pixels.seen(mut d.screen, at, x, y)
+            if got != want {
+                print("{x},{y}: {got}, not {want}")
+                return false
+            }
+        }
+    }
+    true
+}
+
+// The pixels of the first picture are all read; of the next one only what
+// its client says has changed, though everything did.
+fn test_the_pixels_that_changed_are_read() {
+    var d = start("pixels") else {
+        assert(false)
+        return
+    }
+    var p = painter(mut d)
+    let none = app.Rect { x: 0, y: 0, width: 0, height: 0 }
+    let one = paint(mut p, 0, 0)
+    shows(mut p, one, 0, 0, 1, 1)
+    frames(mut d, mut p.f)
+    let at = 0
+    assert(has(mut d, at, 0, 0, none, 255))
+    assert(d.screen.fetched == 8000)
+    let two = paint(mut p, 1, 0)
+    shows(mut p, two, 40, 30, 8, 16)
+    frames(mut d, mut p.f)
+    let cell = app.Rect { x: 40, y: 30, width: 8, height: 16 }
+    assert(has(mut d, at, 0, 1, cell, 255))
+    assert(d.screen.fetched == 8000 + 128)
+    // Nothing new, nothing read.
+    frames(mut d, mut p.f)
+    assert(d.screen.fetched == 8128 && p.f.open)
+    fs.close(take p.file) else |_| {}
+    stop(take d, "pixels")
+}
+
+// A picture that can be seen through keeps its alpha. The same size without
+// alpha is another picture, and all of it is read.
+fn test_a_picture_that_can_be_seen_through() {
+    var d = start("alpha") else {
+        assert(false)
+        return
+    }
+    var p = painter(mut d)
+    let none = app.Rect { x: 0, y: 0, width: 0, height: 0 }
+    let glass = paint(mut p, 0, 1)
+    shows(mut p, glass, 0, 0, 1, 1)
+    frames(mut d, mut p.f)
+    assert(has(mut d, 0, 0, 0, none, 0))
+    let solid = paint(mut p, 1, 0)
+    shows(mut p, solid, 0, 0, 1, 1)
+    frames(mut d, mut p.f)
+    assert(has(mut d, 0, 1, 1, none, 255))
+    fs.close(take p.file) else |_| {}
+    stop(take d, "alpha")
+}
+
+// pool.shrunk: a client cuts its pool short, and then commits. It is told
+// and goes; the frame has the other client's new pixels, and not one of its.
+fn test_a_pool_that_is_cut_short() {
+    var d = start("short") else {
+        assert(false)
+        return
+    }
+    var good = painter(mut d)
+    var bad = painter(mut d)
+    let a = paint(mut good, 0, 0)
+    let b = paint(mut bad, 0, 0)
+    shows(mut good, a, 0, 0, 1, 1)
+    shows(mut bad, b, 0, 0, 1, 1)
+    speak(mut good.f)
+    frames(mut d, mut bad.f)
+    let none = app.Rect { x: 0, y: 0, width: 0, height: 0 }
+    assert(has(mut d, 0, 0, 0, none, 255) && has(mut d, 1, 0, 0, none, 255))
+    let _t = heard(mut bad.f)
+    // Shorter, but nothing new: no harm.
+    let next = paint(mut bad, 1, 0)
+    fs.truncate(mut bad.file, PICTURE + 4000) else |_| { assert(false) }
+    frames(mut d, mut bad.f)
+    assert(bad.f.open && heard(mut bad.f) == "")
+    // Its last rows are missing now.
+    shows(mut bad, next, 0, 0, 100, 80)
+    let c = paint(mut good, 2, 0)
+    shows(mut good, c, 0, 0, 100, 80)
+    speak(mut good.f)
+    frames(mut d, mut bad.f)
+    if bad.f.fault != "{bad.pool.id} 101" { print(bad.f.fault) }
+    assert(bad.f.fault == "{bad.pool.id} 101" && !bad.f.open)
+    listen(mut good.f)
+    assert(good.f.open && has(mut d, 0, 2, 2, none, 255))
+    assert(pixels.seen(mut d.screen, 1, 0, 0) == -1 && d.screen.files.len == 1)
+    fs.close(take good.file) else |_| {}
+    fs.close(take bad.file) else |_| {}
+    stop(take d, "short")
+}
+
+// What the server has of a client goes with it: the picture with its window
+// and the file with its pool.
+fn test_pictures_and_pools_that_end() {
+    var d = start("ends") else {
+        assert(false)
+        return
+    }
+    var p = painter(mut d)
+    let a = paint(mut p, 0, 0)
+    shows(mut p, a, 0, 0, 1, 1)
+    frames(mut d, mut p.f)
+    assert(pixels.seen(mut d.screen, 0, 5, 5) >= 0 && d.screen.files.len == 1)
+    let _w = app.window_end(mut p.f.c, p.w)
+    let _s = app.surface_end(mut p.f.c, p.s)
+    rest(mut d, mut p.f)
+    assert(pixels.seen(mut d.screen, 0, 5, 5) == -1 && d.screen.files.len == 1)
+    let _b = app.buffer_end(mut p.f.c, a)
+    let _p = app.pool_end(mut p.f.c, p.pool)
+    rest(mut d, mut p.f)
+    assert(d.screen.files.len == 0 && p.f.open)
+    fs.close(take p.file) else |_| {}
+    stop(take d, "ends")
 }

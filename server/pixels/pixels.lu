@@ -2,12 +2,41 @@
 //! decided, with pigment, and nobody else here uses that.
 
 use pigment
+use pool
 use zone
 
-/// The screen's picture, and the renderer that makes it.
+/// All pixels were read.
+pub const READ: int = 0
+
+/// The pool's file is shorter than its client promised, or cannot be read.
+pub const SHORT: int = 1
+
+/// The machine has no memory for the picture.
+pub const NO_ROOM: int = 2
+
+// The protocol's number for pixels with alpha.
+const SEE_THROUGH: int = 1
+
+// What a surface shows, in the server's own memory; `image` is 0 for nothing.
+struct Picture {
+    image: int,
+    w: int,
+    h: int,
+    format: int,
+}
+
+/// The screen's picture, the renderer that makes it, a copy of what each
+/// surface shows, and the clients' pools, open to be read and never mapped:
+/// a client may cut its file short at any time.
 pub struct Screen {
     frame: pigment.Bitmap,
     renderer: pigment.Renderer,
+    pictures: List[Picture],
+    /// The files, and which pool each of them is.
+    files: List[pigment.Shared],
+    owners: List[int],
+    /// How many pixels were read from clients.
+    fetched: int,
 }
 
 /// A screen of this size. Nothing is painted on it yet.
@@ -17,11 +46,23 @@ pub fn screen(w: int, h: int) -> Screen ! {no_memory} {
         pigment.end_bitmap(take frame)
         return no_memory
     }
-    Screen { frame: frame, renderer: renderer }
+    Screen {
+        frame: frame,
+        renderer: renderer,
+        pictures: List[Picture](),
+        files: List[pigment.Shared](),
+        owners: List[int](),
+        fetched: 0,
+    }
 }
 
 /// Give everything back.
 pub fn end(take s: Screen) {
+    var files = s.files
+    while files.len > 0 {
+        let f = (mut files).pop() else { break }
+        pigment.end_shared(take f)
+    }
     pigment.end_renderer(take s.renderer)
     pigment.end_bitmap(take s.frame)
 }
@@ -38,4 +79,60 @@ pub fn paint(mut s: Screen, behind: int, damage: zone.Zone) {
 /// The colour of a pixel as 0xRRGGBB.
 pub fn pixel(s: Screen, x: int, y: int) -> int {
     pigment.pixel(s.frame, x, y) & 0xFFFFFF
+}
+
+fn nothing() -> Picture {
+    Picture { image: 0, w: 0, h: 0, format: 0 }
+}
+
+/// A pool is ready: open its file while it has a name. Answers whether that
+/// went well.
+pub fn open_pool(mut s: Screen, slot: int, path: str, bytes: int) -> bool {
+    let f = pigment.open_shared(path, bytes) else |_| return false
+    (mut s.files).push(copy f)
+    (mut s.owners).push(slot)
+    true
+}
+
+/// The pool is no more.
+pub fn close_pool(mut s: Screen, slot: int) {
+    for i in 0..s.owners.len {
+        if s.owners[i] != slot { continue }
+        let f = copy s.files[i]
+        pigment.end_shared(take f)
+        let last = s.files.len - 1
+        s.files[i] = copy s.files[last]
+        s.owners[i] = s.owners[last]
+        let _f = (mut s.files).pop() else return
+        let _o = (mut s.owners).pop() else -1
+        return
+    }
+}
+
+/// Read what changed of a surface's picture. Answers READ, or why not.
+pub fn fetch(mut s: Screen, at: int, b: pool.Buffer, _part: zone.Zone) -> int {
+    let format = if b.format == SEE_THROUGH then pigment.BGRA else pigment.BGRX
+    let empty = pigment.bitmap(b.w, b.h, format) else return NO_ROOM
+    forget(mut s, at)
+    let image = pigment.add_image(mut s.renderer, take empty)
+    s.pictures[at] = Picture { image: image, w: b.w, h: b.h, format: b.format }
+    if b.w < 0 then return SHORT
+    READ
+}
+
+/// The surface shows nothing any more.
+pub fn forget(mut s: Screen, at: int) {
+    while s.pictures.len <= at { (mut s.pictures).push(nothing()) }
+    if s.pictures[at].image == 0 then return
+    pigment.drop_image(mut s.renderer, s.pictures[at].image) else |_| {}
+    s.pictures[at] = nothing()
+}
+
+/// A pixel of what a surface shows, as 0xAARRGGBB, or -1. For rows.
+pub fn seen(mut s: Screen, at: int, x: int, y: int) -> int {
+    if at >= s.pictures.len || s.pictures[at].image == 0 then return -1
+    let b = pigment.take_image(mut s.renderer, s.pictures[at].image) else |_| return -1
+    let p = pigment.pixel(b, x, y)
+    s.pictures[at].image = pigment.add_image(mut s.renderer, take b)
+    p
 }

@@ -231,6 +231,27 @@ pub fn settle(mut t: Talk, now: int) {
     }
 }
 
+/// The pixels of this buffer could not be read. If its client made the pool
+/// shorter than it promised, that is a fault of its own; if not, it is only
+/// told goodbye. Either way it goes. Answers the client.
+pub fn unread(mut t: Talk, buffer: int, short: bool) -> int {
+    let p = t.desk.book.buffers[buffer].pool
+    let client = t.desk.book.pools[p].client
+    let object = t.desk.book.pools[p].object
+    if short {
+        wire.fault(
+            mut t.lines[client].wire,
+            object,
+            wire.POOL_FAULT_SHRUNK,
+            "the pool's file is shorter than it was made",
+        )
+    } else {
+        blame(mut t, "client {client} goes, there is no memory for its picture")
+        farewell(mut t, client, wire.FAREWELL_SERVER_FULL)
+    }
+    client
+}
+
 /// A frame starts now; the pixels it needs have been read. Answers what
 /// must be drawn.
 pub fn draw(mut t: Talk, now: int) -> desk.Frame {
