@@ -706,7 +706,8 @@ def _():
 @row("real.opaque")
 def _():
     got = areas("opaque")
-    need(got == "two requests: true, true, beside false\nthe next commit starts anew: false, true, beside false\n", got)
+    need(got == "two requests: true, true, beside false\nthe next commit starts anew: false, true, beside false\n"
+                "a hundred: some true, more than was said false\n", got)
 
 
 @row("wire.renew")

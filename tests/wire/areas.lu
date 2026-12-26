@@ -205,6 +205,20 @@ fn cover(mut p: Pair) {
     let _ = app.surface_opaque(mut p.c, s, pieces(1, 2))
     commit(mut p)
     print("the next commit starts anew: {claimed(p)}")
+    // It may keep fewer than these, but no pixel more.
+    let _ = app.surface_opaque(mut p.c, s, pieces(0, 64))
+    let _ = app.surface_opaque(mut p.c, s, pieces(64, 100))
+    commit(mut p)
+    var kept = 0
+    for i in 0..100 {
+        let r = piece(i)
+        for y in 0..11 {
+            for x in 0..11 {
+                if zone.holds(p.t.desk.faces[0].s.opaque, r.x + x, r.y + y) { kept += 1 }
+            }
+        }
+    }
+    print("a hundred: some {kept > 0}, more than was said {kept > 900}")
 }
 
 fn main() -> int {
