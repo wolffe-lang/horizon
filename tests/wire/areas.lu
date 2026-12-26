@@ -221,6 +221,132 @@ fn cover(mut p: Pair) {
     print("a hundred: some {kept > 0}, more than was said {kept > 900}")
 }
 
+/// Sends `n` small input areas for a surface, and gives the code of the fault that came, or 0. All are alike,
+/// and each of them counts.
+fn send(mut p: Pair, surface: int, n: int) -> int {
+    let s = app.SurfaceId { id: surface }
+    var at = 0
+    var requests = 0
+    while at < n {
+        var some = List[app.Rect]()
+        while some.len < 64 && at < n {
+            (mut some).push(app.Rect { x: 7, y: 7, width: 1, height: 1 })
+            at += 1
+        }
+        let _ = app.surface_input(mut p.c, s, false, some)
+        requests += 1
+        if requests % 16 == 0 || at == n {
+            let e = turn(mut p, app.LINK_FAULT)
+            if e.kind == app.LINK_FAULT {
+                let m = app.as_link_fault(e) else return -1
+                return if m.object_ == surface then m.code else -2
+            }
+        }
+    }
+    0
+}
+
+/// 1 if the client is given a pool of so many MiB, else 0.
+fn gets(mut p: Pair, mib: int) -> int {
+    let o = app.desk_make_pool(mut p.c, app.root_desk(p.c), mib * 1048576)
+    if turn(mut p, app.POOL_READY).kind == app.POOL_READY && o.id > 0 then 1 else 0
+}
+
+fn said(what: str, n: int) {
+    print("{what}: {n}")
+}
+
+const MOST: int = 65536
+
+/// Commits, after one more input that names nothing, or everywhere.
+fn clear(mut p: Pair, surface: int, everywhere: bool) {
+    let _ = app.surface_input(mut p.c, app.SurfaceId { id: surface }, everywhere, List[app.Rect]())
+    commit(mut p)
+}
+
+/// How many rectangles of input a client may have: those not yet committed and those in force together.
+fn budget() -> int ! {closed} {
+    var a = opened()?
+    let s = a.s.id
+    said("all of it", send(mut a, s, MOST))
+    commit(mut a)
+    said("none more", send(mut a, s, 0))
+    said("one more while all are in force", send(mut a, s, 1))
+
+    var b = opened()?
+    let t = b.s.id
+    said("all but one", send(mut b, t, MOST - 1))
+    said("the last", send(mut b, t, 1))
+    said("one more before the commit", send(mut b, t, 1))
+
+    // A later input takes the place of the one in force at its commit, and not before.
+    var c = opened()?
+    let u = c.s.id
+    let _ = send(mut c, u, MOST / 2)
+    commit(mut c)
+    said("half beside the half in force", send(mut c, u, MOST / 2))
+    commit(mut c)
+    said("and again", send(mut c, u, MOST / 2))
+    commit(mut c)
+    clear(mut c, u, false)
+    said("all once nothing is in force", send(mut c, u, MOST))
+    clear(mut c, u, true)
+    said("all once everywhere is", send(mut c, u, MOST))
+    said("and one more", send(mut c, u, 1))
+
+    var e = opened()?
+    let x = e.s.id
+    let _ = send(mut e, x, MOST / 2)
+    commit(mut e)
+    let _ = send(mut e, x, MOST / 2)
+    said("one more than half beside the half in force", send(mut e, x, 1))
+
+    var d = opened()?
+    let v = d.s.id
+    let desk = app.root_desk(d.c)
+    let other = app.desk_make_surface(mut d.c, desk)
+    let w = app.desk_make_window(mut d.c, desk, other)
+    said("half on one surface", send(mut d, v, MOST / 2))
+    said("half on another", send(mut d, other.id, MOST / 2))
+    let _ = app.window_end(mut d.c, w)
+    let _ = app.surface_end(mut d.c, other)
+    said("half again when that one is ended", send(mut d, v, MOST / 2))
+    let third = app.desk_make_surface(mut d.c, desk)
+    let _ = app.desk_make_window(mut d.c, desk, third)
+    said("one more on a third", send(mut d, third.id, 1))
+    0
+}
+
+/// What the rectangles take from the 256 MiB that a client's pools may have, of which its first has less than 1.
+fn beside() -> int ! {closed} {
+    var a = opened()?
+    let s = a.s.id
+    let _ = send(mut a, s, MOST)
+    said("255 MiB beside all rectangles", gets(mut a, 255))
+    commit(mut a)
+    said("beside all in force", gets(mut a, 255))
+    said("253 MiB", gets(mut a, 253))
+
+    var b = opened()?
+    let t = b.s.id
+    let _ = send(mut b, t, MOST)
+    commit(mut b)
+    clear(mut b, t, false)
+    said("255 MiB once none is in force", gets(mut b, 255))
+    said("all rectangles beside it", send(mut b, t, MOST))
+
+    // Damage and opaque cost nothing.
+    var c = opened()?
+    let u = app.SurfaceId { id: c.s.id }
+    for _ in 0..1100 {
+        let _ = app.surface_damage(mut c.c, u, pieces(0, 64))
+        let _ = app.surface_opaque(mut c.c, u, pieces(0, 64))
+        let _ = turn(mut c, app.NOTHING)
+    }
+    said("255 MiB beside 70400 of damage and of opaque", gets(mut c, 255))
+    0
+}
+
 fn main() -> int {
     var p = opened() else return 1
     let args = env_args()
@@ -228,5 +354,7 @@ fn main() -> int {
     if what == "damage" { damage(mut p) }
     if what == "input" { touch(mut p) }
     if what == "opaque" { cover(mut p) }
+    if what == "budget" { let _ = budget() else return 1 }
+    if what == "beside" { let _ = beside() else return 1 }
     0
 }

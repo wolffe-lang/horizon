@@ -710,6 +710,25 @@ def _():
                 "a hundred: some true, more than was said false\n", got)
 
 
+@row("real.budget")
+def _():
+    """A client may have 65,536 rectangles of input, those not yet committed and those in force together, on all its surfaces."""
+    got = areas("budget")
+    need(got == "all of it: 0\nnone more: 0\na fault\none more while all are in force: 9\n"
+                "all but one: 0\nthe last: 0\na fault\none more before the commit: 9\n"
+                "half beside the half in force: 0\nand again: 0\nall once nothing is in force: 0\nall once everywhere is: 0\na fault\nand one more: 9\n"
+                "a fault\none more than half beside the half in force: 9\n"
+                "half on one surface: 0\nhalf on another: 0\nhalf again when that one is ended: 0\na fault\none more on a third: 9\n", got)
+
+
+@row("real.beside")
+def _():
+    """Those rectangles, 32 bytes each, take from what a client's pools may have, and nothing else about areas does."""
+    got = areas("beside")
+    need(got == "255 MiB beside all rectangles: 0\nbeside all in force: 0\n253 MiB: 1\n"
+                "255 MiB once none is in force: 1\nall rectangles beside it: 0\n255 MiB beside 70400 of damage and of opaque: 1\n", got)
+
+
 @row("wire.renew")
 def _():
     """A used connection made new is in every part what a new one is, and holds none of the last client's grants."""
