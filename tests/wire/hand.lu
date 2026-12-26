@@ -1,0 +1,26 @@
+//! member: false
+
+// What starts a program with a connection of its own: it dials the display, and the program finds the connection as
+// descriptor 3. The arguments are the program and what it is to be told.
+use std.env
+use std.net
+use std.net.unix
+use std.process
+
+fn main() -> int {
+    let args = env_args()
+    if args.len != 2 then return 2
+    let line = unix.connect(env.get("HORIZON_SOCKET") else "") else return 3
+    env.set("HORIZON_FD", "3") else return 4
+    var c = process.command(args[0])
+    process.push_arg(mut c, args[1])
+    // std hands down listeners. What it needs of one is the handle, and a connected socket has one of the same kind.
+    let child = process.start_with(c, [net.Listener { fd: line.fd }]) else |e| {
+        print("not started: {e}")
+        return 5
+    }
+    net.close(take line) else |_| {}
+    let status = process.wait(take child) else return 6
+    print("ended {status}")
+    0
+}

@@ -795,6 +795,7 @@ class Served(Wired):
         self.server.listen(1)
         self.server.settimeout(20)
         self.sequence = 0
+        self.peer = None
 
     def __enter__(self):
         return self
@@ -804,9 +805,20 @@ class Served(Wired):
         shutil.rmtree(self.dir)
         shutil.rmtree(self.path)
 
-    def start(self, which, **env):
-        return subprocess.Popen([os.path.join(self.path, "conn"), which], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                env={"HORIZON_SOCKET": self.at, **env}, text=True)
+    def start(self, which, *more, handed=False, **env):
+        """Handed, the program is started with a connection, and nobody listens where it would dial."""
+        self.sequence, keep = 0, ()
+        if handed:
+            self.peer, theirs = socket.socketpair(socket.AF_UNIX)
+            keep = (theirs.fileno(),)
+            more = [m.replace("FD", str(keep[0])) for m in more]
+            env = {"HORIZON_SOCKET": self.at + "x", "HORIZON_FD": str(keep[0]), **env}
+        program = subprocess.Popen([which if "/" in which else os.path.join(self.path, "conn"), *([] if "/" in which else [which]), *more],
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, pass_fds=keep,
+                                   env={"HORIZON_SOCKET": self.at, **env}, text=True)
+        if handed:
+            theirs.close()
+        return program
 
     def message(self, number, body, to=1):
         self.sequence += 1
@@ -815,9 +827,11 @@ class Served(Wired):
 
     def greet(self):
         """Takes the client's hello and gives it core."""
-        peer, _ = self.server.accept()
+        peer, self.peer = self.peer or self.server.accept()[0], None
         peer.settimeout(20)
-        size = struct.unpack("<I", peer.recv(4, socket.MSG_WAITALL))[0]
+        first = peer.recv(4, socket.MSG_WAITALL)
+        need(len(first) == 4, "it says no hello")
+        size = struct.unpack("<I", first)[0]
         peer.recv(size - 4, socket.MSG_WAITALL)
         return peer, (self.message(1, struct.pack("<I4sII", 4, b"core", 0, 0x80000000))
                       + self.message(3, struct.pack("<IIQII", 4096, 16, 1 << 28, 256, 1 << 20)))
@@ -893,10 +907,66 @@ def _():
         need(got == (0, "no connection: broken\n"), str(got))
 
 
+@row("conn.handed")
+def _():
+    """A program started with a connection takes it over: nobody else finds it afterwards, and the server's end is not the program's."""
+    with Served() as s:
+        program = s.start("handed", "FD", handed=True)
+        peer, welcome = s.greet()
+        peer.sendall(welcome + s.message(4, struct.pack("<Q", 9)))
+        said = [program.stdout.readline() for _ in range(3)]
+        need(said == ["core 2147483648, named no more\n", "shut below\n", "link.synced\n"], f"{said}, exit {program.poll()}")
+        peer.close()
+        got = finish(program)
+        need(got == (0, "closed, writes false, broken pipes ignored false\n"), str(got))
+
+
+@row("conn.not_handed")
+def _():
+    """A number that is no connection is an error. The program must not dial instead: it would lose its grants and not know why."""
+    with Served() as s, tempfile.TemporaryFile() as file:
+        ends = os.pipe()
+        ours, theirs = socket.socketpair(socket.AF_UNIX)
+        # That one is a connection, but no starter writes its number so.
+        n = theirs.fileno()
+        try:
+            for given in ("0", "1", "2", "-1", "", f" {n}", f"+{n}", f"0{n}", "x", "99999999999", "77", str(ends[0]), str(file.fileno())):
+                program = subprocess.Popen([os.path.join(s.path, "conn"), "plain"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                           pass_fds=(ends[0], file.fileno(), n), env={"HORIZON_SOCKET": s.at + "x", "HORIZON_FD": given}, text=True)
+                got = finish(program, None)
+                # An empty name is none, so that one dials.
+                need(got == (0, f"no connection: {'inherited' if given else 'no_server'}\n"), f"{given!r}: {got}")
+        finally:
+            for end in ends:
+                os.close(end)
+            ours.close()
+            theirs.close()
+
+
+@row("conn.handing")
+def _():
+    """The starter's side in wolf: a connection that it dialled goes to the program that it starts, and to nobody else."""
+    with Served() as s:
+        program = s.start(built(s.path, "hand"), os.path.join(s.path, "conn"), "plain")
+        peer, welcome = s.greet()
+        peer.sendall(welcome + s.message(4, struct.pack("<Q", 9)))
+        # Both lines before the end: `finish` does not see what was read ahead with the first.
+        said = [program.stdout.readline() for _ in range(2)]
+        need(said == ["core 2147483648 nothing 0\n", "link.synced\n"], f"{said}, exit {program.poll()}")
+        peer.close()
+        got = finish(program)
+        need(got == (0, "closed\nended 0\n"), str(got))
+
+
 @row("conn.two_waits")
 def _():
+    for handed in (False, True):
+        two_waits(handed)
+
+
+def two_waits(handed):
     with Served() as s:
-        program = s.start("both")
+        program = s.start("both", handed=handed)
         peer, welcome = s.greet()
         peer.sendall(welcome)
         need(program.stdout.readline() == "ready\n", "ready")
@@ -912,8 +982,13 @@ def _():
 
 @row("conn.never_waits")
 def _():
+    for handed in (False, True):
+        never_waits(handed)
+
+
+def never_waits(handed):
     with Served() as s:
-        program = s.start("quiet")
+        program = s.start("quiet", handed=handed)
         peer, welcome = s.greet()
         peer.sendall(welcome)
         watch = threading.Timer(20, program.kill)
