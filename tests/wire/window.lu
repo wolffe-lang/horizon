@@ -327,6 +327,48 @@ fn many() -> int {
     0
 }
 
+/// Asks for an answer and waits for it.
+fn ask(mut k: app.Connection) -> bool {
+    app.link_sync(mut k.client, 1)
+    loop {
+        let e = app.next_event(mut k) else return false
+        if e.kind == app.LINK_SYNCED then return true
+    }
+}
+
+/// So many turns of a program's loop: "plain", "wrapped" in a region, or each with a "heap" of a MiB to send.
+fn turns(mut k: app.Connection, kind: str, s: app.SurfaceId, some: List[app.Rect], n: int) -> bool {
+    for _ in 0..n {
+        var good = false
+        if kind == "wrapped" {
+            region part { good = ask(mut k) }
+        } else {
+            if kind == "heap" {
+                for _ in 0..1024 { let _ = app.surface_damage(mut k.client, s, some) }
+            }
+            good = ask(mut k)
+        }
+        if !good then return false
+    }
+    true
+}
+
+/// A few turns and then many. After each it waits for a word, so that its memory can be looked at.
+fn rounds(kind: str) -> int {
+    var d = begin() else return 1
+    if !open_window(mut d) then return gone()
+    var some = List[app.Rect]()
+    for _ in 0..64 { (mut some).push(app.Rect { x: 7, y: 7, width: 1, height: 1 }) }
+    let few = if kind == "heap" then 1 else 1000
+    if !turns(mut d.k, kind, d.surface, some, few) then return gone()
+    print("few")
+    let _ = fs_read_chunk(0, 1) else |_| List[byte]()
+    if !turns(mut d.k, kind, d.surface, some, if kind == "heap" then 20 else 100000) then return gone()
+    print("many")
+    let _ = fs_read_chunk(0, 1) else |_| List[byte]()
+    0
+}
+
 /// Ends the surface under its window, which the rules forbid.
 fn fault() -> int {
     var d = begin() else return 1
@@ -345,6 +387,7 @@ fn main() -> int {
         "large" => large(),
         "pools" => pools(),
         "many" => many(),
+        "rounds" => rounds(if args.len > 1 then args[1] else "plain"),
         "fault" => fault(),
         _ => 2,
     }
