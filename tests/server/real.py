@@ -172,7 +172,7 @@ def deep():
 
 def pictures():
     """The program's own screen, saved by a scenario, against what draw.py draws of the same scene: a window where it opens,
-    while it is dragged with Super and the left button, where it is dropped, in another size, and under a second one."""
+    held with Super and the left button, while it is dragged, where it is dropped, in another size, and under a second one."""
     spec = importlib.util.spec_from_file_location("draw", os.path.join(ROOT, "tests", "server", "draw.py"))
     draw = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(draw)
@@ -185,6 +185,7 @@ screen 100 90
 save {at("opened")}
 down super
 press left
+save {at("held")}
 move 35 -40
 save {at("dragged")}
 release left
@@ -202,6 +203,7 @@ save {at("covered")}
         # Two thirds of the screen, in its middle: a frame of 106 by 80 at 27, 20.
         scenes = {
             "opened": "window 29 22 102 76 glass 3 focused\ncursor arrow 100 90\n",
+            "held": "window 29 22 102 76 glass 3 focused\ncursor move 100 90\n",
             "dragged": "window 64 -18 102 76 glass 3 focused\ncursor move 135 50\n",
             "dropped": "window 64 -18 102 76 glass 3 focused\ncursor arrow 135 50\n",
             "resized": "window 64 -18 50 40 glass 3 focused\ncursor arrow 135 50\n",
