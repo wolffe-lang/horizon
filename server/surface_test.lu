@@ -91,6 +91,57 @@ fn test_nothing_shows_before_the_commit() {
     assert(zone.is_clear(s.damage) && !s.wants && let_go(mut gone) == "[]")
 }
 
+// Two requests before one commit add up, and the first after it starts
+// anew, though what it said before stays until the next commit.
+fn test_areas_add_up_within_a_commit() {
+    var o = effect.out()
+    var gone = List[int]()
+    var s = shown(mut o, mut gone)
+    for x in [0, 40] {
+        surface.uncover(mut s)
+        surface.cover(mut s, zone.rect(x, 0, 10, 10))
+        surface.numb(mut s, false)
+        surface.feel(mut s, zone.rect(x, 0, 10, 10))
+    }
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    assert(zone.total(s.opaque) == 200 && zone.holds(s.opaque, 0, 0) && zone.holds(s.opaque, 49, 9))
+    assert(surface.feels(s, 0, 0) && surface.feels(s, 49, 9) && !surface.feels(s, 20, 5))
+    surface.uncover(mut s)
+    surface.cover(mut s, zone.rect(20, 0, 5, 5))
+    surface.numb(mut s, false)
+    surface.feel(mut s, zone.rect(20, 0, 5, 5))
+    assert(zone.total(s.opaque) == 200 && !surface.feels(s, 20, 0))
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    assert(zone.total(s.opaque) == 25 && surface.feels(s, 20, 0) && !surface.feels(s, 0, 0))
+    // Everywhere stays, whatever else is said, until the commit after.
+    surface.numb(mut s, true)
+    surface.numb(mut s, false)
+    surface.feel(mut s, zone.rect(20, 0, 5, 5))
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    assert(surface.feels(s, 70, 70))
+    surface.numb(mut s, false)
+    assert(surface.commit(mut s, mut o, mut gone) == 0)
+    assert(!surface.feels(s, 70, 70) && !surface.feels(s, 20, 0))
+}
+
+// No picture is wider or higher than 16384, so nothing beyond is kept, not
+// even until the commit.
+fn test_areas_are_cut_as_they_come() {
+    var s = surface.surface(1, 5)
+    surface.uncover(mut s)
+    surface.numb(mut s, false)
+    let all = zone.rect(-65536, -65536, 131072, 131072)
+    surface.cover(mut s, all)
+    surface.feel(mut s, all)
+    surface.harm(mut s, all)
+    for z in [copy s.next_opaque, copy s.next_input, copy s.next_damage] {
+        assert(zone.total(z) == 16384 * 16384 && zone.holds(z, 0, 0) && zone.holds(z, 16383, 16383))
+    }
+    surface.feel(mut s, zone.rect(16384, 0, 9, 9))
+    surface.feel(mut s, zone.rect(-9, 0, 9, 9))
+    assert(s.next_input.rects.len == 1)
+}
+
 fn test_only_the_newest_commit_counts() {
     var o = effect.out()
     var gone = List[int]()
