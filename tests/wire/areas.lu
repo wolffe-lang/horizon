@@ -64,7 +64,7 @@ fn dots(mut p: Pair, s: app.SurfaceId, n: int, now: int) -> int {
     }
     let _ = app.surface_commit(mut p.c, s)
     let _ = turn(mut p, app.NOTHING)
-    let drawn = talk.draw(mut p.t, now)
+    let drawn = talk.draw(mut p.t, now).damage
     var found = 0
     for i in 0..n {
         let d = dot(i)
@@ -105,14 +105,14 @@ fn opened() -> Pair ! {closed} {
     let _ = app.surface_attach(mut p.c, s, b)
     let _ = app.surface_commit(mut p.c, s)
     let _ = turn(mut p, app.NOTHING)
-    let whole = talk.draw(mut p.t, 20 * MS)
+    let whole = talk.draw(mut p.t, 20 * MS).damage
     // The first picture is drawn with the window's border, which is as wide on every side.
     var hull = zone.rect(0, 0, 0, 0)
     for r in whole.rects { hull = zone.around(hull, r) }
     p.x = hull.x + (hull.w - 400) / 2
     p.y = hull.y + (hull.h - 300) / 2
     if !(hull.w > 400 && hull.w < 440) { print("the first picture is drawn otherwise") }
-    let more = talk.draw(mut p.t, 40 * MS)
+    let more = talk.draw(mut p.t, 40 * MS).damage
     if !zone.is_clear(more) { print("something more is drawn") }
     p.s = s
     p
