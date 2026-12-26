@@ -40,7 +40,7 @@ fn to_client(mut p: Pipe) {
     loop {
         let e = app.next(mut p.c)
         if e.kind == app.NOTHING { break }
-        let part = app.as_paste_part(e) else app.PastePart { object: app.PasteId { id: 0 }, text: "" }
+        let part = app.as_paste_part(e) else app.PastePart { object: 0, text: "" }
         if part.text != "" {
             print("client: a part of {part.text.len}")
         } else if e.kind == app.CLIPBOARD_HOLDS {
@@ -72,7 +72,7 @@ fn joined() -> Pipe {
 
 fn text(n: int) -> str {
     var b = List[byte]()
-    for _ in 0..n { (mut b).push('a' as byte) }
+    for _ in 0..n { (mut b).push(97 as byte) }
     str_from_utf8(b) else ""
 }
 

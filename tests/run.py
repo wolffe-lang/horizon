@@ -1148,18 +1148,24 @@ def _():
 class Desktop:
     """The real server without a screen, as a process of its own, and tests/wire/window.lu with the client's own files."""
 
-    program = None
+    programs = {}
 
-    def __init__(self):
-        if not Desktop.program:
+    def __init__(self, scenario=None, program="window"):
+        if program not in Desktop.programs:
             tree = Wired()
             atexit.register(shutil.rmtree, tree.path)
-            Desktop.program = built(tree.path, "window", *(["--release"] if "--release" in sys.argv else []))
+            Desktop.programs[program] = built(tree.path, program, *(["--release"] if "--release" in sys.argv else []))
+        self.program = Desktop.programs[program]
         server = os.path.join(os.path.dirname(HZGEN), "horizon-headless")
         need(os.path.exists(server), "there is no horizon-headless: run tools/server-build")
         self.dir = tempfile.mkdtemp(prefix="hz", dir="/tmp")
         self.at = os.path.join(self.dir, "display-1")
-        self.server = subprocess.Popen([server, self.dir], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env={"PATH": "/usr/bin:/bin"})
+        hands = []
+        if scenario:
+            put(self.dir, "hands", scenario)
+            hands = ["--scenario", os.path.join(self.dir, "hands")]
+        self.log = open(os.path.join(self.dir, "log"), "w+")
+        self.server = subprocess.Popen([server, *hands, self.dir], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self.log, env={"PATH": "/usr/bin:/bin"})
         self.running = [self.server]
 
     def __enter__(self):
@@ -1174,6 +1180,7 @@ class Desktop:
             if p.poll() is None:
                 p.kill()
             p.wait()
+        self.log.close()
         shutil.rmtree(self.dir)
 
     def start(self, *args):
@@ -1181,6 +1188,13 @@ class Desktop:
                              env={"HORIZON_SOCKET": self.at}, text=True)
         self.running.append(p)
         return p
+
+    def played(self):
+        """The scenario is over, and every step of it was done."""
+        status = self.server.wait(timeout=60)
+        self.log.seek(0)
+        said = self.log.read()
+        need(status == 0, f"the scenario: {said}")
 
     def whole(self, *args):
         """Runs the program to its end. The server must still be there afterwards, and hold no memory for it."""
@@ -1316,6 +1330,129 @@ def _():
         got = d.whole("popup")
         need(got == (0, "connected\nsized\nmemory\nfirst frame\nplaced at 20 20, side 0\nconfigured 40 by 30, exact true, after 1 placed\n"
                         "cut to 1280 by 30\nended\n"), str(got))
+
+
+# What tests/wire/copier.lu copies, so many times.
+PATTERN = 'plain text, h\u00f6llow w\u00f6lf, \u20ac and \U0001f43a; line\n\ttab "quote" \\ end.ab'
+SPELLED = PATTERN.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t")
+SIZE = len(PATTERN.encode())
+PIECE = 65512
+
+
+def memory_of(p):
+    said = subprocess.run(["ps", "-o", "rss=", "-p", str(p.pid)], capture_output=True, text=True).stdout
+    return int(said) / 1024
+
+
+def says(p, pattern):
+    line = p.stdout.readline()
+    m = re.fullmatch(pattern + r"\n", line)
+    need(m, f"not {pattern}: {line!r}")
+    return m
+
+
+@row("clip.round")
+def _():
+    """One program copies and another pastes the same: nothing, one letter, one whole message, one letter more, and characters
+    of several bytes at the seams."""
+    for times, extra in ((0, 0), (0, 1), (0, 65512), (0, 65513), (5000, 3)):
+        hands = "limit 20000\nwait windows 1\nwait title ready\nkey c\nwait title kept\nwait windows 2\nwait title ready\nkey v\nwait title pasted\n"
+        with Desktop(hands, "copier") as d:
+            whole = times * SIZE + extra
+            says(d.start("copy", str(times), str(extra), "kept"), rf"kept {whole} in \d+ ms")
+            says(d.start("paste", str(times), str(extra), "fast"), rf"{whole} bytes, the same, in \d+ ms" if whole else "ended 0")
+            d.played()
+
+
+@row("clip.outlives")
+def _():
+    """A program that ends right after its last piece leaves its text. One that is killed half way leaves the old one."""
+    with Desktop("limit 20000\ncopy old\nwait windows 1\nwait title ready\nkey c\nwait windows 0\nwait clipboard " + SPELLED * 3 + "\n", "copier") as d:
+        need(finish(d.start("copy", "3", "0", "leave")) == (0, ""), "it copies and ends")
+        d.played()
+    with Desktop("limit 20000\ncopy old\nwait windows 1\nwait title ready\nkey c\nwait windows 0\nwait clipboard old\n", "copier") as d:
+        p = d.start("copy", "5000", "0", "half")
+        says(p, "half")
+        p.kill()
+        d.played()
+
+
+@row("clip.changed")
+def _():
+    """A new copy while one reads slowly: that one gets the old text whole, and another one the new text meanwhile."""
+    hands = "limit 20000\nwait windows 1\nwait title ready\nkey c\nwait title kept\nwait windows 2\nwait title ready\nkey v\nwait title holding\n" \
+            "copy a\nwait windows 3\nwait title ready\nkey v\nwait title pasted\nwait windows 2\n"
+    with Desktop(hands, "copier") as d:
+        first = d.start("copy", "4000", "0", "kept")
+        says(first, r"kept \d+ in \d+ ms")
+        slow = d.start("paste", "4000", "0", "slow")
+        says(slow, r"holding 655\d\d")
+        other = d.start("paste", "0", "1", "fast")
+        says(other, r"1 bytes, the same, in \d+ ms")
+        # It waits for a letter after each piece but the last.
+        whole = 4000 * SIZE
+        for left in range((whole - 1) // PIECE, 0, -1):
+            slow.stdin.write(".")
+            slow.stdin.flush()
+            says(slow, r"holding \d+" if left > 1 else rf"{whole} bytes, the same, in \d+ ms")
+        need(finish(slow) == (0, ""), "it ends")
+        d.played()
+
+
+@row("clip.too_large")
+def _():
+    """More than a program may have in memory is refused at once, while its pieces are on their way, and the program goes on."""
+    with Desktop("limit 20000\ncopy old\nwait windows 1\nwait title ready\nkey c\nwait title refused\nwait clipboard old\n", "copier") as d:
+        p = d.start("copy", str(300 * 1048576 // SIZE), "0", "kept")
+        says(p, "refused 1 after a part")
+        need(p.poll() is None, "it goes on")
+        d.played()
+
+
+@row("clip.large")
+def _():
+    """32 MiB between two programs, while a third draws: the same text, frames that go on, and no more memory in the server than the
+    text needs."""
+    times = 32 * 1048576 // SIZE + 1
+    hands = "limit 60000\nwait windows 2\nwait title ready\nkey c\nwait title kept\nwait windows 3\nwait title ready\nkey v\nwait title pasted\nwait windows 0\n"
+    with Desktop(hands, "copier") as d:
+        draws = d.start("draw")
+        says(draws, "drawing")
+        before = memory_of(d.server)
+        one = d.start("copy", str(times), "0", "kept")
+        kept = says(one, r"kept \d+ in (\d+) ms")
+        held = memory_of(d.server) - before
+        two = d.start("paste", str(times), "0", "fast")
+        pasted = says(two, rf"{times * SIZE} bytes, the same, in (\d+) ms")
+        read = memory_of(d.server) - before
+        code, out = finish(draws)
+        m = re.fullmatch(r"(\d+) frames, the longest (\d+) ms\n", out)
+        need(code == 0 and m, f"the third: {out}")
+        for p in (one, two):
+            finish(p)
+        d.played()
+    said = f"copied in {kept[1]} ms, pasted in {pasted[1]} ms, {m[1]} frames, the longest {m[2]} ms, the server grew by {held:.1f} and {read:.1f} MiB"
+    need(held <= 36 and read <= 40, said)
+    need(int(m[2]) <= 100, said)
+    return said
+
+
+@row("clip.again")
+def _():
+    """Twelve copies of 8 MiB, each by a program of its own: the server has room for a text and for the next one. Ten more take
+    less than one of them."""
+    times, seen = 8 * 1048576 // SIZE, []
+    hands = "limit 20000\n" + "wait windows 1\nwait title ready\nkey c\nwait title kept\nwait windows 0\n" * 12
+    with Desktop(hands, "copier") as d:
+        for _ in range(12):
+            p = d.start("copy", str(times), "0", "kept")
+            says(p, r"kept \d+ in \d+ ms")
+            seen.append(memory_of(d.server))
+            need(finish(p) == (0, ""), "it ends")
+        d.played()
+    said = f"{seen[0]:.1f}, {seen[1]:.1f} and at the end {seen[-1]:.1f} MiB"
+    need(seen[-1] - seen[1] < 8, said)
+    return said
 
 
 @row("real.gone")

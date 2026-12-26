@@ -10,3 +10,4 @@ text and never from hzgen. Files a case does not give are empty, except that `pr
 `cases/` holds rules of the server as tables that any implementation can be run against; its own README has the rules.
 
 The rows `real.*` run `wire/window.lu`, a small client, against the headless server, each a process of its own. Build it first with `tools/server-build`.
+The rows `clip.*` do the same with `wire/copier.lu`, and a scenario presses the keys.

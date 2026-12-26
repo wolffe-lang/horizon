@@ -1,0 +1,334 @@
+//! member: false
+
+// A program that copies, one that pastes and one that only draws, for the rows that run them against the real server.
+//   copier copy TIMES EXTRA kept|leave|half|quiet    on a key: copies a pattern so many times, and so many letters after it
+//   copier paste TIMES EXTRA fast|slow               on a key: pastes, and compares with the same text
+//   copier draw                                      draws one picture after another until its standard input ends
+// The window's title says how far it is, for a scenario to wait for.
+use app
+use std.time
+
+const PIECE: int = 65512
+
+struct Desk {
+    k: app.Connection,
+    surface: app.SurfaceId,
+    window: app.WindowId,
+    buffer: app.BufferId,
+    width: int,
+    height: int,
+    serial: u64,
+    sized: bool,
+    frames: int,
+    place: app.Memory,
+    placed: bool,
+    /// The serial of the first key that went down, or 0.
+    key: u64,
+    holds: int,
+    kept: bool,
+    refused: int,
+    starts: int,
+    ended: int,
+    text: str,
+    came: bool,
+}
+
+/// Characters of one to four bytes, 67 bytes in all, so that pieces end at every place in it.
+fn pattern() -> List[byte] {
+    "plain text, höllow wölf, € and 🐺; line\n\ttab \"quote\" \\ end.ab".bytes()
+}
+
+fn note(mut d: Desk, e: app.Event) -> bool {
+    if e.kind == app.SURFACE_CONFIGURE {
+        let m = app.as_surface_configure(e) else return false
+        d.serial = m.serial
+        d.width = if m.width > 0 then m.width else 320
+        d.height = if m.height > 0 then m.height else 200
+        d.sized = true
+    }
+    if e.kind == app.SURFACE_FRAME { d.frames += 1 }
+    if e.kind == app.POOL_READY {
+        let m = app.as_pool_ready(e) else return false
+        d.place = copy m.memory
+        d.placed = true
+    }
+    if e.kind == app.KEYBOARD_KEY {
+        let m = app.as_keyboard_key(e) else return false
+        if m.press == app.PRESS_PRESSED && d.key == 0 { d.key = m.serial }
+    }
+    if e.kind == app.CLIPBOARD_HOLDS {
+        let m = app.as_clipboard_holds(e) else return false
+        d.holds = m.contents
+    }
+    if e.kind == app.OFFER_KEPT { d.kept = true }
+    if e.kind == app.OFFER_REFUSED {
+        let m = app.as_offer_refused(e) else return false
+        d.refused = m.why
+    }
+    if e.kind == app.PASTE_STARTS {
+        let m = app.as_paste_starts(e) else return false
+        d.starts = m.bytes
+    }
+    if e.kind == app.PASTE_ENDED {
+        let m = app.as_paste_ended(e) else return false
+        d.ended = m.why
+    }
+    if e.kind == app.PASTE_PART {
+        let m = app.as_paste_part(e) else return false
+        d.text = copy m.text
+        d.came = true
+    }
+    if e.kind == app.LINK_FAULT {
+        let m = app.as_link_fault(e) else return false
+        print("fault {m.code}: {m.text}")
+        return false
+    }
+    true
+}
+
+/// Waits for one event. False when the server is gone.
+fn turn(mut d: Desk) -> bool {
+    let e = app.next_event(mut d.k) else return false
+    note(mut d, e)
+}
+
+fn title(mut d: Desk, text: str) {
+    let _ = app.window_title(mut d.k.client, d.window, text)
+}
+
+/// Connects and shows a window of one colour.
+fn begin() -> Desk ! {broken} {
+    let k = app.connect("copier", ["core", "clipboard"]) else return broken
+    var d = Desk {
+        k: k,
+        surface: app.SurfaceId { id: 0 },
+        window: app.WindowId { id: 0 },
+        buffer: app.BufferId { id: 0 },
+        width: 0,
+        height: 0,
+        serial: 0,
+        sized: false,
+        frames: 0,
+        place: app.Memory { kind: 0, path: "" },
+        placed: false,
+        key: 0,
+        holds: -1,
+        kept: false,
+        refused: -1,
+        starts: -1,
+        ended: -1,
+        text: "",
+        came: false,
+    }
+    let desk = app.root_desk(d.k.client)
+    d.surface = app.desk_make_surface(mut d.k.client, desk)
+    d.window = app.desk_make_window(mut d.k.client, desk, d.surface)
+    app.window_open(mut d.k.client, d.window)
+    while !d.sized {
+        if !turn(mut d) then return broken
+    }
+    let stride = d.width * 4
+    let bytes = (stride * d.height + 4095) / 4096 * 4096
+    let pool = app.desk_make_pool(mut d.k.client, desk, bytes)
+    while !d.placed {
+        if !turn(mut d) then return broken
+    }
+    app.pool_opened(mut d.k.client, pool)
+    d.buffer = app.pool_make_buffer(
+        mut d.k.client,
+        pool,
+        0,
+        d.width,
+        d.height,
+        stride,
+        app.FORMAT_BGRX,
+    )
+    if !show(mut d) then return broken
+    d
+}
+
+/// Shows the picture and waits until the server asks for the next.
+fn show(mut d: Desk) -> bool {
+    if d.sized {
+        app.surface_accept(mut d.k.client, d.surface, d.serial)
+        d.sized = false
+    }
+    app.surface_attach(mut d.k.client, d.surface, d.buffer)
+    app.surface_damage(
+        mut d.k.client,
+        d.surface,
+        [app.Rect { x: 0, y: 0, width: d.width, height: d.height }],
+    )
+    app.surface_want_frame(mut d.k.client, d.surface)
+    app.surface_commit(mut d.k.client, d.surface)
+    let before = d.frames
+    while d.frames == before {
+        if !turn(mut d) then return false
+    }
+    true
+}
+
+fn wait_for_key(mut d: Desk) -> bool {
+    title(mut d, "ready")
+    while d.key == 0 {
+        if !turn(mut d) then return false
+    }
+    true
+}
+
+/// Until its standard input ends.
+fn rest() {
+    let _ = fs_read_chunk(0, 1) else |_| List[byte]()
+}
+
+/// The byte at this place of the text.
+fn letter(p: List[byte], times: int, at: int) -> byte {
+    if at < times * p.len then p[at % p.len] else 97 as byte
+}
+
+/// The piece from here: not longer than a message holds, and whole characters.
+fn piece(p: List[byte], times: int, whole: int, from: int) -> str {
+    var end = if whole - from < PIECE then whole else from + PIECE
+    while end < whole && letter(p, times, end) as int & 0xC0 == 0x80 { end -= 1 }
+    var b = List[byte]()
+    for i in from..end { (mut b).push(letter(p, times, i)) }
+    str_from_utf8(b) else ""
+}
+
+/// Sends until nothing waits, without looking for events.
+fn flush(mut d: Desk) -> bool {
+    while app.waiting(d.k.client) > 0 {
+        app.write_ready(mut d.k)
+        if app.waiting(d.k.client) == 0 { break }
+        if !app.wants_write(d.k) then return false
+        region part { let _ = os_wait_ready([app.socket_to_write(d.k)], 0, -1) else return false }
+    }
+    true
+}
+
+/// Takes the events that are there, and does not wait.
+fn look(mut d: Desk) -> bool {
+    app.read_ready(mut d.k)
+    loop {
+        let e = app.next(mut d.k.client)
+        if e.kind == app.NOTHING then return true
+        if e.kind == app.BROKEN || !note(mut d, e) then return false
+    }
+}
+
+fn copies(times: int, extra: int, how: str) -> int {
+    var d = begin() else return 1
+    if !wait_for_key(mut d) then return 1
+    let p = pattern()
+    let whole = times * p.len + extra
+    let began = time.monotonic_ns()
+    let o = app.clipboard_offer(mut d.k.client, app.root_clipboard(d.k.client), d.key, whole)
+    var at = 0
+    let last = if how == "half" then whole / 2 else whole
+    // Refused, it sends no more; what is on its way is ignored.
+    while at < last && d.refused < 0 {
+        region part {
+            let some = piece(p, times, whole, at)
+            if !app.offer_add(mut d.k.client, o, some) then return 1
+            at += some.len
+        }
+        if !flush(mut d) || !look(mut d) then return 1
+    }
+    if how == "half" {
+        print("half")
+        rest()
+        return 0
+    }
+    app.offer_done(mut d.k.client, o)
+    if !flush(mut d) then return 1
+    if how == "leave" then return 0
+    while !d.kept && d.refused < 0 {
+        if !turn(mut d) then return 1
+    }
+    if d.refused >= 0 {
+        print("refused {d.refused} after {if at < whole then "a part" else "all"}")
+        title(mut d, "refused")
+    } else {
+        print("kept {whole} in {(time.monotonic_ns() - began) / 1000000} ms")
+        title(mut d, "kept")
+    }
+    if !flush(mut d) then return 1
+    rest()
+    0
+}
+
+fn pastes(times: int, extra: int, how: str) -> int {
+    var d = begin() else return 1
+    if !wait_for_key(mut d) then return 1
+    let p = pattern()
+    let began = time.monotonic_ns()
+    let w = app.clipboard_paste(mut d.k.client, app.root_clipboard(d.k.client), d.key)
+    var got = 0
+    var same = true
+    while d.ended < 0 && (d.starts < 0 || got < d.starts) {
+        d.came = false
+        while !d.came && d.ended < 0 {
+            if !turn(mut d) then return 1
+        }
+        if !d.came { break }
+        region part {
+            for b in d.text.bytes() {
+                if b != letter(p, times, got) { same = false }
+                got += 1
+            }
+        }
+        if how == "slow" && got < d.starts {
+            // Until somebody says go on. The window and the text stay as they are.
+            title(mut d, "holding")
+            if !flush(mut d) then return 1
+            print("holding {got}")
+            rest()
+        }
+        if got < d.starts { let _ = app.paste_more(mut d.k.client, w) }
+    }
+    app.paste_end(mut d.k.client, w)
+    let ms = (time.monotonic_ns() - began) / 1000000
+    if d.ended >= 0 {
+        print("ended {d.ended}")
+    } else {
+        let right = same && got == times * p.len + extra
+        print("{got} bytes, {if right then "the same" else "others"}, in {ms} ms")
+    }
+    title(mut d, "pasted")
+    if !flush(mut d) then return 1
+    rest()
+    0
+}
+
+/// Draws all the time. At the end it says the longest time between two frames.
+fn draws() -> int {
+    var d = begin() else return 1
+    print("drawing")
+    var longest = 0
+    var before = time.monotonic_ns()
+    var count = 0
+    loop {
+        if !show(mut d) then return 1
+        let now = time.monotonic_ns()
+        if now - before > longest { longest = now - before }
+        before = now
+        count += 1
+        var over = false
+        region part {
+            let (ready, _) = os_wait_ready([0], 0, 0) else return 1
+            over = ready.len > 0
+        }
+        if over { break }
+    }
+    print("{count} frames, the longest {longest / 1000000} ms")
+    0
+}
+
+fn main() -> int {
+    let args = env_args()
+    if args.len == 1 && args[0] == "draw" then return draws()
+    if args.len != 4 then return 2
+    let times = args[1].to_int() else return 2
+    let extra = args[2].to_int() else return 2
+    if args[0] == "copy" then copies(times, extra, args[3]) else pastes(times, extra, args[3])
+}
