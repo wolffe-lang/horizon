@@ -162,7 +162,7 @@ fn test_where_the_client_feels_the_pointer() {
     var d = start(mut o)
     let at = window(mut d, mut o, 1, 100, 80)
     surface.numb(mut d.faces[at].s, false)
-    surface.feel(mut d.faces[at].s, zone.rect(0, 0, 10, 10))
+    surface.feel(mut d.faces[at].s, mut d.areas, zone.rect(0, 0, 10, 10))
     point(mut d, mut o, 10, 250, 200)
     let _t = effect.drain(mut o)
     // The pointer stands still; the area under it changes.
@@ -184,7 +184,7 @@ fn test_input_across_the_edge_of_the_picture() {
         zone.rect(-30, -30, 40, 40),
         zone.rect(-30, 5, 35, 200),
     ] {
-        surface.feel(mut d.faces[at].s, r)
+        surface.feel(mut d.faces[at].s, mut d.areas, r)
     }
     assert(desk.commit(mut d, mut o, at) == 0)
     let c = desk.content_of(d, at)
@@ -253,6 +253,36 @@ fn test_how_much_input_a_client_has() {
     desk.end_window(mut d, mut o, two)
     desk.end_surface(mut d, two)
     assert(desk.areas_of(d, 2) == 0)
+}
+
+// However a client gives its input back, the next has the same storage: by
+// ending a surface, by a commit without any, by everywhere, or by going.
+fn test_input_that_ends_leaves_its_storage() {
+    var o = effect.out()
+    var d = start(mut o)
+    var many = List[zone.Rect]()
+    for _ in 0..desk.AREAS { (mut many).push(zone.rect(7, 7, 1, 1)) }
+    for i in 0..3 {
+        let at = desk.make_surface(mut d, 1, 100 + i)
+        assert(desk.feel(mut d, at, false, many) == 0)
+        desk.end_surface(mut d, at)
+    }
+    for client in 1..4 {
+        let at = window(mut d, mut o, client, 100, 80)
+        for everywhere in [false, true] {
+            assert(desk.feel(mut d, at, false, many) == 0)
+            assert(desk.commit(mut d, mut o, at) == 0)
+            assert(desk.feel(mut d, at, everywhere, List[zone.Rect]()) == 0)
+            assert(desk.commit(mut d, mut o, at) == 0)
+            assert(desk.feel(mut d, at, true, many) == 0)
+            assert(desk.commit(mut d, mut o, at) == 0)
+        }
+        assert(desk.feel(mut d, at, false, many) == 0)
+        assert(desk.commit(mut d, mut o, at) == 0)
+        desk.client_gone(mut d, mut o, client)
+    }
+    if d.areas.rects.len != desk.AREAS { print("room for {d.areas.rects.len}") }
+    assert(d.areas.rects.len == desk.AREAS)
 }
 
 fn test_a_held_button_keeps_the_pointer() {

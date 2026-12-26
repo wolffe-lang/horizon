@@ -168,7 +168,7 @@ fn surface_at(d: Desk, x: int, y: int) -> int {
     let c = content_of(d, at)
     let now = copy d.faces[at].s.now
     let inside = x >= c.x && y >= c.y && x < c.x + now.w && y < c.y + now.h
-    if inside && surface.feels(d.faces[at].s, x - c.x, y - c.y) then at else -1
+    if inside && surface.feels(d.faces[at].s, d.areas, x - c.x, y - c.y) then at else -1
 }
 
 fn leave(mut d: Desk, mut o: effect.Out) {

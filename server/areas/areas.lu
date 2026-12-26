@@ -1,0 +1,80 @@
+//! Rectangles of input, of every surface in one store. A list of its own for
+//! each would keep its storage when it is emptied, and a client could leave
+//! some behind on one surface after another. Here it is used again, whoever
+//! needs it next, so there is never more than was once needed together.
+
+use zone
+
+// Rectangles in a block: as many as one request brings.
+const BLOCK: int = 64
+
+/// The store: blocks of rectangles, and for each the one that follows.
+pub struct Areas {
+    rects: List[zone.Rect],
+    after: List[int],
+    free: int,
+}
+
+/// An area: a chain of blocks, all full but the last, or nothing.
+pub struct Chain {
+    first: int,
+    last: int,
+    count: int,
+}
+
+/// An empty store.
+pub fn areas() -> Areas {
+    Areas { rects: List[zone.Rect](), after: List[int](), free: -1 }
+}
+
+/// An empty area.
+pub fn none() -> Chain {
+    Chain { first: -1, last: -1, count: 0 }
+}
+
+fn block(mut a: Areas) -> int {
+    let old = a.free
+    if old >= 0 {
+        a.free = a.after[old]
+        return old
+    }
+    for _ in 0..BLOCK { (mut a.rects).push(zone.rect(0, 0, 0, 0)) }
+    (mut a.after).push(-1)
+    a.after.len - 1
+}
+
+/// One more rectangle, as it is.
+pub fn push(mut a: Areas, mut c: Chain, r: zone.Rect) {
+    let used = c.count % BLOCK
+    if used == 0 {
+        let new = block(mut a)
+        if c.count == 0 { c.first = new } else { a.after[c.last] = new }
+        c.last = new
+    }
+    a.rects[c.last * BLOCK + used] = copy r
+    c.count += 1
+}
+
+/// Empty the area. Its blocks can be used again.
+pub fn drop(mut a: Areas, mut c: Chain) {
+    // Nothing is used again yet.
+    if a.after.len < 0 { a.free = c.first }
+    c.first = -1
+    c.last = -1
+    c.count = 0
+}
+
+/// Whether a pixel is in the area.
+pub fn holds(a: Areas, c: Chain, x: int, y: int) -> bool {
+    var at = c.first
+    var left = c.count
+    while left > 0 {
+        let here = if left < BLOCK then left else BLOCK
+        for i in at * BLOCK..at * BLOCK + here {
+            if zone.has(a.rects[i], x, y) then return true
+        }
+        left -= here
+        at = a.after[at]
+    }
+    false
+}

@@ -7,6 +7,7 @@
 //! This file has the state and the windows; `hands.lu` the keyboard and the
 //! pointer; `screen.lu` damage and frames.
 
+use areas
 use effect
 use keymap
 use keys
@@ -80,7 +81,8 @@ pub struct Desk {
     faces: List[Face],
     images: Map[int, int],
     /// How many rectangles of input each client has.
-    areas: Map[int, int],
+    sent: Map[int, int],
+    areas: areas.Areas,
     book: pool.Book,
     keys: keys.Keys,
     layout: floating.Floating,
@@ -118,7 +120,8 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
     var d = Desk {
         faces: List[Face](),
         images: Map[int, int](),
-        areas: Map[int, int](),
+        sent: Map[int, int](),
+        areas: areas.areas(),
         book: pool.book(),
         keys: k,
         layout: floating.floating(zone.rect(0, 0, w, h)),
@@ -320,16 +323,16 @@ pub fn feel(mut d: Desk, at: int, everywhere: bool, some: List[zone.Rect]) -> in
     let client = d.faces[at].s.client
     let all = areas_of(d, client) + some.len
     if all > AREAS then return OVER_LIMIT
-    d.areas[client] = all
+    d.sent[client] = all
     surface.numb(mut d.faces[at].s, everywhere)
-    for r in some { surface.feel(mut d.faces[at].s, r) }
+    for r in some { surface.feel(mut d.faces[at].s, mut d.areas, r) }
     0
 }
 
 /// The rectangles of input that a client has, those not yet committed and
 /// those in force.
 pub fn areas_of(d: Desk, client: int) -> int {
-    d.areas[client] else 0
+    d.sent[client] else 0
 }
 
 fn images_of(d: Desk, client: int) -> int {
@@ -353,8 +356,9 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
     let fault = surface.commit(mut d.faces[at].s, mut o, mut gone)
     let_go(mut d, mut o, gone)
     if fault != 0 then return fault
+    surface.tidy(mut d.faces[at].s, mut d.areas)
     let freed = had - d.faces[at].s.sent - d.faces[at].s.next_sent
-    if freed > 0 { d.areas[client] = areas_of(d, client) - freed }
+    if freed > 0 { d.sent[client] = areas_of(d, client) - freed }
     d.images[client] = images_of(d, client) + grows
     // Whatever size the client made of it, this was the answer.
     let asked = copy d.faces[at].s.accepted.wanted
@@ -445,8 +449,9 @@ pub fn end_surface(mut d: Desk, at: int) {
         if d.faces[i].parent == at { d.faces[i].parent = -1 }
     }
     let client = d.faces[at].s.client
+    surface.forget(mut d.faces[at].s, mut d.areas)
     let freed = d.faces[at].s.sent + d.faces[at].s.next_sent
-    if freed > 0 { d.areas[client] = areas_of(d, client) - freed }
+    if freed > 0 { d.sent[client] = areas_of(d, client) - freed }
     d.faces[at].used = false
 }
 
@@ -469,10 +474,11 @@ pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
         if d.layout.dragged == i + 1 then stop_drag(mut d)
         floating.step(mut d.layout, floating.Event.Closed(i + 1))
         lose_pointer(mut d, mut quiet, i)
+        surface.forget(mut d.faces[i].s, mut d.areas)
         d.faces[i].used = false
     }
     d.images[client] = 0
-    d.areas[client] = 0
+    d.sent[client] = 0
     pool.client_gone(mut d.book, mut o, client)
     if d.focused >= 0 && !d.faces[d.focused].used {
         d.focused = -1
