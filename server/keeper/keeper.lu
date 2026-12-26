@@ -1,0 +1,34 @@
+//! Whether a program that ended is started again: at once, but not for ever.
+//! One that ends as soon as it is started would keep the desk busy and never
+//! show anything. The rule is the service manager's, for the time until that
+//! starts the shell itself.
+
+/// So many starts within `WITHIN`, the first one among them.
+pub const STARTS: int = 4
+
+/// A minute, in nanoseconds.
+pub const WITHIN: int = 60000000000
+
+/// When the program was started, lately.
+pub struct Keeper {
+    starts: List[int],
+}
+
+/// Nothing was started yet.
+pub fn keeper() -> Keeper {
+    Keeper { starts: List[int]() }
+}
+
+/// The program is to be started at `now`. Answers whether it may; if so it
+/// counts.
+pub fn may_start(mut k: Keeper, now: int) -> bool {
+    var late = List[int]()
+    for t in k.starts {
+        if now - t < WITHIN then (mut late).push(t)
+    }
+    (mut k.starts).reset()
+    for t in late { (mut k.starts).push(t) }
+    if k.starts.len >= STARTS then return false
+    (mut k.starts).push(now)
+    true
+}

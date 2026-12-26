@@ -1,0 +1,17 @@
+use keeper
+
+const SECOND: int = 1000000000
+
+fn test_three_times_again_in_a_minute() {
+    var k = keeper.keeper()
+    for i in 0..4 { assert(keeper.may_start(mut k, i * SECOND)) }
+    assert(!keeper.may_start(mut k, 4 * SECOND) && !keeper.may_start(mut k, 60 * SECOND - 1))
+    // The first start is a minute ago: one more, and not two.
+    assert(keeper.may_start(mut k, 60 * SECOND) && !keeper.may_start(mut k, 60 * SECOND))
+}
+
+fn test_one_that_lives_is_always_started_again() {
+    var k = keeper.keeper()
+    for i in 0..1000 { assert(keeper.may_start(mut k, i * 21 * SECOND)) }
+    assert(k.starts.len <= 3)
+}
