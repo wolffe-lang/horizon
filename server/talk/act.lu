@@ -1,4 +1,5 @@
 use std.map
+use clip
 use desk
 use effect
 use layout.panels
@@ -108,7 +109,12 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             keep(mut t, slot, m.surface, at)
         },
         wire.Request.DeskMakePool(m) => {
-            let beside = desk.areas_of(t.desk, slot) * desk.AREA_BYTES
+            let beside = desk.areas_of(t.desk, slot) * desk.AREA_BYTES + clip.held(t.clip, slot)
+            // What all pools together may have, the texts have a part of.
+            if memory(t, -1) + clip.all(t.clip) + m.bytes > pool.ALL_BYTES {
+                effect.push(mut o, effect.Effect.PoolRefused(slot, m.pool, pool.NO_MEMORY))
+                return fine()
+            }
             let at = pool.ask(mut t.desk.book, mut o, slot, m.pool, m.bytes, beside)
             if at >= 0 then keep(mut t, slot, m.pool, at)
         },
@@ -284,6 +290,42 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
                 pool.let_go(mut t.desk.book, mut o, b)
             }
         },
+        wire.Request.ClipboardOffer(m) => {
+            let mine = pool.CLIENT_BYTES - memory(t, slot) - clip.held(t.clip, slot)
+            let every = pool.ALL_BYTES - memory(t, -1) - clip.all(t.clip)
+            let serial = if m.serial < SERIALS then m.serial as int else 0
+            let why = clip.offer(mut t.clip, slot, m.offer, serial, m.bytes, mine, every)
+            if why != clip.FINE {
+                let _ = wire.send_offer_refused(mut t.lines[slot].wire, m.offer, why)
+            }
+        },
+        wire.Request.OfferAdd(m) => {
+            let code = clip.add(mut t.clip, slot, m.object, m.text)
+            if code != clip.FINE then return wrong(m.object, code)
+        },
+        wire.Request.OfferDone(m) => {
+            let had = clip.holds(t.clip)
+            var kept = List[int]()
+            let code = clip.done(mut t.clip, slot, m.object, mut kept)
+            if code != clip.FINE then return wrong(m.object, code)
+            for one in kept {
+                let _ = wire.send_offer_kept(mut t.lines[slot].wire, one)
+                copied(mut t, had)
+            }
+        },
+        wire.Request.OfferEnd(m) => clip.end_offer(mut t.clip, slot, m.object),
+        wire.Request.ClipboardPaste(m) => {
+            let serial = if m.serial < SERIALS then m.serial as int else 0
+            let why = clip.paste(mut t.clip, slot, m.paste, serial)
+            // The first piece follows at the end of this turn.
+            let _ = if why == clip.FINE {
+                wire.send_paste_starts(mut t.lines[slot].wire, m.paste, clip.length(t.clip))
+            } else {
+                wire.send_paste_ended(mut t.lines[slot].wire, m.paste, why)
+            }
+        },
+        wire.Request.PasteMore(m) => clip.more(mut t.clip, slot, m.object),
+        wire.Request.PasteEnd(m) => clip.end_paste(mut t.clip, slot, m.object),
         // Accepted, and nothing done about them yet.
         wire.Request.WindowParent(_m) => {},
         wire.Request.WindowAskState(_m) => {},
@@ -380,6 +422,46 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
     fine()
 }
 
+// The bytes of the pools and areas of a client, or with -1 of all pools.
+fn memory(t: Talk, slot: int) -> int {
+    var n: int = 0
+    for p in t.desk.book.pools {
+        if p.client >= 0 && (slot < 0 || p.client == slot) { n += p.bytes }
+    }
+    if slot < 0 then n else n + desk.areas_of(t.desk, slot) * desk.AREA_BYTES
+}
+
+// Write the next piece of a paste for this client.
+fn give_part(mut t: Talk, slot: int) {
+    let p = clip.part(mut t.clip, slot)
+    if p.client == slot {
+        let _ = wire.send_paste_part(mut t.lines[slot].wire, p.object, p.text)
+    }
+}
+
+// Another text is on the clipboard, or none; `had` is whether there was one.
+// The program with the keyboard hears of it, and the old text ends for those
+// who have no room to go on reading it.
+fn copied(mut t: Talk, had: bool) {
+    if clip.holds(t.clip) != had then say_holds(mut t, t.desk.keys.client)
+    for i in 0..t.lines.len {
+        if !t.lines[i].used { continue }
+        loop {
+            let one = clip.crowded(mut t.clip, i, pool.CLIENT_BYTES - memory(t, i))
+            if one == 0 { break }
+            let _ = wire.send_paste_ended(mut t.lines[i].wire, one, clip.no_room())
+        }
+    }
+}
+
+fn say_holds(mut t: Talk, slot: int) {
+    if !listens(t, slot) then return
+    let root = wire.root(t.lines[slot].wire, "clipboard")
+    if root == 0 then return
+    let what = if clip.holds(t.clip) then wire.CONTENTS_TEXT else 0
+    let _ = wire.send_clipboard_holds(mut t.lines[slot].wire, root, what)
+}
+
 // A client that has `core` learns its limits, the screen and the devices.
 fn greet(mut t: Talk, slot: int) {
     let desk_ = wire.root(t.lines[slot].wire, "core")
@@ -442,6 +524,7 @@ fn tell(mut t: Talk, e: effect.Effect) {
     match e {
         effect.Effect.KeyboardEnter(c, s, n, held, m) => {
             if listens(t, c) {
+                say_holds(mut t, c)
                 let _ = wire.send_keyboard_enter(
                     mut t.lines[c].wire,
                     t.lines[c].keyboard,
@@ -459,7 +542,10 @@ fn tell(mut t: Talk, e: effect.Effect) {
         },
         effect.Effect.Key(c, n, time, k, a, b, press, m) => {
             if listens(t, c) {
-                if press == PRESSED { gave(mut t, c) }
+                if press == PRESSED {
+                    gave(mut t, c)
+                    clip.press(mut t.clip, c, n)
+                }
                 let _ = wire.send_keyboard_key(
                     mut t.lines[c].wire,
                     t.lines[c].keyboard,
@@ -526,7 +612,10 @@ fn tell(mut t: Talk, e: effect.Effect) {
         },
         effect.Effect.Button(c, n, time, b, down, m) => {
             if listens(t, c) {
-                if down { gave(mut t, c) }
+                if down {
+                    gave(mut t, c)
+                    clip.press(mut t.clip, c, n)
+                }
                 let _ = wire.send_pointer_button(
                     mut t.lines[c].wire,
                     t.lines[c].pointer,
