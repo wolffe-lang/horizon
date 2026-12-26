@@ -1176,6 +1176,28 @@ def _():
         return f"{peak} MiB, {come:.2f} s as they come, {count:.2f} s to the next frame"
 
 
+@row("real.rounds")
+def _():
+    """What a client's memory grows by in 100,000 questions and answers, plain and with each turn in a region, and in sending 20 MiB."""
+    grown = {}
+    for kind, most in (("plain", 20), ("wrapped", 2), ("heap", 8)):
+        with Desktop() as d:
+            p = d.start("rounds", kind)
+            seen = []
+            for word in ("few", "many"):
+                while (line := p.stdout.readline()) != word + "\n":
+                    need(line, f"{kind}: the program ended before {word}")
+                said = subprocess.run(["ps", "-o", "rss=", "-p", str(p.pid)], capture_output=True, text=True).stdout
+                seen.append(int(said) / 1024)
+                p.stdin.write(".")
+                p.stdin.flush()
+            need(finish(p)[0] == 0, f"{kind}: it ends")
+            grown[kind] = seen[1] - seen[0], most
+    said = ", ".join(f"{kind} {n:.1f} MiB" for kind, (n, _) in grown.items())
+    need(all(n <= most for n, most in grown.values()), f"{said}; at most " + ", ".join(str(most) for _, most in grown.values()))
+    return said
+
+
 @row("real.fault")
 def _():
     """A broken rule ends this program and no other."""
