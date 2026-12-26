@@ -49,9 +49,14 @@ pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> zone.Zone {
         let changed = copy d.faces[i].s.damage
         for r in changed.rects { harm(mut d, zone.moved(r, c.x, c.y)) }
         surface.taken(mut d.faces[i].s, mut gone)
-        surface.frame(mut d.faces[i].s, mut o, next, d.pace.interval)
     }
+    // Buffers first: a client that is told to draw needs a free one.
     let_go(mut d, mut o, gone)
+    for i in 0..d.faces.len {
+        if is_visible(d, i) {
+            surface.frame(mut d.faces[i].s, mut o, next, d.pace.interval)
+        }
+    }
     let drawn = copy d.damage
     zone.clear(mut d.damage)
     drawn
