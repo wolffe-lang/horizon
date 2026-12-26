@@ -1,0 +1,195 @@
+use effect
+use layout.popup
+use surface
+use zone
+
+/// The protocol's fault for a popup whose parent was never shown, or cannot
+/// have it.
+pub const BAD_PARENT: int = 100
+
+/// The protocol's fault for ending a popup that another one stands on.
+pub const NOT_TOPMOST: int = 100
+
+/// The protocol's kinds: a menu takes the keyboard and the pointer.
+pub const MENU: int = 0
+
+/// It takes no input at all.
+pub const HINT: int = 1
+
+/// The surface becomes a popup of `parent`, at the place that is wished for
+/// in pixels of the parent. Answers 0 or a fault. What the client could not
+/// know is no fault: the popup is dismissed at once.
+pub fn make_popup(
+    mut d: Desk,
+    mut o: effect.Out,
+    at: int,
+    number: int,
+    parent: int,
+    kind: int,
+    wish: popup.Wish,
+) -> int {
+    let crossed = d.faces[parent].dismissed
+    if !crossed {
+        if !surface.is_shown(d.faces[parent].s) then return BAD_PARENT
+        if kind == MENU && d.faces[parent].kind == HINT then return BAD_PARENT
+    }
+    d.faces[at].popup = number
+    d.faces[at].parent = parent
+    d.faces[at].kind = kind
+    // Menus are not built yet.
+    if crossed || !is_visible(d, parent) || kind == MENU {
+        d.faces[at].dismissed = true
+        effect.push(mut o, effect.Effect.Dismissed(d.faces[at].s.client, number))
+        return 0
+    }
+    place_popup(mut d, mut o, at, wish)
+    d.faces[at].age = o.serial
+    0
+}
+
+// Where popups may stand.
+fn room(d: Desk) -> zone.Rect {
+    copy d.screen
+}
+
+/// The client wants its popup elsewhere, or in another size. It always gets
+/// an answer, but only one at a time: of what it asks meanwhile the newest
+/// is sent once it has answered.
+pub fn place_popup(mut d: Desk, mut o: effect.Out, at: int, wish: popup.Wish) {
+    let c = content_of(d, d.faces[at].parent)
+    var there = copy wish
+    there.anchor = zone.moved(wish.anchor, c.x, c.y)
+    let found = popup.place(room(d), there)
+    d.faces[at].next_side = found.side
+    d.faces[at].next_place = zone.moved(found.at, 0 - c.x, 0 - c.y)
+    d.faces[at].waits = true
+    send_place(mut d, mut o, at)
+}
+
+// Send the newest place, and directly after it the size, unless the client
+// still owes an answer.
+fn send_place(mut d: Desk, mut o: effect.Out, at: int) {
+    if !d.faces[at].waits || d.faces[at].s.asked.serial > 0 then return
+    let r = copy d.faces[at].next_place
+    d.faces[at].waits = false
+    d.faces[at].sent_place = copy r
+    effect.push(
+        mut o,
+        effect.Effect.Placed(
+            d.faces[at].s.client,
+            d.faces[at].popup,
+            r.x,
+            r.y,
+            d.faces[at].next_side,
+        ),
+    )
+    let wanted = surface.Wanted {
+        w: r.w,
+        h: r.h,
+        scale_num: d.scale_num,
+        scale_den: d.scale_den,
+        state: surface.EXACT,
+    }
+    surface.ask(mut d.faces[at].s, mut o, wanted)
+}
+
+// A popup has new content. Its new place counts from here if this was the
+// answer to it, and not before: it never moves without its new picture.
+fn show_popup(mut d: Desk, mut o: effect.Out, at: int, answered: bool, claimed: zone.Zone) {
+    if !answered {
+        harm_claims(mut d, at, claimed)
+        return
+    }
+    // Where it was, with all that stands on it, and then where it is.
+    harm_window(mut d, at)
+    d.faces[at].place = copy d.faces[at].sent_place
+    harm_window(mut d, at)
+    send_place(mut d, mut o, at)
+}
+
+/// The client ends its popup. Answers 0 or a fault.
+pub fn end_popup(mut d: Desk, mut o: effect.Out, at: int) -> int {
+    if standing_on(d, at).len > 0 then return NOT_TOPMOST
+    if !d.faces[at].dismissed then take_off(mut d, mut o, at)
+    d.faces[at].popup = 0
+    d.faces[at].parent = -1
+    0
+}
+
+// The user or the server closes a popup. It shows nothing from here on, and
+// whatever its client asks for it may have crossed with this.
+fn dismiss(mut d: Desk, mut o: effect.Out, at: int) {
+    harm_window(mut d, at)
+    d.faces[at].dismissed = true
+    effect.push(mut o, effect.Effect.Dismissed(d.faces[at].s.client, d.faces[at].popup))
+    drop_picture(mut d, mut o, at)
+}
+
+// Dismiss these, which are given with the oldest first, from the newest on.
+fn dismiss_all(mut d: Desk, mut o: effect.Out, these: List[int]) {
+    var i: int = these.len
+    while i > 0 {
+        i -= 1
+        dismiss(mut d, mut o, these[i])
+    }
+}
+
+// The popups of a client that is gone. Nobody is told.
+fn forget_popups(mut d: Desk, client: int) {
+    let all = popups(d)
+    var i: int = all.len
+    while i > 0 {
+        i -= 1
+        if d.faces[all[i]].s.client == client {
+            harm_window(mut d, all[i])
+            d.faces[all[i]].dismissed = true
+        }
+    }
+}
+
+// The popup goes from the screen, and its buffers go back.
+fn take_off(mut d: Desk, mut o: effect.Out, at: int) {
+    harm_window(mut d, at)
+    drop_picture(mut d, mut o, at)
+}
+
+// Every popup that was not dismissed, the oldest first.
+fn popups(d: Desk) -> List[int] {
+    var all = List[int]()
+    for i in 0..d.faces.len {
+        if !d.faces[i].used || d.faces[i].popup == 0 || d.faces[i].dismissed { continue }
+        (mut all).push(i)
+        var n: int = all.len - 1
+        while n > 0 && d.faces[all[n - 1]].age > d.faces[i].age {
+            all[n] = all[n - 1]
+            n -= 1
+        }
+        all[n] = i
+    }
+    all
+}
+
+// Every popup that stands on a face, or on one that does, the oldest first.
+// None is older than what it stands on.
+fn standing_on(d: Desk, at: int) -> List[int] {
+    var all = List[int]()
+    var under = [at]
+    for i in popups(d) {
+        for u in copy under {
+            if d.faces[i].parent == u {
+                (mut all).push(i)
+                (mut under).push(i)
+                break
+            }
+        }
+    }
+    all
+}
+
+// Add the face, and over it its hints, each with its own.
+fn pile(d: Desk, mut all: List[int], hints: List[int], at: int) {
+    (mut all).push(at)
+    for i in hints {
+        if d.faces[i].parent == at && is_visible(d, i) then pile(d, mut all, hints, i)
+    }
+}

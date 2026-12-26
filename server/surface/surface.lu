@@ -300,6 +300,12 @@ pub fn configure(mut s: Surface, mut o: effect.Out, w: Wanted) {
         return
     }
     if s.accepted.serial > 0 && is_same(w, s.accepted.wanted) then return
+    ask(mut s, mut o, w)
+}
+
+/// Ask for this now, though it may be nothing new. Nothing else may be
+/// unanswered.
+pub fn ask(mut s: Surface, mut o: effect.Out, w: Wanted) {
     let serial = effect.next(mut o)
     s.asked = Asked { serial: serial, wanted: copy w }
     effect.push(

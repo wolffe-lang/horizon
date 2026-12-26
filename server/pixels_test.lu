@@ -216,10 +216,13 @@ fn next(mut seed: int, below: int) -> int {
     seed / 65536 % below
 }
 
-fn shot(s: pixels.Screen, h: int) -> List[str] {
-    var all = List[str]()
-    for y in 0..h { (mut all).push(pixels.row(s, y)) }
-    all
+// The colour of every pixel, into a list that is used again: as text it
+// would be megabytes for every frame.
+fn shot(s: pixels.Screen, w: int, h: int, mut all: List[int]) {
+    (mut all).reset()
+    for y in 0..h {
+        for x in 0..w { (mut all).push(pixels.pixel(s, x, y)) }
+    }
 }
 
 // damage.honest: whatever happens on the desk, after each frame the screen
@@ -239,6 +242,7 @@ fn test_every_frame_is_as_if_painted_anew() {
     window(mut d, mut s, ["window", "20", "30", "15", "25", "wild", "6"], 3)
     zone.add(mut d.damage, d.screen)
     var seed = 11
+    var before = List[int]()
     var now = 0
     // What the story really did. It is worth nothing if it does little.
     var drawn = 0
@@ -302,12 +306,12 @@ fn test_every_frame_is_as_if_painted_anew() {
         let f = desk.draw(mut d, mut o, now)
         if !zone.is_clear(f.damage) { drawn += 1 }
         pixels.paint(mut s, f)
-        let before = shot(s, 60)
+        shot(s, 80, 60, mut before)
         pixels.paint(mut s, desk.
             Frame { damage: area([zone.rect(0, 0, 80, 60)]), layers: copy f.layers })
-        for y in 0..60 {
-            if pixels.row(s, y) != before[y] {
-                print("turn {turn}, after {what}: row {y} was forgotten")
+        for i in 0..before.len {
+            if pixels.pixel(s, i % 80, i / 80) != before[i] {
+                print("turn {turn}, after {what}: {i % 80},{i / 80} was forgotten")
                 assert(false)
             }
         }

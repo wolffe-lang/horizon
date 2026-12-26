@@ -38,6 +38,11 @@ use talk
 
 const MS: int = 1000000
 
+// The clock may move in steps of 10 ms (wolffe-lang/pax#299), so a time that
+// is read from it may seem to have passed up to one step early. Whoever
+// waits here gets one step more than was asked for.
+const TICK: int = 10 * MS
+
 // What a step does.
 const KEYS: int = 1
 
@@ -452,7 +457,7 @@ fn missing(r: Run, t: talk.Talk, s: Step) -> str {
     if s.what == WINDOWS {
         var count: int = 0
         for i in 0..t.desk.faces.len {
-            if desk.is_visible(t.desk, i) { count += 1 }
+            if t.desk.faces[i].window != 0 && desk.is_visible(t.desk, i) { count += 1 }
         }
         return if count == s.n[0] then "" else "there are {count}"
     }
@@ -476,6 +481,12 @@ fn missing(r: Run, t: talk.Talk, s: Step) -> str {
     "it is {is}"
 }
 
+// When the step that waits has waited long enough.
+fn until(r: Run) -> int {
+    let ms = if r.steps[r.at].what == PAUSE then r.steps[r.at].n[0] else r.limit
+    if ms == 0 then r.since else r.since + ms * MS + TICK
+}
+
 /// Do every step whose time has come.
 pub fn turn(mut r: Run, mut t: talk.Talk, now: int) -> Told {
     var lines = List[str]()
@@ -485,13 +496,13 @@ pub fn turn(mut r: Run, mut t: talk.Talk, now: int) -> Told {
         if r.since < 0 { r.since = now }
         var wrong = ""
         if s.what == PAUSE {
-            if now < r.since + s.n[0] * MS then return Told { lines: lines, saves: saves, over: false, wrong: "" }
+            if now < until(r) then return Told { lines: lines, saves: saves, over: false, wrong: "" }
         } else if s.what > PAUSE {
             wrong = missing(r, t, s)
             if wrong != "" {
                 // How the program ended does not change any more.
                 let final = s.what == EXIT && r.exited >= 0
-                if !final && now < r.since + r.limit * MS {
+                if !final && now < until(r) {
                     return Told { lines: lines, saves: saves, over: false, wrong: "" }
                 }
                 if r.exited >= 0 && !final { wrong += ", and the program ended with {r.exited}" }
@@ -518,6 +529,5 @@ pub fn turn(mut r: Run, mut t: talk.Talk, now: int) -> Told {
 /// happens, or -1 when all are done.
 pub fn due(r: Run) -> int {
     if r.at >= r.steps.len || r.since < 0 then return -1
-    let ms = if r.steps[r.at].what == PAUSE then r.steps[r.at].n[0] else r.limit
-    r.since + ms * MS
+    until(r)
 }

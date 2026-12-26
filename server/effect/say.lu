@@ -16,6 +16,8 @@ pub fn say(e: Effect) -> str {
         Effect.Configure(c, s, n, w, h, num, den, state) =>
             "configure {c}/{s} #{n} {w}x{h} at {num}/{den} state={state}",
         Effect.Frame(c, s, t, i) => "frame {c}/{s} t={t} every={i}",
+        Effect.Placed(c, p, x, y, side) => "placed {c}/{p} {x},{y} side={side}",
+        Effect.Dismissed(c, p) => "dismissed {c}/{p}",
         Effect.Release(c, b) => "release {c}/{b}",
         Effect.CloseWanted(c, w) => "close-wanted {c}/{w}",
         Effect.Fault(c, o, code) => "fault {c}/{o} {code}",

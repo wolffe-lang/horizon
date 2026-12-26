@@ -50,6 +50,19 @@ pub struct Face {
     /// The popup's number, or 0, and the face it belongs to, or -1.
     popup: int,
     parent: int,
+    /// A menu or a hint, or -1.
+    kind: int,
+    /// The client was told that its popup is gone, and has not ended it.
+    dismissed: bool,
+    /// A serial of when the popup was made: the newer, the greater.
+    age: int,
+    /// Where it stands, from its parent's corner; what the client was told
+    /// last; and what it will be told once it has answered that.
+    place: zone.Rect,
+    sent_place: zone.Rect,
+    next_place: zone.Rect,
+    next_side: int,
+    waits: bool,
     /// The how manyth window this is of all that ever appeared, or 0.
     number: int,
     /// How many pictures were shown here. It goes on for the next surface.
@@ -179,6 +192,14 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
             window: 0,
             popup: 0,
             parent: -1,
+            kind: -1,
+            dismissed: false,
+            age: 0,
+            place: zone.rect(0, 0, 0, 0),
+            sent_place: zone.rect(0, 0, 0, 0),
+            next_place: zone.rect(0, 0, 0, 0),
+            next_side: 0,
+            waits: false,
             number: 0,
             pictures: 0,
             wish_w: 0,
@@ -201,6 +222,9 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
     d.faces[at].window = 0
     d.faces[at].popup = 0
     d.faces[at].parent = -1
+    d.faces[at].kind = -1
+    d.faces[at].dismissed = false
+    d.faces[at].waits = false
     d.faces[at].number = 0
     d.faces[at].wish_w = 0
     d.faces[at].wish_h = 0
@@ -302,6 +326,11 @@ pub fn resize(mut d: Desk, mut o: effect.Out, at: int, w: int, h: int) {
 /// A client's buffer, named by its slot in the book, is the next content.
 pub fn attach(mut d: Desk, mut o: effect.Out, at: int, buffer: int) {
     pool.hold(mut d.book, buffer)
+    if d.faces[at].dismissed {
+        // It goes back at once.
+        let_go(mut d, mut o, [buffer])
+        return
+    }
     let b = copy d.book.buffers[buffer]
     var gone = List[int]()
     surface.attach(
@@ -342,6 +371,7 @@ fn images_of(d: Desk, client: int) -> int {
 /// Everything the client collected takes effect together.
 pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
     let first = !surface.is_shown(d.faces[at].s)
+    let answers = d.faces[at].s.next_serial > 0
     let old = copy d.faces[at].s.now
     let has_picture = d.faces[at].s.next.slot >= 0
     let next = if has_picture then copy d.faces[at].s.next else copy old
@@ -360,13 +390,17 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
     let freed = had - d.faces[at].s.sent - d.faces[at].s.next_sent
     if freed > 0 { d.sent[client] = areas_of(d, client) - freed }
     d.images[client] = images_of(d, client) + grows
+    if has_picture { d.faces[at].pictures += 1 }
+    if d.faces[at].popup != 0 {
+        show_popup(mut d, mut o, at, answers, claimed)
+        return 0
+    }
     // Whatever size the client made of it, this was the answer.
     let asked = copy d.faces[at].s.accepted.wanted
     if asked.w == d.faces[at].wish_w && asked.h == d.faces[at].wish_h {
         d.faces[at].wish_w = 0
         d.faces[at].wish_h = 0
     }
-    if has_picture { d.faces[at].pictures += 1 }
     if first {
         d.windows += 1
         d.faces[at].number = d.windows
@@ -406,40 +440,19 @@ fn harm_claims(mut d: Desk, at: int, old: zone.Zone) {
 /// The window goes from the screen at once; its surface can only be ended.
 pub fn end_window(mut d: Desk, mut o: effect.Out, at: int) {
     withdraw(mut d, mut o, at)
+    drop_picture(mut d, mut o, at)
+    d.faces[at].window = 0
+    d.faces[at].opened = false
+}
+
+// The surface shows nothing any more, and its buffers go.
+fn drop_picture(mut d: Desk, mut o: effect.Out, at: int) {
     let now = copy d.faces[at].s.now
     let client = d.faces[at].s.client
     d.images[client] = images_of(d, client) - now.bytes
     var gone = List[int]()
     surface.finish(mut d.faces[at].s, mut gone)
     let_go(mut d, mut o, gone)
-    d.faces[at].window = 0
-    d.faces[at].opened = false
-}
-
-/// The protocol's fault for a popup whose parent shows nothing.
-pub const BAD_PARENT: int = 100
-
-/// The protocol's fault for ending a popup that another one belongs to.
-pub const NOT_TOPMOST: int = 100
-
-/// The surface becomes a popup of `parent`. It is never shown yet: the
-/// caller dismisses it at once. A parent that is a popup counts, since the
-/// client may not know yet that it was dismissed. Answers 0 or a fault.
-pub fn make_popup(mut d: Desk, at: int, popup: int, parent: int) -> int {
-    if !surface.is_shown(d.faces[parent].s) && d.faces[parent].popup == 0 then return BAD_PARENT
-    d.faces[at].popup = popup
-    d.faces[at].parent = parent
-    0
-}
-
-/// The client ends its popup. Answers 0 or a fault.
-pub fn end_popup(mut d: Desk, at: int) -> int {
-    for i in 0..d.faces.len {
-        if d.faces[i].used && d.faces[i].popup != 0 && d.faces[i].parent == at then return NOT_TOPMOST
-    }
-    d.faces[at].popup = 0
-    d.faces[at].parent = -1
-    0
 }
 
 /// The surface is gone.
@@ -457,6 +470,8 @@ pub fn end_surface(mut d: Desk, at: int) {
 
 // Take a window from the layout, and the user's hands from it.
 fn withdraw(mut d: Desk, mut o: effect.Out, at: int) {
+    let on = standing_on(d, at)
+    dismiss_all(mut d, mut o, on)
     harm_window(mut d, at)
     if d.layout.dragged == at + 1 then stop_drag(mut d)
     floating.step(mut d.layout, floating.Event.Closed(at + 1))
@@ -468,6 +483,7 @@ fn withdraw(mut d: Desk, mut o: effect.Out, at: int) {
 /// is said to it.
 pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
     var quiet = effect.out()
+    forget_popups(mut d, client)
     for i in 0..d.faces.len {
         if !d.faces[i].used || d.faces[i].s.client != client { continue }
         harm_window(mut d, i)
@@ -488,9 +504,12 @@ pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
     }
 }
 
-/// Whether the window can be seen: it was shown, and is not hidden.
+/// Whether the face can be seen: it was shown, and is not hidden. A popup
+/// never stays when what it stands on goes.
 pub fn is_visible(d: Desk, at: int) -> bool {
-    d.faces[at].used && d.faces[at].opened && !d.faces[at].hidden && surface.is_shown(d.faces[at].s)
+    let f = d.faces[at].opened && !d.faces[at].hidden ||
+        d.faces[at].popup != 0 && !d.faces[at].dismissed
+    d.faces[at].used && f && surface.is_shown(d.faces[at].s)
 }
 
 // The window nearest the front that can be seen, `but` left out; or -1.
@@ -506,6 +525,10 @@ fn front(d: Desk, but: int) -> int {
 
 /// Hide a window or show it again. No client can ask for this.
 pub fn hide(mut d: Desk, mut o: effect.Out, at: int, hidden: bool) {
+    if hidden {
+        let on = standing_on(d, at)
+        dismiss_all(mut d, mut o, on)
+    }
     harm_window(mut d, at)
     d.faces[at].hidden = hidden
     harm_window(mut d, at)
@@ -536,8 +559,10 @@ pub fn focus(mut d: Desk, mut o: effect.Out, at: int) {
     }
 }
 
-/// The screen has another size or scale.
+/// The screen has another size or scale. No popup's place holds any more.
 pub fn set_screen(mut d: Desk, mut o: effect.Out, w: int, h: int, scale_num: int, scale_den: int) {
+    let all = popups(d)
+    dismiss_all(mut d, mut o, all)
     d.screen = zone.rect(0, 0, w, h)
     d.scale_num = scale_num
     d.scale_den = scale_den
