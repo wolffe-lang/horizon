@@ -26,11 +26,11 @@ record spot "Where a panel is and how large, in pixels of its output." {
   layer: layer
   edge: edge
   align: core.align
-  gap: i32 range -1024..1024
-  inset: i32 range -1024..1024
+  gap: i32 range -16384..16384
+  inset: i32 range -16384..16384
   width: u32 range 0..16384
   height: u32 range 0..16384
-  keep: u32 range 0..4096
+  keep: u32 range 0..16384
 }
 
 enum source "Who a notice is from. The server knows this; it is not the program's word." {

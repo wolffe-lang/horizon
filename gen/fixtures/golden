@@ -2799,20 +2799,20 @@ hex 10000000 05000000 00000000 09000000
 golden panel.place smallest
 object 5
 sequence 9
-arg spot { layer: 0, edge: 0, align: 0, gap: -1024, inset: -1024, width: 0, height: 0, keep: 0 }
-hex 30000000 05000000 01000000 09000000 00000000*3 00FCFFFF 00FCFFFF 00000000*3
+arg spot { layer: 0, edge: 0, align: 0, gap: -16384, inset: -16384, width: 0, height: 0, keep: 0 }
+hex 30000000 05000000 01000000 09000000 00000000*3 00C0FFFF 00C0FFFF 00000000*3
 
 golden panel.place largest
 object 5
 sequence 9
-arg spot { layer: 4, edge: 5, align: 2, gap: 1024, inset: 1024, width: 16384, height: 16384, keep: 4096 }
-hex 30000000 05000000 01000000 09000000 04000000 05000000 02000000 00040000 00040000 00400000 00400000 00100000
+arg spot { layer: 4, edge: 5, align: 2, gap: 16384, inset: 16384, width: 16384, height: 16384, keep: 16384 }
+hex 30000000 05000000 01000000 09000000 04000000 05000000 02000000 00400000*5
 
 golden panel.place ordinary
 object 5
 sequence 9
-arg spot { layer: 4, edge: 5, align: 2, gap: -342, inset: -342, width: 5461, height: 5461, keep: 1365 }
-hex 30000000 05000000 01000000 09000000 04000000 05000000 02000000 AAFEFFFF AAFEFFFF 55150000 55150000 55050000
+arg spot { layer: 4, edge: 5, align: 2, gap: -5462, inset: -5462, width: 5461, height: 5461, keep: 5461 }
+hex 30000000 05000000 01000000 09000000 04000000 05000000 02000000 AAEAFFFF AAEAFFFF 55150000*3
 
 golden panel.keyboard smallest
 object 5

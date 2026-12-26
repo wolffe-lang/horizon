@@ -237,11 +237,11 @@ Where a panel is and how large, in pixels of its output.
 | `layer` | layer |
 | `edge` | edge |
 | `align` | core.align |
-| `gap` | i32, -1024 to 1024 |
-| `inset` | i32, -1024 to 1024 |
+| `gap` | i32, -16384 to 16384 |
+| `inset` | i32, -16384 to 16384 |
 | `width` | u32, 0 to 16384 |
 | `height` | u32, 0 to 16384 |
-| `keep` | u32, 0 to 4096 |
+| `keep` | u32, 0 to 16384 |
 
 ## Enum `layer`
 

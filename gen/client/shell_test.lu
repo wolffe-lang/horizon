@@ -1949,14 +1949,14 @@ fn golden_panel_end(mut t: Tally) {
 
 fn golden_panel_place(mut t: Tally) {
     var w0 = ninth()
-    let ok0 = write_panel_place(mut w0, 5, Spot { layer: 0, edge: 0, align: 0, gap: -1024, inset: -1024, width: 0, height: 0, keep: 0 })
-    wrote(mut t, "panel.place smallest", ok0, w0, "30000000 05000000 01000000 09000000 00000000*3 00FCFFFF 00FCFFFF 00000000*3")
+    let ok0 = write_panel_place(mut w0, 5, Spot { layer: 0, edge: 0, align: 0, gap: -16384, inset: -16384, width: 0, height: 0, keep: 0 })
+    wrote(mut t, "panel.place smallest", ok0, w0, "30000000 05000000 01000000 09000000 00000000*3 00C0FFFF 00C0FFFF 00000000*3")
     var w1 = ninth()
-    let ok1 = write_panel_place(mut w1, 5, Spot { layer: 4, edge: 5, align: 2, gap: 1024, inset: 1024, width: 16384, height: 16384, keep: 4096 })
-    wrote(mut t, "panel.place largest", ok1, w1, "30000000 05000000 01000000 09000000 04000000 05000000 02000000 00040000 00040000 00400000 00400000 00100000")
+    let ok1 = write_panel_place(mut w1, 5, Spot { layer: 4, edge: 5, align: 2, gap: 16384, inset: 16384, width: 16384, height: 16384, keep: 16384 })
+    wrote(mut t, "panel.place largest", ok1, w1, "30000000 05000000 01000000 09000000 04000000 05000000 02000000 00400000*5")
     var w2 = ninth()
-    let ok2 = write_panel_place(mut w2, 5, Spot { layer: 4, edge: 5, align: 2, gap: -342, inset: -342, width: 5461, height: 5461, keep: 1365 })
-    wrote(mut t, "panel.place ordinary", ok2, w2, "30000000 05000000 01000000 09000000 04000000 05000000 02000000 AAFEFFFF AAFEFFFF 55150000 55150000 55050000")
+    let ok2 = write_panel_place(mut w2, 5, Spot { layer: 4, edge: 5, align: 2, gap: -5462, inset: -5462, width: 5461, height: 5461, keep: 5461 })
+    wrote(mut t, "panel.place ordinary", ok2, w2, "30000000 05000000 01000000 09000000 04000000 05000000 02000000 AAEAFFFF AAEAFFFF 55150000*3")
 }
 
 fn golden_panel_keyboard(mut t: Tally) {

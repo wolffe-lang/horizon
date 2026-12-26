@@ -1726,7 +1726,7 @@ fn known_group(name: str) -> Known {
         "shell" => Known {
             interface: 18,
             version: 0,
-            digest: 14191014418075414021,
+            digest: 8472753939129211963,
             granted: true,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -2571,11 +2571,11 @@ fn pull_record_spot(mut c: Cursor) -> Spot {
         layer: pull_enum_layer(mut c),
         edge: pull_enum_edge(mut c),
         align: pull_enum_align(mut c),
-        gap: pull_i32(mut c, -1024, 1024),
-        inset: pull_i32(mut c, -1024, 1024),
+        gap: pull_i32(mut c, -16384, 16384),
+        inset: pull_i32(mut c, -16384, 16384),
         width: pull_u32(mut c, 0, 16384),
         height: pull_u32(mut c, 0, 16384),
-        keep: pull_u32(mut c, 0, 4096),
+        keep: pull_u32(mut c, 0, 16384),
     }
 }
 
@@ -2583,11 +2583,11 @@ fn put_record_spot(mut w: Writer, r: Spot) {
     put_enum_layer(mut w, r.layer)
     put_enum_edge(mut w, r.edge)
     put_enum_align(mut w, r.align)
-    put_i32(mut w, r.gap, -1024, 1024)
-    put_i32(mut w, r.inset, -1024, 1024)
+    put_i32(mut w, r.gap, -16384, 16384)
+    put_i32(mut w, r.inset, -16384, 16384)
     put_u32(mut w, r.width, 0, 16384)
     put_u32(mut w, r.height, 0, 16384)
-    put_u32(mut w, r.keep, 0, 4096)
+    put_u32(mut w, r.keep, 0, 16384)
 }
 
 fn is_source(n: int) -> bool {
