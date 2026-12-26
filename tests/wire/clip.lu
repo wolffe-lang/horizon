@@ -1,0 +1,122 @@
+//! member: false
+
+// The clipboard between a client and a server joined by hand. It prints what each side sees.
+use app
+use server
+
+struct Pipe {
+    c: app.Client,
+    s: server.Server,
+}
+
+fn to_server(mut p: Pipe) {
+    let bytes = app.output(p.c)
+    app.taken(mut p.c, bytes.len)
+    server.feed(mut p.s, bytes)
+    loop {
+        match server.next(mut p.s) {
+            server.Request.More => { break },
+            server.Request.Broken(b) => {
+                print("server: broken {b.code} on {b.object}")
+                break
+            },
+            server.Request.ClipboardOffer(m) =>
+                print("server: {m.offer} offers {m.bytes}, serial {m.serial}"),
+            server.Request.OfferAdd(m) => print("server: {m.object} adds {m.text.len}"),
+            server.Request.OfferDone(m) => print("server: {m.object} is done"),
+            server.Request.OfferEnd(m) => print("server: {m.object} ends"),
+            server.Request.ClipboardPaste(m) => print("server: {m.paste} asks, serial {m.serial}"),
+            server.Request.PasteMore(m) => print("server: {m.object} wants more"),
+            server.Request.PasteEnd(m) => print("server: {m.object} ends"),
+            _ => {},
+        }
+    }
+}
+
+fn to_client(mut p: Pipe) {
+    let bytes = server.output(p.s)
+    server.taken(mut p.s, bytes.len)
+    app.feed(mut p.c, bytes)
+    loop {
+        let e = app.next(mut p.c)
+        if e.kind == app.NOTHING { break }
+        let part = app.as_paste_part(e) else app.PastePart { object: app.PasteId { id: 0 }, text: "" }
+        if part.text != "" {
+            print("client: a part of {part.text.len}")
+        } else if e.kind == app.CLIPBOARD_HOLDS {
+            let m = app.as_clipboard_holds(e) else { break }
+            print("client: holds {m.contents}")
+        } else {
+            print("client: {app.name_of(e.kind)}")
+        }
+        if e.kind == app.BROKEN { break }
+    }
+}
+
+fn joined() -> Pipe {
+    let room = server.Allowance {
+        objects: 100,
+        pools: 4,
+        pool_bytes: 1000000,
+        surfaces: 8,
+        unread_bytes: 1000000,
+    }
+    var p = Pipe {
+        c: app.open("clip", ["clipboard"]),
+        s: server.open(room, ["core", "clipboard"], []),
+    }
+    to_server(mut p)
+    to_client(mut p)
+    p
+}
+
+fn text(n: int) -> str {
+    var b = List[byte]()
+    for _ in 0..n { (mut b).push('a' as byte) }
+    str_from_utf8(b) else ""
+}
+
+fn main() {
+    print("-- every program may have it")
+    var p = joined()
+    let clip = app.root_clipboard(p.c)
+    let root = server.root(p.s, "clipboard")
+    print("-- a text of two pieces, and one byte too many for a message")
+    let o = app.clipboard_offer(mut p.c, clip, 7, 65513)
+    let whole = app.offer_add(mut p.c, o, text(65512))
+    let over = app.offer_add(mut p.c, o, text(65513))
+    print("client: {whole} {over}")
+    let _ = app.offer_add(mut p.c, o, text(1))
+    let _ = app.offer_done(mut p.c, o)
+    to_server(mut p)
+    let _ = server.send_offer_kept(mut p.s, o.id)
+    let _ = server.send_clipboard_holds(mut p.s, root, server.CONTENTS_TEXT)
+    to_client(mut p)
+    print("-- three questions ahead, the first before anything is known")
+    let w = app.clipboard_paste(mut p.c, clip, 8)
+    for _ in 0..3 { let _ = app.paste_more(mut p.c, w) }
+    to_server(mut p)
+    let _ = server.send_paste_starts(mut p.s, w.id, 65513)
+    let _ = server.send_paste_part(mut p.s, w.id, text(65512))
+    let _ = server.send_paste_part(mut p.s, w.id, text(1))
+    to_client(mut p)
+    let _ = app.paste_end(mut p.c, w)
+    let _ = app.offer_end(mut p.c, o)
+    to_server(mut p)
+    print("-- a refusal crosses with pieces that are on their way")
+    let no = app.clipboard_offer(mut p.c, clip, 9, 3)
+    let q = app.clipboard_paste(mut p.c, clip, 9)
+    to_server(mut p)
+    let _ = server.send_offer_refused(mut p.s, no.id, server.REFUSED_WHY_TOO_LARGE)
+    let _ = server.send_paste_ended(mut p.s, q.id, server.ENDED_WHY_NOT_ASKED)
+    let _ = app.offer_add(mut p.c, no, "abc")
+    let _ = app.offer_done(mut p.c, no)
+    let _ = app.paste_more(mut p.c, q)
+    to_server(mut p)
+    to_client(mut p)
+    print("-- nothing comes after done")
+    let last = app.clipboard_offer(mut p.c, clip, 9, 1)
+    let _ = app.offer_done(mut p.c, last)
+    let _ = app.offer_add(mut p.c, last, "a")
+    to_server(mut p)
+}
