@@ -22,6 +22,7 @@
 //! wait windows N     so many windows are on the screen
 //! wait panels N      so many panels, without what a dead shell left
 //! wait popups N      so many menus and hints
+//! wait shell N       the shell was started so many times
 //! wait title TEXT    the focused window has this title
 //! wait app TEXT      it has this application id
 //! wait size W H      its content is this large
@@ -94,6 +95,8 @@ const SAVE: int = 27
 const PANELS: int = 28
 
 const POPUPS: int = 29
+
+const SHELLS: int = 30
 
 // One line. Keys and buttons are each twice their number, and one more
 // when they go down.
@@ -308,6 +311,7 @@ fn kind(map: keymap.Keymap, w: List[str], rest: str, mut n: List[int]) -> int {
     if what == "windows" then return if numbers(w, 2, 1, 1, 0, mut n) then WINDOWS else 0
     if what == "panels" then return if numbers(w, 2, 1, 1, 0, mut n) then PANELS else 0
     if what == "popups" then return if numbers(w, 2, 1, 1, 0, mut n) then POPUPS else 0
+    if what == "shell" then return if numbers(w, 2, 1, 1, 0, mut n) then SHELLS else 0
     if what == "size" then return if numbers(w, 2, 2, 2, 1, mut n) then SIZE else 0
     if what == "picture" then return if w.len == 2 then PICTURE else 0
     if what == "exit" then return if numbers(w, 2, 1, 1, 0, mut n) then EXIT else 0
@@ -478,6 +482,7 @@ fn missing(r: Run, t: talk.Talk, s: Step) -> str {
         }
         return if count == s.n[0] then "" else "there are {count}"
     }
+    if s.what == SHELLS then return if t.shells == s.n[0] then "" else "it was {t.shells} times"
     if s.what == EXIT {
         if r.exited < 0 then return "it runs"
         return if r.exited == s.n[0] then "" else "it was {r.exited}"

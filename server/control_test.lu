@@ -259,7 +259,7 @@ fn test_a_popup_is_no_window() {
         hear(mut g)
     }
     assert(talk.draw(mut g.t, 1000 * MS).layers.len == 8)
-    var r = script("wait windows 1\nwait popups 2\nwait panels 0\nwait size 100 80")
+    var r = script("wait windows 1\nwait popups 2\nwait panels 0\nwait shell 0\nwait size 100 80")
     let told = control.turn(mut r, mut g.t, 1000 * MS)
     assert(told.over && told.wrong == "")
 }
