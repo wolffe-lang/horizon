@@ -241,6 +241,7 @@ fn clauses(mut p: Parser) -> model.Clauses ! {bad} {
         pending_in: model.no_word(),
         applies: false,
         ends: model.no_word(),
+        lane: model.no_word(),
         faults: List[model.Word](),
     }
     var seen = List[str]()
@@ -286,6 +287,7 @@ fn clauses(mut p: Parser) -> model.Clauses ! {bad} {
             },
             "applies" => { c.applies = true },
             "ends" => { c.ends = word_of(t) },
+            "lane" => { c.lane = word_of(t) },
             "faults" => { c.faults = names(mut p)? },
             _ => {
                 expected(mut p, t, "a clause or documentation")

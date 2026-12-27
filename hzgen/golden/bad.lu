@@ -188,6 +188,8 @@ pub fn damaged(b: model.Book) -> List[byte] {
     for g in 0..b.groups.len {
         for d in b.groups[g].decls {
             for m in d.messages {
+                // These cases are for the link, where such a message is unknown.
+                if m.clauses.lane.text != "" { continue }
                 let made = make(b, g, d, m, ORDINARY)
                 text.line(mut t, "")
                 text.line(mut t, "with {made.object} {b.groups[g].name.text}.{d.name.text}")
@@ -249,7 +251,7 @@ pub fn breaking(b: model.Book, u: wire.Unit, parts: wire.Parts) -> List[byte] {
     for p in wire.interfaces(b, u) {
         let d = copy b.groups[p.group].decls[p.decl]
         for m in d.messages {
-            if wire.writes(u, m) { continue }
+            if wire.writes(u, m) || m.clauses.lane.text != "" { continue }
             let n = wire.joined(d, m)
             let made = make(b, p.group, d, m, ORDINARY)
             (mut called).push(copy n)
@@ -329,7 +331,7 @@ pub fn breaking(b: model.Book, u: wire.Unit, parts: wire.Parts) -> List[byte] {
     for p in wire.interfaces(b, u) {
         let d = copy b.groups[p.group].decls[p.decl]
         for m in d.messages {
-            if wire.writes(u, m) { continue }
+            if wire.writes(u, m) || m.clauses.lane.text != "" { continue }
             var states = ""
             if u.server {
                 let others = moved(b, p.group, m)

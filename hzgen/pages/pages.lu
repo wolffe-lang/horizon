@@ -47,6 +47,7 @@ fn notes(c: model.Clauses) -> str {
     }
     if c.applies { (mut out).push("Applies everything pending.") }
     if c.ends.text != "" { (mut out).push("Ends the object.") }
+    if c.lane.text != "" { (mut out).push("Travels on a lane, beside the link.") }
     if c.faults.len > 0 { (mut out).push("Faults: {words(c.faults)}.") }
     text.join(out, " ")
 }

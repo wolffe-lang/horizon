@@ -1,0 +1,75 @@
+fn stands(c: Client, id: int) -> int {
+    if (c.interfaces[id] else 0) != 0 then return HERE
+    if id < 1 then return NEVER
+    if id < SERVER_HALF then return if id < c.fresh then ENDED else NEVER
+    if id > c.highest then EARLY else ENDED
+}
+
+fn stop_on(mut l: Lane, _object: int, code: int) -> Event {
+    l.broken = code
+    event(BROKEN, 0, List[byte]())
+}
+
+/// The next event on this lane, for objects of this link; one of kind `NOTHING` when there is none, or when it waits for an
+/// object, which `early` tells; one of kind `BROKEN` once, and `lane_fault` says why: then close the connection. Events for
+/// objects that are ended are dropped.
+pub fn next_on(mut l: Lane, c: Client) -> Event {
+    l.waits = 0
+    while l.broken == 0 && c.broken == 0 {
+        let f = ahead(l)
+        if f.status == FRAME_BAD then return stop_on(mut l, f.object, FAULT_BAD_FRAME)
+        if f.status == FRAME_SHORT { break }
+        let there = stands(c, f.object)
+        if there == NEVER then return stop_on(mut l, f.object, FAULT_NO_SUCH_OBJECT)
+        if there == EARLY {
+            l.waits = f.object
+            break
+        }
+        if there == ENDED {
+            pass(mut l, f.size)
+            continue
+        }
+        let interface = c.interfaces[f.object] else 0
+        let kind = event_kind_on(interface, f.number)
+        if kind == 0 || event_since(kind) > (c.agreed[interface_group(interface)] else 0) {
+            return stop_on(mut l, f.object, FAULT_UNKNOWN_MESSAGE)
+        }
+        var at = cursor(take copy l.inbox[l.start..l.start + f.size])
+        if check_event(kind, mut at) then finished(mut at)
+        if at.fault != 0 then return stop_on(mut l, f.object, at.fault)
+        var dropped = false
+        for r in at.refs {
+            if r.id == 0 && r.optional { continue }
+            let place = stands(c, r.id)
+            if place == NEVER then return stop_on(mut l, f.object, FAULT_NO_SUCH_OBJECT)
+            if place == EARLY {
+                l.waits = r.id
+                break
+            }
+            if place == ENDED {
+                if r.optional {
+                    for i in 0..4 { at.bytes[r.place + i] = 0 as byte }
+                } else {
+                    dropped = true
+                }
+                continue
+            }
+            if (c.interfaces[r.id] else 0) != r.interface {
+                return stop_on(mut l, f.object, FAULT_WRONG_KIND)
+            }
+        }
+        if l.waits != 0 { break }
+        pass(mut l, f.size)
+        if dropped { continue }
+        return event(kind, f.object, at.bytes)
+    }
+    tidy(mut l)
+    event(NOTHING, 0, List[byte]())
+}
+
+/// The message in front of the link: what was fed and is not read yet. Who feeds no more than it allows can hold the link
+/// to a limit of its own.
+pub fn front(c: Client) -> Header {
+    let have = c.inbox.len - c.start
+    header_of(c.inbox[c.start..c.start + if have < 16 then have else 16], c.sequence, LARGEST)
+}
