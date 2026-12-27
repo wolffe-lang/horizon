@@ -13,6 +13,8 @@
 //!                     when it was dismissed, and `chosen` for a press on it
 //! steady commits N     one client that commits N times: another picture, one
 //!                     cell of it new, and where it can be hit and hides
+//! steady scale         says what it is told of the screen and of its window,
+//!                     in pixels and with the scale, and ends
 //! steady hold         one client with a window, until its input ends
 //! steady echo         one that does what a user would see: what is typed
 //!                     becomes its title, `exit` and Enter end it with 3, a
@@ -155,6 +157,22 @@ fn commits(times: int) -> int {
     0
 }
 
+// What a client is told of the scale: with the screen, and with the first
+// size of its window.
+fn scale() -> int {
+    var f = dial()
+    let o = app.as_output_info(until(mut f, app.OUTPUT_INFO)) else return 1
+    let d = app.root_desk(f.c)
+    let s = app.desk_make_surface(mut f.c, d)
+    let w = app.desk_make_window(mut f.c, d, s)
+    let _o = app.window_open(mut f.c, w)
+    let m = app.as_surface_configure(until(mut f, app.SURFACE_CONFIGURE)) else return 1
+    print(
+        "screen {o.width}x{o.height} at {o.scale_num}/{o.scale_den}, window {m.width}x{m.height} at {m.scale_num}/{m.scale_den}",
+    )
+    0
+}
+
 // A menu under the place where the pointer is, in 1/256 pixels.
 fn open_menu(mut f: Far, on: app.SurfaceId, x: int, y: int, serial: u64) -> Menu {
     let d = app.root_desk(f.c)
@@ -287,6 +305,7 @@ fn main() -> int {
     let args = env.args()
     let what = if args.len > 0 then args[0] else ""
     if what == "echo" then return echo()
+    if what == "scale" then return scale()
     if what == "commits" && args.len == 2 then return commits(args[1].to_int() else 0)
     if (what == "pattern" || what == "menu") && args.len == 3 then return pattern(what == "menu")
     let times = if args.len > 1 then (args[1].to_int() else 0) else 1

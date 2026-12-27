@@ -132,7 +132,7 @@ def does_not_grow():
         assert memory.grown(sizes) < 512, sizes
 
 
-def play(name, *program, text=None, screen="1280x800", shell=None):
+def play(name, *program, text=None, screen="1280x800", shell=None, more=()):
     """A scenario against the server with a program. Gives the exit status, the standard output and the last line of the other."""
     with tempfile.TemporaryDirectory(prefix="hz-") as there:
         path = os.path.join(ROOT, "tests", "server", "scenarios", name)
@@ -140,11 +140,38 @@ def play(name, *program, text=None, screen="1280x800", shell=None):
             path = os.path.join(there, "scenario")
             with open(path, "w") as f:
                 f.write(text)
-        done = subprocess.run([SERVER, "--scenario", path, "--screen", screen, *(["--shell", shell] if shell else []), there, *(["--", *program] if program else [])],
+        done = subprocess.run([SERVER, "--scenario", path, "--screen", screen, *more, *(["--shell", shell] if shell else []), there, *(["--", *program] if program else [])],
                               env={"PATH": os.environ["PATH"], "HOME": there}, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
         assert not os.path.exists(os.path.join(there, "display-1")), "the socket is left behind"
     told = [l for l in done.stderr.splitlines() if "woke" not in l]
     return done.returncode, done.stdout, told[-1] if told else ""
+
+
+def scale():
+    """A screen has the scale that is asked for, each program is told, and the pixels stay the program's own."""
+    def start(*args, program=()):
+        with tempfile.TemporaryDirectory(prefix="hz-") as there:
+            done = subprocess.run([SERVER, *args, there, "--", STEADY, *program], env={"PATH": os.environ["PATH"], "HOME": there},
+                                  stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
+        return done.returncode, done.stdout
+    told = "screen 1280x800 at {0}, window 849x529 at {0}\n"
+    assert start(program=["scale"]) == (0, told.format("1/1"))
+    for much in ("2/1", "3/2", "1024/1"):
+        assert start("--scale", much, program=["scale"]) == (0, told.format(much)), much
+    # Before the size of the screen or after it.
+    for args in (("--screen", "300x200", "--scale", "5/4"), ("--scale", "5/4", "--screen", "300x200")):
+        assert start(*args, program=["scale"])[1].startswith("screen 300x200 at 5/4, "), args
+    for wrong in ("2", "0/1", "1/0", "1025/1", "1/1025", "-2/1", "2/1/1", "two/1", "/", ""):
+        assert start("--scale", wrong, program=["scale"]) == (2, ""), wrong
+    # A program that draws the size it is asked for, at both scales.
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        seen = []
+        for much in ("1/1", "2/1"):
+            at = os.path.join(there, much.replace("/", "-"))
+            assert play("", STEADY, "pattern", "glass", "3", screen="160x120", more=["--scale", much], text=f"wait windows 1\nsave {at}\n") == (0, "", ""), much
+            with open(at) as f:
+                seen.append(f.read())
+        assert seen[0] == seen[1]
 
 
 def scenario():
@@ -354,7 +381,7 @@ save {at("again")}
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.menu", menu), ("real.shell", shell),
+        ("real.scale", scale), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.menu", menu), ("real.shell", shell),
         ("real.hung", hung)]
 
 
