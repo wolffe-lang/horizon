@@ -159,6 +159,7 @@ pub fn rest(mut d: Desk, mut o: effect.Out, now: int) {
         stop_asking(mut d, mut o, now)
     }
     if follow.tick(mut d.follow, now) then focus(mut d, mut o, d.follow.focused - 1)
+    end_look(mut d, now)
 }
 
 /// Which keys one keyboard says are down.

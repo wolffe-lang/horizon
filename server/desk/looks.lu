@@ -1,7 +1,75 @@
+use defaults
 use effect
+use surface
+use zone
 
-/// The look has changed. Nothing is done about it yet.
-pub fn turn(mut d: Desk, mut o: effect.Out, _now: int) {
+/// The look of this name, or -1.
+pub fn look_of(name: str) -> int {
+    if name == "light" then LIGHT else if name == "dark" then DARK else -1
+}
+
+/// The look has changed, and every client was told: ask each surface for its
+/// picture again. What is on the screen stays as it is until all have
+/// answered that can be seen, so that they change in one frame.
+pub fn turn(mut d: Desk, mut o: effect.Out, now: int) {
+    var awaited = false
+    for i in 0..d.faces.len {
+        if !d.faces[i].used || !surface.again(mut d.faces[i].s, mut o) { continue }
+        if !is_visible(d, i) || !is_seen(d, i) { continue }
+        if !d.faces[i].held {
+            d.faces[i].held = true
+            zone.clear(mut d.faces[i].held_opaque)
+            zone.add_all(mut d.faces[i].held_opaque, d.faces[i].s.opaque)
+        }
+        awaited = true
+    }
+    // A second change does not make the first one wait longer.
+    if awaited && d.look_until < 0 { d.look_until = now + defaults.LOOK_WAIT }
+}
+
+// Whether any of its pixels are on the screen, for all that is known.
+fn is_seen(d: Desk, at: int) -> bool {
+    var left = zone.empty()
+    zone.add(mut left, zone.overlap(content_of(d, at), d.screen))
+    var above = false
+    for i in stack(d) {
+        if above {
+            let c = content_of(d, i)
+            for r in d.faces[i].s.opaque.rects {
+                zone.cut(mut left, zone.overlap(zone.moved(r, c.x, c.y), c))
+            }
+        }
+        if i == at { above = true }
+    }
+    !zone.is_clear(left)
+}
+
+// The change is over when nobody that is waited for owes an answer, or when
+// they took too long.
+fn end_look(mut d: Desk, now: int) {
+    if d.look_until < 0 then return
+    if now < d.look_until {
+        for i in 0..d.faces.len {
+            if is_held(d, i) && surface.owes(d.faces[i].s) then return
+        }
+    }
+    let_all_go(mut d)
+}
+
+// Whatever was held back is shown with the next frame.
+fn let_all_go(mut d: Desk) {
     d.look_until = -1
-    o.serial += 0
+    for i in 0..d.faces.len {
+        if is_held(d, i) {
+            d.faces[i].held = false
+            // What it hides may be another part of it now.
+            harm(mut d, content_of(d, i))
+        }
+        d.faces[i].held = false
+    }
+}
+
+// Its old picture stays on the screen, whatever its client makes.
+fn is_held(d: Desk, at: int) -> bool {
+    d.faces[at].held && is_visible(d, at)
 }

@@ -43,7 +43,8 @@ pub fn settle(mut d: Desk, mut o: effect.Out) {
     find_pointer(mut d, mut o)
     var due = !zone.is_clear(d.damage)
     for i in 0..d.faces.len {
-        if is_visible(d, i) && (d.faces[i].s.wants || surface.is_stale(d.faces[i].s)) { due = true }
+        let new = surface.is_stale(d.faces[i].s) && !d.faces[i].held
+        if is_visible(d, i) && (d.faces[i].s.wants || new) { due = true }
     }
     if due then pace.ask(mut d.pace)
 }
@@ -89,7 +90,7 @@ pub struct Frame {
 pub fn reads(d: Desk) -> List[Read] {
     var todo = List[Read]()
     for i in 0..d.faces.len {
-        if is_visible(d, i) && !zone.is_clear(d.faces[i].s.damage) {
+        if is_visible(d, i) && !d.faces[i].held && !zone.is_clear(d.faces[i].s.damage) {
             let part = copy d.faces[i].s.damage
             (mut todo).push(Read { at: i, buffer: d.faces[i].s.now.slot, part: part })
         }
@@ -104,7 +105,7 @@ pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> Frame {
     let next = pace.begin(mut d.pace, now)
     var gone = List[int]()
     for i in 0..d.faces.len {
-        if !is_visible(d, i) { continue }
+        if !is_visible(d, i) || d.faces[i].held { continue }
         let c = content_of(d, i)
         let changed = copy d.faces[i].s.damage
         for r in changed.rects { harm(mut d, zone.moved(r, c.x, c.y)) }
@@ -160,12 +161,18 @@ fn pile_layer(d: Desk, mut all: List[int], hints: List[int], bars: List[int], la
     }
 }
 
+// What the picture hides that is on the screen now.
+fn hidden_by(d: Desk, at: int) -> List[zone.Rect] {
+    if d.faces[at].held then return copy d.faces[at].held_opaque.rects
+    copy d.faces[at].s.opaque.rects
+}
+
 fn layers(d: Desk) -> List[Layer] {
     var all = List[Layer]()
     for at in stack(d) {
         let c = content_of(d, at)
         if d.faces[at].popup != 0 || d.faces[at].panel != 0 {
-            (mut all).push(Layer.Picture(c, at, copy d.faces[at].s.opaque.rects))
+            (mut all).push(Layer.Picture(c, at, hidden_by(d, at)))
             continue
         }
         let f = frame_of(d, at)
@@ -178,7 +185,7 @@ fn layers(d: Desk) -> List[Layer] {
         ] {
             (mut all).push(Layer.Plain(side, rgb))
         }
-        (mut all).push(Layer.Picture(c, at, copy d.faces[at].s.opaque.rects))
+        (mut all).push(Layer.Picture(c, at, hidden_by(d, at)))
     }
     if d.pointers.len > 0 && d.shape != HIDDEN {
         (mut all).push(Layer.Cursor(cursor_at(d), d.shape))

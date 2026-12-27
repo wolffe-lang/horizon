@@ -24,6 +24,10 @@ pub const TOO_MUCH: int = 103
 /// The state bit that makes a size a demand.
 pub const EXACT: int = 2
 
+const OWED: int = 1
+
+const SENT: int = 2
+
 /// A buffer as a surface sees it.
 pub struct Picture {
     slot: int,
@@ -86,6 +90,9 @@ pub struct Surface {
     accepted: Asked,
     later: Wanted,
     has_later: bool,
+    // The look changed: a new picture is asked for even at the same size.
+    // OWED until that is sent, SENT until it is answered.
+    look: int,
 }
 
 /// No buffer.
@@ -126,6 +133,7 @@ pub fn surface(client: int, object: int) -> Surface {
         accepted: Asked { serial: 0, wanted: no_wish() },
         later: no_wish(),
         has_later: false,
+        look: 0,
     }
 }
 
@@ -177,6 +185,7 @@ pub fn renew(mut s: Surface, client: int, object: int) {
     s.accepted = Asked { serial: 0, wanted: no_wish() }
     s.later = no_wish()
     s.has_later = false
+    s.look = 0
 }
 
 /// The next content. A buffer attached before and not committed goes.
@@ -238,6 +247,27 @@ pub fn want_frame(mut s: Surface) {
     s.next_wants = true
 }
 
+/// Ask for the last size once more, because something else changed that the
+/// picture depends on. Answers whether the surface was ever asked for one.
+pub fn again(mut s: Surface, mut o: effect.Out) -> bool {
+    if s.asked.serial > 0 {
+        if !s.has_later { s.later = copy s.asked.wanted }
+        s.has_later = true
+        s.look = OWED
+        return true
+    }
+    if s.accepted.serial == 0 then return false
+    s.look = SENT
+    let same = copy s.accepted.wanted
+    ask(mut s, mut o, same)
+    true
+}
+
+/// Whether the client still has to answer that.
+pub fn owes(s: Surface) -> bool {
+    s.look != 0
+}
+
 /// Make everything collected current in one step. Answers a fault code, or
 /// 0. A new size decided meanwhile is sent now that the last is answered.
 pub fn commit(mut s: Surface, mut o: effect.Out, mut gone: List[int]) -> int {
@@ -282,10 +312,17 @@ pub fn commit(mut s: Surface, mut o: effect.Out, mut gone: List[int]) -> int {
         s.accepted = copy s.asked
         s.asked = Asked { serial: 0, wanted: no_wish() }
         s.next_serial = 0
+        let owed = s.look == OWED
+        s.look = 0
         if s.has_later {
             s.has_later = false
             let later = copy s.later
-            configure(mut s, mut o, later)
+            if owed {
+                s.look = SENT
+                ask(mut s, mut o, later)
+            } else {
+                configure(mut s, mut o, later)
+            }
         }
     }
     0
@@ -295,7 +332,7 @@ pub fn commit(mut s: Surface, mut o: effect.Out, mut gone: List[int]) -> int {
 /// unanswered; of those decided meanwhile only the newest is sent.
 pub fn configure(mut s: Surface, mut o: effect.Out, w: Wanted) {
     if s.asked.serial > 0 {
-        s.has_later = !is_same(w, s.asked.wanted)
+        s.has_later = s.look == OWED || !is_same(w, s.asked.wanted)
         s.later = copy w
         return
     }

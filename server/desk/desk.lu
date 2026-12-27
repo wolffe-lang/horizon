@@ -19,6 +19,12 @@ use pool
 use surface
 use zone
 
+/// The desktop's colours, by the protocol's numbers.
+pub const LIGHT: int = 0
+
+/// Light on dark. It is the look at the start.
+pub const DARK: int = 1
+
 /// A window that named no colour. It has the theme's.
 pub const NO_COLOUR: int = -1
 
@@ -104,6 +110,10 @@ pub struct Face {
     /// the one that comes with the next commit; or NO_COLOUR.
     rgb: int,
     next_rgb: int,
+    /// While a change of the look is awaited, its old picture stays, and this
+    /// is what that one hides.
+    held: bool,
+    held_opaque: zone.Zone,
     /// The title and the application's name, as bytes in storage that is
     /// used again: a title may change every second for days.
     title: List[byte],
@@ -127,7 +137,9 @@ pub struct Desk {
     keys: keys.Keys,
     layout: floating.Floating,
     pace: pace.Pace,
-    /// Until when a change of the look is awaited, or -1.
+    /// Light or dark, by the protocol's number, and until when a change of
+    /// that is awaited, or -1.
+    scheme: int,
     look_until: int,
     screen: zone.Rect,
     scale_num: int,
@@ -188,6 +200,7 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         keys: k,
         layout: floating.floating(zone.rect(0, 0, w, h)),
         pace: pace.pace(interval),
+        scheme: DARK,
         look_until: -1,
         screen: zone.rect(0, 0, w, h),
         scale_num: 1,
@@ -282,6 +295,8 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
             has_limits: false,
             rgb: NO_COLOUR,
             next_rgb: NO_COLOUR,
+            held: false,
+            held_opaque: zone.empty(),
             title: List[byte](),
             app: List[byte](),
         }
@@ -313,6 +328,7 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
     d.faces[at].has_limits = false
     d.faces[at].rgb = NO_COLOUR
     d.faces[at].next_rgb = NO_COLOUR
+    d.faces[at].held = false
     (mut d.faces[at].title).reset()
     (mut d.faces[at].app).reset()
     for i in 0..4 {
@@ -500,6 +516,10 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
         d.faces[at].has_limits = false
     }
     d.faces[at].rgb = d.faces[at].next_rgb
+    // An old picture does not fit into a new frame.
+    if d.faces[at].held && (next.w != old.w || next.h != old.h) {
+        let_all_go(mut d)
+    }
     if first || next.w != old.w || next.h != old.h {
         if !first then harm_window(mut d, at)
         floating.step(
