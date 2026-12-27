@@ -176,6 +176,35 @@ def scale():
         assert seen[0] == seen[1]
 
 
+def look():
+    """Two programs paint what the desktop's look is, from the start and at a change."""
+    both = ["/bin/sh", "-c", f"{STEADY} look & exec {STEADY} look"]
+    ink = {"dark": "202020", "light": "e0e0e0"}
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+        for first, then in (("dark", "light"), ("light", "dark")):
+            code, out, last = play("", *both, screen="300x200", more=["--look", first], text=f"""
+wait windows 2
+pause 500
+save {at("first")}
+look {then}
+pause 1000
+save {at("then")}
+look {first}
+pause 1000
+save {at("again")}
+""")
+            assert (code, out, last) == (0, "", ""), (code, out, last)
+            for name, one, other in (("first", first, then), ("then", then, first), ("again", first, then)):
+                with open(at(name)) as f:
+                    seen = f.read()
+                assert ink[one] in seen and ink[other] not in seen, (first, name)
+    for wrong in ("", "Light", "grey"):
+        done = subprocess.run([SERVER, "--look", wrong, "/nowhere"], capture_output=True, text=True, timeout=30)
+        assert (done.returncode, done.stdout) == (2, ""), wrong
+
+
 def scenario():
     got = play("hands", STEADY, "echo")
     assert got == (0, "typed\nresized\nended\n", ""), got
@@ -383,7 +412,7 @@ save {at("again")}
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scale", scale), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.menu", menu), ("real.shell", shell),
+        ("real.scale", scale), ("real.look", look), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.menu", menu), ("real.shell", shell),
         ("real.hung", hung)]
 
 

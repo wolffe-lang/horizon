@@ -15,6 +15,8 @@
 //!                     cell of it new, and where it can be hit and hides
 //! steady scale         says what it is told of the screen and of its window,
 //!                     in pixels and with the scale, and ends
+//! steady look         one window in one colour, dark or light as the desktop
+//!                     is, until the server ends
 //! steady hold         one client with a window, until its input ends
 //! steady echo         one that does what a user would see: what is typed
 //!                     becomes its title, `exit` and Enter end it with 3, a
@@ -173,6 +175,59 @@ fn scale() -> int {
     0
 }
 
+// One window that is all dark or all light.
+fn colours() -> int {
+    var f = dial()
+    let first = app.as_desk_look(until(mut f, app.DESK_LOOK)) else return 1
+    var dark = first.scheme == app.SCHEME_DARK
+    let d = app.root_desk(f.c)
+    let s = app.desk_make_surface(mut f.c, d)
+    let w = app.desk_make_window(mut f.c, d, s)
+    let p = app.desk_make_pool(mut f.c, d, 4194304)
+    let ready = app.as_pool_ready(until(mut f, app.POOL_READY)) else return 1
+    // The memory has its name only until the server hears that it is open.
+    var file = fs.open_mode(ready.memory.path, 3) else |_| return 1
+    let _p = app.pool_opened(mut f.c, p)
+    let _w = app.window_open(mut f.c, w)
+    speak(mut f)
+    loop {
+        let e = until_any(mut f)
+        if e.kind == app.BROKEN || e.kind == app.LINK_GOODBYE || e.kind == app.LINK_FAULT then return 0
+        if e.kind == app.DESK_LOOK {
+            let m = app.as_desk_look(e) else return 1
+            dark = m.scheme == app.SCHEME_DARK
+        }
+        if e.kind == app.SURFACE_CONFIGURE {
+            let m = app.as_surface_configure(e) else return 1
+            var all = List[byte]()
+            for _ in 0..m.width * m.height * 4 {
+                (mut all).push((if dark then 32 else 224) as byte)
+            }
+            let _at = fs.seek(mut file, 0) else |_| return 1
+            fs.write_chunk(mut file, all) else |_| return 1
+            let b = app.pool_make_buffer(
+                mut f.c,
+                p,
+                0,
+                m.width,
+                m.height,
+                m.width * 4,
+                app.FORMAT_BGRX,
+            )
+            let _a = app.surface_accept(mut f.c, s, m.serial)
+            let _b = app.surface_attach(mut f.c, s, b)
+            let _d = app.surface_damage(
+                mut f.c,
+                s,
+                [app.Rect { x: 0, y: 0, width: m.width, height: m.height }],
+            )
+            let _c = app.surface_commit(mut f.c, s)
+            let _e = app.buffer_end(mut f.c, b)
+        }
+        speak(mut f)
+    }
+}
+
 // A menu under the place where the pointer is, in 1/256 pixels.
 fn open_menu(mut f: Far, on: app.SurfaceId, x: int, y: int, serial: u64) -> Menu {
     let d = app.root_desk(f.c)
@@ -306,6 +361,7 @@ fn main() -> int {
     let what = if args.len > 0 then args[0] else ""
     if what == "echo" then return echo()
     if what == "scale" then return scale()
+    if what == "look" then return colours()
     if what == "commits" && args.len == 2 then return commits(args[1].to_int() else 0)
     if (what == "pattern" || what == "menu") && args.len == 3 then return pattern(what == "menu")
     let times = if args.len > 1 then (args[1].to_int() else 0) else 1
