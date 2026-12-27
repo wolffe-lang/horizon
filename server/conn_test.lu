@@ -7,6 +7,7 @@ use std.time
 // clients in the same process. One thread does both sides in turns, so
 // nothing here depends on how fast the machine is.
 use app
+use clip
 use conn
 use desk
 use input
@@ -782,4 +783,138 @@ fn test_the_server_wakes_for_kept_keys() {
     if ms < 250 || ms > 270 { print("{ms} ms") }
     assert(ms >= 250 && ms <= 270)
     stop(take d, name)
+}
+
+// A client with a window that names it `n1`, `n2` and so on, as fast as its
+// socket takes it, and is gone without another look. Before the last of them
+// comes a question, whose answer nobody will read. Answers the last name that
+// the socket took whole. With the name `breaks` it breaks a rule as well.
+fn names_and_goes(mut d: conn.Door, mut f: Far, most: int, breaks: int) -> int {
+    let root = app.root_desk(f.c)
+    let s = app.desk_make_surface(mut f.c, root)
+    let w = app.desk_make_window(mut f.c, root, s)
+    rest(mut d, mut f)
+    var last: int = 0
+    for i in 1..most + 1 {
+        if i % 50 == 1 { let _s = app.link_sync(mut f.c, i as u64) }
+        let _t = app.window_title(mut f.c, w, "n{i}")
+        // The same window is opened twice.
+        if i == breaks {
+            let _a = app.window_open(mut f.c, w)
+            let _b = app.window_open(mut f.c, w)
+        }
+        let up = app.output(f.c)
+        let n = net.write_some(mut f.s, up) else |_| 0
+        app.taken(mut f.c, n)
+        if n < up.len { break }
+        last = i
+    }
+    shutdown(f)
+    last
+}
+
+fn shutdown(f: Far) {
+    net.close(take net.Socket { fd: f.s.fd }) else |_| {}
+}
+
+// What the window in the first face was called last.
+fn name_of(d: conn.Door) -> str {
+    var text = ""
+    for b in d.talk.desk.faces[0].title { text += "{b as int as char}" }
+    text
+}
+
+// All that a client said before it went is carried out, though the server
+// finds out at its first answer that nobody reads: more than one turn's
+// worth, and as much as a socket holds. The others have their turns.
+fn test_the_last_words_of_a_client_that_is_gone() {
+    for most in [20, 300, 100000] {
+        var d = start("words") else {
+            assert(false)
+            return
+        }
+        var f = dial(d)
+        rest(mut d, mut f)
+        var g = dial(d)
+        rest(mut d, mut g)
+        let _g = heard(mut g)
+        let last = names_and_goes(mut d, mut f, most, 0)
+        // The largest is cut off by the socket, and not by the row.
+        assert(last >= 20 && (most < 1000 || last < most))
+        let writes = d.writes
+        var turns: int = 0
+        while d.plugs[0].open && turns < 2000 {
+            let _q = app.link_sync(mut g.c, 1)
+            speak(mut g)
+            turn(mut d)
+            listen(mut g)
+            assert(heard(mut g) == "link.synced\n")
+            turns += 1
+        }
+        if name_of(d) != "n{last}" { print("{most}: {name_of(d)} of {last} after {turns}") }
+        assert(name_of(d) == "n{last}" && !d.plugs[0].open)
+        // One write told the server, and no other was tried.
+        if d.writes - writes > turns + 1 { print("{d.writes - writes} writes in {turns} turns") }
+        assert(d.writes - writes <= turns + 1 && talk.look(mut d.talk).len == 0)
+        // Nothing of it is left, and the server rests.
+        assert(d.talk.desk.layout.spots.len == 0 && !d.talk.lines[0].used)
+        turn(mut d)
+        turn(mut d)
+        assert(conn.patience(d, time.monotonic_ns()) == -1)
+        // Whoever comes next in its place is spoken to.
+        var h = dial(d)
+        rest(mut d, mut h)
+        assert(d.plugs[0].open && heard(mut h).contains("link.ready\n"))
+        stop(take d, "words")
+    }
+}
+
+// What a program copied stays, though it is gone as soon as it has written
+// that: more pieces than are taken in a turn, after a question whose answer
+// nobody will read.
+fn test_a_text_that_is_copied_on_the_way_out() {
+    var d = start("copied") else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    f.c = app.open("far", ["core", "clipboard"])
+    rest(mut d, mut f)
+    // The user's hand is on it.
+    clip.press(mut d.talk.clip, 0, 7)
+    let _s = app.link_sync(mut f.c, 1)
+    let o = app.clipboard_offer(mut f.c, app.root_clipboard(f.c), 7, 580)
+    for i in 0..290 { let _a = app.offer_add(mut f.c, o, if i % 2 == 0 then "ab" else "cd") }
+    let _d = app.offer_done(mut f.c, o)
+    speak(mut f)
+    assert(f.open)
+    shutdown(f)
+    turn(mut d)
+    assert(d.plugs[0].open && !clip.holds(d.talk.clip))
+    for _ in 0..4 { turn(mut d) }
+    assert(!d.plugs[0].open && clip.length(d.talk.clip) == 580)
+    var text = ""
+    for _ in 0..145 { text += "abcd" }
+    assert(clip.differs(d.talk.clip, text) == -1)
+    stop(take d, "copied")
+}
+
+// One that broke a rule is not heard any further. In the first turn the
+// server finds that nobody reads; in the second it comes to the mistake, and
+// the client goes in that turn, whatever else it wrote.
+fn test_the_last_words_after_a_fault() {
+    var d = start("fault-words") else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    rest(mut d, mut f)
+    let last = names_and_goes(mut d, mut f, 310, 290)
+    assert(last == 310)
+    turn(mut d)
+    assert(d.plugs[0].open && name_of(d) != "n290")
+    turn(mut d)
+    if d.plugs[0].open || name_of(d) != "n290" { print("{d.plugs[0].open} {name_of(d)}") }
+    assert(!d.plugs[0].open && name_of(d) == "n290")
+    stop(take d, "fault-words")
 }

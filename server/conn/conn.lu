@@ -43,6 +43,9 @@ struct Plug {
     key: int,
     writing: bool,
     more: bool,
+    /// It reads no more. What it said before is still carried out, up to the
+    /// end of its socket, and nothing more is written to it.
+    deaf: bool,
 }
 
 /// The clients with their sockets.
@@ -219,9 +222,23 @@ fn accept(mut d: Door) {
         return
     }
     while d.plugs.len <= slot {
-        (mut d.plugs).push(Plug { open: false, fd: -1, key: -1, writing: false, more: false })
+        (mut d.plugs).push(Plug {
+            open: false,
+            fd: -1,
+            key: -1,
+            writing: false,
+            more: false,
+            deaf: false,
+        })
     }
-    d.plugs[slot] = Plug { open: true, fd: s.fd, key: key, writing: false, more: false }
+    d.plugs[slot] = Plug {
+        open: true,
+        fd: s.fd,
+        key: key,
+        writing: false,
+        more: false,
+        deaf: false,
+    }
 }
 
 fn shut(fd: int) {
@@ -334,12 +351,17 @@ fn mind(mut d: Door, slot: int, room: bool) {
 }
 
 /// Send each client what its socket takes, and put out those who are over.
+/// One that reads no more goes when all it wrote has been read.
 pub fn send(mut d: Door) {
     for slot in 0..d.plugs.len { offer(mut d, slot) }
 }
 
 fn offer(mut d: Door, slot: int) {
     if !d.plugs[slot].open then return
+    if d.plugs[slot].deaf && !talk.is_over(d.talk, slot) {
+        talk.sent(mut d.talk, slot, talk.waiting(d.talk, slot))
+        return
+    }
     // A full socket is left alone until it says that it has room: what waits
     // is copied to be offered, and that can be a mebibyte.
     if d.plugs[slot].writing && !talk.is_over(d.talk, slot) {
@@ -359,10 +381,15 @@ fn offer(mut d: Door, slot: int) {
         }
         talk.sent(mut d.talk, slot, n)
     }
-    if gone || talk.is_over(d.talk, slot) {
+    if talk.is_over(d.talk, slot) {
         hang_up(mut d, slot)
         chores(mut d)
         return
+    }
+    if gone {
+        // It may have written before it went, and meant that.
+        d.plugs[slot].deaf = true
+        talk.sent(mut d.talk, slot, talk.waiting(d.talk, slot))
     }
     if full != d.plugs[slot].writing { mind(mut d, slot, full) }
 }
