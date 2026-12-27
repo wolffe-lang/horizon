@@ -1,0 +1,180 @@
+use std.env
+use std.fs
+// The theme's file, read and copied: every refusal, and what programs are
+// told of. The files are real ones, in a directory of the row's own.
+use dress
+use theme
+
+fn expect(got: str, want: str) {
+    if got != want { print("got:\n{got}\nwant:\n{want}") }
+    assert(got == want)
+}
+
+// An empty directory, and in it "home" for the user's file.
+fn base(name: str) -> str {
+    let dir = "{env.get("TMPDIR") else "/tmp"}/hz-{env.pid()}-dress-{name}"
+    fs.remove_dir_all(dir) else |_| {}
+    fs.create_dir_all("{dir}/home") else |_| { assert(false) }
+    dir
+}
+
+fn write(path: str, text: str) {
+    fs.write_text(path, text) else |_| { assert(false) }
+}
+
+fn text_of(path: str) -> str {
+    fs.read_text(path) else "nothing at {path}"
+}
+
+fn gone(dir: str) {
+    fs.remove_dir_all(dir) else |_| {}
+}
+
+// The server's five colours are these roles, in each look.
+fn test_the_roles() {
+    let d = dress.of(
+        theme.read(
+            "[dark]\nstrip = #010101\nring = #020202\nline = #030303\ntext = #040404\nsheet = #050505\n" +
+                "[light]\nstrip = #060606\nring = #070707\nline = #080808\ntext = #090909\nsheet = #0a0a0a\n" +
+                "[window]\nborder = 7\n",
+        ).theme,
+    )
+    let one = 0x010101
+    assert(d.dark.behind == one && d.dark.focused == 2 * one && d.dark.other == 3 * one)
+    assert(d.dark.body == 4 * one && d.dark.edge == 5 * one)
+    assert(d.light.behind == 6 * one && d.light.focused == 7 * one && d.light.other == 8 * one)
+    assert(d.light.body == 9 * one && d.light.edge == 10 * one && d.border == 7)
+    let u = dress.usual()
+    assert(u.dark.behind == 0x181825 && u.light.behind == 0xE6E9EF && u.border == 2)
+}
+
+// The path that programs are told is a copy's. It has every byte of the
+// file, and only this user can read it.
+fn test_the_copy() {
+    let dir = base("copy")
+    let file = "{dir}/home/theme.conf"
+    let text = "# mine\n[dark]\nstrip = #102030\n\n[size]\nrow = 30\nnew_name = 3\n"
+    write(file, text)
+    var c = dress.closet("{dir}/theme")
+    let f = dress.change(mut c, file)
+    assert(f.taken && f.wrong == "" && f.dress.dark.behind == 0x102030)
+    assert(f.unknown.len == 1 && f.unknown[0] == "size.new_name")
+    assert(
+        c.revision == 1 && dress.copied(c) != file && dress.copied(c).starts_with("{dir}/theme/"),
+    )
+    expect(text_of(dress.copied(c)), text)
+    let i = fs.lstat(dress.copied(c)) else {
+        assert(false)
+        return
+    }
+    assert(i.mode & 0o777 == 0o600)
+    // The user spoils the file: the copy is as it was.
+    write(file, "[dark")
+    let bad = dress.reload(mut c)
+    assert(!bad.taken && c.revision == 1)
+    expect(bad.wrong, "{file}: line 1: a section without its ]")
+    expect(text_of(dress.copied(c)), text)
+    dress.end(mut c)
+    assert(!fs.exists("{dir}/theme"))
+    gone(dir)
+}
+
+// A new one is another path, and the old one is there until all are told.
+fn test_one_copy_after_the_other() {
+    let dir = base("next")
+    let file = "{dir}/home/theme.conf"
+    write(file, "[window]\nborder = 3\n")
+    var c = dress.closet("{dir}/theme")
+    assert(dress.change(mut c, file).dress.border == 3)
+    dress.settle(mut c)
+    let first = copy dress.copied(c)
+    write(file, "[window]\nborder = 4\n")
+    assert(dress.reload(mut c).dress.border == 4 && c.revision == 2)
+    assert(dress.copied(c) != first && fs.exists(first) && fs.exists(dress.copied(c)))
+    dress.settle(mut c)
+    assert(!fs.exists(first) && fs.exists(dress.copied(c)))
+    // The file goes: the built-in theme, and that is a change as well.
+    fs.remove(file) else |_| {}
+    let none = dress.reload(mut c)
+    assert(none.taken && none.wrong == "" && none.dress.border == 2)
+    assert(dress.copied(c) == "" && c.revision == 3)
+    // Once more is no change.
+    assert(!dress.reload(mut c).taken && c.revision == 3)
+    dress.end(mut c)
+    gone(dir)
+}
+
+// The icons beside the file are named from the root in the copy, and no
+// other byte differs.
+fn test_the_icons_directory() {
+    let dir = base("icons")
+    let file = "{dir}/home/theme.conf"
+    write(file, "[icons]\n# directory = no\n  directory =  mine \n[dark]\n# the end")
+    var c = dress.closet("{dir}/theme")
+    assert(dress.change(mut c, file).taken)
+    expect(
+        text_of(dress.copied(c)),
+        "[icons]\n# directory = no\n  directory =  {dir}/home/mine \n[dark]\n# the end",
+    )
+    dress.end(mut c)
+    gone(dir)
+}
+
+// Whatever cannot be used changes nothing and says why.
+fn test_every_refusal() {
+    let dir = base("refusals")
+    let good = "{dir}/home/good.conf"
+    write(good, "[window]\nborder = 5\n")
+    var c = dress.closet("{dir}/theme")
+    assert(dress.change(mut c, good).taken)
+    let was = copy dress.copied(c)
+    let bad = "{dir}/home/bad.conf"
+    for pair in [
+        ["[window]\nborder = 5\nborder = 6\n", "line 3: window.border stands twice"],
+        ["[window]\nborder = 5\nstrip = 19\n", "line 3: window.strip is not from 20 to 256"],
+        ["[dark]\nstrip = #12345\n", "line 2: dark.strip is not a colour"],
+        ["[dark]\nstrip\n", "line 2: there is no = in it"],
+    ] {
+        write(bad, pair[0])
+        let f = dress.change(mut c, bad)
+        expect(f.wrong, "{bad}: {pair[1]}")
+        assert(!f.taken && dress.copied(c) == was && c.revision == 1)
+    }
+    fs.write_bytes(bad, [255 as byte, 10 as byte]) else |_| { assert(false) }
+    expect(dress.change(mut c, bad).wrong, "{bad}: it is not UTF-8")
+    expect(dress.change(mut c, "{dir}/home").wrong, "{dir}/home: it is not an ordinary file")
+    expect(dress.change(mut c, "{dir}/none").wrong, "{dir}/none: there is no such file")
+    // Nobody writes into a pipe: to open it would never end.
+    let pipe = "{dir}/home/pipe"
+    fs.mkfifo(pipe, 0o600) else |_| { assert(false) }
+    expect(dress.change(mut c, pipe).wrong, "{pipe}: it is not an ordinary file")
+    assert(dress.copied(c) == was && c.revision == 1)
+    expect(text_of(was), "[window]\nborder = 5\n")
+    dress.end(mut c)
+    gone(dir)
+}
+
+// No copy, no theme; and what is in the way is not touched if it is open to
+// others.
+fn test_a_copy_that_cannot_be_made() {
+    let dir = base("full")
+    let file = "{dir}/home/theme.conf"
+    write(file, "[window]\nborder = 5\n")
+    write("{dir}/theme", "in the way")
+    var c = dress.closet("{dir}/theme")
+    let f = dress.change(mut c, file)
+    assert(!f.taken && c.revision == 0 && dress.copied(c) == "")
+    expect(f.wrong, "{file}: no copy of it can be made in {dir}/theme: foreign")
+    expect(text_of("{dir}/theme"), "in the way")
+    fs.remove("{dir}/theme") else |_| {}
+    fs.create_dir_mode("{dir}/theme", 0o700) else |_| {}
+    fs.set_mode("{dir}/theme", 0o755) else |_| {}
+    assert(!dress.change(mut c, file).taken)
+    // Left by a server that died: used again, whatever is in it.
+    fs.set_mode("{dir}/theme", 0o700) else |_| {}
+    write("{dir}/theme/1.conf", "old")
+    assert(dress.change(mut c, file).taken)
+    expect(text_of(dress.copied(c)), "[window]\nborder = 5\n")
+    dress.end(mut c)
+    gone(dir)
+}

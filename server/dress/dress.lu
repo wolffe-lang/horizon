@@ -1,0 +1,172 @@
+//! The theme's file, for the server and for every program: read once when
+//! it is asked for, taken whole or not at all, and copied to a place of the
+//! server's own. Programs are told of the copy. So nobody reads a file that
+//! is being written, and a program that starts after the file was spoiled
+//! has the same theme as all others.
+
+use desk
+use store
+use theme
+use std.env
+use std.fs
+
+/// The longest path that a program can be told of. The protocol fixes it.
+pub const PATH: int = 4096
+
+/// Where the theme comes from, and the copy that is in force.
+pub struct Closet {
+    /// The path of the user's file.
+    file: List[byte],
+    /// The directory for copies. It is made for the first one.
+    dir: str,
+    /// The number of the copy that programs are told of, or 0 for the
+    /// built-in theme.
+    now: int,
+    /// The one before it, which goes once they were told, or 0.
+    old: int,
+    /// How often the bytes were read anew.
+    revision: int,
+}
+
+/// What came of reading a file.
+pub struct Found {
+    /// Whether there is another theme now.
+    taken: bool,
+    /// Why there is not, or "".
+    wrong: str,
+    /// The names in it that nobody here knows.
+    unknown: List[str],
+    dress: desk.Dress,
+}
+
+/// No file yet; copies will be in this directory.
+pub fn closet(dir: str) -> Closet {
+    Closet { file: List[byte](), dir: copy dir, now: 0, old: 0, revision: 0 }
+}
+
+// What the server draws itself, in one of the two looks.
+fn paint(t: theme.Theme, dark: bool) -> desk.Paint {
+    desk.Paint {
+        behind: theme.colour(t, dark, theme.STRIP) & 0xFFFFFF,
+        focused: theme.colour(t, dark, theme.RING) & 0xFFFFFF,
+        other: theme.colour(t, dark, theme.LINE) & 0xFFFFFF,
+        body: theme.colour(t, dark, theme.TEXT) & 0xFFFFFF,
+        edge: theme.colour(t, dark, theme.SHEET) & 0xFFFFFF,
+    }
+}
+
+/// What the server takes from a theme.
+pub fn of(t: theme.Theme) -> desk.Dress {
+    desk.Dress {
+        light: paint(t, false),
+        dark: paint(t, true),
+        border: theme.measure(t, theme.WINDOW_BORDER),
+    }
+}
+
+/// The theme that is built in.
+pub fn usual() -> desk.Dress {
+    of(theme.usual())
+}
+
+fn nothing(wrong: str) -> Found {
+    Found { taken: false, wrong: wrong, unknown: List[str](), dress: usual() }
+}
+
+fn path(c: Closet, number: int) -> str {
+    if number == 0 then "" else fs.join(c.dir, "{number}.conf")
+}
+
+/// Where programs find the theme that is in force: "" is the built-in one.
+pub fn copied(c: Closet) -> str {
+    path(c, c.now)
+}
+
+/// Read this file from now on, and read it now. One that is named has to be
+/// there.
+pub fn change(mut c: Closet, file: str) -> Found {
+    if !fs.exists(file) then return nothing("{file}: there is no such file")
+    (mut c.file).reset()
+    for b in file.bytes() { (mut c.file).push(b) }
+    reload(mut c)
+}
+
+/// Read the file again. Without one the built-in theme is in force, and that
+/// is no mistake. One that cannot be used changes nothing.
+pub fn reload(mut c: Closet) -> Found {
+    let file = str_from_utf8(c.file) else ""
+    if file == "" || !fs.exists(file) {
+        if c.now == 0 then return nothing("")
+        c.old = c.now
+        c.now = 0
+        c.revision += 1
+        return Found { taken: true, wrong: "", unknown: List[str](), dress: usual() }
+    }
+    let first = theme.load(file)
+    if !first.taken then return nothing(spell(file, first.line, first.why))
+    // Judged once more, for these are the bytes that are handed on.
+    let text = fs.read_text(file) else return nothing("{file}: it changed while it was read")
+    let r = theme.read(text)
+    if !r.taken then return nothing(spell(file, r.line, r.why))
+    let home = parent(file)
+    let whole = theme.settled(text, home) else {
+        return nothing("{file}: its directory has no usable name")
+    }
+    let at = path(c, c.revision + 1)
+    if at.len > PATH then return nothing("{c.dir}: this path is too long")
+    keep(c.dir, at, whole) else |e| {
+        return nothing("{file}: no copy of it can be made in {c.dir}: {e}")
+    }
+    c.old = c.now
+    c.revision += 1
+    c.now = c.revision
+    Found { taken: true, wrong: "", unknown: copy r.unknown, dress: of(r.theme) }
+}
+
+fn spell(file: str, line: int, why: str) -> str {
+    if line > 0 then "{file}: line {line}: {why}" else "{file}: {why}"
+}
+
+// The directory of a file, from the root.
+fn parent(file: str) -> str {
+    let whole = if file.starts_with("/") then copy file else fs.join(env.cwd() else "", file)
+    var end = 0
+    let b = whole.bytes()
+    for i in 0..b.len { if b[i] as int == 47 { end = i } }
+    if end == 0 then "/" else whole[0..end]
+}
+
+// Nobody knows the name before the file is complete, so it needs no other
+// name first.
+fn keep(dir: str, at: str, text: str) -> () ! {io, foreign} {
+    fs.create_dir_mode(dir, 0o700) else |e| match e {
+        exists => {},
+        _ => { return io },
+    }
+    if store.unfit(dir, env.euid() else -1, 0o077) != "" then return foreign
+    // Left by a server that died.
+    fs.remove(at) else |_| {}
+    var f = fs.create_new_with_mode(at, 0o600) else |_| return io
+    var done = true
+    fs.write(mut f, text) else |_| { done = false }
+    fs.close(take f) else |_| { done = false }
+    if !done {
+        fs.remove(at) else |_| {}
+        return io
+    }
+}
+
+/// Every program was told of the new copy: the one before it may go.
+pub fn settle(mut c: Closet) {
+    if c.old != 0 { fs.remove(path(c, c.old)) else |_| {} }
+    c.old = 0
+}
+
+/// The server ends, and nothing of it stays.
+pub fn end(mut c: Closet) {
+    settle(mut c)
+    if c.now == 0 then return
+    fs.remove(copied(c)) else |_| {}
+    c.now = 0
+    fs.remove_dir(c.dir) else |_| {}
+}
