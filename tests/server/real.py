@@ -121,13 +121,15 @@ def does_not_grow():
         s.run("lives", "200")
         s.run("titles", "20000")
         s.run("commits", "5000")
-        # Half of these readings lie 2,000 clients, 200,000 titles and 100,000 commits after the other half.
+        # It takes what it needs in the first parts, on one Mac as late as in the twelfth: eight are not counted.
+        # Half of the others lie 2,000 clients, 200,000 titles and 100,000 commits after the other half.
         sizes = []
-        for _ in range(16):
+        for part in range(24):
             s.run("lives", "250")
             s.run("titles", "25000")
             s.run("commits", "12500")
-            sizes.append(s.size())
+            if part >= 8:
+                sizes.append(s.size())
         print("     " + " ".join(map(str, sizes)) + f" KiB, grown by {memory.grown(sizes):.0f}")
         assert memory.grown(sizes) < 512, sizes
 
