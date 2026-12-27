@@ -344,13 +344,18 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
                 copied(mut t, had)
             }
         },
+        wire.Request.OfferPack(m) => {
+            let code = clip.pack(mut t.clip, slot, m.object)
+            if code != clip.FINE then return wrong(m.object, code)
+        },
         wire.Request.OfferEnd(m) => clip.end_offer(mut t.clip, slot, m.object),
         wire.Request.ClipboardPaste(m) => {
             let serial = if m.serial < SERIALS then m.serial as int else 0
             let why = clip.paste(mut t.clip, slot, m.paste, serial, clip.TEXT)
             // The first piece follows at the end of this turn.
+            let (bytes, _cut) = clip.begun(t.clip, slot, m.paste)
             let _ = if why == clip.FINE {
-                wire.send_paste_starts(mut t.lines[slot].wire, m.paste, clip.length(t.clip))
+                wire.send_paste_starts(mut t.lines[slot].wire, m.paste, bytes)
             } else {
                 wire.send_paste_ended(mut t.lines[slot].wire, m.paste, why)
             }
@@ -358,13 +363,9 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.ClipboardPastePaths(m) => {
             let serial = if m.serial < SERIALS then m.serial as int else 0
             let why = clip.paste(mut t.clip, slot, m.paste, serial, clip.PATHS)
+            let (bytes, was_cut) = clip.begun(t.clip, slot, m.paste)
             let _ = if why == clip.FINE {
-                wire.send_paste_starts_paths(
-                    mut t.lines[slot].wire,
-                    m.paste,
-                    clip.length(t.clip),
-                    clip.is_cut(t.clip),
-                )
+                wire.send_paste_starts_paths(mut t.lines[slot].wire, m.paste, bytes, was_cut)
             } else {
                 wire.send_paste_ended(mut t.lines[slot].wire, m.paste, why)
             }
@@ -399,7 +400,6 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         },
         // Of groups that this server does not serve: a client that has none
         // of their roots cannot send these.
-        wire.Request.OfferPack(_m) => {},
         wire.Request.DragsBegin(_m) => {},
         wire.Request.DragsWould(_m) => {},
         wire.Request.DragEnd(_m) => {},
