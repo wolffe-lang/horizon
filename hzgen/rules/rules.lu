@@ -138,7 +138,13 @@ fn typed(b: model.Book, home: int, f: model.Field, mut out: List[model.Problem])
             (mut out).push(model.at_number(file, t.low, "G15: this range does not fit {t.base}"))
         }
     } else if is_whole(t.base) && t.lists.len == 0 && is_measure(f.name.text) {
-        (mut out).push(model.at(file, f.name, "G16: \"{f.name.text}\" needs a range"))
+        (mut out).push(
+            model.at(
+                file,
+                f.name,
+                "G16: by its name \"{f.name.text}\" is a measure, and needs a range: \"{t.base} range 0..MOST\"",
+            ),
+        )
     }
 }
 
@@ -283,7 +289,13 @@ fn message(
     }
     let last = if m.request then "end" else "gone"
     if c.ends.text != "" && m.name.text != last {
-        (mut out).push(model.at(file, c.ends, "G13: only \"end\" and \"gone\" may end an object"))
+        (mut out).push(
+            model.at(
+                file,
+                c.ends,
+                "G13: only \"request end = 0\" of the client and \"event gone = 0\" of the server may end an object",
+            ),
+        )
     }
     if d.texted && m.request && m.name.text != "end" {
         for a in m.args {
