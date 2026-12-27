@@ -4,12 +4,13 @@
 //! prints ours.
 //!
 //! ```text
-//! horizon-cases spots|panels|sizes|changes|choices|focus|popups PATH
+//! horizon-cases spots|panels|sizes|changes|choices|focus|popups|title PATH
 //! ```
 
 use layout.follow
 use layout.panels
 use layout.popup
+use layout.title
 use menu
 use std.env
 use std.fs
@@ -222,6 +223,33 @@ fn popups_case(lines: List[str]) {
     }
 }
 
+fn title_case(lines: List[str]) {
+    let w = lines[0].split(" ")
+    var s = title.Strip {
+        w: number(w[1]),
+        h: number(w[2]),
+        left: number(w[3]),
+        right: number(w[4]),
+        own: w[5] == "own",
+        controls: List[zone.Rect](),
+    }
+    let names = ["content", "move", "box", "control"]
+    var hung = false
+    for l in lines[1..] {
+        let w = l.split(" ")
+        if w[0] == "control" {
+            (mut s.controls).push(zone.rect(number(w[1]), number(w[2]), number(w[3]), number(w[4])))
+        }
+        if w[0] == "hung" { hung = true }
+        if w[0] == "answers" { hung = false }
+        // A button that is held stays with what was pressed.
+        if w[0] == "at" || w[0] == "drag" {
+            print(names[title.meets(s, hung, number(w[1]), number(w[2]))])
+        }
+        if w[0] == "close" { print(if title.may_end(hung, w.len > 1) then "ends" else "asks") }
+    }
+}
+
 fn answer(table: str, lines: List[str]) {
     if table == "spots" {
         for l in lines {
@@ -236,6 +264,7 @@ fn answer(table: str, lines: List[str]) {
     if table == "choices" { choices_case(lines) }
     if table == "focus" { focus_case(lines) }
     if table == "popups" { popups_case(lines) }
+    if table == "title" { title_case(lines) }
 }
 
 fn main() -> int {

@@ -1,0 +1,48 @@
+//! What the pointer meets at the top of a window, and when its close button
+//! ends the program. The rules are in tests/cases/README.md, and its table
+//! is the row. Places count from the window's top left corner.
+
+use zone
+
+/// Under the strip: the program's.
+pub const CONTENT: int = 0
+
+/// A press here moves the window.
+pub const MOVE: int = 1
+
+/// The server's buttons.
+pub const BOX: int = 2
+
+/// What the program put into its strip.
+pub const CONTROL: int = 3
+
+/// The top of one window.
+pub struct Strip {
+    w: int,
+    /// How high the strip is; 0 is none.
+    h: int,
+    /// How much of its ends is the server's box.
+    left: int,
+    right: int,
+    /// The program draws it.
+    own: bool,
+    /// Where the program's own things are in it. They may reach over it.
+    controls: List[zone.Rect],
+}
+
+/// What is at this place. `hung`: the program does not answer, so nothing
+/// in the strip is its own.
+pub fn meets(s: Strip, hung: bool, x: int, y: int) -> int {
+    if y >= s.h then return CONTENT
+    if x < s.left || x >= s.w - s.right then return BOX
+    if !s.own || hung then return MOVE
+    for c in s.controls {
+        if zone.has(c, x, y) then return CONTROL
+    }
+    MOVE
+}
+
+/// A press on the close button ends the program, or only asks it to close.
+pub fn may_end(hung: bool, super: bool) -> bool {
+    hung || super
+}
