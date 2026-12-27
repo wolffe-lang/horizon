@@ -291,20 +291,31 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             }
         },
         wire.Request.ClipboardOffer(m) => {
-            let mine = pool.CLIENT_BYTES - memory(t, slot) - clip.held(t.clip, slot)
-            let every = pool.ALL_BYTES - memory(t, -1) - clip.all(t.clip)
-            let serial = if m.serial < SERIALS then m.serial as int else 0
-            let why = clip.offer(mut t.clip, slot, m.offer, serial, m.bytes, mine, every)
-            if why != clip.FINE {
-                let _ = wire.send_offer_refused(mut t.lines[slot].wire, m.offer, why)
-            }
+            offered(mut t, slot, m.offer, m.serial, m.bytes, clip.TEXT, false)
+        },
+        wire.Request.ClipboardOfferPaths(m) => {
+            offered(mut t, slot, m.offer, m.serial, m.bytes, clip.PATHS, m.cut)
+        },
+        wire.Request.OfferAddPath(m) => {
+            let code = clip.add_path(mut t.clip, slot, m.object, m.path)
+            if code != clip.FINE then return wrong(m.object, code)
+        },
+        wire.Request.OfferWithdraw(m) => {
+            let had = clip.contents(t.clip)
+            clip.withdraw(mut t.clip, slot, m.object)
+            copied(mut t, had)
+        },
+        wire.Request.PasteMoved(m) => {
+            let had = clip.contents(t.clip)
+            clip.moved(mut t.clip, slot, m.object)
+            copied(mut t, had)
         },
         wire.Request.OfferAdd(m) => {
             let code = clip.add(mut t.clip, slot, m.object, m.text)
             if code != clip.FINE then return wrong(m.object, code)
         },
         wire.Request.OfferDone(m) => {
-            let had = clip.holds(t.clip)
+            let had = clip.contents(t.clip)
             var kept = List[int]()
             let code = clip.done(mut t.clip, slot, m.object, mut kept)
             if code != clip.FINE then return wrong(m.object, code)
@@ -316,10 +327,24 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.OfferEnd(m) => clip.end_offer(mut t.clip, slot, m.object),
         wire.Request.ClipboardPaste(m) => {
             let serial = if m.serial < SERIALS then m.serial as int else 0
-            let why = clip.paste(mut t.clip, slot, m.paste, serial)
+            let why = clip.paste(mut t.clip, slot, m.paste, serial, clip.TEXT)
             // The first piece follows at the end of this turn.
             let _ = if why == clip.FINE {
                 wire.send_paste_starts(mut t.lines[slot].wire, m.paste, clip.length(t.clip))
+            } else {
+                wire.send_paste_ended(mut t.lines[slot].wire, m.paste, why)
+            }
+        },
+        wire.Request.ClipboardPastePaths(m) => {
+            let serial = if m.serial < SERIALS then m.serial as int else 0
+            let why = clip.paste(mut t.clip, slot, m.paste, serial, clip.PATHS)
+            let _ = if why == clip.FINE {
+                wire.send_paste_starts_paths(
+                    mut t.lines[slot].wire,
+                    m.paste,
+                    clip.length(t.clip),
+                    clip.is_cut(t.clip),
+                )
             } else {
                 wire.send_paste_ended(mut t.lines[slot].wire, m.paste, why)
             }
@@ -433,19 +458,41 @@ fn memory(t: Talk, slot: int) -> int {
     if slot < 0 then n else n + desk.areas_of(t.desk, slot) * desk.AREA_BYTES
 }
 
-// Write the next piece of a paste for this client.
-fn give_part(mut t: Talk, slot: int) {
-    let p = clip.part(mut t.clip, slot)
-    if p.client == slot {
-        let _ = wire.send_paste_part(mut t.lines[slot].wire, p.object, p.text)
+// A client offers a text or files.
+fn offered(mut t: Talk, slot: int, offer: int, number: u64, bytes: int, kind: int, cut: bool) {
+    let mine = pool.CLIENT_BYTES - memory(t, slot) - clip.held(t.clip, slot)
+    let every = pool.ALL_BYTES - memory(t, -1) - clip.all(t.clip)
+    let serial = if number < SERIALS then number as int else 0
+    let why = clip.offer(mut t.clip, slot, offer, serial, bytes, kind, cut, mine, every)
+    if why != clip.FINE {
+        let _ = wire.send_offer_refused(mut t.lines[slot].wire, offer, why)
     }
 }
 
-// Another text is on the clipboard, or none; `had` is whether there was one.
-// The program with the keyboard hears of it, and the old text ends for those
-// who have no room to go on reading it.
-fn copied(mut t: Talk, had: bool) {
-    if clip.holds(t.clip) != had then say_holds(mut t, t.desk.keys.client)
+// Write the next piece of a paste for this client: one piece of a text, or
+// as many paths as come to a piece.
+fn give_part(mut t: Talk, slot: int) {
+    loop {
+        let p = clip.part(mut t.clip, slot)
+        if p.client != slot then return
+        if p.kind == clip.TEXT {
+            let _ = wire.send_paste_part(mut t.lines[slot].wire, p.object, p.text)
+            return
+        }
+        let _ = wire.send_paste_path(mut t.lines[slot].wire, p.object, p.path)
+        if waiting(t, slot) >= clip.PIECE then return
+    }
+}
+
+// Something else may be on the clipboard, or nothing; `had` is what was
+// there. The program with the keyboard hears of it, and so does the one that
+// brought the old one, wherever it is. The old one ends for those who have no
+// room to go on reading it.
+fn copied(mut t: Talk, had: int) {
+    if clip.contents(t.clip) != had then say_holds(mut t, t.desk.keys.client)
+    for g in clip.take_gone(mut t.clip) {
+        let _ = wire.send_offer_gone(mut t.lines[g.client].wire, g.object, g.why)
+    }
     for i in 0..t.lines.len {
         if !t.lines[i].used { continue }
         loop {
@@ -460,8 +507,7 @@ fn say_holds(mut t: Talk, slot: int) {
     if !listens(t, slot) then return
     let root = wire.root(t.lines[slot].wire, "clipboard")
     if root == 0 then return
-    let what = if clip.holds(t.clip) then wire.CONTENTS_TEXT else 0
-    let _ = wire.send_clipboard_holds(mut t.lines[slot].wire, root, what)
+    let _ = wire.send_clipboard_holds(mut t.lines[slot].wire, root, clip.contents(t.clip))
 }
 
 // A client that has `core` learns its limits, the screen and the devices.

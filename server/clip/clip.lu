@@ -28,6 +28,26 @@ pub const TOO_LONG: int = 100
 /// And when they are shorter.
 pub const TOO_SHORT: int = 101
 
+/// The fault of a path that does not begin with a slash or has a zero byte.
+pub const BAD_PATH: int = 102
+
+/// The fault of a piece of text in an offer of files, or a path in one of
+/// text: the protocol's general one for a request that is not in its place.
+pub const NOT_NOW: int = 7
+
+/// What a text is: text, or the paths of files with a zero after each.
+pub const TEXT: int = 1
+
+/// The other: paths.
+pub const PATHS: int = 2
+
+const SLASH: int = 47
+
+// Why an offer is not on the clipboard any more.
+const REPLACED: int = 0
+
+const MOVED: int = 1
+
 /// The answer when all is well.
 pub const FINE: int = -1
 
@@ -43,6 +63,9 @@ struct Text {
     used: bool,
     len: int,
     rooms: List[int],
+    kind: int,
+    /// Whether the files were cut and not copied.
+    cut: bool,
 }
 
 struct Offer {
@@ -52,6 +75,8 @@ struct Offer {
     /// refused or is on the clipboard. Then its messages are ignored.
     length: int,
     text: int,
+    /// Whether what it brought is on the clipboard now.
+    on: bool,
 }
 
 struct Paste {
@@ -62,6 +87,15 @@ struct Paste {
     /// How much of it was given, and how many pieces more are wanted.
     at: int,
     wanted: int,
+    /// The clipboard's number when it asked.
+    number: int,
+}
+
+/// Word for a client that what it copied is not there any more.
+pub struct Gone {
+    client: int,
+    object: int,
+    why: int,
 }
 
 /// The clipboard, and all that is on its way to it and from it.
@@ -72,6 +106,9 @@ pub struct Clip {
     texts: List[Text],
     /// The slot of the text that is on the clipboard, or -1.
     now: int,
+    /// Another one each time that something else is there.
+    number: int,
+    gone: List[Gone],
     offers: List[Offer],
     pastes: List[Paste],
     /// The client that was given the latest press, or -1; the first press
@@ -85,7 +122,9 @@ pub struct Clip {
 pub struct Part {
     client: int,
     object: int,
+    kind: int,
     text: str,
+    path: List[byte],
 }
 
 /// An empty clipboard.
@@ -95,6 +134,8 @@ pub fn clip() -> Clip {
         free: List[int](),
         texts: List[Text](),
         now: -1,
+        number: 0,
+        gone: List[Gone](),
         offers: List[Offer](),
         pastes: List[Paste](),
         hand: -1,
@@ -118,9 +159,14 @@ pub fn is_asked(c: Clip, client: int, serial: int) -> bool {
     client == c.hand && serial >= c.first && serial <= c.latest
 }
 
-/// Whether there is a text.
-pub fn holds(c: Clip) -> bool {
-    c.now >= 0
+/// What is there: `TEXT`, `PATHS`, or 0.
+pub fn contents(c: Clip) -> int {
+    if c.now >= 0 then c.texts[c.now].kind else 0
+}
+
+/// Whether there are files that were cut.
+pub fn is_cut(c: Clip) -> bool {
+    c.now >= 0 && c.texts[c.now].cut
 }
 
 /// How long the text is, or 0.
@@ -164,7 +210,7 @@ fn take_slot(mut c: Clip) -> int {
             return i
         }
     }
-    (mut c.texts).push(copy Text { used: true, len: 0, rooms: List[int]() })
+    (mut c.texts).push(copy Text { used: true, len: 0, rooms: List[int](), kind: TEXT, cut: false })
     c.texts.len - 1
 }
 
@@ -232,6 +278,8 @@ pub fn offer(
     object: int,
     serial: int,
     length: int,
+    kind: int,
+    cut: bool,
     mine: int,
     every: int,
 ) -> int {
@@ -240,7 +288,17 @@ pub fn offer(
     if length > mine { why = TOO_LARGE }
     if !is_asked(c, client, serial) { why = OFFER_NOT_ASKED }
     let slot = if why == FINE then take_slot(mut c) else -1
-    (mut c.offers).push(Offer { client: client, object: object, length: length, text: slot })
+    if slot >= 0 {
+        c.texts[slot].kind = kind
+        c.texts[slot].cut = cut
+    }
+    (mut c.offers).push(Offer {
+        client: client,
+        object: object,
+        length: length,
+        text: slot,
+        on: false,
+    })
     why
 }
 
@@ -249,9 +307,28 @@ pub fn add(mut c: Clip, client: int, object: int, text: str) -> int {
     let i = offer_at(c, client, object)
     if i < 0 || c.offers[i].text < 0 then return FINE
     let slot = c.offers[i].text
+    if c.texts[slot].kind != TEXT then return NOT_NOW
     if c.texts[slot].len + text.len > c.offers[i].length then return TOO_LONG
     append(mut c, slot, text.bytes())
     FINE
+}
+
+/// One more file of an offer. Answers `FINE` or the fault.
+pub fn add_path(mut c: Clip, client: int, object: int, path: List[byte]) -> int {
+    let i = offer_at(c, client, object)
+    if i < 0 || c.offers[i].text < 0 then return FINE
+    let slot = c.offers[i].text
+    if c.texts[slot].kind != PATHS then return NOT_NOW
+    if !is_path(path) then return BAD_PATH
+    if c.texts[slot].len + path.len + 1 > c.offers[i].length then return TOO_LONG
+    append(mut c, slot, path)
+    append(mut c, slot, [0 as byte])
+    FINE
+}
+
+fn is_path(path: List[byte]) -> bool {
+    if path.len == 0 || path[0] as int != SLASH then return false
+    !path.any(fn(b) { b as int == 0 })
 }
 
 /// That was all: the text is on the clipboard now, or with length 0 nothing
@@ -264,30 +341,70 @@ pub fn done(mut c: Clip, client: int, object: int, mut kept: List[int]) -> int {
     let slot = c.offers[i].text
     if c.texts[slot].len < c.offers[i].length then return TOO_SHORT
     c.offers[i].text = -1
-    set(mut c, slot)
+    set(mut c, slot, REPLACED)
+    c.offers[i].on = c.now == slot
     (mut kept).push(object)
     FINE
 }
 
-// What is in this slot is on the clipboard.
-fn set(mut c: Clip, slot: int) {
+// What is in this slot is on the clipboard. Whoever brought what was there
+// is to be told why that is gone.
+fn set(mut c: Clip, slot: int, why: int) {
     let old = c.now
     let empty = c.texts[slot].len == 0
+    c.number += 1
+    for i in 0..c.offers.len {
+        if c.offers[i].on {
+            c.offers[i].on = false
+            let o = copy c.offers[i]
+            (mut c.gone).push(Gone { client: o.client, object: o.object, why: why })
+        }
+    }
     c.now = if empty then -1 else slot
     if empty then let_go(mut c, slot)
     let_go(mut c, old)
 }
 
-/// Put a text there without any client.
-pub fn put(mut c: Clip, text: str) {
+/// Put a text there without any client, or files with a zero after each.
+pub fn put(mut c: Clip, bytes: List[byte], kind: int, cut: bool) {
     let slot = take_slot(mut c)
-    append(mut c, slot, text.bytes())
-    set(mut c, slot)
+    c.texts[slot].kind = kind
+    c.texts[slot].cut = cut
+    append(mut c, slot, bytes)
+    set(mut c, slot, REPLACED)
+}
+
+// Nothing is there any more.
+fn empty(mut c: Clip, why: int) {
+    let slot = take_slot(mut c)
+    set(mut c, slot, why)
+}
+
+/// The client takes back what it copied, if that is still there. It is not
+/// told that it is gone: it said so itself.
+pub fn withdraw(mut c: Clip, client: int, object: int) {
+    let i = offer_at(c, client, object)
+    if i < 0 || !c.offers[i].on then return
+    c.offers[i].on = false
+    empty(mut c, REPLACED)
+}
+
+/// The files that this paste got were moved. Nothing else may have come
+/// since, and they must have been cut.
+pub fn moved(mut c: Clip, client: int, object: int) {
+    let i = paste_at(c, client, object)
+    if i >= 0 && c.pastes[i].number == c.number && is_cut(c) then empty(mut c, MOVED)
+}
+
+/// Those who are to be told that what they copied is gone, each once.
+pub fn take_gone(mut c: Clip) -> List[Gone] {
+    let all = copy c.gone
+    (mut c.gone).reset()
+    all
 }
 
 /// Where the text differs from this one first, or -1 when it does not.
-pub fn differs(c: Clip, text: str) -> int {
-    let want = text.bytes()
+pub fn differs(c: Clip, want: List[byte]) -> int {
     let have = length(c)
     for i in 0..want.len {
         if i >= have || byte_at(c, c.now, i) != want[i] then return i
@@ -304,18 +421,34 @@ pub fn end_offer(mut c: Clip, client: int, object: int) {
 fn drop_offer(mut c: Clip, i: int) {
     let slot = c.offers[i].text
     c.offers[i] = copy c.offers[c.offers.len - 1]
-    let _ = (mut c.offers).pop() else Offer { client: 0, object: 0, length: 0, text: -1 }
+    let _ = (mut c.offers).pop() else Offer {
+        client: 0,
+        object: 0,
+        length: 0,
+        text: -1,
+        on: false,
+    }
     let_go(mut c, slot)
 }
 
-/// A client wants the text. Answers `FINE`, and then the length is what
-/// `length` says and the first piece is wanted; or why there is none.
-pub fn paste(mut c: Clip, client: int, object: int, serial: int) -> int {
+/// A client wants the text, or the files. Answers `FINE`, and then the
+/// length is what `length` says and the first piece is wanted; or why there
+/// is none. One that asks for the other kind finds nothing.
+pub fn paste(mut c: Clip, client: int, object: int, serial: int, kind: int) -> int {
     var why = FINE
-    if c.now < 0 { why = EMPTY }
+    if contents(c) != kind { why = EMPTY }
     if !is_asked(c, client, serial) { why = PASTE_NOT_ASKED }
     let slot = if why == FINE then c.now else -1
-    (mut c.pastes).push(Paste { client: client, object: object, text: slot, at: 0, wanted: 1 })
+    // It is the number of what it was given: `moved` means that and no other.
+    let number = if why == FINE then c.number else -1
+    (mut c.pastes).push(Paste {
+        client: client,
+        object: object,
+        text: slot,
+        at: 0,
+        wanted: 1,
+        number: number,
+    })
     why
 }
 
@@ -336,21 +469,32 @@ pub fn part(mut c: Clip, client: int) -> Part {
     for i in 0..c.pastes.len {
         let p = copy c.pastes[i]
         if p.client != client || p.text < 0 || p.wanted == 0 { continue }
-        let end = cut(c, p.text, p.at)
+        let kind = c.texts[p.text].kind
+        let end = if kind == PATHS then zero(c, p.text, p.at) else cut(c, p.text, p.at)
         var bytes = List[byte]()
         (mut bytes).reserve(end - p.at)
         for k in p.at..end { (mut bytes).push(byte_at(c, p.text, k)) }
-        c.pastes[i].at = end
-        c.pastes[i].wanted -= 1
-        if end == c.texts[p.text].len {
+        // The next path follows without a question, after the zero.
+        let next = if kind == PATHS then end + 1 else end
+        c.pastes[i].at = next
+        if kind == TEXT { c.pastes[i].wanted -= 1 }
+        if next == c.texts[p.text].len {
             // Nothing is kept for a reader that has everything.
             c.pastes[i].text = -1
             let_go(mut c, p.text)
         }
         // Every piece that came was text, and `cut` cuts between characters.
-        return Part { client: client, object: p.object, text: str_from_utf8(bytes) else "" }
+        let text = if kind == TEXT then (str_from_utf8(bytes) else "") else ""
+        return Part { client: client, object: p.object, kind: kind, text: text, path: bytes }
     }
-    Part { client: -1, object: 0, text: "" }
+    Part { client: -1, object: 0, kind: 0, text: "", path: List[byte]() }
+}
+
+// Where the path from here ends.
+fn zero(c: Clip, slot: int, from: int) -> int {
+    var end = from
+    while byte_at(c, slot, end) as int != 0 { end += 1 }
+    end
 }
 
 // Where the piece from here ends: as far as a message goes, and never inside
@@ -372,7 +516,14 @@ fn drop_paste(mut c: Clip, i: int) {
     let slot = c.pastes[i].text
     // The order says whose turn it is.
     for k in i..c.pastes.len - 1 { c.pastes[k] = copy c.pastes[k + 1] }
-    let _ = (mut c.pastes).pop() else Paste { client: 0, object: 0, text: -1, at: 0, wanted: 0 }
+    let _ = (mut c.pastes).pop() else Paste {
+        client: 0,
+        object: 0,
+        text: -1,
+        at: 0,
+        wanted: 0,
+        number: 0,
+    }
     let_go(mut c, slot)
 }
 
