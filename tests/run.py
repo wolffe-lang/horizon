@@ -1465,10 +1465,11 @@ def _():
 
 @row("clip.again")
 def _():
-    """36 copies of 8 MiB, each by a program of its own: the room of an old text is used again. The first four show how much a text
-    and the next one need. The other 32 are held against each other, half against half, 16 copies apart. That is 128 MiB if no room
-    is used again and 16 MiB for a loss of 1 MiB a copy; half of that is the most."""
-    times, seen, copies = 8 * 1048576 // SIZE, [], 36
+    """100 copies of 8 MiB, each by a program of its own: the room of an old text is used again. The first four show how much a text
+    and the next one need. The other 96 are held against each other, half against half, 48 copies apart. A loss of 1 MiB a copy is
+    48 MiB then, of which macOS has shown as little as 29, for it does not charge a program for all it holds. Without a loss it is
+    up to 3 MiB, however far apart. The most lies between: 12, a quarter of the loss."""
+    times, seen, copies = 8 * 1048576 // SIZE, [], 100
     hands = "limit 20000\n" + "wait windows 1\nwait title ready\nkey c\nwait title kept\nwait windows 0\n" * copies
     with Desktop(hands, "copier") as d:
         for _ in range(copies):
@@ -1478,8 +1479,8 @@ def _():
             need(finish(p) == (0, ""), "it ends")
         d.played()
     more = memory.grown(seen[4:]) / 1024
-    said = f"{more:.1f} MiB more after 16 copies; readings from {min(seen) / 1024:.1f} to {max(seen) / 1024:.1f}"
-    need(more < 8, said)
+    said = f"{more:.1f} MiB more after 48 copies; readings from {min(seen) / 1024:.1f} to {max(seen) / 1024:.1f}"
+    need(more < 12, said)
     return said
 
 
