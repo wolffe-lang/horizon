@@ -113,6 +113,19 @@ fn stage() -> Stage {
     g
 }
 
+// The step names the theme and nothing else is done before it was read.
+fn test_a_theme() {
+    var g = stage()
+    var r = script("say a\ntheme /some where/x.conf\nsay b\ntheme reload")
+    let one = control.turn(mut r, mut g.t, 0)
+    assert(one.theme == "/some where/x.conf" && !one.over && one.lines.len == 1)
+    let two = control.turn(mut r, mut g.t, 0)
+    assert(two.theme == "reload" && !two.over && two.lines.len == 1 && two.lines[0] == "b")
+    let three = control.turn(mut r, mut g.t, 0)
+    assert(three.theme == "" && three.over && three.wrong == "")
+    assert(control.read("theme").wrong == "line 1 is no step: theme")
+}
+
 fn script(text: str) -> control.Run {
     let r = control.read(text)
     if r.wrong != "" { print(r.wrong) }

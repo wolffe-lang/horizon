@@ -17,6 +17,8 @@
 //!                     in pixels and with the scale, and ends
 //! steady look         one window in one colour, dark or light as the desktop
 //!                     is, until the server ends
+//! steady told FILE    writes what it is told of the look and the theme into
+//!                     FILE, then what is in the theme's file, and ends
 //! steady hold         one client with a window, until its input ends
 //! steady echo         one that does what a user would see: what is typed
 //!                     becomes its title, `exit` and Enter end it with 3, a
@@ -172,6 +174,17 @@ fn scale() -> int {
     print(
         "screen {o.width}x{o.height} at {o.scale_num}/{o.scale_den}, window {m.width}x{m.height} at {m.scale_num}/{m.scale_den}",
     )
+    0
+}
+
+// The look, the number of the theme and its path, a line each for the
+// numbers and the path, and then the file itself.
+fn theme(into: str) -> int {
+    var f = dial()
+    let m = app.as_desk_look(until(mut f, app.DESK_LOOK)) else return 1
+    let path = str_from_utf8(m.theme) else |_| return 1
+    let text = fs.read_text(path) else "it cannot be read"
+    fs.write_text(into, "{m.scheme} {m.revision}\n{path}\n{text}") else |_| return 1
     0
 }
 
@@ -362,6 +375,7 @@ fn main() -> int {
     if what == "echo" then return echo()
     if what == "scale" then return scale()
     if what == "look" then return colours()
+    if what == "told" && args.len > 1 then return theme(args[1])
     if what == "commits" && args.len == 2 then return commits(args[1].to_int() else 0)
     if (what == "pattern" || what == "menu") && args.len == 3 then return pattern(what == "menu")
     let times = if args.len > 1 then (args[1].to_int() else 0) else 1

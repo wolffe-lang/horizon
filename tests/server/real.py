@@ -156,24 +156,28 @@ def scale():
             done = subprocess.run([SERVER, *args, there, "--", STEADY, *program], env={"PATH": os.environ["PATH"], "HOME": there},
                                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
         return done.returncode, done.stdout
-    told = "screen 1280x800 at {0}, window 849x529 at {0}\n"
-    assert start(program=["scale"]) == (0, told.format("1/1"))
-    for much in ("2/1", "3/2", "1024/1"):
-        assert start("--scale", much, program=["scale"]) == (0, told.format(much)), much
+    # A window's frame is 853 by 533, and its border of two points is 2, 4 or 3 pixels wide on each side; at most an eighth of 800.
+    told = "screen 1280x800 at {0}, window {1} at {0}\n"
+    assert start(program=["scale"]) == (0, told.format("1/1", "849x529"))
+    for much, size in (("2/1", "845x525"), ("3/2", "847x527"), ("1024/1", "653x333")):
+        got = start("--scale", much, program=["scale"])
+        assert got == (0, told.format(much, size)), got
     # Before the size of the screen or after it.
     for args in (("--screen", "300x200", "--scale", "5/4"), ("--scale", "5/4", "--screen", "300x200")):
         assert start(*args, program=["scale"])[1].startswith("screen 300x200 at 5/4, "), args
     for wrong in ("2", "0/1", "1/0", "1025/1", "1/1025", "-2/1", "2/1/1", "two/1", "/", ""):
         assert start("--scale", wrong, program=["scale"]) == (2, ""), wrong
-    # A program that draws the size it is asked for, at both scales.
+    # A program that draws the size it is asked for: at 2/1 only the border is another one, as a theme with one of four has it.
     with tempfile.TemporaryDirectory(prefix="hz-") as there:
-        seen = []
-        for much in ("1/1", "2/1"):
-            at = os.path.join(there, much.replace("/", "-"))
-            assert play("", STEADY, "pattern", "glass", "3", screen="160x120", more=["--scale", much], text=f"wait windows 1\nsave {at}\n") == (0, "", ""), much
+        seen, wide = [], os.path.join(there, "wide.conf")
+        with open(wide, "w") as f:
+            f.write("[window]\nborder = 4\n")
+        for n, more in enumerate((["--scale", "1/1"], ["--scale", "2/1"], ["--theme", wide])):
+            at = os.path.join(there, str(n))
+            assert play("", STEADY, "pattern", "glass", "3", screen="160x120", more=more, text=f"wait windows 1\nsave {at}\n") == (0, "", ""), more
             with open(at) as f:
                 seen.append(f.read())
-        assert seen[0] == seen[1]
+        assert seen[1] == seen[2] and seen[0] != seen[1]
 
 
 def look():
@@ -203,6 +207,55 @@ save {at("again")}
     for wrong in ("", "Light", "grey"):
         done = subprocess.run([SERVER, "--look", wrong, "/nowhere"], capture_output=True, text=True, timeout=30)
         assert (done.returncode, done.stdout) == (2, ""), wrong
+
+
+def theme():
+    """The server and its programs have one theme, from one copy of the user's file, and change in one frame."""
+    mine = "[dark]\nstrip = #112233\nring = #445566\n[light]\nstrip = #99aabb\n[window]\nborder = 5\n"
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+
+        def seen(name):
+            with open(at(name)) as f:
+                return f.read()
+        os.mkdir(at("home"))
+        file, pipe = at("home/theme.conf"), at("home/pipe")
+        os.mkfifo(pipe)
+        with open(file, "w") as f:
+            f.write(mine)
+        # The second program starts after the file was spoiled, and is told of the same theme as the first.
+        late = f"{STEADY} told {at('one')}; echo '[dark' > {file}; {STEADY} told {at('two')}; exec {STEADY} look"
+        code, out, last = play("", "/bin/sh", "-c", late, screen="300x200", more=["--theme", file], text=f"""
+wait windows 1
+pause 300
+save {at("mine")}
+theme reload
+save {at("still")}
+theme {pipe}
+save {at("pipe")}
+look light
+pause 300
+save {at("light")}
+""")
+        assert (code, out) == (0, ""), (code, out, last)
+        assert last == f"horizon-headless: theme: {pipe}: it is not an ordinary file", last
+        # One path, one number, and what was there is the file as it was.
+        for name in ("one", "two"):
+            first, path, rest = seen(name).split("\n", 2)
+            assert first == "1 1" and path.endswith("/theme/1.conf") and path != file, (name, first, path)
+            assert rest == mine, (name, rest)
+        assert seen("one") == seen("two")
+        dark = seen("mine")
+        assert "112233" in dark and "445566" in dark and "181825" not in dark and "202020" in dark
+        assert seen("still") == dark and seen("pipe") == dark
+        light = seen("light")
+        assert "99aabb" in light and "112233" not in light and "e0e0e0" in light and "202020" not in light
+        # Its border is five pixels: the top one, and the window's own rows below it.
+        assert sum("445566" in row and "202020" not in row for row in dark.split("\n")) == 10
+        code, out, last = play("", STEADY, "look", screen="300x200", more=["--theme", at("none")], text=f"wait windows 1\nsave {at('usual')}\n")
+        assert (code, last) == (0, f"horizon-headless: theme: {at('none')}: there is no such file"), last
+        assert "181825" in seen("usual")
 
 
 def scenario():
@@ -412,7 +465,7 @@ save {at("again")}
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scale", scale), ("real.look", look), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.menu", menu), ("real.shell", shell),
+        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.menu", menu), ("real.shell", shell),
         ("real.hung", hung)]
 
 

@@ -5,7 +5,7 @@
 //! draws into memory, on a screen of 1280x800 or of the size given.
 //!
 //! ```text
-//! horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--scenario FILE] [--session NAME [--accounts DIR]] [--shell "PROGRAM ARGUMENT..."] DIR [-- PROGRAM ARGUMENT...]
+//! horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--scenario FILE] [--session NAME [--accounts DIR]] [--shell "PROGRAM ARGUMENT..."] DIR [-- PROGRAM ARGUMENT...]
 //! ```
 //!
 //! With a scale, every program is told that a length in points is N/D as many
@@ -13,6 +13,8 @@
 //! stretches nothing: a program draws larger itself.
 //!
 //! The look is what programs are told of the colours: dark, if nothing is said.
+//! The theme is read from the file that is named, and otherwise the built-in
+//! one: this program never looks for a user's own.
 //!
 //! With a program, it starts that with HORIZON_SOCKET set and ends when the
 //! program does. Without one it ends on a signal. At its end it says how
@@ -39,6 +41,7 @@ use app
 use conn
 use control
 use desk
+use dress
 use effect
 use input
 use keeper
@@ -129,18 +132,38 @@ fn reap() -> List[Ended] {
     }
 }
 
+// The theme is this one now, if there is another one, and why not if it
+// cannot be used.
+fn wear(mut d: conn.Door, c: dress.Closet, f: dress.Found) {
+    if f.wrong != "" { say("theme: {f.wrong}") }
+    for name in f.unknown { say("theme: nothing is known of {name}") }
+    if f.taken {
+        talk.change_theme(mut d.talk, time.monotonic_ns(), f.dress, dress.copied(c), c.revision)
+    }
+}
+
 // Every step whose time has come. Answers the exit status once the
 // scenario is over, or -1.
-fn play(mut r: control.Run, mut d: conn.Door) -> int {
-    let told = control.turn(mut r, mut d.talk, time.monotonic_ns())
-    for name in told.saves {
-        save(d, name) else |e| {
-            say("scenario: {name}: {e}")
-            return 1
+fn play(mut r: control.Run, mut d: conn.Door, mut c: dress.Closet) -> int {
+    var told = control.turn(mut r, mut d.talk, time.monotonic_ns())
+    loop {
+        for name in told.saves {
+            save(d, name) else |e| {
+                say("scenario: {name}: {e}")
+                return 1
+            }
         }
+        var out = fs.stdout()
+        for l in told.lines { fs.write(mut out, "{l}\n") else |_| {} }
+        if told.theme == "" { break }
+        let found = if told.theme == "reload" {
+            dress.reload(mut c)
+        } else {
+            dress.change(mut c, told.theme)
+        }
+        wear(mut d, c, found)
+        told = control.turn(mut r, mut d.talk, time.monotonic_ns())
     }
-    var out = fs.stdout()
-    for l in told.lines { fs.write(mut out, "{l}\n") else |_| {} }
     if !told.over then return -1
     if told.wrong == "" then return 0
     say("scenario: {told.wrong}")
@@ -178,7 +201,7 @@ fn settle(name: str, etc: str) -> session.Session ! {refused} {
 
 fn usage() -> int {
     say(
-        "usage: horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--scenario FILE] [--session NAME [--accounts DIR]] DIR [-- PROGRAM ARGUMENT...]",
+        "usage: horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--scenario FILE] [--session NAME [--accounts DIR]] DIR [-- PROGRAM ARGUMENT...]",
     )
     2
 }
@@ -193,6 +216,7 @@ fn main() -> int {
     var height = 800
     var scale = [1, 1]
     var look = desk.DARK
+    var clothes = ""
     var is_session = false
     var shell = List[str]()
     while args.len > 1 && args[0].starts_with("--") && args[0] != "--" {
@@ -218,6 +242,10 @@ fn main() -> int {
             "--look" => {
                 look = desk.look_of(value)
                 if look < 0 then return usage()
+            },
+            "--theme" => {
+                clothes = value
+                if clothes == "" then return usage()
             },
             "--scale" => {
                 let parts = value.split("/")
@@ -279,6 +307,13 @@ fn main() -> int {
     var nobody = effect.out()
     desk.set_screen(mut d.talk.desk, mut nobody, width, height, scale[0], scale[1])
     d.talk.desk.scheme = look
+    talk.change_theme(mut d.talk, 0, dress.usual(), "", 0)
+    var closet = dress.closet(fs.join(dir, "theme"))
+    if clothes != "" {
+        let found = dress.change(mut closet, clothes)
+        wear(mut d, closet, found)
+        dress.settle(mut closet)
+    }
     let _k = talk.feel(mut d.talk, 0, input.Input.KeyboardCame(1))
     let _p = talk.feel(mut d.talk, 0, input.Input.PointerCame(2))
     let ends = signal.terminate() | signal.interrupt() | signal.reload() | signal.quit()
@@ -357,13 +392,14 @@ fn main() -> int {
             if conn.is_frame_due(d) { let _drawn = conn.draw(mut d) }
             // After the drawing, for a step may want to see all of it.
             if playing && going {
-                let code = play(mut script, mut d)
+                let code = play(mut script, mut d, mut closet)
                 if code >= 0 {
                     status = code
                     going = false
                 }
             }
             conn.send(mut d)
+            dress.settle(mut closet)
             for what in talk.look(mut d.talk) { say(what) }
             for _ in 0..d.talk.chores.starts {
                 if program.len > 0 { let _more = launch(program) }
@@ -373,5 +409,6 @@ fn main() -> int {
     }
     say("woke {d.wakes} times")
     conn.close(take d)
+    dress.end(mut closet)
     status
 }

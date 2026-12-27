@@ -15,6 +15,7 @@
 //! hide N, show N     as another workspace will
 //! plug D, unplug D   keyboard or pointer
 //! look L             light or dark from here on
+//! theme FILE         this file is the theme from here on; `theme reload` reads it again
 //! copy TEXT          this text is on the clipboard, as if a program had copied it;
 //!                    \n, \t and \\ as above, and without a text it is empty
 //! pause MS           let time pass
@@ -84,6 +85,8 @@ const COPY: int = 15
 
 const LOOK: int = 16
 
+const THEME: int = 17
+
 const PAUSE: int = 20
 
 // From here on: what is waited for.
@@ -143,6 +146,8 @@ pub struct Told {
     lines: List[str],
     /// Files that want the screen as it is now.
     saves: List[str],
+    /// A theme to be read before the next step, or "reload", or "".
+    theme: str,
     /// Every step is done, or one failed.
     over: bool,
     /// Which step failed and why, or "".
@@ -357,6 +362,7 @@ fn kind(map: keymap.Keymap, w: List[str], rest: str, mut n: List[int]) -> int {
         (mut n).push(of)
         return if of < 0 then 0 else LOOK
     }
+    if first == "theme" then return if rest != "" then THEME else 0
     if first == "save" then return if rest != "" then SAVE else 0
     if first != "wait" || w.len < 2 then return 0
     let what = copy w[1]
@@ -586,7 +592,8 @@ fn until(r: Run) -> int {
     if ms == 0 then r.since else r.since + ms * MS + TICK
 }
 
-/// Do every step whose time has come.
+/// Do every step whose time has come. Whoever is told of a theme reads it
+/// and calls again at once.
 pub fn turn(mut r: Run, mut t: talk.Talk, now: int) -> Told {
     var lines = List[str]()
     var saves = List[str]()
@@ -595,16 +602,26 @@ pub fn turn(mut r: Run, mut t: talk.Talk, now: int) -> Told {
         if r.since < 0 { r.since = now }
         var wrong = ""
         if s.what == PAUSE {
-            if now < until(r) then return Told { lines: lines, saves: saves, over: false, wrong: "" }
+            if now < until(r) then return Told { lines: lines, saves: saves, theme: "", over: false, wrong: "" }
         } else if s.what > PAUSE {
             wrong = missing(r, t, s)
             if wrong != "" {
                 // How the program ended does not change any more.
                 let final = s.what == EXIT && r.exited >= 0
                 if !final && now < until(r) {
-                    return Told { lines: lines, saves: saves, over: false, wrong: "" }
+                    return Told { lines: lines, saves: saves, theme: "", over: false, wrong: "" }
                 }
                 if r.exited >= 0 && !final { wrong += ", and the program ended with {r.exited}" }
+            }
+        } else if s.what == THEME {
+            r.at += 1
+            r.since = -1
+            return Told {
+                lines: lines,
+                saves: saves,
+                theme: copy s.text,
+                over: false,
+                wrong: "",
             }
         } else if s.what == SAY {
             (mut lines).push(copy s.text)
@@ -615,13 +632,19 @@ pub fn turn(mut r: Run, mut t: talk.Talk, now: int) -> Told {
             talk.settle(mut t, now)
         }
         if wrong != "" {
-            return Told { lines: lines, saves: saves, over: true, wrong: "line {s.line}: {wrong}" }
+            return Told {
+                lines: lines,
+                saves: saves,
+                theme: "",
+                over: true,
+                wrong: "line {s.line}: {wrong}",
+            }
         }
         if s.what == SAVE { (mut saves).push(copy s.text) }
         r.at += 1
         r.since = -1
     }
-    Told { lines: lines, saves: saves, over: true, wrong: "" }
+    Told { lines: lines, saves: saves, theme: "", over: true, wrong: "" }
 }
 
 /// When the step that waits must be looked at again though nothing else
