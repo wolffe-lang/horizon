@@ -785,6 +785,24 @@ fn test_the_server_wakes_for_kept_keys() {
     stop(take d, name)
 }
 
+// It wakes when a change of the look has waited long enough, and not before.
+fn test_the_server_wakes_for_a_change_of_the_look() {
+    let name = "look"
+    var d = start(name) else |_| {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    rest(mut d, mut f)
+    assert(conn.patience(d, time.monotonic_ns()) == -1)
+    let now = time.monotonic_ns()
+    d.talk.desk.look_until = now + 100000000
+    let ms = conn.patience(d, now)
+    if ms < 90 || ms > 100 { print("{ms} ms") }
+    assert(ms >= 90 && ms <= 100)
+    stop(take d, name)
+}
+
 // A client with a window that names it `n1`, `n2` and so on, as fast as its
 // socket takes it, and is gone without another look. Before every twentieth
 // name comes a question, whose answer nobody will read: so the server has

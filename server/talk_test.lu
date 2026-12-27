@@ -181,6 +181,37 @@ fn test_the_look_comes_once() {
     expect(hear(mut t, mut p), "")
 }
 
+// Everyone hears of a change once, also who has no window, and then each
+// window is asked for its picture. The same look again is nothing.
+fn test_a_change_of_the_look() {
+    var t = start()
+    var x = shown(mut t)
+    // It answers what it was asked since: that it has the keyboard.
+    let at = desk.find(t.desk, x.p.slot, x.s.id)
+    let _a = app.surface_accept(mut x.p.c, x.s, t.desk.faces[at].s.asked.serial as u64)
+    let _c = app.surface_commit(mut x.p.c, x.s)
+    let _state = hear(mut t, mut x.p)
+    var y = peer(mut t, ["core"])
+    let _y = hear(mut t, mut y)
+    // Without core there is nobody to tell.
+    var z = peer(mut t, ["nothing"])
+    let _z = hear(mut t, mut z)
+    talk.change_look(mut t, 1000 * MS, wire.SCHEME_DARK)
+    for told in [hear(mut t, mut x.p), hear(mut t, mut y)] { assert(!told.contains("desk.look")) }
+    assert(t.desk.look_until == -1)
+    talk.change_look(mut t, 1000 * MS, wire.SCHEME_LIGHT)
+    let told = hear(mut t, mut x.p)
+    if !told.starts_with("desk.look 0 0 0\nsurface.configure #") { print(told) }
+    assert(told.starts_with("desk.look 0 0 0\nsurface.configure #"))
+    assert(told.split("desk.look").len == 2 && told.split("surface.configure").len == 2)
+    expect(hear(mut t, mut y), "desk.look 0 0 0\n")
+    expect(hear(mut t, mut z), "")
+    // Whoever comes now hears the new one, once.
+    var w = peer(mut t, ["core"])
+    let hello = hear(mut t, mut w)
+    assert(hello.contains("desk.look 0 0 0\n") && hello.split("desk.look").len == 2)
+}
+
 // A program may say that it draws its strip, and where its controls are. The
 // server draws no strip yet and says so: none of the window's height is one.
 fn test_a_strip_of_ones_own_is_none_yet() {
