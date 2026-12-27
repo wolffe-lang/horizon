@@ -1,0 +1,7 @@
+use effect
+
+/// The look has changed. Nothing is done about it yet.
+pub fn turn(mut d: Desk, mut o: effect.Out, _now: int) {
+    d.look_until = -1
+    o.serial += 0
+}

@@ -127,6 +127,8 @@ pub struct Desk {
     keys: keys.Keys,
     layout: floating.Floating,
     pace: pace.Pace,
+    /// Until when a change of the look is awaited, or -1.
+    look_until: int,
     screen: zone.Rect,
     scale_num: int,
     scale_den: int,
@@ -186,6 +188,7 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         keys: k,
         layout: floating.floating(zone.rect(0, 0, w, h)),
         pace: pace.pace(interval),
+        look_until: -1,
         screen: zone.rect(0, 0, w, h),
         scale_num: 1,
         scale_den: 1,

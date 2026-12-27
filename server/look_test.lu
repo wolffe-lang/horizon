@@ -1,0 +1,294 @@
+// A change between light and dark: every program is told, and what they make
+// of it is on the screen in one frame. Clients 1, 2 and 3 have a window each
+// of 100 by 80 on a screen of 1200 by 900. All times are in milliseconds.
+use desk
+use effect
+use input
+use pace
+use pool
+use surface
+use zone
+
+const MS: int = 1000000
+
+fn expect(got: str, want: str) {
+    if got != want { print("got:\n{got}\nwant:\n{want}") }
+    assert(got == want)
+}
+
+fn start(mut o: effect.Out) -> desk.Desk {
+    var d = desk.desk(1200, 900, 20 * MS)
+    let _a = desk.hear(mut d, mut o, 0, input.Input.KeyboardCame(1))
+    let _b = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
+    d
+}
+
+// A window of this client, drawn, with nothing asked of it. Each is 200
+// pixels from the last, so that none covers another.
+fn window(mut d: desk.Desk, mut o: effect.Out, client: int) -> int {
+    let p = pool.ask(mut d.book, mut o, client, 30, 200000, 0)
+    while pool.piece(d.book).pool >= 0 { pool.wrote(mut d.book, mut o, pool.piece(d.book)) }
+    pool.opened(mut d.book, mut o, p)
+    for i in 0..4 { assert(pool.describe(mut d.book, p, 40 + i, i * 32000, 100, 80, 400, 0) >= 0) }
+    assert(pool.describe(mut d.book, p, 50, 128000, 90, 70, 360, 0) >= 0)
+    let at = desk.make_surface(mut d, client, 5)
+    desk.make_window(mut d, at, 6)
+    desk.open_window(mut d, mut o, at)
+    while d.faces[at].s.asked.serial > 0 { answer(mut d, mut o, at, 40) }
+    let _drawn = frame(mut d, mut o, 0)
+    for i in 0..d.faces.len {
+        while d.faces[i].s.asked.serial > 0 { answer(mut d, mut o, i, 40) }
+    }
+    let _again = frame(mut d, mut o, 0)
+    let _told = effect.drain(mut o)
+    at
+}
+
+// The client answers what it was asked last with this buffer.
+fn answer(mut d: desk.Desk, mut o: effect.Out, at: int, buffer: int) {
+    assert(surface.accept(mut d.faces[at].s, d.faces[at].s.asked.serial) == 0)
+    paint(mut d, mut o, at, buffer)
+}
+
+// A picture that answers nothing.
+fn paint(mut d: desk.Desk, mut o: effect.Out, at: int, buffer: int) {
+    desk.attach(mut d, mut o, at, pool.find(d.book, d.faces[at].s.client, buffer))
+    surface.harm(mut d.faces[at].s, zone.rect(0, 0, 100, 80))
+    surface.want_frame(mut d.faces[at].s)
+    assert(desk.commit(mut d, mut o, at) == 0)
+}
+
+// One turn of the server at this time. Which clients' new pictures were in
+// the frame, "nothing new" for one without, or "no frame".
+fn frame(mut d: desk.Desk, mut o: effect.Out, ms: int) -> str {
+    // As if the last frame were long over: here only the wait is timed.
+    d.pace.last = -100 * MS
+    desk.rest(mut d, mut o, ms * MS)
+    desk.settle(mut d, mut o)
+    if !pace.ready(d.pace, ms * MS) then return "no frame"
+    var text = ""
+    for r in desk.reads(d) { text += "{d.faces[r.at].s.client} " }
+    let _f = desk.draw(mut d, mut o, ms * MS)
+    if text == "" then "nothing new" else text.trim()
+}
+
+struct Three {
+    d: desk.Desk,
+    o: effect.Out,
+    one: int,
+    two: int,
+}
+
+// Two windows side by side that owe nothing, and a pointer beside them.
+fn both() -> Three {
+    var o = effect.out()
+    var d = start(mut o)
+    let one = window(mut d, mut o, 1)
+    let two = window(mut d, mut o, 2)
+    d.layout.spots[0].frame = zone.rect(100, 100, 104, 84)
+    d.layout.spots[1].frame = zone.rect(500, 100, 104, 84)
+    let _m = desk.hear(mut d, mut o, 0, input.Input.Moved(0, 2, 900 - d.x, 700 - d.y))
+    desk.settle(mut d, mut o)
+    zone.add(mut d.damage, d.screen)
+    let _f = frame(mut d, mut o, 0)
+    let _t = effect.drain(mut o)
+    assert(frame(mut d, mut o, 0) == "no frame")
+    Three { d: d, o: o, one: one, two: two }
+}
+
+fn test_every_open_surface_is_asked_again() {
+    var t = both()
+    // One that is hidden is asked as well, one that never opened is not.
+    let three = window(mut t.d, mut t.o, 3)
+    desk.hide(mut t.d, mut t.o, three, true)
+    let four = desk.make_surface(mut t.d, 4, 5)
+    desk.make_window(mut t.d, four, 6)
+    for i in [t.one, t.two, three] {
+        while t.d.faces[i].s.asked.serial > 0 { answer(mut t.d, mut t.o, i, 41) }
+    }
+    let _f = frame(mut t.d, mut t.o, 0)
+    let _t = effect.drain(mut t.o)
+    let was = copy t.d.faces[t.one].s.accepted.wanted
+    desk.turn(mut t.d, mut t.o, 10 * MS)
+    let told = effect.drain(mut t.o)
+    if told.split("configure ").len != 4 { print(told) }
+    assert(told.split("configure ").len == 4)
+    for c in 1..4 { assert(told.contains("configure {c}/5 #")) }
+    // At the same size and in the same state.
+    let now = copy t.d.faces[t.one].s.asked.wanted
+    assert(now.w == was.w && now.h == was.h && now.state == was.state)
+}
+
+fn test_two_programs_change_in_one_frame() {
+    var t = both()
+    desk.turn(mut t.d, mut t.o, 10 * MS)
+    expect(frame(mut t.d, mut t.o, 10), "no frame")
+    answer(mut t.d, mut t.o, t.one, 41)
+    // It may paint on, and is told when, but nobody sees it yet.
+    expect(frame(mut t.d, mut t.o, 30), "nothing new")
+    assert(effect.drain(mut t.o).contains("frame 1/5 "))
+    paint(mut t.d, mut t.o, t.one, 42)
+    expect(frame(mut t.d, mut t.o, 50), "nothing new")
+    answer(mut t.d, mut t.o, t.two, 41)
+    expect(frame(mut t.d, mut t.o, 70), "1 2")
+    // From then on each is alone again.
+    paint(mut t.d, mut t.o, t.two, 43)
+    expect(frame(mut t.d, mut t.o, 90), "2")
+}
+
+fn test_one_that_is_late() {
+    var t = both()
+    desk.turn(mut t.d, mut t.o, 1000 * MS)
+    answer(mut t.d, mut t.o, t.one, 41)
+    expect(frame(mut t.d, mut t.o, 1000), "nothing new")
+    expect(frame(mut t.d, mut t.o, 1099), "no frame")
+    // The server wakes for this by itself.
+    assert(t.d.look_until == 1100 * MS)
+    expect(frame(mut t.d, mut t.o, 1100), "1")
+    assert(t.d.look_until == -1)
+    let _t = effect.drain(mut t.o)
+    // It is asked for nothing more, and shown when it answers.
+    expect(frame(mut t.d, mut t.o, 1500), "no frame")
+    assert(!effect.drain(mut t.o).contains("configure"))
+    answer(mut t.d, mut t.o, t.two, 41)
+    expect(frame(mut t.d, mut t.o, 3000), "2")
+}
+
+// The one that hangs has the keyboard and lies in front. The other goes on,
+// before the change is over and after it.
+fn test_one_that_never_answers() {
+    var t = both()
+    desk.turn(mut t.d, mut t.o, 0)
+    answer(mut t.d, mut t.o, t.one, 41)
+    var frames: int = 0
+    for i in 0..10 {
+        let _f = frame(mut t.d, mut t.o, i * 20)
+        if effect.drain(mut t.o).contains("frame 1/5 ") { frames += 1 }
+        paint(mut t.d, mut t.o, t.one, 42 + i % 2)
+    }
+    if frames != 10 { print("{frames} frames") }
+    assert(frames == 10)
+    expect(frame(mut t.d, mut t.o, 200), "1")
+    // Nothing waits for the other one any more.
+    assert(t.d.look_until == -1)
+    expect(frame(mut t.d, mut t.o, 220), "no frame")
+}
+
+// A program may paint only when it is told that a frame was drawn.
+fn test_a_frame_that_was_awaited_before() {
+    var t = both()
+    paint(mut t.d, mut t.o, t.one, 41)
+    desk.turn(mut t.d, mut t.o, 0)
+    let _t = effect.drain(mut t.o)
+    // The picture from before the change is in the old colours: it waits.
+    expect(frame(mut t.d, mut t.o, 0), "nothing new")
+    assert(effect.drain(mut t.o).contains("frame 1/5 "))
+    answer(mut t.d, mut t.o, t.one, 42)
+    answer(mut t.d, mut t.o, t.two, 42)
+    expect(frame(mut t.d, mut t.o, 20), "1 2")
+}
+
+// A size that was asked for before the change is answered first, and that
+// answer may still be in the old colours.
+fn test_an_answer_from_before() {
+    var t = both()
+    desk.resize(mut t.d, mut t.o, t.one, 300, 200)
+    desk.turn(mut t.d, mut t.o, 0)
+    let told = effect.drain(mut t.o)
+    assert(told.split("configure 1/5").len == 2 && told.split("configure 2/5").len == 2)
+    answer(mut t.d, mut t.o, t.two, 41)
+    let first = t.d.faces[t.one].s.asked.serial
+    answer(mut t.d, mut t.o, t.one, 41)
+    // The one for the change follows, with the size of the first.
+    let second = t.d.faces[t.one].s.asked.serial
+    assert(second > first && t.d.faces[t.one].s.asked.wanted.w == 300)
+    expect(frame(mut t.d, mut t.o, 20), "nothing new")
+    answer(mut t.d, mut t.o, t.one, 42)
+    expect(frame(mut t.d, mut t.o, 40), "1 2")
+    assert(t.d.faces[t.one].s.asked.serial == 0)
+}
+
+// Two sizes and a change: the last size and the change are one question.
+fn test_a_size_after_the_change() {
+    var t = both()
+    desk.turn(mut t.d, mut t.o, 0)
+    desk.resize(mut t.d, mut t.o, t.one, 300, 200)
+    answer(mut t.d, mut t.o, t.one, 41)
+    assert(t.d.faces[t.one].s.asked.wanted.w == 300)
+    answer(mut t.d, mut t.o, t.two, 41)
+    // It has answered the change, and owes only a size.
+    expect(frame(mut t.d, mut t.o, 20), "1 2")
+}
+
+fn test_an_answer_of_another_size() {
+    var t = both()
+    desk.turn(mut t.d, mut t.o, 0)
+    answer(mut t.d, mut t.o, t.one, 50)
+    expect(frame(mut t.d, mut t.o, 20), "1")
+    assert(t.d.look_until == -1)
+}
+
+fn test_the_pointer_goes_on() {
+    var t = both()
+    desk.turn(mut t.d, mut t.o, 0)
+    answer(mut t.d, mut t.o, t.one, 41)
+    let _f = frame(mut t.d, mut t.o, 0)
+    let _m = desk.hear(mut t.d, mut t.o, 10 * MS, input.Input.Moved(10 * MS, 2, 5, 5))
+    expect(frame(mut t.d, mut t.o, 20), "nothing new")
+}
+
+fn test_a_second_change_waits_no_longer() {
+    var t = both()
+    desk.turn(mut t.d, mut t.o, 0)
+    answer(mut t.d, mut t.o, t.one, 41)
+    desk.turn(mut t.d, mut t.o, 60 * MS)
+    // The answer to the first is not one to the second.
+    answer(mut t.d, mut t.o, t.two, 41)
+    let _f = frame(mut t.d, mut t.o, 80)
+    assert(t.d.look_until == 100 * MS)
+    expect(frame(mut t.d, mut t.o, 100), "1 2")
+}
+
+// Nobody waits for what nobody sees.
+fn test_hidden_and_covered_windows() {
+    for which in 0..3 {
+        var t = both()
+        if which == 0 { desk.hide(mut t.d, mut t.o, t.two, true) }
+        if which > 0 {
+            // The first over the second, whole or but for one column.
+            surface.uncover(mut t.d.faces[t.one].s)
+            surface.cover(mut t.d.faces[t.one].s, zone.rect(0, 0, 100, 80))
+            assert(desk.commit(mut t.d, mut t.o, t.one) == 0)
+            t.d.layout.spots[0].frame = zone.rect(500, 100, 104, 84)
+            t.d.layout.spots[1].frame = zone.rect(if which == 1 then 500 else 501, 100, 104, 84)
+            let other = copy t.d.layout.spots[0]
+            t.d.layout.spots[0] = copy t.d.layout.spots[1]
+            t.d.layout.spots[1] = other
+        }
+        while t.d.faces[t.one].s.asked.serial > 0 { answer(mut t.d, mut t.o, t.one, 40) }
+        let _f = frame(mut t.d, mut t.o, 0)
+        desk.turn(mut t.d, mut t.o, 0)
+        assert(t.d.faces[t.two].s.asked.serial > 0)
+        answer(mut t.d, mut t.o, t.one, 41)
+        let got = frame(mut t.d, mut t.o, 20)
+        if got != (if which == 2 then "nothing new" else "1") { print("{which}: {got}") }
+        assert(got == (if which == 2 then "nothing new" else "1"))
+    }
+}
+
+fn test_a_program_that_ends_meanwhile() {
+    var t = both()
+    desk.turn(mut t.d, mut t.o, 0)
+    answer(mut t.d, mut t.o, t.one, 41)
+    desk.client_gone(mut t.d, mut t.o, 2)
+    expect(frame(mut t.d, mut t.o, 20), "1")
+    // The next one in its place is not held.
+    assert(window(mut t.d, mut t.o, 3) == t.two && t.d.look_until == -1)
+}
+
+fn test_nobody_to_wait_for() {
+    var o = effect.out()
+    var d = start(mut o)
+    desk.turn(mut d, mut o, 0)
+    assert(d.look_until == -1 && effect.drain(mut o).contains("configure") == false)
+}
