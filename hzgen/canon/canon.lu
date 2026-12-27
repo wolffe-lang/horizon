@@ -62,6 +62,7 @@ fn clauses(b: model.Book, home: int, c: model.Clauses) -> str {
     if c.pending_in.text != "" { out += " in {full(b, home, c.pending_in.text)}" }
     if c.applies { out += " applies" }
     if c.ends.text != "" { out += " ends" }
+    if c.lane.text != "" { out += " lane" }
     out
 }
 
