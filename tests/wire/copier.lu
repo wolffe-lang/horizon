@@ -307,9 +307,18 @@ fn pastes(times: int, extra: int, how: str) -> int {
     while d.ended < 0 && (d.starts < 0 || got < d.starts) {
         d.came = false
         while !d.came && d.ended < 0 {
-            if !turn(mut d) then return 1
+            if !turn(mut d) {
+                // Say what there was: otherwise a paste that stands still looks like a program that never began.
+                print("cut off after {got} of {d.starts} bytes")
+                return 1
+            }
         }
         if !d.came { break }
+        if d.text == "" {
+            // No piece is empty, and with one that is, the rest never adds up.
+            print("an empty piece after {got} of {d.starts} bytes")
+            return 1
+        }
         region part {
             for b in d.text.bytes() {
                 if b != letter(p, times, got) { same = false }
@@ -369,7 +378,10 @@ fn takes(times: int) -> int {
     if !wait_for_key(mut d) then return 1
     let w = app.clipboard_paste_paths(mut d.k.client, app.root_clipboard(d.k.client), d.key)
     while d.ended < 0 && d.files < times {
-        if !turn(mut d) then return 1
+        if !turn(mut d) {
+            print("cut off after {d.files} of {times} files")
+            return 1
+        }
     }
     print("{d.files} files, {d.wrong} wrong, cut {d.cut}, ended {d.ended}")
     app.paste_moved(mut d.k.client, w)
