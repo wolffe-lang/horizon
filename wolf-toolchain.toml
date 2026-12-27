@@ -29,7 +29,7 @@ aarch64-unknown-linux-gnu = "6cd048c0d73dafb63403a4409157ebff476c7a2738d81b1a044
 # package of its own `wolf test` could not see it.
 [pigment]
 repo = "wolffe-lang/pigment"
-rev = "9a0701a8821717aadd192ffd1a7d3e300051901f"
+rev = "1089f02ca67d9d0a5aeed98c748d799b48293ce1"
 
 [std]
 repo = "wolffe-lang/wolf-std"
