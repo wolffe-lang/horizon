@@ -1,0 +1,7 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+interface a made by client "A." { request end = 0 () ends "End."
+request b = 1 () applies @1lane "B." }
+== expect ==
+@1 G29: a message with "lane" has no order with those of the link, so it may not apply or be pending
