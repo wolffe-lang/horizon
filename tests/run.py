@@ -1468,19 +1468,21 @@ def _():
 
 @row("clip.again")
 def _():
-    """Twelve copies of 8 MiB, each by a program of its own: the server has room for a text and for the next one. Ten more take
-    less than one of them."""
-    times, seen = 8 * 1048576 // SIZE, []
-    hands = "limit 20000\n" + "wait windows 1\nwait title ready\nkey c\nwait title kept\nwait windows 0\n" * 12
+    """36 copies of 8 MiB, each by a program of its own: the room of an old text is used again. The first four show how much a text
+    and the next one need. The other 32 are held against each other, half against half, 16 copies apart. That is 128 MiB if no room
+    is used again and 16 MiB for a loss of 1 MiB a copy; half of that is the most."""
+    times, seen, copies = 8 * 1048576 // SIZE, [], 36
+    hands = "limit 20000\n" + "wait windows 1\nwait title ready\nkey c\nwait title kept\nwait windows 0\n" * copies
     with Desktop(hands, "copier") as d:
-        for _ in range(12):
+        for _ in range(copies):
             p = d.start("copy", str(times), "0", "kept")
             says(p, r"kept \d+ in \d+ ms")
-            seen.append(memory_of(d.server))
+            seen.append(memory.size(d.server.pid))
             need(finish(p) == (0, ""), "it ends")
         d.played()
-    said = f"{seen[0]:.1f}, {seen[1]:.1f} and at the end {seen[-1]:.1f} MiB"
-    need(seen[-1] - seen[1] < 8, said)
+    more = memory.grown(seen[4:]) / 1024
+    said = f"{more:.1f} MiB more after 16 copies; readings from {min(seen) / 1024:.1f} to {max(seen) / 1024:.1f}"
+    need(more < 8, said)
     return said
 
 
