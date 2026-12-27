@@ -176,6 +176,7 @@ pub fn sending(b: model.Book, u: wire.Unit, parts: wire.Parts) -> List[byte] {
         for m in d.messages {
             // The connection's own requests are the library's business, and have no function.
             if !wire.writes(u, m) || !u.server && d.name.text == "link" { continue }
+            if m.clauses.lane.text != "" { continue }
             let n = wire.joined(d, m)
             (mut called).push(n)
             text.line(mut t, "fn sent_{n}(mut t: Tally) {{")

@@ -67,6 +67,8 @@ pub struct Clauses {
     pending_in: Word,
     applies: bool,
     ends: Word,
+    /// It travels beside the link, on a stream of its own.
+    lane: Word,
     faults: List[Word],
 }
 

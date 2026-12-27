@@ -269,6 +269,18 @@ fn message(
             (mut out).push(model.at(file, c.pending, "G12: nothing applies what is pending"))
         }
     }
+    if c.lane.text != "" {
+        let said = apart(m)
+        if said != "" {
+            (mut out).push(
+                model.at(
+                    file,
+                    c.lane,
+                    "G29: a message with \"lane\" has no order with those of the link, so it may not {said}",
+                ),
+            )
+        }
+    }
     let last = if m.request then "end" else "gone"
     if c.ends.text != "" && m.name.text != last {
         (mut out).push(model.at(file, c.ends, "G13: only \"end\" and \"gone\" may end an object"))
@@ -280,6 +292,17 @@ fn message(
             }
         }
     }
+}
+
+/// What a message does that only one in the link's order may, or "".
+fn apart(m: model.Message) -> str {
+    let c = copy m.clauses
+    if c.ends.text != "" then return "end an object"
+    if m.args.any(fn(a: model.Field) { a.kind.base == "new" }) then return "make an object"
+    if c.allowed.len > 0 then return "depend on a state"
+    if c.next.text != "" || c.enters.text != "" || c.moved.text != "" then return "move a state"
+    if c.applies || c.pending.text != "" then return "apply or be pending"
+    ""
 }
 
 /// Whether the interface has the message that ends its objects.

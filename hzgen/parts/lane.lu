@@ -1,0 +1,134 @@
+// ---- A stream of messages beside the link, with an order of its own.
+/// One lane, for both directions. It holds bytes and numbers, and leaves the link as it is. Only the link makes objects,
+/// ends them and moves their states, for two streams have no common order.
+pub struct Lane {
+    inbox: List[byte],
+    start: int,
+    sequence: int,
+    limit: int,
+    out: Writer,
+    /// The object that the message in front waits for, or 0.
+    waits: int,
+    broken: int,
+}
+
+/// A new lane. `limit` is the largest message in bytes that it takes and gives, at most `LARGEST`.
+pub fn lane(limit: int) -> Lane {
+    Lane {
+        inbox: List[byte](),
+        start: 0,
+        sequence: 1,
+        limit: if limit < LARGEST then limit else LARGEST,
+        out: writer(),
+        waits: 0,
+        broken: 0,
+    }
+}
+
+/// Adds bytes that were read.
+pub fn feed_lane(mut l: Lane, bytes: List[byte]) {
+    if l.broken != 0 then return
+    for b in bytes { (mut l.inbox).push(b) }
+}
+
+/// The bytes to send now.
+pub fn lane_output(l: Lane) -> List[byte] {
+    l.out.bytes[l.out.taken..l.out.size]
+}
+
+/// How many bytes wait to be sent.
+pub fn lane_waiting(l: Lane) -> int {
+    l.out.size - l.out.taken
+}
+
+/// Says that the first `n` bytes of `lane_output` were sent.
+pub fn lane_taken(mut l: Lane, n: int) {
+    written(mut l.out, n)
+}
+
+/// The object that the next message is about, or names, and that the link has not made yet; 0 if it waits for none.
+/// Whether to go on waiting is the caller's to say.
+pub fn early(l: Lane) -> int {
+    l.waits
+}
+
+/// Which rule the other side broke on this lane, or 0. The link does not know of it.
+pub fn lane_fault(l: Lane) -> int {
+    l.broken
+}
+
+/// The first message that could not be written on this lane, because it broke a rule or is larger than the limit.
+pub fn lane_unwritten(l: Lane) -> Unwritten {
+    lost(l.out)
+}
+
+/// The message just written stays if it is within the limit.
+fn fits(mut l: Lane, object: int, kind: int) -> bool {
+    let size = l.out.size - l.out.start
+    if size <= l.limit then return true
+    let _ = take_back(mut l.out, object, kind)
+    if l.out.lost_kind == 0 {
+        l.out.lost_kind = kind
+        l.out.lost_object = object
+        l.out.lost_rule = RULE_LARGE
+        l.out.lost_a = size
+        l.out.lost_b = l.limit
+    }
+    false
+}
+
+/// Drops the message in front.
+fn pass(mut l: Lane, size: int) {
+    l.start += size
+    l.sequence = (l.sequence + 1) % TWO_32
+}
+
+/// Gives back the room of what was read.
+fn tidy(mut l: Lane) {
+    if l.start > 0 {
+        shift(mut l.inbox, l.start)
+        l.start = 0
+    }
+}
+
+/// The message in front, by its header. One that is over the limit is refused as soon as its size is there.
+fn ahead(l: Lane) -> Frame {
+    let have = l.inbox.len - l.start
+    let head = l.inbox[l.start..l.start + if have < 16 then have else 16]
+    var f = frame(head, have, l.sequence)
+    if f.size > l.limit { f.status = FRAME_BAD }
+    f
+}
+
+/// What the first bytes of a message say. Numbers whose bytes are not there yet are 0.
+pub struct Header {
+    /// The rule that is broken already, or 0.
+    fault: int,
+    size: int,
+    object: int,
+    number: int,
+}
+
+/// Looks at the first 16 bytes of a message, or what there is of them, before the rest is read: `sequence` is the number
+/// it should have, and `limit` the largest size to allow, at most `LARGEST`.
+pub fn header_of(head: List[byte], sequence: int, limit: int) -> Header {
+    let f = frame(head, head.len, sequence)
+    Header {
+        fault: if f.status == FRAME_BAD || f.size > limit then FAULT_BAD_FRAME else 0,
+        size: f.size,
+        object: f.object,
+        number: f.number,
+    }
+}
+
+/// Where an object is, seen from a lane.
+const HERE: int = 0
+
+/// The link has not made it yet.
+const EARLY: int = 1
+
+/// It was there, and is ended.
+const ENDED: int = 2
+
+/// There can be none with this id.
+const NEVER: int = 3
