@@ -6,6 +6,7 @@ be found."""
 import hashlib
 import os
 import re
+import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -104,6 +105,21 @@ def copied(pin, files):
     return found if want else found + ["theme/PIN: it names no file"]
 
 
+def parted(parts, every):
+    """parts: {part: its files with rows}; every: all such files -> [fault]"""
+    named = [f for files in parts.values() for f in files]
+    found = [f"{f}: it is in no part of tools/server-test" for f in sorted(set(every) - set(named))]
+    found += [f"{f}: it is in two parts of tools/server-test" for f in sorted({f for f in named if named.count(f) > 1})]
+    return found + [f"{f}: a part of tools/server-test names it, and it is not there" for f in sorted(set(named) - set(every))]
+
+
+def parts():
+    tool = os.path.join(ROOT, "tools", "server-test")
+    told = {p: subprocess.run([tool, "--part", p, "--list"], capture_output=True, text=True, check=True).stdout.split()
+            for p in ("talk", "rest")}
+    return told, [f"server/{name}" for name in os.listdir(SERVER) if name.endswith("_test.lu")]
+
+
 def theme():
     here, files = os.path.join(SERVER, "theme"), {}
     for name in os.listdir(here):
@@ -170,14 +186,23 @@ def self_test():
         found = copied(pin, files)
         assert len(found) == 1 and want in found[0], (want, found)
     assert copied("", {}) == ["theme/PIN: it names no file"]
-    print(f"PASS source.self-test ({len(plants) + len(spoiled) + 1} planted faults found)")
+    split = [
+        ({"talk": ["a"], "rest": []}, "b: it is in no part"),
+        ({"talk": ["a"], "rest": ["a", "b"]}, "a: it is in two parts"),
+        ({"talk": ["a", "c"], "rest": ["b"]}, "c: a part of tools/server-test names it"),
+    ]
+    assert parted({"talk": ["a"], "rest": ["b"]}, ["a", "b"]) == []
+    for these, want in split:
+        found = parted(these, ["a", "b"])
+        assert len(found) == 1 and found[0].startswith(want), (want, found)
+    print(f"PASS source.self-test ({len(plants) + len(spoiled) + len(split) + 1} planted faults found)")
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--self-test"]:
         self_test()
         sys.exit(0)
-    bad = faults(tree()) + copied(*theme())
+    bad = faults(tree()) + copied(*theme()) + parted(*parts())
     for line in bad:
         print(f"FAIL source {line}")
     if bad:

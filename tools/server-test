@@ -1,19 +1,50 @@
 #!/bin/sh
 # server-test: every row of the display server.
 #   tools/server-test [--release] [MODULE...]
+#   tools/server-test [--release] --part talk|rest [--list]
 # Build first. Without a module: the layout, the source checks, the pictures and every module's rows.
 # With modules (`zone`, `input`): the rows of those modules only.
+# The parts are for two machines side by side: `talk` is the rows of whole conversations, which take the longest to build,
+# and needs no program; `rest` is everything else. --list only names the files with a part's rows.
 # `cases` is the server's rules against tests/cases/, with 3,000 made-up cases for each table.
 set -eu
 HORIZON_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export HORIZON_ROOT
 cd "$HORIZON_ROOT"
-. tools/lib-toolchain.sh
 tier=--native
 if [ "${1:-}" = --release ]; then
     tier=--release
     shift
 fi
+part=all
+if [ "${1:-}" = --part ]; then
+    part=${2:-}
+    shift 2
+fi
+talk="server/clip_test.lu server/conn_test.lu server/talk_test.lu"
+case $part in
+all) rows=$(echo server/*_test.lu) ;;
+talk) rows=$talk ;;
+rest)
+    rows=
+    for file in server/*_test.lu; do
+        case " $talk " in
+        *" $file "*) ;;
+        *) rows="$rows $file" ;;
+        esac
+    done
+    ;;
+*)
+    echo "server-test: no part $part" >&2
+    exit 2
+    ;;
+esac
+if [ "${1:-}" = --list ]; then
+    # shellcheck disable=SC2086
+    printf '%s\n' $rows
+    exit 0
+fi
+. tools/lib-toolchain.sh
 cases() {
     status=0
     for table in spots panels sizes changes choices focus popups title; do
@@ -35,13 +66,18 @@ if [ $# -gt 0 ]; then
     done
     exit 0
 fi
+if [ "$part" = talk ]; then
+    # shellcheck disable=SC2086
+    exec "$WOLF" test --deny-warnings --error-limit=6 "$tier" $rows
+fi
 # The links in server/ lead to generated files, which are not ours to judge.
 find server -type f -name '*.lu' -exec "$WOLF" fmt --check {} +
 python3 -I tests/server/source.py --self-test
 python3 -I tests/server/source.py
 python3 -I tests/server/draw.py --self-test
 python3 -I tests/server/draw.py --check
-"$WOLF" test --deny-warnings --error-limit=6 "$tier" server/*_test.lu
+# shellcheck disable=SC2086
+"$WOLF" test --deny-warnings --error-limit=6 "$tier" $rows
 cases
 # The program itself, in real time. It must have been built on this tier.
 if [ "$tier" = --release ]; then
