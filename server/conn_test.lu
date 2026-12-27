@@ -786,11 +786,13 @@ fn test_the_server_wakes_for_kept_keys() {
 }
 
 // A client with a window that names it `n1`, `n2` and so on, as fast as its
-// socket takes it, and is gone without another look. Before the last of them
-// comes a question, whose answer nobody will read. Answers the last name that
-// the socket took whole. Up to 1,000 names are written in one piece: a socket
-// holds far fewer bytes if they come in many small writes, and how many is the
-// system's affair. With the name `breaks` it breaks a rule as well.
+// socket takes it, and is gone without another look. Before every twentieth
+// name comes a question, whose answer nobody will read: so the server has
+// something to say in each of its turns, and not only in the first. Answers
+// the last name that the socket took whole. Up to 1,000 names are written in
+// one piece: a socket holds far fewer bytes if they come in many small
+// writes, and how many is the system's affair. With the name `breaks` it
+// breaks a rule as well.
 fn names_and_goes(mut d: conn.Door, mut f: Far, most: int, breaks: int) -> int {
     let root = app.root_desk(f.c)
     let s = app.desk_make_surface(mut f.c, root)
@@ -798,7 +800,7 @@ fn names_and_goes(mut d: conn.Door, mut f: Far, most: int, breaks: int) -> int {
     rest(mut d, mut f)
     var last: int = 0
     for i in 1..most + 1 {
-        if i % 50 == 1 { let _s = app.link_sync(mut f.c, i as u64) }
+        if i % 20 == 1 { let _s = app.link_sync(mut f.c, i as u64) }
         let _t = app.window_title(mut f.c, w, "n{i}")
         // The same window is opened twice.
         if i == breaks {
