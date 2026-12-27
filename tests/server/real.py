@@ -56,8 +56,8 @@ class Server:
         out, _ = self.client(*args).communicate(timeout=120)
         assert out.decode() == f"{args[0]} {args[1]}\n", out
 
-    def resident(self):
-        """Resident memory, in KiB."""
+    def size(self):
+        """What the server holds, in KiB."""
         return memory.size(self.process.pid)
 
     def end(self, how=signal.SIGTERM):
@@ -127,7 +127,7 @@ def does_not_grow():
             s.run("lives", "250")
             s.run("titles", "25000")
             s.run("commits", "12500")
-            sizes.append(s.resident())
+            sizes.append(s.size())
         print("     " + " ".join(map(str, sizes)) + f" KiB, grown by {memory.grown(sizes):.0f}")
         assert memory.grown(sizes) < 512, sizes
 
