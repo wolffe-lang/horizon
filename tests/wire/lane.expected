@@ -1,0 +1,69 @@
+-- the bytes of both directions
+written true
+put: as by hand
+sent true
+taken: as by hand
+waiting 0 and 0
+-- a byte at a time, and the link counts for itself
+server: 2 at 7, 3 bytes, near 0
+server: nothing more
+client: 2 has 5
+client: nothing more
+-- it comes before the link has made the object
+server: waits for 3
+server: waits for 3
+server: 2 at 10, 1 bytes, near 3
+server: 3 at 0, 1 bytes, near 2
+server: nothing more
+-- what is on its way when the object ends goes away by itself
+written after the end: false
+server: 2 at 20, 5 bytes, near 0
+server: nothing more
+sent for the ended one: false
+client: 2 has 6
+client: nothing more
+still held 0 and 0
+-- the limit
+written true and false: piece.put: a message of 40 bytes, at most 32
+left behind 0
+- four bytes say 40 where 32 are the most
+server: broken 1 on 0, 1
+- three do not
+server: nothing more
+- 40 where 40 are the most
+server: 2 at 7, 3 bytes, near 0
+server: nothing more
+-- wrong
+- the second before the first
+server: broken 1 on 2, 1
+- no such number
+server: broken 6 on 2, 6
+- the number of a message of the link
+server: broken 6 on 2, 6
+- on the root
+server: broken 6 on 2147483648, 6
+- on nothing
+server: broken 3 on 0, 3
+- on an object that the server never made
+server: broken 3 on 2147483657, 3
+- too short for its contents
+server: broken 1 on 2, 1
+- near what is no piece
+server: broken 5 on 2, 5
+link: broken 6 on 2
+- after the link broke
+server: nothing more
+- newer than what was agreed
+server: broken 6 on 2, 6
+-- a header by itself
+faults, sizes, objects and numbers: 0/0/0/0 0/0/0/0 0/0/0/0 0/0/0/0 0/40/0/0 0/40/0/0 0/40/0/0 0/40/0/0 0/40/0/0 0/40/0/0 0/40/0/0 0/40/0/0 0/40/0/0 0/40/0/0 0/40/0/0 0/40/0/0 0/40/2/1
+at most 39: fault 1, size 40
+at most 40: fault 0, size 40
+at most 100000: fault 0, size 40
+size 65544: 1
+in front of the link 0
+in front of the link 24
+in front of the link 24, true, 1, fault 0
+-- the group is not given
+- the first of its messages
+server: waits for 2

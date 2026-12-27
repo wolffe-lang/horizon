@@ -1,0 +1,287 @@
+//! member: false
+
+// Messages on a stream of their own, beside a link, joined by hand. The bytes are worked out by hand.
+use server
+use std.map
+use window
+
+const ID: int = 2147483648
+
+fn unhex(text: str) -> List[byte] {
+    var out = List[byte]()
+    for w in text.words() {
+        let b = w.bytes()
+        for i in 0..b.len / 2 {
+            var n: int = 0
+            for j in 0..2 {
+                let c = b[i * 2 + j] as int
+                n = n * 16 + if c >= 97 then c - 87 else c - 48
+            }
+            (mut out).push(n as byte)
+        }
+    }
+    out
+}
+
+fn hex(bytes: List[byte]) -> str {
+    let digits = "0123456789abcdef"
+    var out = ""
+    for i in 0..bytes.len {
+        if i > 0 && i % 4 == 0 { out += " " }
+        let n = bytes[i] as int
+        out += "{digits[n / 16..n / 16 + 1]}{digits[n % 16..n % 16 + 1]}"
+    }
+    out
+}
+
+fn compare(what: str, got: List[byte], want: str) {
+    let said = hex(got)
+    print(if said == want then "{what}: as by hand" else "{what}: {said}\n  by hand {want}")
+}
+
+struct Pipe {
+    c: window.Client,
+    s: server.Server,
+}
+
+/// What the link carries, in both directions, until nothing moves.
+fn link(mut p: Pipe) {
+    for _ in 0..3 {
+        let there = window.output(p.c)
+        window.taken(mut p.c, there.len)
+        server.feed(mut p.s, there)
+        loop {
+            match server.next(mut p.s) {
+                server.Request.More => { break },
+                server.Request.Broken(b) => {
+                    print("link: broken {b.code} on {b.object}")
+                    break
+                },
+                _ => {},
+            }
+        }
+        let back = server.output(p.s)
+        server.taken(mut p.s, back.len)
+        window.feed(mut p.c, back)
+        while window.next(mut p.c).kind > window.NOTHING {}
+    }
+}
+
+fn joined(given: bool) -> Pipe {
+    let room = server.Allowance {
+        objects: 100,
+        pools: 4,
+        pool_bytes: 1000000,
+        surfaces: 8,
+        unread_bytes: 1000000,
+    }
+    var p = Pipe {
+        c: window.open("lane", ["pieces"]),
+        s: server.open(room, if given then ["pieces"] else List[str](), []),
+    }
+    link(mut p)
+    p
+}
+
+/// All that the server can read on this lane now.
+fn arrives(mut l: server.Lane, s: server.Server) {
+    loop {
+        match server.next_on(mut l, s) {
+            server.Request.More => {
+                let e = server.early(l)
+                print(if e > 0 then "server: waits for {e}" else "server: nothing more")
+                return
+            },
+            server.Request.Broken(b) => {
+                print("server: broken {b.code} on {b.object}, {server.lane_fault(l)}")
+                return
+            },
+            server.Request.PiecePut(m) =>
+                print("server: {m.object} at {m.offset}, {m.data.len} bytes, near {m.near}"),
+            _ => print("server: something else"),
+        }
+    }
+}
+
+fn arrives_back(mut l: window.Lane, c: window.Client) {
+    loop {
+        let e = window.next_on(mut l, c)
+        if e.kind == window.NOTHING {
+            let w = window.early(l)
+            print(if w > 0 then "client: waits for {w}" else "client: nothing more")
+            return
+        }
+        if e.kind == window.BROKEN {
+            print("client: broken {window.lane_fault(l)}")
+            return
+        }
+        let m = window.as_piece_taken(e) else {
+            print("client: something else")
+            return
+        }
+        print("client: {m.object} has {m.bytes}")
+    }
+}
+
+fn head(size: int, object: int, number: int, sequence: int) -> List[byte] {
+    var b = List[byte]()
+    for n in [size, object, number, sequence] {
+        var rest = n
+        for _ in 0..4 {
+            (mut b).push((rest % 256) as byte)
+            rest /= 256
+        }
+    }
+    b
+}
+
+/// One lane of the server's gets these bytes and nothing before them.
+fn alone(what: str, p: Pipe, limit: int, bytes: List[byte]) {
+    print("- {what}")
+    var l = server.lane(limit)
+    server.feed_lane(mut l, bytes)
+    arrives(mut l, p.s)
+    match server.next_on(mut l, p.s) {
+        server.Request.More => {},
+        _ => print("server: and again"),
+    }
+}
+
+fn main() {
+    var p = joined(true)
+    let store = window.root_store(p.c)
+    print("-- the bytes of both directions")
+    let one = window.store_open(mut p.c, store)
+    link(mut p)
+    var up = window.lane(8192)
+    let none = window.PieceId { id: 0 }
+    let wrote = window.piece_put(mut up, p.c, one, 7, "abc".bytes(), none)
+    print("written {wrote}")
+    let first = window.lane_output(up)
+    compare(
+        "put",
+        first,
+        "28000000 02000000 01000000 01000000 07000000 00000000 03000000 61626300 00000000 00000000",
+    )
+    window.lane_taken(mut up, first.len)
+    var down = server.lane(8192)
+    let sent = server.send_piece_taken(mut down, p.s, one.id, 5)
+    print("sent {sent}")
+    let back = server.lane_output(down)
+    compare("taken", back, "18000000 02000000 02000000 01000000 05000000 00000000")
+    server.lane_taken(mut down, back.len)
+    print("waiting {window.lane_waiting(up)} and {server.lane_waiting(down)}")
+
+    print("-- a byte at a time, and the link counts for itself")
+    var into = server.lane(8192)
+    for i in 0..first.len {
+        server.feed_lane(mut into, [first[i]])
+        if i + 1 < first.len {
+            match server.next_on(mut into, p.s) {
+                server.Request.More => {},
+                _ => print("server: too early at {i}"),
+            }
+        }
+    }
+    arrives(mut into, p.s)
+    var home = window.lane(8192)
+    window.feed_lane(mut home, back)
+    arrives_back(mut home, p.c)
+
+    print("-- it comes before the link has made the object")
+    let two = window.store_open(mut p.c, store)
+    let _ = window.piece_put(mut up, p.c, one, 10, "y".bytes(), two)
+    let _ = window.piece_put(mut up, p.c, two, 0, "x".bytes(), one)
+    let bytes = window.lane_output(up)
+    window.lane_taken(mut up, bytes.len)
+    server.feed_lane(mut into, bytes)
+    arrives(mut into, p.s)
+    arrives(mut into, p.s)
+    link(mut p)
+    arrives(mut into, p.s)
+
+    print("-- what is on its way when the object ends goes away by itself")
+    for i in 0..3 { let _ = window.piece_put(mut up, p.c, two, i, "z".bytes(), none) }
+    let _ = window.piece_put(mut up, p.c, one, 20, "after".bytes(), two)
+    let _ = window.piece_end(mut p.c, two)
+    let after = window.piece_put(mut up, p.c, two, 9, "z".bytes(), none)
+    print("written after the end: {after}")
+    // The server has not heard of the end yet.
+    let _ = server.send_piece_taken(mut down, p.s, two.id, 1)
+    link(mut p)
+    let late = window.lane_output(up)
+    window.lane_taken(mut up, late.len)
+    server.feed_lane(mut into, late)
+    arrives(mut into, p.s)
+    let _ = server.send_piece_taken(mut down, p.s, one.id, 6)
+    let gone = server.send_piece_taken(mut down, p.s, two.id, 6)
+    print("sent for the ended one: {gone}")
+    let good = server.lane_output(down)
+    server.lane_taken(mut down, good.len)
+    window.feed_lane(mut home, good)
+    arrives_back(mut home, p.c)
+    print("still held {into.inbox.len} and {home.inbox.len}")
+
+    print("-- the limit")
+    let small = window.piece_put(mut up, p.c, one, 0, "abc".bytes(), none)
+    var tight = window.lane(32)
+    let wide = window.piece_put(mut tight, p.c, one, 0, "abc".bytes(), none)
+    let why = window.lane_unwritten(tight)
+    print("written {small} and {wide}: {why.event}: {why.why}")
+    print("left behind {window.lane_waiting(tight)}")
+    alone("four bytes say 40 where 32 are the most", p, 32, unhex("28000000"))
+    alone("three do not", p, 32, unhex("280000"))
+    alone("40 where 40 are the most", p, 40, first)
+
+    print("-- wrong")
+    var second = copy first
+    second[12] = 2 as byte
+    alone("the second before the first", p, 8192, second)
+    alone("no such number", p, 8192, head(16, one.id, 9, 1))
+    alone("the number of a message of the link", p, 8192, head(16, one.id, 0, 1))
+    alone("on the root", p, 8192, head(16, ID, 1, 1))
+    alone("on nothing", p, 8192, head(16, 0, 1, 1))
+    alone("on an object that the server never made", p, 8192, head(16, ID + 9, 1, 1))
+    alone("too short for its contents", p, 8192, head(16, one.id, 1, 1))
+    var near = copy first
+    near[32] = 1 as byte
+    alone("near what is no piece", p, 8192, near)
+    var q = joined(true)
+    let own = window.store_open(mut q.c, window.root_store(q.c))
+    link(mut q)
+    server.feed(mut q.s, head(16, own.id, 1, 3))
+    link(mut q)
+    alone("after the link broke", q, 8192, first)
+    // As if the link had agreed on a version older than any message.
+    var older = joined(true)
+    let _o = window.store_open(mut older.c, window.root_store(older.c))
+    link(mut older)
+    for k in map.keys(older.s.agreed) { older.s.agreed[k] = -1 }
+    alone("newer than what was agreed", older, 8192, first)
+
+    print("-- a header by itself")
+    var said = ""
+    for n in 0..17 {
+        let h = server.header_of(first[0..n], 1, 8192)
+        said += " {h.fault}/{h.size}/{h.object}/{h.number}"
+    }
+    print("faults, sizes, objects and numbers:{said}")
+    for limit in [39, 40, 100000] {
+        let h = server.header_of(first[0..4], 1, limit)
+        print("at most {limit}: fault {h.fault}, size {h.size}")
+    }
+    print("size 65544: {server.header_of(unhex("08000100"), 1, 100000).fault}")
+    var r = joined(true)
+    let _ = window.store_open(mut r.c, window.root_store(r.c))
+    let there = window.output(r.c)
+    print("in front of the link {server.front(r.s).size}")
+    server.feed(mut r.s, there[0..10])
+    print("in front of the link {server.front(r.s).size}")
+    server.feed(mut r.s, there[10..there.len])
+    let f = server.front(r.s)
+    print("in front of the link {f.size}, {f.object == ID}, {f.number}, fault {f.fault}")
+
+    print("-- the group is not given")
+    let bare = joined(false)
+    alone("the first of its messages", bare, 8192, first)
+}

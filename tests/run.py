@@ -139,7 +139,7 @@ def _():
 
 @row("gen.refuse.meaning")
 def _():
-    return codes({f"G{n:02}" for n in range(7, 29)} - {"G22"})
+    return codes({f"G{n:02}" for n in range(7, 30)} - {"G22"})
 
 
 @row("gen.refuse.all")
@@ -676,6 +676,34 @@ def _():
         got = run("wolf", tree, "paths.lu")
     wanted = get(ROOT, "tests/wire/paths.expected")
     need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
+
+
+@row("wire.lane")
+def _():
+    """Messages on a stream of their own beside a link, by bytes worked out by hand; and the generated tests of a description that has
+    some. What the rest of the repository generates knows nothing of them."""
+    with Tree(empty=True) as tree:
+        shutil.rmtree(os.path.join(tree, "hzgen"))
+        for f in ("link.hzn", "protocol.lock"):
+            put(tree, "protocol/" + f, get(ROOT, "protocol/" + f))
+        for f, text in (("groups", "link\npieces\n"), ("bundles", "window link pieces\n"), ("paths", ""), ("samples", "")):
+            put(tree, "protocol/" + f, text)
+        put(tree, "protocol/pieces.hzn", get(ROOT, "tests/wire/pieces.hzn"))
+        got = hzgen(tree, "write", "--parts", os.path.join(ROOT, "hzgen", "parts"))
+        need(got == (0, "", ""), f"it is not written: {got}")
+        said = []
+        for side, name in (("server", "server"), ("client", "window")):
+            os.makedirs(os.path.join(tree, name))
+            for f in os.listdir(os.path.join(tree, "gen", side)):
+                shutil.copy(os.path.join(tree, "gen", side, f), os.path.join(tree, name, f))
+            said += [run("wolf", tree, f"{name}/{name}{kind}_test.lu").strip() for kind in ("", "_bad", "_sent")]
+        need(all(re.fullmatch(r"[1-9]\d* cases", s) for s in said), str(said))
+        shutil.copy(os.path.join(ROOT, "tests", "wire", "lane.lu"), tree)
+        got = run("wolf", tree, "lane.lu")
+    wanted = get(ROOT, "tests/wire/lane.expected")
+    need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
+    with_lanes = [f for side, name, _ in sides() for f in [f"gen/{side}/{name}.lu"] if "Lane" in get(ROOT, f)]
+    need(not with_lanes, f"lanes where nobody asked for them: {with_lanes}")
 
 
 @row("wire.strip")
