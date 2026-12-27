@@ -908,7 +908,7 @@ fn test_a_text_that_is_copied_on_the_way_out() {
     assert(f.open)
     shutdown(f)
     turn(mut d)
-    assert(d.plugs[0].open && !clip.holds(d.talk.clip))
+    assert(d.plugs[0].open && clip.contents(d.talk.clip) == 0)
     for _ in 0..4 { turn(mut d) }
     assert(!d.plugs[0].open && clip.length(d.talk.clip) == 580)
     var text = ""
