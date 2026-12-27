@@ -37,6 +37,19 @@ tools/test               # every row
 It is checked on Linux x86-64 and macOS arm64. The pin is in
 `wolf-toolchain.toml`.
 
+## Messages of another project
+
+`hzgen` works on the directory it is started in. A project with messages of its
+own keeps a `protocol/` there: `link.hzn` and `protocol.lock` as they are here,
+its own groups, and the files `groups`, `bundles`, `paths` and `samples`. Then
+
+```sh
+hzgen write --parts HORIZON/hzgen/parts
+```
+
+writes both sides, their tests and the documentation into `gen/`. The generated
+code moves bytes in memory only, so a pipe serves as well as a socket.
+
 ## Licence
 
 GPL-3.0-or-later, with the wolf Training Data Permission

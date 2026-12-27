@@ -32,7 +32,7 @@ fn report(problems: List[model.Problem]) -> int {
 }
 
 fn usage() -> int {
-    eprint("usage: hzgen check | write | digest | lock GROUP")
+    eprint("usage: hzgen check | write | digest | lock GROUP [--parts DIR]")
     2
 }
 
@@ -53,19 +53,19 @@ fn write_lock(text: str) -> int {
     0
 }
 
-fn part(name: str) -> str ! {unread} {
-    fs_read_text("hzgen/parts/{name}.lu") else return unread
+fn part(dir: str, name: str) -> str ! {unread} {
+    fs_read_text("{dir}/{name}.lu") else return unread
 }
 
 /// The parts of generated files that are written by hand.
-fn parts() -> wire.Parts ! {unread} {
+fn parts(dir: str) -> wire.Parts ! {unread} {
     wire.Parts {
-        common: part("common")?,
-        server: part("server")?,
-        client: part("client")?,
-        golden: part("golden")?,
-        bad: part("bad")?,
-        sent: part("sent")?,
+        common: part(dir, "common")?,
+        server: part(dir, "server")?,
+        client: part(dir, "client")?,
+        golden: part(dir, "golden")?,
+        bad: part(dir, "bad")?,
+        sent: part(dir, "sent")?,
     }
 }
 
@@ -129,7 +129,13 @@ fn outputs(b: model.Book, p: wire.Parts) -> List[tree.File] {
 }
 
 fn main() -> int {
-    let args = env_args()
+    var args = env_args()
+    // Another project keeps its description in its own directory, and takes the parts from here.
+    var dir = "hzgen/parts"
+    if args.len > 2 && args[args.len - 2] == "--parts" {
+        dir = copy args[args.len - 1]
+        args = args[0..args.len - 2]
+    }
     let verb = if args.len > 0 then args[0] else ""
     let known = args.len == 1 && (verb == "check" || verb == "write" || verb == "digest") ||
         args.len == 2 && verb == "lock"
@@ -186,7 +192,7 @@ fn main() -> int {
         return write_lock(lock.with(read.book, locked, args[1]))
     }
     if verb == "check" || verb == "write" {
-        let p = parts() else return failed("read", "hzgen/parts")
+        let p = parts(dir) else return failed("read", dir)
         let all = outputs(read.book, p)
         let same = clashes(read.book, all)
         if same.len > 0 then return report(same)
