@@ -1,0 +1,223 @@
+//! theme: the one theme file that every program of the desktop reads, and its only parser.
+//!
+//! The file has both sets of colours, for dark and for light. A mistake in it refuses the whole file, and what was
+//! in force stays. This module needs nothing but pigment's reading of `#rrggbb`, so that the display server can use it too.
+
+use pigment
+use std.fs
+
+// The largest length the display protocol has.
+const LARGEST: int = 16384
+
+// The largest file, in bytes: the display server reads it between two frames.
+const LARGEST_FILE: int = 1048576
+
+/// The colours, measures and fonts of a theme.
+pub struct Theme {
+    // The roles in dark, then those in light, as 0xAARRGGBB and not multiplied by alpha.
+    colours: List[int],
+    measures: List[int],
+    /// The font of the interface.
+    pub interface: str,
+    /// The font for numbers in columns and for terminals.
+    pub mono: str,
+    /// Where the theme's own icons are, seen from the directory of its file, or nothing.
+    pub icons: str,
+}
+
+/// What came of reading a theme.
+pub struct Reading {
+    /// The theme; the default one if the file was refused.
+    pub theme: Theme,
+    /// Whether the file was taken.
+    pub taken: bool,
+    /// Where it is wrong, counted from 1; 0 if that is not in a line.
+    pub line: int,
+    /// Why it was refused.
+    pub why: str,
+    /// Names that this version does not know, which were passed over.
+    pub unknown: List[str],
+}
+
+struct Fault {
+    line: int,
+    why: str,
+    unknown: List[str],
+}
+
+/// The colour of a role as 0xAARRGGBB, not multiplied by alpha.
+pub fn colour(t: Theme, dark: bool, role: int) -> int {
+    t.colours[if dark then role else ROLES + role]
+}
+
+/// A measure, in points, or in percent for a strength.
+pub fn measure(t: Theme, what: int) -> int {
+    t.measures[what]
+}
+
+fn blank() -> Theme {
+    var colours = List[int]()
+    for i in 0..2 * ROLES { (mut colours).push(-1) }
+    var measures = List[int]()
+    for i in 0..MEASURES { (mut measures).push(-1) }
+    Theme { colours: colours, measures: measures, interface: "", mono: "", icons: "" }
+}
+
+/// The default theme.
+pub fn usual() -> Theme {
+    var t = blank()
+    let _none = take_in(mut t, builtin())
+    t
+}
+
+/// Whether nothing is missing. For rows.
+pub fn is_whole(t: Theme) -> bool {
+    for c in t.colours { if c < 0 then return false }
+    for m in t.measures { if m < 0 then return false }
+    t.interface != "" && t.mono != ""
+}
+
+/// Read a theme from the text of its file.
+pub fn read(text: str) -> Reading {
+    var t = usual()
+    let f = take_in(mut t, text)
+    let taken = f.why == ""
+    Reading {
+        theme: if taken then t else usual(),
+        taken: taken,
+        line: f.line,
+        why: f.why,
+        unknown: f.unknown,
+    }
+}
+
+fn refused(why: str) -> Reading {
+    Reading { theme: usual(), taken: false, line: 0, why: why, unknown: List[str]() }
+}
+
+/// Read a theme file.
+pub fn load(path: str) -> Reading {
+    if !fs.exists(path) then return refused("there is no such file")
+    if !fs.is_file(path) then return refused("it is not an ordinary file")
+    if (fs.size(path) else 0) > LARGEST_FILE then return refused("it is larger than 1 MiB")
+    let text = fs.read_text(path) else |e| {
+        let why = match e {
+            not_found => "there is no such file",
+            denied => "it may not be read",
+            io => "the system could not read it",
+            utf8 => "it is not UTF-8",
+        }
+        return refused(why)
+    }
+    read(text)
+}
+
+/// The text of a theme file that was taken, for a copy of it in another place: the theme's own icons are named from the
+/// root and not from `home`, the directory of the file. Nothing else changes. Refused if `home` is not such a name itself
+/// or has a line break in it, which would make two lines of one.
+pub fn settled(text: str, home: str) -> str ! {bad_directory} {
+    if !home.starts_with("/") || home.contains("\n") || home.contains("\r") then return bad_directory
+    var section = ""
+    var at: int = 0
+    for raw in text.split("\n") {
+        let line = raw.trim()
+        if line.starts_with("[") && line.ends_with("]") {
+            section = line[1..line.len - 1]
+        } else if section == "icons" && !line.starts_with("#") {
+            let equals = raw.find("=") else -1
+            if equals >= 0 && raw[0..equals].trim() == "directory" {
+                let rest = raw[equals + 1..]
+                let value = rest.trim()
+                if value == "" || value == "-" || value.starts_with("/") then return copy text
+                let from = at + equals + 1 + (rest.find(value) else 0)
+                return text[0..from] + home + "/" + text[from..]
+            }
+        }
+        at += raw.len + 1
+    }
+    copy text
+}
+
+fn place(names: List[str], name: str) -> int {
+    for i in 0..names.len { if names[i] == name then return i }
+    -1
+}
+
+// A colour as written, not multiplied by its alpha. pigment reads the digits, and gives an opaque colour as it is.
+fn straight(text: str) -> int ! {bad_color} {
+    let whole = pigment.word_of(pigment.hex(text)?)
+    if text.len != 9 then return whole
+    let opaque = pigment.word_of(pigment.hex(text[0..7])?)
+    whole >> 24 << 24 | opaque & 0xffffff
+}
+
+fn number(text: str) -> int ! {bad_number} {
+    if text.len == 0 || text.len > 5 then return bad_number
+    var n: int = 0
+    for b in text.bytes() {
+        let d = b as int - 48
+        if d < 0 || d > 9 then return bad_number
+        n = n * 10 + d
+    }
+    if n > LARGEST then return bad_number
+    n
+}
+
+fn fault(line: int, why: str) -> Fault {
+    Fault { line: line, why: why, unknown: List[str]() }
+}
+
+// Take in every value of a file. Answers what is wrong with it, or why "".
+fn take_in(mut t: Theme, text: str) -> Fault {
+    let roles = role_names()
+    let measures = measure_names()
+    var unknown = List[str]()
+    var seen = Map[str, bool]()
+    var section = ""
+    var n: int = 0
+    for raw in text.split("\n") {
+        n += 1
+        let line = raw.trim()
+        if line == "" || line.starts_with("#") { continue }
+        if line.starts_with("[") {
+            if !line.ends_with("]") then return fault(n, "a section without its ]")
+            section = line[1..line.len - 1]
+            continue
+        }
+        let at = line.find("=") else -1
+        if at < 0 then return fault(n, "there is no = in it")
+        if section == "" then return fault(n, "it stands before the first section")
+        let name = section + "." + line[0..at].trim()
+        let value = line[at + 1..].trim()
+        if seen.get(name) else false then return fault(n, "{name} stands twice")
+        seen[name] = true
+        if value == "" then return fault(n, "{name} has no value")
+        if section == "dark" || section == "light" {
+            let role = place(roles, line[0..at].trim())
+            if role >= 0 {
+                let c = straight(value) else return fault(n, "{name} is not a colour")
+                t.colours[if section == "dark" then role else ROLES + role] = c
+                continue
+            }
+        }
+        let m = place(measures, name)
+        if m >= 0 {
+            let v = number(value) else return fault(n, "{name} is not a number up to {LARGEST}")
+            let b = bounds(m)
+            if v == 0 && b.least == 1 then return fault(n, "{name} may not be 0")
+            if m == CUT && v > b.most then return fault(n, "{name} is more than 100 percent")
+            if v < b.least || v > b.most then return fault(n, "{name} is not from {b.least} to {b.most}")
+            t.measures[m] = v
+        } else if name == "type.interface" {
+            t.interface = value
+        } else if name == "type.mono" {
+            t.mono = value
+        } else if name == "icons.directory" {
+            if value.contains("\r") then return fault(n, "{name} has a line break in it")
+            t.icons = if value == "-" then "" else value
+        } else {
+            (mut unknown).push(name)
+        }
+    }
+    Fault { line: 0, why: "", unknown: unknown }
+}

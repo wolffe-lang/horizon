@@ -1,0 +1,112 @@
+# The look of every program of the desktop. A line that begins with # is a note; there are none at the end of a line.
+# A name that is left out has the value it has here. Lengths are in points, strengths in percent.
+
+[dark]
+strip = #181825
+sheet = #1e1e2e
+menu = #1e1e2e
+text = #cdd6f4
+quiet = #a6adc8
+off = #6c7086
+line = #313244
+control = #313244
+hover = #45475a
+accent = #5294e2
+ring = #5294e2
+fill = #2476d8
+on_fill = #ffffff
+fill_idle = #45475a
+tile = #5294e233
+tone1 = #9399b2
+tone2 = #585b70
+folder1 = #5294e2
+folder2 = #2476d8
+danger = #f38ba8
+label1 = #f38ba8
+label2 = #fab387
+label3 = #f9e2af
+label4 = #a6e3a1
+label5 = #89b4fa
+label6 = #cba6f7
+label7 = #7f849c
+# The edges of a window's buttons, which are label1, label3 and label4. Here each is the colour of its button, so none is seen.
+close_edge = #f38ba8
+away_edge = #f9e2af
+grow_edge = #a6e3a1
+
+[light]
+strip = #e6e9ef
+sheet = #eff1f5
+menu = #eff1f5
+text = #4c4f69
+quiet = #5c5f77
+off = #9ca0b0
+line = #ccd0da
+control = #dce0e8
+hover = #ccd0da
+accent = #5294e2
+ring = #2476d8
+fill = #2476d8
+on_fill = #ffffff
+fill_idle = #ccd0da
+tile = #5294e233
+tone1 = #7c7f93
+tone2 = #acb0be
+folder1 = #5294e2
+folder2 = #2476d8
+danger = #d20f39
+label1 = #d20f39
+label2 = #fe640b
+label3 = #df8e1d
+label4 = #40a02b
+label5 = #1e66f5
+label6 = #8839ef
+label7 = #8c8fa1
+# Darker than the buttons, or the yellow and the green one would hardly show on the strip.
+close_edge = #ad0c2f
+away_edge = #ba7718
+grow_edge = #3d9829
+
+[size]
+row = 28
+header = 24
+path = 28
+status = 24
+control = 28
+control_round = 6
+field_round = 7
+sheet_gap = 6
+sheet_round = 6
+sidebar = 200
+sidebar_least = 140
+sidebar_most = 400
+icon_small = 16
+tab_least = 80
+tab_most = 200
+menu_least = 160
+menu_pad = 5
+dialog = 420
+bar = 8
+bar_least = 28
+ring = 2
+
+[type]
+interface = Inter
+mono = JetBrains Mono
+body = 13
+small = 11
+
+[icons]
+# A directory beside this file, whose pictures go before the toolkit's own; - is none.
+directory = -
+
+[window]
+# For the display server, which draws the frame, the strip and the shadow. A shadow is 1, and 0 is none.
+round = 10
+strip = 40
+menu_round = 10
+border = 2
+shadow = 1
+
+[strength]
+cut = 50

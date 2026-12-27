@@ -3,6 +3,7 @@
 The core decides everything and touches nothing: it is given the time and typed input, and answers with values. These checks
 hold that, and keep unsafe code in one place. `--self-test` plants each fault in a copy of the rules' input and requires it to
 be found."""
+import hashlib
 import os
 import re
 import sys
@@ -13,7 +14,9 @@ SERVER = os.path.join(ROOT, "server")
 UNSAFE = {"backend/pax/device.lu"}
 # The directories that meet the world. Every other one is part of the core.
 WORLD = ("backend/", "conn/", "control/", "pixels/", "start/", "store/", "cases.lu", "headless.lu", "horizon.lu",
-         "steady.lu", "bar.lu", "far/")
+         "steady.lu", "bar.lu", "far/", "dress/", "theme/")
+# The toolkit's reading of a theme, copied; it reads a colour with pigment.
+COPIED = "theme/"
 # Whoever may call one of these can give a program panels. On a real screen nobody does before the service manager starts the shell.
 GRANTS = re.compile(r"\b(?:await_shell|grant_shell)\s*\(")
 MAY_GRANT = {"headless.lu", "talk/talk.lu"}
@@ -67,7 +70,7 @@ def faults(files):
         uses = USE.findall(body)
         if path not in UNSAFE and re.search(r"\bunsafe\b|\bextern\b|\bimport\s+c\b", body):
             found.append(f"{path}: unsafe code belongs in {', '.join(sorted(UNSAFE))}")
-        if not path.startswith("pixels/") and any(u.split(".")[0] == "pigment" for u in uses):
+        if not path.startswith(("pixels/", COPIED)) and any(u.split(".")[0] == "pigment" for u in uses):
             found.append(f"{path}: only pixels/ may use pigment")
         if path not in MAY_GRANT and not path.endswith("_test.lu") and GRANTS.search(body):
             found.append(f"{path}: only {', '.join(sorted(MAY_GRANT))} may give a program panels")
@@ -78,7 +81,7 @@ def faults(files):
         for u in uses:
             if u.startswith("std.") and u[4:] not in CORE_STD:
                 found.append(f"{path}: the core may not use {u}")
-            if u.split(".")[0] in ("backend", "conn", "control", "pixels", "start", "store"):
+            if u.split(".")[0] in ("backend", "conn", "control", "pixels", "start", "store", "dress", "theme"):
                 found.append(f"{path}: the core may not use {u}")
         call = REACH.search(body)
         if call:
@@ -89,6 +92,24 @@ def faults(files):
         elif path == "headless.lu" or path.endswith("_test.lu"):
             found += reached(files, path, ("backend/pax/",))
     return found
+
+
+def copied(pin, files):
+    """pin: the text of server/theme/PIN; files: {name: bytes} beside it -> [fault]"""
+    want = dict(reversed(line.split("  ")) for line in pin.split("\n") if re.fullmatch(r"[0-9a-f]{64}  \S+", line))
+    found = [f"theme/{name}: it is not in the PIN" for name in sorted(set(files) - set(want))]
+    found += [f"theme/{name}: the PIN has it, and it is not there" for name in sorted(set(want) - set(files))]
+    found += [f"theme/{name}: it is not the toolkit's file" for name in sorted(set(want) & set(files))
+              if hashlib.sha256(files[name]).hexdigest() != want[name]]
+    return found if want else found + ["theme/PIN: it names no file"]
+
+
+def theme():
+    here, files = os.path.join(SERVER, "theme"), {}
+    for name in os.listdir(here):
+        with open(os.path.join(here, name), "rb") as f:
+            files[name] = f.read()
+    return files.pop("PIN").decode("ascii"), files
 
 
 def tree():
@@ -130,18 +151,33 @@ def self_test():
         ("horizon.lu", "fn f() { talk.await_shell(mut t, 1, 2) }", "may give a program panels"),
         ("conn/conn.lu", "fn f() { talk.grant_shell(mut d.talk, 0) }", "may give a program panels"),
         ("horizon.lu", "use backend.headless", "must not reach backend.headless"),
+        ("scene/scene.lu", "use theme", "may not use theme"),
+        ("scene/scene.lu", "use dress", "may not use dress"),
+        ("dress/dress.lu", "use pigment", "only pixels/ may use pigment"),
     ]
     for path, text, want in plants:
         found = faults({**good, path: text + "\n"})
         assert any(want in f for f in found), (path, text, found)
-    print(f"PASS source.self-test ({len(plants)} planted faults found)")
+    pin, there = theme()
+    assert copied(pin, there) == [], copied(pin, there)
+    names = there["names.lu"]
+    spoiled = [
+        ({**there, "names.lu": names[:-1] + bytes([names[-1] ^ 1])}, "not the toolkit's file"),
+        ({**there, "more.lu": b""}, "not in the PIN"),
+        ({n: b for n, b in there.items() if n != "names.lu"}, "not there"),
+    ]
+    for files, want in spoiled:
+        found = copied(pin, files)
+        assert len(found) == 1 and want in found[0], (want, found)
+    assert copied("", {}) == ["theme/PIN: it names no file"]
+    print(f"PASS source.self-test ({len(plants) + len(spoiled) + 1} planted faults found)")
 
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["--self-test"]:
         self_test()
         sys.exit(0)
-    bad = faults(tree())
+    bad = faults(tree()) + copied(*theme())
     for line in bad:
         print(f"FAIL source {line}")
     if bad:

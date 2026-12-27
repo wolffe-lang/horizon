@@ -1,0 +1,8 @@
+# server/theme is a copy of the toolkit's directory theme/, so that the server and every program read a theme alike.
+# It is changed there and copied here, never edited here: tests/server/source.py compares each file with its sha256.
+repository https://github.com/wolffe-lang/timber
+commit 0e976b8f92b5dd7527dc229121d34a44c00f637c
+e27d8e0607c4fa4ca6bf1d949c12c855ea57234b61fe0fc1190d3df8892e495e  builtin.lu
+3375456cef51c607fa2b2bc1d4ef87dd5bdc64dd41a1c7c3d92f6147d67aae8c  default.theme
+bc2b7a01b057725d07f71cd67874a529b7183803f9b3e53f95bbf51444fa5d46  names.lu
+a68aaa150456b98c3fe29094e95db55505f5a3cda97fd97dd0c41223a24959a1  theme.lu

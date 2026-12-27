@@ -1,0 +1,256 @@
+//! The names in a theme file and where each one's value is kept. A control asks for a role, never for a colour.
+
+/// The title strip and the sidebar.
+pub const STRIP: int = 0
+
+/// The lighter sheet with the content.
+pub const SHEET: int = 1
+
+/// A menu.
+pub const MENU: int = 2
+
+/// Text.
+pub const TEXT: int = 3
+
+/// Headings, notes, and what stands beside the main text.
+pub const QUIET: int = 4
+
+/// What is disabled.
+pub const OFF: int = 5
+
+/// Lines between things.
+pub const LINE: int = 6
+
+/// A button or a field.
+pub const CONTROL: int = 7
+
+/// A button with the pointer on it.
+pub const HOVER: int = 8
+
+/// Progress.
+pub const ACCENT: int = 9
+
+/// The ring around what has the keyboard.
+pub const RING: int = 10
+
+/// Behind what is selected.
+pub const FILL: int = 11
+
+/// Text on FILL.
+pub const ON_FILL: int = 12
+
+/// Behind what is selected where the keyboard is not. Text on it is TEXT.
+pub const FILL_IDLE: int = 13
+
+/// Behind a selected icon; seen through.
+pub const TILE: int = 14
+
+/// The first tone of an icon.
+pub const TONE_1: int = 15
+
+/// The second.
+pub const TONE_2: int = 16
+
+/// The first tone of a folder.
+pub const FOLDER_1: int = 17
+
+/// The second.
+pub const FOLDER_2: int = 18
+
+/// What destroys something.
+pub const DANGER: int = 19
+
+/// The first of the seven colours for labels; the others follow it.
+pub const LABEL_1: int = 20
+
+/// The edge of the button that closes a window; the button is LABEL_1. The display server draws the three buttons.
+pub const CLOSE_EDGE: int = 27
+
+/// The edge of the one that puts it away; the button is the third label's colour.
+pub const AWAY_EDGE: int = 28
+
+/// The edge of the one that lets it grow; the button is the fourth label's colour.
+pub const GROW_EDGE: int = 29
+
+/// How many roles there are.
+pub const ROLES: int = 30
+
+/// The height of a row.
+pub const ROW: int = 0
+
+/// The height of a list's headers.
+pub const HEADER: int = 1
+
+/// The height of the path bar.
+pub const PATH: int = 2
+
+/// The height of the status line.
+pub const STATUS: int = 3
+
+/// The height of a button or a field.
+pub const CONTROL_HIGH: int = 4
+
+/// The corners of a button.
+pub const CONTROL_ROUND: int = 5
+
+/// The corners of a field.
+pub const FIELD_ROUND: int = 6
+
+/// The room around the sheet.
+pub const SHEET_GAP: int = 7
+
+/// The corners of the sheet.
+pub const SHEET_ROUND: int = 8
+
+/// The width of the sidebar.
+pub const SIDEBAR: int = 9
+
+/// Its least width.
+pub const SIDEBAR_LEAST: int = 10
+
+/// Its greatest.
+pub const SIDEBAR_MOST: int = 11
+
+/// The size of an icon in a row, and the largest that is drawn as an outline.
+pub const ICON_SMALL: int = 12
+
+/// The least width of a tab.
+pub const TAB_LEAST: int = 13
+
+/// Its greatest.
+pub const TAB_MOST: int = 14
+
+/// The least width of a menu.
+pub const MENU_LEAST: int = 15
+
+/// The room around a menu's rows.
+pub const MENU_PAD: int = 16
+
+/// The width of a dialog.
+pub const DIALOG: int = 17
+
+/// The thickness of a scroll bar.
+pub const BAR: int = 18
+
+/// Its least length.
+pub const BAR_LEAST: int = 19
+
+/// The thickness of the ring around what has the keyboard.
+pub const RING_THICK: int = 20
+
+/// The size of text.
+pub const BODY: int = 21
+
+/// The size of small text.
+pub const SMALL: int = 22
+
+/// The corners of a window.
+pub const WINDOW_ROUND: int = 23
+
+/// How strongly something that was cut is drawn, in percent.
+pub const CUT: int = 24
+
+/// The height of a window's title strip. The display server says it to each window, so only that reads this.
+pub const WINDOW_STRIP: int = 25
+
+/// The corners of a menu.
+pub const MENU_ROUND: int = 26
+
+/// The thickness of a window's frame.
+pub const WINDOW_BORDER: int = 27
+
+/// Whether a window has a shadow, 1 or 0.
+pub const WINDOW_SHADOW: int = 28
+
+/// How many measures there are.
+pub const MEASURES: int = 29
+
+fn role_names() -> List[str] {
+    [
+        "strip",
+        "sheet",
+        "menu",
+        "text",
+        "quiet",
+        "off",
+        "line",
+        "control",
+        "hover",
+        "accent",
+        "ring",
+        "fill",
+        "on_fill",
+        "fill_idle",
+        "tile",
+        "tone1",
+        "tone2",
+        "folder1",
+        "folder2",
+        "danger",
+        "label1",
+        "label2",
+        "label3",
+        "label4",
+        "label5",
+        "label6",
+        "label7",
+        "close_edge",
+        "away_edge",
+        "grow_edge",
+    ]
+}
+
+fn measure_names() -> List[str] {
+    [
+        "size.row",
+        "size.header",
+        "size.path",
+        "size.status",
+        "size.control",
+        "size.control_round",
+        "size.field_round",
+        "size.sheet_gap",
+        "size.sheet_round",
+        "size.sidebar",
+        "size.sidebar_least",
+        "size.sidebar_most",
+        "size.icon_small",
+        "size.tab_least",
+        "size.tab_most",
+        "size.menu_least",
+        "size.menu_pad",
+        "size.dialog",
+        "size.bar",
+        "size.bar_least",
+        "size.ring",
+        "type.body",
+        "type.small",
+        "window.round",
+        "strength.cut",
+        "window.strip",
+        "window.menu_round",
+        "window.border",
+        "window.shadow",
+    ]
+}
+
+// The least and the greatest value of a measure. A program may be older or newer than the desktop it runs on, and both must
+// come to the same answer about one file: so these never change for a name that there is, and tests/theme/kept.txt has them.
+struct Bounds {
+    least: int,
+    most: int,
+}
+
+fn bounds(measure: int) -> Bounds {
+    if measure == WINDOW_STRIP then return Bounds { least: 20, most: 256 }
+    if measure == WINDOW_SHADOW then return Bounds { least: 0, most: 1 }
+    if measure == CUT then return Bounds { least: 0, most: 100 }
+    for m in [WINDOW_ROUND, MENU_ROUND, WINDOW_BORDER] {
+        if m == measure then return Bounds { least: 0, most: 256 }
+    }
+    // Of the others something is divided, or nothing would be left to see.
+    for m in [CONTROL_ROUND, FIELD_ROUND, SHEET_GAP, SHEET_ROUND, MENU_PAD, RING_THICK] {
+        if m == measure then return Bounds { least: 0, most: LARGEST }
+    }
+    Bounds { least: 1, most: LARGEST }
+}
