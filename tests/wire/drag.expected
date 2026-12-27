@@ -1,0 +1,34 @@
+-- a file is packed and dragged
+client: a hot spot beyond any picture: 0
+server: 3 offers files of 8, cut false
+server: 3 is packed
+server: 5 drags 3 by serial 7, ways 3, picture 0 at 5,6
+-- it comes over another program, and only the last of its motions is sent
+server: the motion before is replaced: true
+client: over 2 at 2560,512, holds 2, ways 3, modifiers 0, serial 31
+client: moves to 3000,600, modifiers 4
+client: an unknown way: false
+server: the answer to 31 is 1
+-- the drop
+client: dropped at 3000,600, way 1, serial 32
+client: 5 is finished, way 1
+server: 3 asks for files by serial 32
+server: 5 ends
+server: finished once more: false
+-- its source ends it while the server does
+server: 6 offers text of 4
+server: 6 is packed
+server: 7 drags 6 by serial 7, ways 3, picture 0 at 0,6
+server: 7 ends
+-- an offer that is not packed cannot be dragged
+server: 3 offers text of 4
+server: broken 7 on the root
+-- nor one twice
+server: 3 offers text of 0
+server: 3 is packed
+server: 4 drags 3 by serial 7, ways 3, picture 0 at 0,6
+server: broken 7 on the root
+-- and one that is packed does not go to the clipboard
+server: 3 offers text of 0
+server: 3 is packed
+server: broken 7 on 3

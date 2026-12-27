@@ -1,0 +1,174 @@
+//! member: false
+
+// Something dragged from one program to another, with the server between them, joined by hand.
+use app
+use server
+
+struct Pipe {
+    c: app.Client,
+    s: server.Server,
+}
+
+fn to_server(mut p: Pipe) {
+    let bytes = app.output(p.c)
+    app.taken(mut p.c, bytes.len)
+    server.feed(mut p.s, bytes)
+    let root = server.root(p.s, "drag")
+    loop {
+        match server.next(mut p.s) {
+            server.Request.More => { break },
+            server.Request.Broken(b) => {
+                let what = if b.object == root then "the root" else "{b.object}"
+                print("server: broken {b.code} on {what}")
+                break
+            },
+            server.Request.ClipboardOffer(m) => print("server: {m.offer} offers text of {m.bytes}"),
+            server.Request.ClipboardOfferPaths(m) =>
+                print("server: {m.offer} offers files of {m.bytes}, cut {m.cut}"),
+            server.Request.OfferPack(m) => print("server: {m.object} is packed"),
+            server.Request.DragsBegin(m) =>
+                print(
+                    "server: {m.drag} drags {m.what} by serial {m.serial}, ways {m.ways}, picture {m.picture} at {m.hot_x},{m.hot_y}",
+                ),
+            server.Request.DragsWould(m) => print("server: the answer to {m.serial} is {m.way}"),
+            server.Request.DragEnd(m) => print("server: {m.object} ends"),
+            server.Request.ClipboardPastePaths(m) =>
+                print("server: {m.paste} asks for files by serial {m.serial}"),
+            _ => {},
+        }
+    }
+}
+
+fn to_client(mut p: Pipe) {
+    let bytes = server.output(p.s)
+    server.taken(mut p.s, bytes.len)
+    app.feed(mut p.c, bytes)
+    loop {
+        let e = app.next(mut p.c)
+        if e.kind == app.NOTHING { break }
+        if e.kind == app.DRAGS_ENTER {
+            let m = app.as_drags_enter(e) else { break }
+            print(
+                "client: over {m.surface.id} at {m.x},{m.y}, holds {m.contents}, ways {m.ways}, modifiers {m.modifiers}, serial {m.serial}",
+            )
+        } else if e.kind == app.DRAGS_MOTION {
+            let m = app.as_drags_motion(e) else { break }
+            print("client: moves to {m.x},{m.y}, modifiers {m.modifiers}")
+        } else if e.kind == app.DRAGS_DROP {
+            let m = app.as_drags_drop(e) else { break }
+            print("client: dropped at {m.x},{m.y}, way {m.way}, serial {m.serial}")
+        } else if e.kind == app.DRAG_FINISHED {
+            let m = app.as_drag_finished(e) else { break }
+            print("client: {m.object} is finished, way {m.way}")
+        } else {
+            print("client: {app.name_of(e.kind)}")
+        }
+        if e.kind == app.BROKEN { break }
+    }
+}
+
+/// A program with a surface: that is object 2.
+fn program() -> Pipe {
+    let room = server.Allowance {
+        objects: 100,
+        pools: 4,
+        pool_bytes: 1000000,
+        surfaces: 8,
+        unread_bytes: 1000000,
+    }
+    let groups = ["core", "clipboard", "drag"]
+    var p = Pipe { c: app.open("drag", groups), s: server.open(room, groups, []) }
+    to_server(mut p)
+    let bytes = server.output(p.s)
+    server.taken(mut p.s, bytes.len)
+    app.feed(mut p.c, bytes)
+    while app.next(mut p.c).kind > app.NOTHING {}
+    let _ = app.desk_make_surface(mut p.c, app.root_desk(p.c))
+    to_server(mut p)
+    p
+}
+
+fn begin(mut p: Pipe, what: app.OfferId, hot_x: int) -> app.DragId {
+    let from = app.SurfaceId { id: 2 }
+    let none = app.BufferId { id: 0 }
+    let ways = app.WAY_COPIED | app.WAY_MOVED
+    app.drags_begin(mut p.c, app.root_drags(p.c), what, 7, from, ways, none, hot_x, 6)
+}
+
+fn main() {
+    var a = program()
+    var b = program()
+    let clip = app.root_clipboard(a.c)
+    print("-- a file is packed and dragged")
+    let o = app.clipboard_offer_paths(mut a.c, clip, 7, 8, false)
+    let _ = app.offer_add_path(mut a.c, o, "/home/a".bytes())
+    let _ = app.offer_pack(mut a.c, o)
+    let far = begin(mut a, o, 16385)
+    print("client: a hot spot beyond any picture: {far.id}")
+    let d = begin(mut a, o, 5)
+    to_server(mut a)
+
+    print("-- it comes over another program, and only the last of its motions is sent")
+    let root = server.root(b.s, "drag")
+    let _ = server.send_drags_enter(
+        mut b.s,
+        root,
+        31,
+        2,
+        2560,
+        512,
+        server.CONTENTS_PATHS,
+        server.WAY_COPIED | server.WAY_MOVED,
+        0,
+    )
+    let _ = server.send_drags_motion(mut b.s, root, 1000, 2700, 550, 0)
+    let again = server.replace_drags_motion(mut b.s, root, 2000, 3000, 600, 4)
+    print("server: the motion before is replaced: {again}")
+    to_client(mut b)
+    let unknown = app.drags_would(mut b.c, app.root_drags(b.c), 31, 4)
+    print("client: an unknown way: {unknown}")
+    let _ = app.drags_would(mut b.c, app.root_drags(b.c), 31, app.WAY_COPIED)
+    to_server(mut b)
+
+    print("-- the drop")
+    let _ = server.send_drags_drop(mut b.s, root, 32, 3000, 600, server.WAY_COPIED)
+    let _ = server.send_drag_finished(mut a.s, d.id, server.WAY_COPIED)
+    to_client(mut b)
+    to_client(mut a)
+    let _ = app.clipboard_paste_paths(mut b.c, app.root_clipboard(b.c), 32)
+    to_server(mut b)
+    let _ = app.drag_end(mut a.c, d)
+    to_server(mut a)
+    let late = server.send_drag_finished(mut a.s, d.id, 0)
+    print("server: finished once more: {late}")
+
+    print("-- its source ends it while the server does")
+    let t = app.clipboard_offer(mut a.c, clip, 9, 4)
+    let _ = app.offer_add(mut a.c, t, "text")
+    let _ = app.offer_pack(mut a.c, t)
+    let e = begin(mut a, t, 0)
+    to_server(mut a)
+    let _ = server.send_drag_finished(mut a.s, e.id, 0)
+    let _ = app.drag_end(mut a.c, e)
+    to_client(mut a)
+    to_server(mut a)
+
+    print("-- an offer that is not packed cannot be dragged")
+    var x = program()
+    let open_ = app.clipboard_offer(mut x.c, app.root_clipboard(x.c), 7, 4)
+    let _ = begin(mut x, open_, 0)
+    to_server(mut x)
+    print("-- nor one twice")
+    var y = program()
+    let once = app.clipboard_offer(mut y.c, app.root_clipboard(y.c), 7, 0)
+    let _ = app.offer_pack(mut y.c, once)
+    let _ = begin(mut y, once, 0)
+    let _ = begin(mut y, once, 0)
+    to_server(mut y)
+    print("-- and one that is packed does not go to the clipboard")
+    var z = program()
+    let held = app.clipboard_offer(mut z.c, app.root_clipboard(z.c), 7, 0)
+    let _ = app.offer_pack(mut z.c, held)
+    let _ = app.offer_done(mut z.c, held)
+    to_server(mut z)
+}

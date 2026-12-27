@@ -710,6 +710,16 @@ def _():
     need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
 
 
+@row("wire.drag")
+def _():
+    """Something dragged from one program to another: packed, over a surface, dropped and read; and what may not be dragged."""
+    with Wired() as tree:
+        shutil.copy(os.path.join(ROOT, "tests", "wire", "drag.lu"), tree)
+        got = run("wolf", tree, "drag.lu")
+    wanted = get(ROOT, "tests/wire/drag.expected")
+    need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
+
+
 @row("grant.sequence")
 def _():
     """What the starter says first is not of the program's conversation: the message after `admit` is number 1 again."""
