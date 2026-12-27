@@ -1,0 +1,59 @@
+//! member: false
+
+// Two builds whose descriptions differ in the word `lane` alone: `plain` knows of no lanes, `server` does.
+use plain
+use server
+
+fn main() {
+    let room = server.Allowance {
+        objects: 100,
+        pools: 4,
+        pool_bytes: 1000000,
+        surfaces: 8,
+        unread_bytes: 1000000,
+    }
+    var c = plain.open("other", ["pieces"])
+    var s = server.open(room, ["pieces"], [])
+    let there = plain.output(c)
+    plain.taken(mut c, there.len)
+    server.feed(mut s, there)
+    loop {
+        match server.next(mut s) {
+            server.Request.More => { break },
+            server.Request.Broken(b) => {
+                print("server: broken {b.code}")
+                break
+            },
+            _ => print("server: greeted"),
+        }
+    }
+    plain.feed(mut c, server.output(s))
+    loop {
+        let e = plain.next(mut c)
+        if e.kind <= plain.NOTHING { break }
+        if e.kind == plain.LINK_GROUP_REFUSED {
+            let m = plain.as_link_group_refused(e) else { break }
+            print(
+                "client: {m.name} refused, another build: {m.reason == plain.REFUSAL_DIFFERENT_BUILD}",
+            )
+        } else {
+            print("client: {plain.name_of(e.kind)}")
+        }
+    }
+    let store = plain.root_store(c)
+    print("roots {store.id} and {server.root(s, "pieces")}")
+    let piece = plain.store_open(mut c, store)
+    print("made {piece.id}, waiting {plain.waiting(c)}")
+    // On a lane of such a link nothing is ever given out: its objects can never be made.
+    var l = server.lane(8192)
+    var bytes = List[byte]()
+    for n in [40, 2, 1, 1, 7, 0, 3, 0, 0, 0] {
+        (mut bytes).push(n as byte)
+        for _ in 0..3 { (mut bytes).push(0 as byte) }
+    }
+    server.feed_lane(mut l, bytes)
+    match server.next_on(mut l, s) {
+        server.Request.More => print("server: waits for {server.early(l)}"),
+        _ => print("server: something came"),
+    }
+}
