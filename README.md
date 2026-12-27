@@ -50,6 +50,12 @@ hzgen write --parts HORIZON/hzgen/parts
 writes both sides, their tests and the documentation into `gen/`. The generated
 code moves bytes in memory only, so a pipe serves as well as a socket.
 
+A message marked `lane` in the description travels on a stream of its own beside
+the connection, with an order of its own: for bulk data that must not hold up the
+rest. Only the connection makes and ends the objects such messages are about.
+`next_on` keeps a message until its object is there, and drops it when the object
+is ended. `header_of` and `front` tell the size of a message before its body is read.
+
 ## Licence
 
 GPL-3.0-or-later, with the wolf Training Data Permission
