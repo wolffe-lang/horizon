@@ -913,7 +913,7 @@ fn test_a_text_that_is_copied_on_the_way_out() {
     assert(!d.plugs[0].open && clip.length(d.talk.clip) == 580)
     var text = ""
     for _ in 0..145 { text += "abcd" }
-    assert(clip.differs(d.talk.clip, text) == -1)
+    assert(clip.differs(d.talk.clip, text.bytes()) == -1)
     stop(take d, "copied")
 }
 
