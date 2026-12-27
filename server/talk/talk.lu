@@ -390,8 +390,16 @@ pub fn is_busy(t: Talk) -> bool {
 
 /// Put a text on the clipboard as if a program had copied it.
 pub fn copy_text(mut t: Talk, text: str) {
-    let had = clip.holds(t.clip)
-    clip.put(mut t.clip, text)
+    let had = clip.contents(t.clip)
+    clip.put(mut t.clip, text.bytes(), clip.TEXT, false)
+    copied(mut t, had)
+}
+
+/// Put files on the clipboard as if a program had copied or cut them: their
+/// paths, with a zero after each.
+pub fn copy_paths(mut t: Talk, paths: List[byte], cut: bool) {
+    let had = clip.contents(t.clip)
+    clip.put(mut t.clip, paths, clip.PATHS, cut)
     copied(mut t, had)
 }
 

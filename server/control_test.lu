@@ -415,7 +415,7 @@ fn test_a_screen_is_saved_when_it_is_drawn() {
 fn test_the_clipboard() {
     var g = stage()
     expect(play(mut g, "copy one\\ttwo\\n\\\\\nwait clipboard one\\ttwo\\n\\\\"), "")
-    assert(clip.differs(g.t.clip, "one\ttwo\n\\") == -1)
+    assert(clip.differs(g.t.clip, "one\ttwo\n\\".bytes()) == -1)
     // What is there is never said, for a secret may be.
     assert(
         failing(mut g, "limit 5\nwait clipboard one", -1) ==
@@ -426,7 +426,22 @@ fn test_the_clipboard() {
             "line 2: there are 9 bytes, and the first that differs is 1",
     )
     expect(play(mut g, "copy\nwait clipboard"), "")
-    assert(!clip.holds(g.t.clip))
+    assert(clip.contents(g.t.clip) == 0)
     assert(control.read("copy a\\q").wrong == "line 1 is no step: copy a\\q")
     assert(control.read("wait clipboard a\\").wrong == "line 1 is no step: wait clipboard a\\")
+}
+
+fn test_files_on_the_clipboard() {
+    var g = stage()
+    expect(play(mut g, "cut-files /a /b\\sc\nwait cut-files /a /b\\sc"), "")
+    assert(clip.differs(g.t.clip, "/a\0/b c\0".bytes()) == -1 && clip.is_cut(g.t.clip))
+    assert(failing(mut g, "limit 5\nwait files /a /b\\sc", -1) == "line 2: they were cut")
+    assert(failing(mut g, "limit 5\nwait cut-files /a", -1) == "line 2: there are others")
+    assert(failing(mut g, "limit 5\nwait clipboard", -1) == "line 2: there are files")
+    expect(play(mut g, "copy-files /a\nwait files /a"), "")
+    assert(failing(mut g, "limit 5\nwait cut-files /a", -1) == "line 2: they were copied")
+    expect(play(mut g, "copy-files\nwait files"), "")
+    assert(control.read("copy-files a").wrong == "line 1 is no step: copy-files a")
+    expect(play(mut g, "copy text"), "")
+    assert(failing(mut g, "limit 5\nwait files", -1) == "line 2: there is a text")
 }
