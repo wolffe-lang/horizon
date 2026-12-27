@@ -6003,9 +6003,11 @@ pub struct Server {
     fresh: int,
     objects: int,
     serves: Map[str, bool],
-    may: Map[str, bool],
+    /// Groups by the number of their root's interface. What is made anew for each client has numbers for keys: the text of a
+    /// key that is removed is not given back.
+    may: Map[int, bool],
     agreed: Map[int, int],
-    roots: Map[str, int],
+    roots: Map[int, int],
     allowance: Allowance,
     stopped: bool,
 }
@@ -6032,9 +6034,9 @@ pub fn open(allowance: Allowance, serves: List[str], may: List[str]) -> Server {
         fresh: SERVER_HALF,
         objects: 0,
         serves: Map[str, bool](),
-        may: Map[str, bool](),
+        may: Map[int, bool](),
         agreed: Map[int, int](),
-        roots: Map[str, int](),
+        roots: Map[int, int](),
         allowance: copy allowance,
         stopped: false,
     }
@@ -6094,7 +6096,7 @@ fn renew_writer(mut w: Writer) {
 
 /// Allows the connection one more granted group. It counts only before `hello`.
 pub fn permit(mut s: Server, group: str) {
-    s.may[copy group] = true
+    s.may[known_group(group).interface] = true
 }
 
 /// Adds bytes that were read.
@@ -6137,7 +6139,7 @@ pub fn is_stopped(s: Server) -> bool {
 
 /// The root object of a group, or 0.
 pub fn root(s: Server, group: str) -> int {
-    s.roots[group] else 0
+    s.roots[known_group(group).interface] else 0
 }
 
 /// The interface of an object, or 0.
@@ -6308,7 +6310,7 @@ fn answer(mut s: Server, wishes: List[Wish]) {
         var why = -1
         if g.interface == 0 || !(s.serves[w.name] else false) {
             why = REFUSAL_UNKNOWN
-        } else if g.granted && !(s.may[w.name] else false) {
+        } else if g.granted && !(s.may[g.interface] else false) {
             why = REFUSAL_NOT_PERMITTED
         } else if (g.version == 0 || w.version == 0) &&
             (g.version != w.version || g.digest != w.digest) {
@@ -6319,11 +6321,11 @@ fn answer(mut s: Server, wishes: List[Wish]) {
             continue
         }
         // Asking twice changes nothing.
-        if (s.roots[w.name] else 0) != 0 { continue }
+        if (s.roots[g.interface] else 0) != 0 { continue }
         let version = if w.version < g.version then w.version else g.version
         let id = create(mut s, g.interface)
         s.agreed[interface_group(g.interface)] = version
-        s.roots[copy w.name] = id
+        s.roots[g.interface] = id
         let _ = send_link_group(mut s, 1, w.name, version, id)
     }
     let room = copy s.allowance
