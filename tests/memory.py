@@ -10,7 +10,9 @@ import sys
 def size(pid):
     """What a process holds, in KiB: on macOS its footprint, which is what the system charges it for, elsewhere its resident size.
     On macOS the resident size also counts pages that the process has given back and the system has not taken yet, and it wanders
-    by megabytes."""
+    by megabytes. The footprint may leave out some of what the process does hold: on macOS 15.5, of 100 MiB that were lost, 66 to
+    86 were charged, and between the halves of a run as little as 29 of 48. On macOS 26.4 it was all of 16. The cause is not known.
+    So a row's bound should be well under half of the loss that it is to find, and the work long enough for that."""
     if sys.platform != "darwin":
         said = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True).stdout
         return int(said)
