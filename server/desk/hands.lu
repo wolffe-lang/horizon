@@ -384,7 +384,7 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
         let drags = first && button == LEFT && is_dragging_chord(d)
         if menus.len > 0 && (menu < 0 || drags) {
             close_chain(mut d, mut o)
-            if menu >= 0 || !drags || !defaults.DRAG_BESIDE_MENUS {
+            if menu < 0 && (!drags || !defaults.DRAG_BESIDE_MENUS) {
                 // Nobody gets it, nor what follows until all buttons are up.
                 leave(mut d, mut o)
                 d.grabbed = -1
@@ -405,6 +405,8 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
             give_keys(mut d, mut o)
         }
         if first && (menu >= 0 || panel) {
+            // Neither is a window, so nothing is dragged. A menu that this
+            // press has closed has lost the pointer, and nobody gets it.
             d.grabbed = d.over
         } else if first {
             if at >= 0 {

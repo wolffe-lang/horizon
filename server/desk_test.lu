@@ -967,6 +967,10 @@ fn test_super_and_a_press_while_a_menu_is_open() {
         assert(d.focused == (if on_menu then k.window else two))
         button(mut d, mut o, 203, 0, false)
         assert(d.layout.dragged == 0 && !effect.drain(mut o).contains("button"))
+        // No drag has begun on a menu, so Escape is not kept for one.
+        key(mut d, mut o, 204, SUPER, false)
+        key(mut d, mut o, 205, ESCAPE, true)
+        assert(effect.drain(mut o).contains("key={ESCAPE} "))
     }
 }
 
