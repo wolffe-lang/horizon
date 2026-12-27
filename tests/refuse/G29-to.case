@@ -1,0 +1,8 @@
+== protocol/demo.hzn ==
+group demo version 0 open "Demo."
+interface top made by server root "Root." { }
+interface a made by client "A." { states a, b
+request end = 0 () ends "End." event back = 9 () from b to a "Back." request go = 8 () from a to b "Go."
+request b = 1 () to b @1lane "B." }
+== expect ==
+@1 G29: a message with "lane" has no order with those of the link, so it may not move a state
