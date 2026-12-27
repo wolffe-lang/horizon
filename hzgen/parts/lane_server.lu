@@ -1,0 +1,88 @@
+fn stands(s: Server, id: int) -> int {
+    if (s.gone[id] else false) || (s.inert[id] else false) then return ENDED
+    if (s.interfaces[id] else 0) != 0 then return HERE
+    if id < 1 then return NEVER
+    if id < SERVER_HALF then return if id > s.highest then EARLY else ENDED
+    if id < s.fresh then ENDED else NEVER
+}
+
+fn refuse_on(mut l: Lane, object: int, code: int) -> Request {
+    l.broken = code
+    Request.Broken(Broken { object: object, code: code })
+}
+
+/// The next request on this lane that passed every check, for objects of this link; `More` when there is none, or when it
+/// waits for an object, which `early` tells; `Broken` once, when a rule was broken: then end the link with `fault`.
+/// Requests for objects that are ended are dropped.
+pub fn next_on(mut l: Lane, s: Server) -> Request {
+    l.waits = 0
+    while l.broken == 0 && !s.stopped {
+        let f = ahead(l)
+        if f.status == FRAME_BAD then return refuse_on(mut l, f.object, FAULT_BAD_FRAME)
+        if f.status == FRAME_SHORT { break }
+        let there = stands(s, f.object)
+        if there == NEVER then return refuse_on(mut l, f.object, FAULT_NO_SUCH_OBJECT)
+        if there == EARLY {
+            l.waits = f.object
+            break
+        }
+        if there == ENDED {
+            pass(mut l, f.size)
+            continue
+        }
+        let interface = s.interfaces[f.object] else 0
+        let kind = request_kind_on(interface, f.number)
+        if kind == 0 || request_since(kind) > (s.agreed[interface_group(interface)] else 0) {
+            return refuse_on(mut l, f.object, FAULT_UNKNOWN_MESSAGE)
+        }
+        var at = cursor(take copy l.inbox[l.start..l.start + f.size])
+        var request = read_request(kind, mut at, f.object)
+        finished(mut at)
+        if at.fault != 0 then return refuse_on(mut l, f.object, at.fault)
+        var dropped = false
+        var again = false
+        for r in at.refs {
+            if r.id == 0 && r.optional { continue }
+            let place = stands(s, r.id)
+            if place == NEVER then return refuse_on(mut l, f.object, FAULT_NO_SUCH_OBJECT)
+            if place == EARLY {
+                l.waits = r.id
+                break
+            }
+            if place == ENDED {
+                if r.optional {
+                    for i in 0..4 { at.bytes[r.place + i] = 0 as byte }
+                    again = true
+                } else {
+                    dropped = true
+                }
+                continue
+            }
+            if (s.interfaces[r.id] else 0) != r.interface {
+                return refuse_on(mut l, f.object, FAULT_WRONG_KIND)
+            }
+        }
+        if l.waits != 0 { break }
+        pass(mut l, f.size)
+        if dropped { continue }
+        if again {
+            var second = cursor(take copy at.bytes)
+            request = read_request(kind, mut second, f.object)
+        }
+        return request
+    }
+    tidy(mut l)
+    Request.More
+}
+
+/// The message in front of the link: what was fed and is not read yet. Who feeds no more than it allows can hold the link
+/// to a limit of its own.
+pub fn front(s: Server) -> Header {
+    let have = s.inbox.len - s.start
+    let first = s.sequence == 2 && (s.states[1] else 0) == LINK_STATE_ADMITTED
+    header_of(
+        s.inbox[s.start..s.start + if have < 16 then have else 16],
+        if first then 1 else s.sequence,
+        LARGEST,
+    )
+}

@@ -10,6 +10,10 @@ pub struct Parts {
     common: str,
     server: str,
     client: str,
+    /// What both sides have of lanes, and what each has. They go only into a file with a message for one.
+    lane: str,
+    lane_server: str,
+    lane_client: str,
     golden: str,
     bad: str,
     sent: str,
@@ -448,7 +452,7 @@ fn message(mut t: text.Text, b: model.Book, home: int, u: Unit, d: model.Decl, m
 
 /// The names that the functions with a message's arguments use themselves. `hidden` finds one that is missing here.
 fn own_names() -> str {
-    "w s c object state fresh begin end_message may_send state_of take_back not_now may_ask make forget"
+    "l w s c object state fresh begin end_message may_send state_of take_back not_now may_ask make forget"
 }
 
 /// An argument's name in a function that has names of its own.
@@ -506,11 +510,24 @@ fn reference(m: model.Message) -> int {
     -1
 }
 
+/// The table from an interface and a number to a message.
+fn numbered(mut t: text.Text, doc: str, name: str, rows: List[str]) {
+    text.line(mut t, doc)
+    text.line(mut t, "fn {name}(interface: int, number: int) -> int {{")
+    text.line(mut t, "    match interface * 65536 + number {{")
+    for r in rows { text.line(mut t, "        {r},") }
+    text.line(mut t, "        _ => 0,")
+    text.line(mut t, "    }}")
+    text.line(mut t, "}}")
+    text.line(mut t, "")
+}
+
 /// The tables about the messages this side reads, or writes when `for_server` names the events of a server.
 fn tables(mut t: text.Text, b: model.Book, u: Unit) {
     let all = interfaces(b, u)
     let what = if u.server then "request" else "event"
     var numbers = List[str]()
+    var on_lanes = List[str]()
     var sinces = List[str]()
     var allow = List[str]()
     var lead = List[str]()
@@ -523,7 +540,12 @@ fn tables(mut t: text.Text, b: model.Book, u: Unit) {
         for m in d.messages {
             number += 1
             if writes(u, m) { continue }
-            (mut numbers).push("{(i + 1) * 65536 + m.number.value} => {number}")
+            let row = "{(i + 1) * 65536 + m.number.value} => {number}"
+            if m.clauses.lane.text != "" {
+                (mut on_lanes).push(row)
+            } else {
+                (mut numbers).push(row)
+            }
             if m.clauses.since.value > 0 {
                 (mut sinces).push("{number} => {m.clauses.since.value}")
             }
@@ -546,14 +568,15 @@ fn tables(mut t: text.Text, b: model.Book, u: Unit) {
             }
         }
     }
-    text.line(mut t, "/// Which message a number is, for an interface; 0 if there is none.")
-    text.line(mut t, "fn {what}_kind(interface: int, number: int) -> int {{")
-    text.line(mut t, "    match interface * 65536 + number {{")
-    for r in numbers { text.line(mut t, "        {r},") }
-    text.line(mut t, "        _ => 0,")
-    text.line(mut t, "    }}")
-    text.line(mut t, "}}")
-    text.line(mut t, "")
+    numbered(
+        mut t,
+        "/// Which message a number is, for an interface; 0 if there is none.",
+        "{what}_kind",
+        numbers,
+    )
+    if has_lanes(b, u) {
+        numbered(mut t, "/// The same for the messages on lanes.", "{what}_kind_on", on_lanes)
+    }
     table(mut t, "{what}_since(kind: int) -> int", sinces, "0")
     table(mut t, "{what}_ends(kind: int) -> bool", ending, "false")
     if u.server {
@@ -648,6 +671,16 @@ pub fn replaceable(b: model.Book, home: int, m: model.Message) -> bool {
     some
 }
 
+/// Whether some message of this file travels on a lane.
+fn has_lanes(b: model.Book, u: Unit) -> bool {
+    for p in interfaces(b, u) {
+        for m in b.groups[p.group].decls[p.decl].messages {
+            if m.clauses.lane.text != "" then return true
+        }
+    }
+    false
+}
+
 /// A table of the names of the events or the requests, by the number of their kind.
 fn names(mut t: text.Text, b: model.Book, u: Unit, head: str, requests: bool) {
     var rows = List[str]()
@@ -716,6 +749,24 @@ fn server(mut t: text.Text, b: model.Book, u: Unit) {
             // The first version of a group is not a thing to check.
             let since = if m.clauses.since.value > 0 then m.clauses.since.value else 0
             let to = leads(d, m)
+            if m.clauses.lane.text != "" {
+                text.line(mut t, "/// {m.doc.text} The answer is false if it could not be sent.")
+                text.line(
+                    mut t,
+                    "pub fn send_{n}(mut l: Lane, s: Server, object: int{given}) -> bool {{",
+                )
+                text.line(
+                    mut t,
+                    "    if l.broken != 0 || !may_send(s, object, {d.name.text.upper()}, {since}) then return false",
+                )
+                text.line(
+                    mut t,
+                    "    write_{n}(mut l.out, object{passed}) && fits(mut l, object, {n.upper()})",
+                )
+                text.line(mut t, "}}")
+                text.line(mut t, "")
+                continue
+            }
             text.line(mut t, "/// {m.doc.text} The answer is false if it could not be sent.")
             text.line(mut t, "pub fn send_{n}(mut s: Server, object: int{given}) -> bool {{")
             text.line(
@@ -888,6 +939,20 @@ fn request(mut t: text.Text, b: model.Book, home: int, u: Unit, d: model.Decl, m
         return
     }
     text.line(mut t, "/// {m.doc.text} The answer is false if nothing was sent.")
+    if m.clauses.lane.text != "" {
+        text.line(mut t, "pub fn {n}(mut l: Lane, c: Client, {me}: {holder}{given}) -> bool {{")
+        text.line(
+            mut t,
+            "    if l.broken != 0 || !may_ask(c, {me}.id, {upper}, {since}) then return false",
+        )
+        text.line(
+            mut t,
+            "    write_{n}(mut l.out, {me}.id{passed}) && fits(mut l, {me}.id, {n.upper()})",
+        )
+        text.line(mut t, "}}")
+        text.line(mut t, "")
+        return
+    }
     text.line(mut t, "pub fn {n}(mut c: Client, {me}: {holder}{given}) -> bool {{")
     text.line(mut t, "    if !may_ask(c, {me}.id, {upper}, {since}) then return false")
     if m.clauses.ends.text != "" {
@@ -922,6 +987,12 @@ pub fn file(b: model.Book, u: Unit, parts: Parts) -> List[byte] {
     text.add(mut t, parts.common)
     text.line(mut t, "")
     text.add(mut t, if u.server then parts.server else parts.client)
+    if has_lanes(b, u) {
+        text.line(mut t, "")
+        text.add(mut t, parts.lane)
+        text.line(mut t, "")
+        text.add(mut t, if u.server then parts.lane_server else parts.lane_client)
+    }
     copy t.bytes
 }
 
