@@ -2725,6 +2725,72 @@ fn bad_clipboard_paste(mut t: Tally) {
     judge(mut t, "clipboard.paste padding", take stage_clipboard_paste(0, 0), "20000000 05000080 02000000 09000000 65000000 00000001 0710A5D4 E8000000", 1)
 }
 
+fn stage_clipboard_offer_paths(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[2147483653] = CLIPBOARD
+    s.states[2147483653] = state
+    let _ = other
+    s
+}
+
+fn bad_clipboard_offer_paths(mut t: Tally) {
+    judge(mut t, "clipboard.offer_paths whole", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 0)
+    judge(mut t, "clipboard.offer_paths size", take stage_clipboard_offer_paths(0, 0), "00000000 05000080 03000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 1)
+    judge(mut t, "clipboard.offer_paths size", take stage_clipboard_offer_paths(0, 0), "08000000 05000080 03000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 1)
+    judge(mut t, "clipboard.offer_paths size", take stage_clipboard_offer_paths(0, 0), "11000000 05000080 03000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 1)
+    judge(mut t, "clipboard.offer_paths size", take stage_clipboard_offer_paths(0, 0), "08000100 05000080 03000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 1)
+    judge(mut t, "clipboard.offer_paths short", take stage_clipboard_offer_paths(0, 0), "28000000 05000080 03000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000", 1)
+    judge(mut t, "clipboard.offer_paths long", take stage_clipboard_offer_paths(0, 0), "38000000 05000080 03000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000*3", 1)
+    judge(mut t, "clipboard.offer_paths zero", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000001 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 1)
+    judge(mut t, "clipboard.offer_paths descriptors", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000100 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 1)
+    judge(mut t, "clipboard.offer_paths sequence", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000000 08000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 1)
+    judge(mut t, "clipboard.offer_paths sequence", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000000 0A000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 1)
+    judge(mut t, "clipboard.offer_paths object", take stage_clipboard_offer_paths(0, 0), "30000000 C0C62D00 03000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 3)
+    judge(mut t, "clipboard.offer_paths number", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 60EA0000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 6)
+    judge(mut t, "clipboard.offer_paths new", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000000 09000000 64000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 8)
+    judge(mut t, "clipboard.offer_paths new", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000000 09000000 65000080 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 8)
+    judge(mut t, "clipboard.offer_paths padding", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000000 09000000 65000000 01000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 1)
+    judge(mut t, "clipboard.offer_paths padding", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000000 09000000 65000000 00010000 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 1)
+    judge(mut t, "clipboard.offer_paths padding", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000000 09000000 65000000 00000100 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 1)
+    judge(mut t, "clipboard.offer_paths padding", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000000 09000000 65000000 00000001 0710A5D4 E8000000 55555555 55000000 01000000 00000000", 1)
+    judge(mut t, "clipboard.offer_paths above", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000000 09000000 65000000 00000000 0710A5D4 E8000000 01000000 00010000 01000000 00000000", 2)
+    judge(mut t, "clipboard.offer_paths bool", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 02000000 00000000", 2)
+    judge(mut t, "clipboard.offer_paths padding", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 01000000", 1)
+    judge(mut t, "clipboard.offer_paths padding", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00010000", 1)
+    judge(mut t, "clipboard.offer_paths padding", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000100", 1)
+    judge(mut t, "clipboard.offer_paths padding", take stage_clipboard_offer_paths(0, 0), "30000000 05000080 03000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000001", 1)
+}
+
+fn stage_clipboard_paste_paths(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[2147483653] = CLIPBOARD
+    s.states[2147483653] = state
+    let _ = other
+    s
+}
+
+fn bad_clipboard_paste_paths(mut t: Tally) {
+    judge(mut t, "clipboard.paste_paths whole", take stage_clipboard_paste_paths(0, 0), "20000000 05000080 04000000 09000000 65000000 00000000 0710A5D4 E8000000", 0)
+    judge(mut t, "clipboard.paste_paths size", take stage_clipboard_paste_paths(0, 0), "00000000 05000080 04000000 09000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste_paths size", take stage_clipboard_paste_paths(0, 0), "08000000 05000080 04000000 09000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste_paths size", take stage_clipboard_paste_paths(0, 0), "11000000 05000080 04000000 09000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste_paths size", take stage_clipboard_paste_paths(0, 0), "08000100 05000080 04000000 09000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste_paths short", take stage_clipboard_paste_paths(0, 0), "18000000 05000080 04000000 09000000 65000000 00000000", 1)
+    judge(mut t, "clipboard.paste_paths long", take stage_clipboard_paste_paths(0, 0), "28000000 05000080 04000000 09000000 65000000 00000000 0710A5D4 E8000000 00000000 00000000", 1)
+    judge(mut t, "clipboard.paste_paths zero", take stage_clipboard_paste_paths(0, 0), "20000000 05000080 04000001 09000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste_paths descriptors", take stage_clipboard_paste_paths(0, 0), "20000000 05000080 04000100 09000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste_paths sequence", take stage_clipboard_paste_paths(0, 0), "20000000 05000080 04000000 08000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste_paths sequence", take stage_clipboard_paste_paths(0, 0), "20000000 05000080 04000000 0A000000 65000000 00000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste_paths object", take stage_clipboard_paste_paths(0, 0), "20000000 C0C62D00 04000000 09000000 65000000 00000000 0710A5D4 E8000000", 3)
+    judge(mut t, "clipboard.paste_paths number", take stage_clipboard_paste_paths(0, 0), "20000000 05000080 60EA0000 09000000 65000000 00000000 0710A5D4 E8000000", 6)
+    judge(mut t, "clipboard.paste_paths new", take stage_clipboard_paste_paths(0, 0), "20000000 05000080 04000000 09000000 64000000 00000000 0710A5D4 E8000000", 8)
+    judge(mut t, "clipboard.paste_paths new", take stage_clipboard_paste_paths(0, 0), "20000000 05000080 04000000 09000000 65000080 00000000 0710A5D4 E8000000", 8)
+    judge(mut t, "clipboard.paste_paths padding", take stage_clipboard_paste_paths(0, 0), "20000000 05000080 04000000 09000000 65000000 01000000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste_paths padding", take stage_clipboard_paste_paths(0, 0), "20000000 05000080 04000000 09000000 65000000 00010000 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste_paths padding", take stage_clipboard_paste_paths(0, 0), "20000000 05000080 04000000 09000000 65000000 00000100 0710A5D4 E8000000", 1)
+    judge(mut t, "clipboard.paste_paths padding", take stage_clipboard_paste_paths(0, 0), "20000000 05000080 04000000 09000000 65000000 00000001 0710A5D4 E8000000", 1)
+}
+
 fn stage_offer_end(state: int, other: int) -> Server {
     var s = staged()
     s.interfaces[5] = OFFER
@@ -2807,6 +2873,65 @@ fn bad_offer_done(mut t: Tally) {
     judge(mut t, "offer.done state", take stage_offer_done(2, 0), "10000000 05000000 02000000 09000000", 7)
 }
 
+fn stage_offer_add_path(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[5] = OFFER
+    s.states[5] = state
+    let _ = other
+    s
+}
+
+fn bad_offer_add_path(mut t: Tally) {
+    judge(mut t, "offer.add_path whole", take stage_offer_add_path(0, 0), "20000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00000000", 0)
+    judge(mut t, "offer.add_path size", take stage_offer_add_path(0, 0), "00000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00000000", 1)
+    judge(mut t, "offer.add_path size", take stage_offer_add_path(0, 0), "08000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00000000", 1)
+    judge(mut t, "offer.add_path size", take stage_offer_add_path(0, 0), "11000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00000000", 1)
+    judge(mut t, "offer.add_path size", take stage_offer_add_path(0, 0), "08000100 05000000 03000000 09000000 05000000 61F09F98 80000000 00000000", 1)
+    judge(mut t, "offer.add_path short", take stage_offer_add_path(0, 0), "18000000 05000000 03000000 09000000 05000000 61F09F98", 1)
+    judge(mut t, "offer.add_path long", take stage_offer_add_path(0, 0), "28000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00000000*3", 1)
+    judge(mut t, "offer.add_path zero", take stage_offer_add_path(0, 0), "20000000 05000000 03000001 09000000 05000000 61F09F98 80000000 00000000", 1)
+    judge(mut t, "offer.add_path descriptors", take stage_offer_add_path(0, 0), "20000000 05000000 03000100 09000000 05000000 61F09F98 80000000 00000000", 1)
+    judge(mut t, "offer.add_path sequence", take stage_offer_add_path(0, 0), "20000000 05000000 03000000 08000000 05000000 61F09F98 80000000 00000000", 1)
+    judge(mut t, "offer.add_path sequence", take stage_offer_add_path(0, 0), "20000000 05000000 03000000 0A000000 05000000 61F09F98 80000000 00000000", 1)
+    judge(mut t, "offer.add_path object", take stage_offer_add_path(0, 0), "20000000 C0C62D00 03000000 09000000 05000000 61F09F98 80000000 00000000", 3)
+    judge(mut t, "offer.add_path number", take stage_offer_add_path(0, 0), "20000000 05000000 60EA0000 09000000 05000000 61F09F98 80000000 00000000", 6)
+    judge(mut t, "offer.add_path text", take stage_offer_add_path(0, 0), "20000000 05000000 03000000 09000000 E9FF0000 61F09F98 80000000 00000000", 2)
+    judge(mut t, "offer.add_path padding", take stage_offer_add_path(0, 0), "20000000 05000000 03000000 09000000 05000000 61F09F98 80010000 00000000", 1)
+    judge(mut t, "offer.add_path padding", take stage_offer_add_path(0, 0), "20000000 05000000 03000000 09000000 05000000 61F09F98 80000100 00000000", 1)
+    judge(mut t, "offer.add_path padding", take stage_offer_add_path(0, 0), "20000000 05000000 03000000 09000000 05000000 61F09F98 80000001 00000000", 1)
+    judge(mut t, "offer.add_path padding", take stage_offer_add_path(0, 0), "20000000 05000000 03000000 09000000 05000000 61F09F98 80000000 01000000", 1)
+    judge(mut t, "offer.add_path padding", take stage_offer_add_path(0, 0), "20000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00010000", 1)
+    judge(mut t, "offer.add_path padding", take stage_offer_add_path(0, 0), "20000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00000100", 1)
+    judge(mut t, "offer.add_path padding", take stage_offer_add_path(0, 0), "20000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00000001", 1)
+    judge(mut t, "offer.add_path state", take stage_offer_add_path(1, 0), "20000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00000000", 7)
+    judge(mut t, "offer.add_path state", take stage_offer_add_path(2, 0), "20000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00000000", 7)
+}
+
+fn stage_offer_withdraw(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[5] = OFFER
+    s.states[5] = state
+    let _ = other
+    s
+}
+
+fn bad_offer_withdraw(mut t: Tally) {
+    judge(mut t, "offer.withdraw whole", take stage_offer_withdraw(2, 0), "10000000 05000000 04000000 09000000", 0)
+    judge(mut t, "offer.withdraw size", take stage_offer_withdraw(2, 0), "00000000 05000000 04000000 09000000", 1)
+    judge(mut t, "offer.withdraw size", take stage_offer_withdraw(2, 0), "08000000 05000000 04000000 09000000", 1)
+    judge(mut t, "offer.withdraw size", take stage_offer_withdraw(2, 0), "11000000 05000000 04000000 09000000", 1)
+    judge(mut t, "offer.withdraw size", take stage_offer_withdraw(2, 0), "08000100 05000000 04000000 09000000", 1)
+    judge(mut t, "offer.withdraw long", take stage_offer_withdraw(2, 0), "18000000 05000000 04000000 09000000 00000000 00000000", 1)
+    judge(mut t, "offer.withdraw zero", take stage_offer_withdraw(2, 0), "10000000 05000000 04000001 09000000", 1)
+    judge(mut t, "offer.withdraw descriptors", take stage_offer_withdraw(2, 0), "10000000 05000000 04000100 09000000", 1)
+    judge(mut t, "offer.withdraw sequence", take stage_offer_withdraw(2, 0), "10000000 05000000 04000000 08000000", 1)
+    judge(mut t, "offer.withdraw sequence", take stage_offer_withdraw(2, 0), "10000000 05000000 04000000 0A000000", 1)
+    judge(mut t, "offer.withdraw object", take stage_offer_withdraw(2, 0), "10000000 C0C62D00 04000000 09000000", 3)
+    judge(mut t, "offer.withdraw number", take stage_offer_withdraw(2, 0), "10000000 05000000 60EA0000 09000000", 6)
+    judge(mut t, "offer.withdraw state", take stage_offer_withdraw(0, 0), "10000000 05000000 04000000 09000000", 7)
+    judge(mut t, "offer.withdraw state", take stage_offer_withdraw(1, 0), "10000000 05000000 04000000 09000000", 7)
+}
+
 fn stage_paste_end(state: int, other: int) -> Server {
     var s = staged()
     s.interfaces[5] = PASTE
@@ -2851,6 +2976,29 @@ fn bad_paste_more(mut t: Tally) {
     judge(mut t, "paste.more sequence", take stage_paste_more(0, 0), "10000000 05000000 01000000 0A000000", 1)
     judge(mut t, "paste.more object", take stage_paste_more(0, 0), "10000000 C0C62D00 01000000 09000000", 3)
     judge(mut t, "paste.more number", take stage_paste_more(0, 0), "10000000 05000000 60EA0000 09000000", 6)
+}
+
+fn stage_paste_moved(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[5] = PASTE
+    s.states[5] = state
+    let _ = other
+    s
+}
+
+fn bad_paste_moved(mut t: Tally) {
+    judge(mut t, "paste.moved whole", take stage_paste_moved(0, 0), "10000000 05000000 02000000 09000000", 0)
+    judge(mut t, "paste.moved size", take stage_paste_moved(0, 0), "00000000 05000000 02000000 09000000", 1)
+    judge(mut t, "paste.moved size", take stage_paste_moved(0, 0), "08000000 05000000 02000000 09000000", 1)
+    judge(mut t, "paste.moved size", take stage_paste_moved(0, 0), "11000000 05000000 02000000 09000000", 1)
+    judge(mut t, "paste.moved size", take stage_paste_moved(0, 0), "08000100 05000000 02000000 09000000", 1)
+    judge(mut t, "paste.moved long", take stage_paste_moved(0, 0), "18000000 05000000 02000000 09000000 00000000 00000000", 1)
+    judge(mut t, "paste.moved zero", take stage_paste_moved(0, 0), "10000000 05000000 02000001 09000000", 1)
+    judge(mut t, "paste.moved descriptors", take stage_paste_moved(0, 0), "10000000 05000000 02000100 09000000", 1)
+    judge(mut t, "paste.moved sequence", take stage_paste_moved(0, 0), "10000000 05000000 02000000 08000000", 1)
+    judge(mut t, "paste.moved sequence", take stage_paste_moved(0, 0), "10000000 05000000 02000000 0A000000", 1)
+    judge(mut t, "paste.moved object", take stage_paste_moved(0, 0), "10000000 C0C62D00 02000000 09000000", 3)
+    judge(mut t, "paste.moved number", take stage_paste_moved(0, 0), "10000000 05000000 60EA0000 09000000", 6)
 }
 
 fn stage_launch_start_finished(state: int, other: int) -> Server {
@@ -2975,11 +3123,16 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("10000000 05000000 03000000 09000000"))
     (mut out).push(unhex("28000000 05000080 01000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000"))
     (mut out).push(unhex("20000000 05000080 02000000 09000000 65000000 00000000 0710A5D4 E8000000"))
+    (mut out).push(unhex("30000000 05000080 03000000 09000000 65000000 00000000 0710A5D4 E8000000 55555555 55000000 01000000 00000000"))
+    (mut out).push(unhex("20000000 05000080 04000000 09000000 65000000 00000000 0710A5D4 E8000000"))
     (mut out).push(unhex("10000000 05000000 00000000 09000000"))
     (mut out).push(unhex("20000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000000"))
     (mut out).push(unhex("10000000 05000000 02000000 09000000"))
+    (mut out).push(unhex("20000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00000000"))
+    (mut out).push(unhex("10000000 05000000 04000000 09000000"))
     (mut out).push(unhex("10000000 05000000 00000000 09000000"))
     (mut out).push(unhex("10000000 05000000 01000000 09000000"))
+    (mut out).push(unhex("10000000 05000000 02000000 09000000"))
     (mut out).push(unhex("20000000 05000080 03000000 09000000 0710A5D4 E8000000 04000000 00000000"))
     out
 }
@@ -3077,12 +3230,17 @@ fn stage(i: int) -> Server {
         87 => stage_panel_open(0, 0),
         88 => stage_clipboard_offer(0, 0),
         89 => stage_clipboard_paste(0, 0),
-        90 => stage_offer_end(0, 0),
-        91 => stage_offer_add(0, 0),
-        92 => stage_offer_done(0, 0),
-        93 => stage_paste_end(0, 0),
-        94 => stage_paste_more(0, 0),
-        95 => stage_launch_start_finished(0, 0),
+        90 => stage_clipboard_offer_paths(0, 0),
+        91 => stage_clipboard_paste_paths(0, 0),
+        92 => stage_offer_end(0, 0),
+        93 => stage_offer_add(0, 0),
+        94 => stage_offer_done(0, 0),
+        95 => stage_offer_add_path(0, 0),
+        96 => stage_offer_withdraw(2, 0),
+        97 => stage_paste_end(0, 0),
+        98 => stage_paste_more(0, 0),
+        99 => stage_paste_moved(0, 0),
+        100 => stage_launch_start_finished(0, 0),
         _ => staged(),
     }
 }
@@ -3178,11 +3336,16 @@ fn all_bad(mut t: Tally) {
     bad_panel_open(mut t)
     bad_clipboard_offer(mut t)
     bad_clipboard_paste(mut t)
+    bad_clipboard_offer_paths(mut t)
+    bad_clipboard_paste_paths(mut t)
     bad_offer_end(mut t)
     bad_offer_add(mut t)
     bad_offer_done(mut t)
+    bad_offer_add_path(mut t)
+    bad_offer_withdraw(mut t)
     bad_paste_end(mut t)
     bad_paste_more(mut t)
+    bad_paste_moved(mut t)
     bad_launch_start_finished(mut t)
 }
 
