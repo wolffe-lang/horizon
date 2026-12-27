@@ -1,5 +1,6 @@
 use defaults
 use effect
+use layout.floating
 use surface
 use zone
 
@@ -25,6 +26,48 @@ pub fn turn(mut d: Desk, mut o: effect.Out, now: int) {
     }
     // A second change does not make the first one wait longer.
     if awaited && d.look_until < 0 { d.look_until = now + defaults.LOOK_WAIT }
+    if d.look_until < 0 then put_on(mut d)
+}
+
+// The width of the border in pixels. One that is asked for is always seen,
+// and leaves room for a window however small the screen is.
+fn border_of(d: Desk) -> int {
+    let points = d.dress.border
+    if points == 0 then return 0
+    let exact = (2 * points * d.scale_num + d.scale_den) / (2 * d.scale_den)
+    let side = if d.screen.w < d.screen.h then d.screen.w else d.screen.h
+    let most = if side / 8 > 2 then side / 8 else 2
+    if exact < 1 then 1 else if exact > most then most else exact
+}
+
+/// Whether two sets of colours are the same.
+pub fn is_painted_so(a: Paint, b: Paint) -> bool {
+    a.behind == b.behind &&
+        a.focused == b.focused &&
+        a.other == b.other &&
+        a.body == b.body &&
+        a.edge == b.edge
+}
+
+// What the server draws itself follows the look and the theme. A window's
+// content keeps its size, and its frame grows or shrinks around it.
+fn put_on(mut d: Desk) {
+    let next = if d.scheme == LIGHT then copy d.dress.light else copy d.dress.dark
+    let border = border_of(d)
+    if border == d.border && is_painted_so(next, d.paint) then return
+    d.paint = next
+    d.border = border
+    for i in 0..d.faces.len {
+        if floating.find(d.layout, i + 1) >= 0 && surface.is_shown(d.faces[i].s) {
+            let now = copy d.faces[i].s.now
+            floating.step(
+                mut d.layout,
+                floating.Event.Sized(i + 1, now.w + 2 * border, now.h + 2 * border),
+            )
+        }
+    }
+    zone.clear(mut d.damage)
+    zone.add(mut d.damage, d.screen)
 }
 
 // Whether any of its pixels are on the screen, for all that is known.
@@ -67,6 +110,7 @@ fn let_all_go(mut d: Desk) {
         }
         d.faces[i].held = false
     }
+    put_on(mut d)
 }
 
 // Its old picture stays on the screen, whatever its client makes.

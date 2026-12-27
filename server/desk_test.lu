@@ -1638,9 +1638,9 @@ fn picture(d: desk.Desk, f: desk.Frame) -> str {
     for l in f.layers {
         match l {
             desk.Layer.Plain(r, rgb) => {
-                let name = if rgb == desk.FOCUSED {
+                let name = if rgb == d.paint.focused {
                     "focused"
-                } else if rgb == desk.OTHER {
+                } else if rgb == d.paint.other {
                     "other"
                 } else {
                     "{rgb}"

@@ -18,7 +18,7 @@ pub fn content_of(d: Desk, at: int) -> zone.Rect {
         return zone.moved(d.faces[at].place, under.x, under.y)
     }
     let f = frame_of(d, at)
-    zone.rect(f.x + BORDER, f.y + BORDER, f.w - 2 * BORDER, f.h - 2 * BORDER)
+    zone.rect(f.x + d.border, f.y + d.border, f.w - 2 * d.border, f.h - 2 * d.border)
 }
 
 fn harm(mut d: Desk, r: zone.Rect) {
@@ -49,15 +49,6 @@ pub fn settle(mut d: Desk, mut o: effect.Out) {
     if due then pace.ask(mut d.pace)
 }
 
-/// The desk behind every window.
-pub const BEHIND: int = 0x1D2330
-
-/// The border of the window with the keyboard.
-pub const FOCUSED: int = 0x6AA5FF
-
-/// The border of any other window.
-pub const OTHER: int = 0x4A5160
-
 /// Pixels to fetch before a frame.
 pub struct Read {
     /// The face whose picture they are for, and the buffer they are in.
@@ -79,9 +70,10 @@ pub enum Layer {
 }
 
 /// What a frame draws: these parts of the screen, and on each of them these
-/// layers over `BEHIND`, the first one lowest.
+/// layers over the desk's own colour, the first one lowest.
 pub struct Frame {
     damage: zone.Zone,
+    paint: Paint,
     layers: List[Layer],
 }
 
@@ -120,7 +112,7 @@ pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> Frame {
     }
     let drawn = copy d.damage
     zone.clear(mut d.damage)
-    Frame { damage: drawn, layers: layers(d) }
+    Frame { damage: drawn, paint: copy d.paint, layers: layers(d) }
 }
 
 /// Every face that can be seen, from the back to the front: the panels under
@@ -176,12 +168,12 @@ fn layers(d: Desk) -> List[Layer] {
             continue
         }
         let f = frame_of(d, at)
-        let rgb = if at == d.focused then FOCUSED else OTHER
+        let rgb = if at == d.focused then d.paint.focused else d.paint.other
         for side in [
-            zone.rect(f.x, f.y, f.w, BORDER),
-            zone.rect(f.x, c.y + c.h, f.w, BORDER),
-            zone.rect(f.x, c.y, BORDER, c.h),
-            zone.rect(c.x + c.w, c.y, BORDER, c.h),
+            zone.rect(f.x, f.y, f.w, d.border),
+            zone.rect(f.x, c.y + c.h, f.w, d.border),
+            zone.rect(f.x, c.y, d.border, c.h),
+            zone.rect(c.x + c.w, c.y, d.border, c.h),
         ] {
             (mut all).push(Layer.Plain(side, rgb))
         }

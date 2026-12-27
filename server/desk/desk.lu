@@ -28,8 +28,25 @@ pub const DARK: int = 1
 /// A window that named no colour. It has the theme's.
 pub const NO_COLOUR: int = -1
 
-/// The width of the border drawn around each window.
-pub const BORDER: int = 2
+/// What the server itself draws with, each as 0xRRGGBB.
+pub struct Paint {
+    /// Where nothing lies.
+    behind: int,
+    /// The border of the window with the keyboard, and of any other.
+    focused: int,
+    other: int,
+    /// The cursors, and the edge around them.
+    body: int,
+    edge: int,
+}
+
+/// What a theme says of the server's own drawing.
+pub struct Dress {
+    light: Paint,
+    dark: Paint,
+    /// The width of the border around each window, in points.
+    border: int,
+}
 
 /// What the images on all of a client's surfaces may add up to: 256 MiB.
 pub const IMAGE_BYTES: int = 268435456
@@ -141,6 +158,11 @@ pub struct Desk {
     /// that is awaited, or -1.
     scheme: int,
     look_until: int,
+    /// The theme, and what of it is on the screen: that changes together
+    /// with the programs' pictures. The border is in pixels here.
+    dress: Dress,
+    paint: Paint,
+    border: int,
     screen: zone.Rect,
     scale_num: int,
     scale_den: int,
@@ -191,6 +213,14 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
     keys.bind(mut k, keymap.SUPER, 'q' as int, CLOSE)
     keys.bind(mut k, keymap.SUPER, ' ' as int, SHOW_SEARCH)
     keys.bind(mut k, keymap.SUPER, 'm' as int, SHOW_MENUS)
+    // Black and white, until it is given a theme.
+    let plain = Paint {
+        behind: 0,
+        focused: 0xFFFFFF,
+        other: 0x808080,
+        body: 0xFFFFFF,
+        edge: 0,
+    }
     var d = Desk {
         faces: List[Face](),
         images: Map[int, int](),
@@ -202,6 +232,9 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         pace: pace.pace(interval),
         scheme: DARK,
         look_until: -1,
+        dress: Dress { light: copy plain, dark: copy plain, border: 2 },
+        paint: plain,
+        border: 2,
         screen: zone.rect(0, 0, w, h),
         scale_num: 1,
         scale_den: 1,
@@ -382,7 +415,7 @@ pub fn identify(mut d: Desk, at: int, id: str) {
 /// The window's properties are set: give it a place and a size.
 pub fn open_window(mut d: Desk, mut o: effect.Out, at: int) {
     d.faces[at].opened = true
-    let m = 2 * BORDER
+    let m = 2 * d.border
     let l = copy d.faces[at].limits
     let high_w = if l[2] > 0 then l[2] + m else 0
     let high_h = if l[3] > 0 then l[3] + m else 0
@@ -399,8 +432,8 @@ fn ask_size(mut d: Desk, mut o: effect.Out, at: int) {
     let wish_w = d.faces[at].wish_w
     let wish_h = d.faces[at].wish_h
     let wanted = surface.Wanted {
-        w: if wish_w > 0 then wish_w else frame.w - 2 * BORDER,
-        h: if wish_h > 0 then wish_h else frame.h - 2 * BORDER,
+        w: if wish_w > 0 then wish_w else frame.w - 2 * d.border,
+        h: if wish_h > 0 then wish_h else frame.h - 2 * d.border,
         scale_num: d.scale_num,
         scale_den: d.scale_den,
         state: FLOATING | active,
@@ -524,7 +557,7 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
         if !first then harm_window(mut d, at)
         floating.step(
             mut d.layout,
-            floating.Event.Sized(at + 1, next.w + 2 * BORDER, next.h + 2 * BORDER),
+            floating.Event.Sized(at + 1, next.w + 2 * d.border, next.h + 2 * d.border),
         )
         harm_window(mut d, at)
         if first then focus(mut d, mut o, at)
@@ -703,6 +736,7 @@ pub fn set_screen(mut d: Desk, mut o: effect.Out, w: int, h: int, scale_num: int
     d.screen = zone.rect(0, 0, w, h)
     d.scale_num = scale_num
     d.scale_den = scale_den
+    if d.look_until < 0 then put_on(mut d)
     lay_out(mut d, mut o, true)
     zone.clear(mut d.damage)
     zone.add(mut d.damage, zone.rect(0, 0, w, h))

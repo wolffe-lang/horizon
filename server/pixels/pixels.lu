@@ -18,11 +18,6 @@ pub const NO_ROOM: int = 2
 // The protocol's number for pixels with alpha.
 const SEE_THROUGH: int = 1
 
-// The cursors' two colours.
-const DARK: int = 0x101418
-
-const LIGHT: int = 0xF4F6FA
-
 // One colour as a picture of any size.
 struct Plain {
     rgb: int,
@@ -50,6 +45,8 @@ pub struct Screen {
     plains: List[Plain],
     // The renderer's number for each cursor's shape, or 0.
     cursors: List[int],
+    // The colours of the last frame.
+    paint: desk.Paint,
     /// How many pixels were read from clients.
     fetched: int,
 }
@@ -69,6 +66,7 @@ pub fn screen(w: int, h: int) -> Screen ! {no_memory} {
         owners: List[int](),
         plains: List[Plain](),
         cursors: List[int](),
+        paint: desk.Paint { behind: -1, focused: -1, other: -1, body: -1, edge: -1 },
         fetched: 0,
     }
 }
@@ -84,8 +82,26 @@ pub fn end(take s: Screen) {
     pigment.end_bitmap(take s.frame)
 }
 
+/// How many pictures the renderer holds. For rows: it asks for every number
+/// that was ever given out.
+pub fn kept(mut s: Screen) -> int {
+    let newest = pigment.solid(mut s.renderer, colour(0)) else |_| return -1
+    pigment.drop_image(mut s.renderer, newest) else |_| {}
+    var n = 0
+    for image in 1..newest {
+        var there = true
+        pigment.changed(mut s.renderer, image, List[pigment.Rect]()) else |_| { there = false }
+        if there { n += 1 }
+    }
+    n
+}
+
 /// Draw the frame: inside its damage, its layers over the desk's own colour.
 pub fn paint(mut s: Screen, f: desk.Frame) {
+    if !desk.is_painted_so(f.paint, s.paint) {
+        wash(mut s)
+        s.paint = copy f.paint
+    }
     var parts = List[pigment.Rect]()
     for r in f.damage.rects { (mut parts).push(rect(r)) }
     var layers = List[pigment.Layer]()
@@ -103,7 +119,24 @@ pub fn paint(mut s: Screen, f: desk.Frame) {
         }
     }
     // Each layer's picture is there, or it would not be in the list.
-    pigment.compose(mut s.renderer, mut s.frame, colour(desk.BEHIND), layers, parts, 1) else |_| {}
+    pigment.compose(
+        mut s.renderer,
+        mut s.frame,
+        colour(f.paint.behind),
+        layers,
+        parts,
+        1,
+    ) else |_| {}
+}
+
+// The theme is another one: what was made in its colours goes.
+fn wash(mut s: Screen) {
+    for p in s.plains { pigment.drop_image(mut s.renderer, p.image) else |_| {} }
+    (mut s.plains).reset()
+    for i in 0..s.cursors.len {
+        if s.cursors[i] > 0 { pigment.drop_image(mut s.renderer, s.cursors[i]) else |_| {} }
+        s.cursors[i] = 0
+    }
 }
 
 // All of the picture with this number at r; 0 is none.
@@ -136,7 +169,7 @@ fn cursor(mut s: Screen, shape: int) -> int {
             let mark = row[x] as int
             // A dot is nothing.
             if mark == 46 { continue }
-            let ink = if mark == 35 then DARK else LIGHT
+            let ink = if mark == 35 then s.paint.edge else s.paint.body
             let at = pigment.rect(side / 2 + drawn.x + x, side / 2 + drawn.y + y, 1, 1)
             pigment.fill(mut b, a, at, colour(ink))
         }
