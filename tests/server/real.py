@@ -14,6 +14,9 @@ import tempfile
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+import memory
+
 TIER = "release" if sys.argv[1:] == ["--release"] else "native"
 SERVER = os.path.join(ROOT, "target", TIER, "horizon-headless")
 STEADY = os.path.join(ROOT, "target", TIER, "horizon-steady")
@@ -55,8 +58,7 @@ class Server:
 
     def resident(self):
         """Resident memory, in KiB."""
-        out = subprocess.run(["ps", "-o", "rss=", "-p", str(self.process.pid)], capture_output=True, text=True, check=True)
-        return int(out.stdout)
+        return memory.size(self.process.pid)
 
     def end(self, how=signal.SIGTERM):
         self.process.send_signal(how)
@@ -119,13 +121,15 @@ def does_not_grow():
         s.run("lives", "200")
         s.run("titles", "20000")
         s.run("commits", "5000")
-        before = s.resident()
-        s.run("lives", "2000")
-        s.run("titles", "200000")
-        s.run("commits", "100000")
-        after = s.resident()
-        print(f"     {before} KiB, then {after} KiB")
-        assert after - before < 512, (before, after)
+        # Half of these readings lie 2,000 clients, 200,000 titles and 100,000 commits after the other half.
+        sizes = []
+        for _ in range(16):
+            s.run("lives", "250")
+            s.run("titles", "25000")
+            s.run("commits", "12500")
+            sizes.append(s.resident())
+        print("     " + " ".join(map(str, sizes)) + f" KiB, grown by {memory.grown(sizes):.0f}")
+        assert memory.grown(sizes) < 512, sizes
 
 
 def play(name, *program, text=None, screen="1280x800", shell=None):

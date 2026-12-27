@@ -353,7 +353,7 @@ fn turns(mut k: app.Connection, kind: str, s: app.SurfaceId, some: List[app.Rect
     true
 }
 
-/// A few turns and then many. After each it waits for a word, so that its memory can be looked at.
+/// A few turns, and then twenty parts of many. After each part it waits for a word, so that its memory can be looked at.
 fn rounds(kind: str) -> int {
     var d = begin() else return 1
     if !open_window(mut d) then return gone()
@@ -361,11 +361,11 @@ fn rounds(kind: str) -> int {
     for _ in 0..64 { (mut some).push(app.Rect { x: 7, y: 7, width: 1, height: 1 }) }
     let few = if kind == "heap" then 1 else 1000
     if !turns(mut d.k, kind, d.surface, some, few) then return gone()
-    print("few")
-    let _ = fs_read_chunk(0, 1) else |_| List[byte]()
-    if !turns(mut d.k, kind, d.surface, some, if kind == "heap" then 20 else 100000) then return gone()
-    print("many")
-    let _ = fs_read_chunk(0, 1) else |_| List[byte]()
+    for _ in 0..20 {
+        if !turns(mut d.k, kind, d.surface, some, if kind == "heap" then 2 else 10000) then return gone()
+        print("part")
+        let _ = fs_read_chunk(0, 1) else |_| List[byte]()
+    }
     0
 }
 

@@ -14,6 +14,8 @@ import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+import memory
 ARGS = [a for a in sys.argv[1:] if a != "--release"]
 HZGEN = os.path.join(ROOT, "target", "release" if "--release" in sys.argv else "native", "hzgen")
 REFUSE = os.path.join(ROOT, "tests", "refuse")
@@ -1318,21 +1320,21 @@ def _():
 
 @row("real.rounds")
 def _():
-    """What a client's memory grows by in 100,000 questions and answers, plain and with each turn in a region, and in sending 20 MiB."""
+    """What a client's memory grows by in 100,000 questions and answers, plain and with each turn in a region, and in sending 20 MiB.
+    It does twice as much, in twenty parts, and its size is read after each."""
     grown = {}
     for kind, most in (("plain", 20), ("wrapped", 2), ("heap", 8)):
         with Desktop() as d:
             p = d.start("rounds", kind)
             seen = []
-            for word in ("few", "many"):
-                while (line := p.stdout.readline()) != word + "\n":
-                    need(line, f"{kind}: the program ended before {word}")
-                said = subprocess.run(["ps", "-o", "rss=", "-p", str(p.pid)], capture_output=True, text=True).stdout
-                seen.append(int(said) / 1024)
+            for part in range(20):
+                while (line := p.stdout.readline()) != "part\n":
+                    need(line, f"{kind}: the program ended before part {part}")
+                seen.append(memory.size(p.pid))
                 p.stdin.write(".")
                 p.stdin.flush()
             need(finish(p)[0] == 0, f"{kind}: it ends")
-            grown[kind] = seen[1] - seen[0], most
+            grown[kind] = memory.grown(seen) / 1024, most
     said = ", ".join(f"{kind} {n:.1f} MiB" for kind, (n, _) in grown.items())
     need(all(n <= most for n, most in grown.values()), f"{said}; at most " + ", ".join(str(most) for _, most in grown.values()))
     return said
