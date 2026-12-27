@@ -7,7 +7,7 @@ fn staged() -> Client {
     c.fresh = 100
     c.highest = 2147483748
     c.sequence = 9
-    for i in 1..=18 { c.agreed[interface_group(i)] = 65535 }
+    for i in 1..=20 { c.agreed[interface_group(i)] = 65535 }
     c
 }
 
@@ -1652,6 +1652,170 @@ fn bad_paste_path(mut t: Tally) {
     judge(mut t, "paste.path padding", take stage_paste_path(), "20000000 05000000 05000000 09000000 05000000 61F09F98 80000000 00000001", 1)
 }
 
+fn stage_drags_enter() -> Client {
+    var c = staged()
+    c.interfaces[2147483653] = DRAGS
+    c.interfaces[6] = SURFACE
+    c
+}
+
+fn again_drags_enter(e: Event) -> int {
+    var c = cursor(take copy e.bytes)
+    let _ = read_drags_enter(mut c, 0)
+    finished(mut c)
+    c.fault
+}
+
+fn bad_drags_enter(mut t: Tally) {
+    judge(mut t, "drags.enter whole", take stage_drags_enter(), "30000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000", 0)
+    judge(mut t, "drags.enter size", take stage_drags_enter(), "00000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000", 1)
+    judge(mut t, "drags.enter size", take stage_drags_enter(), "08000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000", 1)
+    judge(mut t, "drags.enter size", take stage_drags_enter(), "11000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000", 1)
+    judge(mut t, "drags.enter size", take stage_drags_enter(), "08000100 05000080 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000", 1)
+    judge(mut t, "drags.enter short", take stage_drags_enter(), "28000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000", 1)
+    judge(mut t, "drags.enter long", take stage_drags_enter(), "38000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000 00000000 00000000", 1)
+    judge(mut t, "drags.enter zero", take stage_drags_enter(), "30000000 05000080 01000001 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000", 1)
+    judge(mut t, "drags.enter descriptors", take stage_drags_enter(), "30000000 05000080 01000100 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000", 1)
+    judge(mut t, "drags.enter sequence", take stage_drags_enter(), "30000000 05000080 01000000 08000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000", 1)
+    judge(mut t, "drags.enter sequence", take stage_drags_enter(), "30000000 05000080 01000000 0A000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000", 1)
+    judge(mut t, "drags.enter object", take stage_drags_enter(), "30000000 C0C62D00 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000", 3)
+    judge(mut t, "drags.enter number", take stage_drags_enter(), "30000000 05000080 60EA0000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000", 6)
+    judge(mut t, "drags.enter ref", take stage_drags_enter(), "30000000 05000080 01000000 09000000 0710A5D4 E8000000 C0C62D00 800A0000 800A0000 01000000 01000000 55000000", 3)
+    judge(mut t, "drags.enter ref", take stage_drags_enter(), "30000000 05000080 01000000 09000000 0710A5D4 E8000000 01000000 800A0000 800A0000 01000000 01000000 55000000", 5)
+    judge(mut t, "drags.enter ref", take stage_drags_enter(), "30000000 05000080 01000000 09000000 0710A5D4 E8000000 00000000 800A0000 800A0000 01000000 01000000 55000000", 3)
+    judge(mut t, "drags.enter flag", take stage_drags_enter(), "30000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 05000000 01000000 55000000", 2)
+    judge(mut t, "drags.enter flag", take stage_drags_enter(), "30000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 05000000 55000000", 2)
+    judge(mut t, "drags.enter flag", take stage_drags_enter(), "30000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 D5000000", 2)
+}
+
+fn stage_drags_motion() -> Client {
+    var c = staged()
+    c.interfaces[2147483653] = DRAGS
+    c
+}
+
+fn again_drags_motion(e: Event) -> int {
+    var c = cursor(take copy e.bytes)
+    let _ = read_drags_motion(mut c, 0)
+    finished(mut c)
+    c.fault
+}
+
+fn bad_drags_motion(mut t: Tally) {
+    judge(mut t, "drags.motion whole", take stage_drags_motion(), "28000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000", 0)
+    judge(mut t, "drags.motion size", take stage_drags_motion(), "00000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000", 1)
+    judge(mut t, "drags.motion size", take stage_drags_motion(), "08000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000", 1)
+    judge(mut t, "drags.motion size", take stage_drags_motion(), "11000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000", 1)
+    judge(mut t, "drags.motion size", take stage_drags_motion(), "08000100 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000", 1)
+    judge(mut t, "drags.motion short", take stage_drags_motion(), "20000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000", 1)
+    judge(mut t, "drags.motion long", take stage_drags_motion(), "30000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000*3", 1)
+    judge(mut t, "drags.motion zero", take stage_drags_motion(), "28000000 05000080 02000001 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000", 1)
+    judge(mut t, "drags.motion descriptors", take stage_drags_motion(), "28000000 05000080 02000100 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000", 1)
+    judge(mut t, "drags.motion sequence", take stage_drags_motion(), "28000000 05000080 02000000 08000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000", 1)
+    judge(mut t, "drags.motion sequence", take stage_drags_motion(), "28000000 05000080 02000000 0A000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000", 1)
+    judge(mut t, "drags.motion object", take stage_drags_motion(), "28000000 C0C62D00 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000", 3)
+    judge(mut t, "drags.motion number", take stage_drags_motion(), "28000000 05000080 60EA0000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000", 6)
+    judge(mut t, "drags.motion flag", take stage_drags_motion(), "28000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 D5000000 00000000", 2)
+    judge(mut t, "drags.motion padding", take stage_drags_motion(), "28000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 01000000", 1)
+    judge(mut t, "drags.motion padding", take stage_drags_motion(), "28000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00010000", 1)
+    judge(mut t, "drags.motion padding", take stage_drags_motion(), "28000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000100", 1)
+    judge(mut t, "drags.motion padding", take stage_drags_motion(), "28000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000001", 1)
+}
+
+fn stage_drags_leave() -> Client {
+    var c = staged()
+    c.interfaces[2147483653] = DRAGS
+    c
+}
+
+fn again_drags_leave(e: Event) -> int {
+    let _ = e
+    0
+}
+
+fn bad_drags_leave(mut t: Tally) {
+    judge(mut t, "drags.leave whole", take stage_drags_leave(), "10000000 05000080 03000000 09000000", 0)
+    judge(mut t, "drags.leave size", take stage_drags_leave(), "00000000 05000080 03000000 09000000", 1)
+    judge(mut t, "drags.leave size", take stage_drags_leave(), "08000000 05000080 03000000 09000000", 1)
+    judge(mut t, "drags.leave size", take stage_drags_leave(), "11000000 05000080 03000000 09000000", 1)
+    judge(mut t, "drags.leave size", take stage_drags_leave(), "08000100 05000080 03000000 09000000", 1)
+    judge(mut t, "drags.leave long", take stage_drags_leave(), "18000000 05000080 03000000 09000000 00000000 00000000", 1)
+    judge(mut t, "drags.leave zero", take stage_drags_leave(), "10000000 05000080 03000001 09000000", 1)
+    judge(mut t, "drags.leave descriptors", take stage_drags_leave(), "10000000 05000080 03000100 09000000", 1)
+    judge(mut t, "drags.leave sequence", take stage_drags_leave(), "10000000 05000080 03000000 08000000", 1)
+    judge(mut t, "drags.leave sequence", take stage_drags_leave(), "10000000 05000080 03000000 0A000000", 1)
+    judge(mut t, "drags.leave object", take stage_drags_leave(), "10000000 C0C62D00 03000000 09000000", 3)
+    judge(mut t, "drags.leave number", take stage_drags_leave(), "10000000 05000080 60EA0000 09000000", 6)
+}
+
+fn stage_drags_drop() -> Client {
+    var c = staged()
+    c.interfaces[2147483653] = DRAGS
+    c
+}
+
+fn again_drags_drop(e: Event) -> int {
+    var c = cursor(take copy e.bytes)
+    let _ = read_drags_drop(mut c, 0)
+    finished(mut c)
+    c.fault
+}
+
+fn bad_drags_drop(mut t: Tally) {
+    judge(mut t, "drags.drop whole", take stage_drags_drop(), "28000000 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000", 0)
+    judge(mut t, "drags.drop size", take stage_drags_drop(), "00000000 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000", 1)
+    judge(mut t, "drags.drop size", take stage_drags_drop(), "08000000 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000", 1)
+    judge(mut t, "drags.drop size", take stage_drags_drop(), "11000000 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000", 1)
+    judge(mut t, "drags.drop size", take stage_drags_drop(), "08000100 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000", 1)
+    judge(mut t, "drags.drop short", take stage_drags_drop(), "20000000 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000", 1)
+    judge(mut t, "drags.drop long", take stage_drags_drop(), "30000000 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000*3", 1)
+    judge(mut t, "drags.drop zero", take stage_drags_drop(), "28000000 05000080 04000001 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000", 1)
+    judge(mut t, "drags.drop descriptors", take stage_drags_drop(), "28000000 05000080 04000100 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000", 1)
+    judge(mut t, "drags.drop sequence", take stage_drags_drop(), "28000000 05000080 04000000 08000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000", 1)
+    judge(mut t, "drags.drop sequence", take stage_drags_drop(), "28000000 05000080 04000000 0A000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000", 1)
+    judge(mut t, "drags.drop object", take stage_drags_drop(), "28000000 C0C62D00 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000", 3)
+    judge(mut t, "drags.drop number", take stage_drags_drop(), "28000000 05000080 60EA0000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000", 6)
+    judge(mut t, "drags.drop flag", take stage_drags_drop(), "28000000 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 05000000 00000000", 2)
+    judge(mut t, "drags.drop padding", take stage_drags_drop(), "28000000 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 01000000", 1)
+    judge(mut t, "drags.drop padding", take stage_drags_drop(), "28000000 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00010000", 1)
+    judge(mut t, "drags.drop padding", take stage_drags_drop(), "28000000 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000100", 1)
+    judge(mut t, "drags.drop padding", take stage_drags_drop(), "28000000 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000001", 1)
+}
+
+fn stage_drag_finished() -> Client {
+    var c = staged()
+    c.interfaces[5] = DRAG
+    c
+}
+
+fn again_drag_finished(e: Event) -> int {
+    var c = cursor(take copy e.bytes)
+    let _ = read_drag_finished(mut c, 0)
+    finished(mut c)
+    c.fault
+}
+
+fn bad_drag_finished(mut t: Tally) {
+    judge(mut t, "drag.finished whole", take stage_drag_finished(), "18000000 05000000 01000000 09000000 01000000 00000000", 0)
+    judge(mut t, "drag.finished size", take stage_drag_finished(), "00000000 05000000 01000000 09000000 01000000 00000000", 1)
+    judge(mut t, "drag.finished size", take stage_drag_finished(), "08000000 05000000 01000000 09000000 01000000 00000000", 1)
+    judge(mut t, "drag.finished size", take stage_drag_finished(), "11000000 05000000 01000000 09000000 01000000 00000000", 1)
+    judge(mut t, "drag.finished size", take stage_drag_finished(), "08000100 05000000 01000000 09000000 01000000 00000000", 1)
+    judge(mut t, "drag.finished short", take stage_drag_finished(), "10000000 05000000 01000000 09000000", 1)
+    judge(mut t, "drag.finished long", take stage_drag_finished(), "20000000 05000000 01000000 09000000 01000000 00000000*3", 1)
+    judge(mut t, "drag.finished zero", take stage_drag_finished(), "18000000 05000000 01000001 09000000 01000000 00000000", 1)
+    judge(mut t, "drag.finished descriptors", take stage_drag_finished(), "18000000 05000000 01000100 09000000 01000000 00000000", 1)
+    judge(mut t, "drag.finished sequence", take stage_drag_finished(), "18000000 05000000 01000000 08000000 01000000 00000000", 1)
+    judge(mut t, "drag.finished sequence", take stage_drag_finished(), "18000000 05000000 01000000 0A000000 01000000 00000000", 1)
+    judge(mut t, "drag.finished object", take stage_drag_finished(), "18000000 C0C62D00 01000000 09000000 01000000 00000000", 3)
+    judge(mut t, "drag.finished number", take stage_drag_finished(), "18000000 05000000 60EA0000 09000000 01000000 00000000", 6)
+    judge(mut t, "drag.finished flag", take stage_drag_finished(), "18000000 05000000 01000000 09000000 05000000 00000000", 2)
+    judge(mut t, "drag.finished padding", take stage_drag_finished(), "18000000 05000000 01000000 09000000 01000000 01000000", 1)
+    judge(mut t, "drag.finished padding", take stage_drag_finished(), "18000000 05000000 01000000 09000000 01000000 00010000", 1)
+    judge(mut t, "drag.finished padding", take stage_drag_finished(), "18000000 05000000 01000000 09000000 01000000 00000100", 1)
+    judge(mut t, "drag.finished padding", take stage_drag_finished(), "18000000 05000000 01000000 09000000 01000000 00000001", 1)
+}
+
 /// Reads an event that `next` gave, and says what was wrong with it.
 fn again(e: Event) -> int {
     if e.kind == LINK_GROUP then return again_link_group(e)
@@ -1703,6 +1867,11 @@ fn again(e: Event) -> int {
     if e.kind == PASTE_ENDED then return again_paste_ended(e)
     if e.kind == PASTE_STARTS_PATHS then return again_paste_starts_paths(e)
     if e.kind == PASTE_PATH then return again_paste_path(e)
+    if e.kind == DRAGS_ENTER then return again_drags_enter(e)
+    if e.kind == DRAGS_MOTION then return again_drags_motion(e)
+    if e.kind == DRAGS_LEAVE then return again_drags_leave(e)
+    if e.kind == DRAGS_DROP then return again_drags_drop(e)
+    if e.kind == DRAG_FINISHED then return again_drag_finished(e)
     0
 }
 
@@ -1758,6 +1927,11 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("18000000 05000000 03000000 09000000 02000000 00000000"))
     (mut out).push(unhex("20000000 05000000 04000000 09000000 55555555 55000000 01000000 00000000"))
     (mut out).push(unhex("20000000 05000000 05000000 09000000 05000000 61F09F98 80000000 00000000"))
+    (mut out).push(unhex("30000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000"))
+    (mut out).push(unhex("28000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000"))
+    (mut out).push(unhex("10000000 05000080 03000000 09000000"))
+    (mut out).push(unhex("28000000 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000"))
+    (mut out).push(unhex("18000000 05000000 01000000 09000000 01000000 00000000"))
     out
 }
 
@@ -1813,6 +1987,11 @@ fn stage(i: int) -> Client {
         46 => stage_paste_ended(),
         47 => stage_paste_starts_paths(),
         48 => stage_paste_path(),
+        49 => stage_drags_enter(),
+        50 => stage_drags_motion(),
+        51 => stage_drags_leave(),
+        52 => stage_drags_drop(),
+        53 => stage_drag_finished(),
         _ => staged(),
     }
 }
@@ -1867,6 +2046,11 @@ fn all_bad(mut t: Tally) {
     bad_paste_ended(mut t)
     bad_paste_starts_paths(mut t)
     bad_paste_path(mut t)
+    bad_drags_enter(mut t)
+    bad_drags_motion(mut t)
+    bad_drags_leave(mut t)
+    bad_drags_drop(mut t)
+    bad_drag_finished(mut t)
 }
 
 /// What became of the bytes that were fed: the fault, 0 for a message that was taken, or -1 if it waits for more.

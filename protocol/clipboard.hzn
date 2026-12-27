@@ -31,7 +31,7 @@ interface clipboard made by server root "The root of clipboard." {
 }
 
 interface offer made by client "One text on its way to the clipboard." {
-  states filling, whole, over
+  states filling, whole, over, packed
   request end = 0 () ends "Takes it back if it is not whole yet. One that was kept stays on the clipboard."
   request add = 1 (text: string max 65512) from filling faults too_long "The next piece."
   request done = 2 () from filling to whole faults too_short "That was all."
@@ -42,6 +42,7 @@ interface offer made by client "One text on its way to the clipboard." {
   request add_path = 3 (path: bytes max 65512) from filling faults too_long, bad_path "One more file."
   request withdraw = 4 () from over "Takes it off the clipboard if it is still there: a cut that the user cancelled."
   event gone = 3 (why: gone_why) from over "It is not on the clipboard any more. End the offer."
+  request pack = 5 () from filling to packed faults too_short "That was all. It is for a drag, and does not go to the clipboard."
   fault bad_path = 102 "It does not begin with a slash, or has a zero byte."
 }
 

@@ -1,0 +1,22 @@
+group drag version 0 open "Dragging things from one place to another."
+
+flags way "What becomes of what is dragged." {
+  copied = 0 "It is there and here."
+  moved = 1 "It is there and no longer here."
+}
+
+interface drags made by server root "The root of drag." {
+  request begin = 1 (drag: new drag, what: ref clipboard.offer, serial: u64, from: ref core.surface, ways: way, picture: ref core.buffer or none, hot_x: i32 range 0..16384, hot_y: i32 range 0..16384) moves what from packed to over faults bad_picture "The user drags this. serial is that of the button that is down. The picture hangs at the pointer by its hot spot."
+  request would = 2 (serial: u64, way: way) "The answer to enter and motion: what a drop here would do. No flag: nothing. It holds until the next answer."
+  event enter = 1 (serial: u64, surface: ref core.surface, x: fixed, y: fixed, contents: clipboard.contents, ways: way, modifiers: core.modifiers) "Something is dragged over this surface."
+  event motion = 2 (time: u64, x: fixed, y: fixed, modifiers: core.modifiers) "It moves there, or a modifier changed."
+  event leave = 3 () "It is elsewhere, or the drag is over."
+  event drop = 4 (serial: u64, x: fixed, y: fixed, way: way) "It is yours. Read it with paste or paste_paths and this serial, and do what you said."
+  fault bad_picture = 100 "The hot spot is outside the picture."
+}
+
+interface drag made by client "One drag, for the program it came from." {
+  states carried, over
+  request end = 0 () ends "Cancels it if it is not over."
+  event finished = 1 (way: way) from carried to over "It was dropped, and this is what the target does. No flag: nothing came of it. End the drag."
+}

@@ -7,7 +7,7 @@ fn staged() -> Server {
     var s = open(room, List[str](), List[str]())
     s.highest = 100
     s.sequence = 9
-    for i in 1..=22 { s.agreed[interface_group(i)] = 65535 }
+    for i in 1..=24 { s.agreed[interface_group(i)] = 65535 }
     s
 }
 
@@ -2846,6 +2846,7 @@ fn bad_offer_add(mut t: Tally) {
     judge(mut t, "offer.add padding", take stage_offer_add(0, 0), "20000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000001", 1)
     judge(mut t, "offer.add state", take stage_offer_add(1, 0), "20000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000000", 7)
     judge(mut t, "offer.add state", take stage_offer_add(2, 0), "20000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000000", 7)
+    judge(mut t, "offer.add state", take stage_offer_add(3, 0), "20000000 05000000 01000000 09000000 07000000 436166C3 A92F3100 00000000", 7)
 }
 
 fn stage_offer_done(state: int, other: int) -> Server {
@@ -2871,6 +2872,7 @@ fn bad_offer_done(mut t: Tally) {
     judge(mut t, "offer.done number", take stage_offer_done(0, 0), "10000000 05000000 60EA0000 09000000", 6)
     judge(mut t, "offer.done state", take stage_offer_done(1, 0), "10000000 05000000 02000000 09000000", 7)
     judge(mut t, "offer.done state", take stage_offer_done(2, 0), "10000000 05000000 02000000 09000000", 7)
+    judge(mut t, "offer.done state", take stage_offer_done(3, 0), "10000000 05000000 02000000 09000000", 7)
 }
 
 fn stage_offer_add_path(state: int, other: int) -> Server {
@@ -2905,6 +2907,7 @@ fn bad_offer_add_path(mut t: Tally) {
     judge(mut t, "offer.add_path padding", take stage_offer_add_path(0, 0), "20000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00000001", 1)
     judge(mut t, "offer.add_path state", take stage_offer_add_path(1, 0), "20000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00000000", 7)
     judge(mut t, "offer.add_path state", take stage_offer_add_path(2, 0), "20000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00000000", 7)
+    judge(mut t, "offer.add_path state", take stage_offer_add_path(3, 0), "20000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00000000", 7)
 }
 
 fn stage_offer_withdraw(state: int, other: int) -> Server {
@@ -2930,6 +2933,33 @@ fn bad_offer_withdraw(mut t: Tally) {
     judge(mut t, "offer.withdraw number", take stage_offer_withdraw(2, 0), "10000000 05000000 60EA0000 09000000", 6)
     judge(mut t, "offer.withdraw state", take stage_offer_withdraw(0, 0), "10000000 05000000 04000000 09000000", 7)
     judge(mut t, "offer.withdraw state", take stage_offer_withdraw(1, 0), "10000000 05000000 04000000 09000000", 7)
+    judge(mut t, "offer.withdraw state", take stage_offer_withdraw(3, 0), "10000000 05000000 04000000 09000000", 7)
+}
+
+fn stage_offer_pack(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[5] = OFFER
+    s.states[5] = state
+    let _ = other
+    s
+}
+
+fn bad_offer_pack(mut t: Tally) {
+    judge(mut t, "offer.pack whole", take stage_offer_pack(0, 0), "10000000 05000000 05000000 09000000", 0)
+    judge(mut t, "offer.pack size", take stage_offer_pack(0, 0), "00000000 05000000 05000000 09000000", 1)
+    judge(mut t, "offer.pack size", take stage_offer_pack(0, 0), "08000000 05000000 05000000 09000000", 1)
+    judge(mut t, "offer.pack size", take stage_offer_pack(0, 0), "11000000 05000000 05000000 09000000", 1)
+    judge(mut t, "offer.pack size", take stage_offer_pack(0, 0), "08000100 05000000 05000000 09000000", 1)
+    judge(mut t, "offer.pack long", take stage_offer_pack(0, 0), "18000000 05000000 05000000 09000000 00000000 00000000", 1)
+    judge(mut t, "offer.pack zero", take stage_offer_pack(0, 0), "10000000 05000000 05000001 09000000", 1)
+    judge(mut t, "offer.pack descriptors", take stage_offer_pack(0, 0), "10000000 05000000 05000100 09000000", 1)
+    judge(mut t, "offer.pack sequence", take stage_offer_pack(0, 0), "10000000 05000000 05000000 08000000", 1)
+    judge(mut t, "offer.pack sequence", take stage_offer_pack(0, 0), "10000000 05000000 05000000 0A000000", 1)
+    judge(mut t, "offer.pack object", take stage_offer_pack(0, 0), "10000000 C0C62D00 05000000 09000000", 3)
+    judge(mut t, "offer.pack number", take stage_offer_pack(0, 0), "10000000 05000000 60EA0000 09000000", 6)
+    judge(mut t, "offer.pack state", take stage_offer_pack(1, 0), "10000000 05000000 05000000 09000000", 7)
+    judge(mut t, "offer.pack state", take stage_offer_pack(2, 0), "10000000 05000000 05000000 09000000", 7)
+    judge(mut t, "offer.pack state", take stage_offer_pack(3, 0), "10000000 05000000 05000000 09000000", 7)
 }
 
 fn stage_paste_end(state: int, other: int) -> Server {
@@ -2999,6 +3029,112 @@ fn bad_paste_moved(mut t: Tally) {
     judge(mut t, "paste.moved sequence", take stage_paste_moved(0, 0), "10000000 05000000 02000000 0A000000", 1)
     judge(mut t, "paste.moved object", take stage_paste_moved(0, 0), "10000000 C0C62D00 02000000 09000000", 3)
     judge(mut t, "paste.moved number", take stage_paste_moved(0, 0), "10000000 05000000 60EA0000 09000000", 6)
+}
+
+fn stage_drags_begin(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[2147483653] = DRAGS
+    s.states[2147483653] = state
+    s.interfaces[7] = OFFER
+    s.states[7] = other
+    s.interfaces[8] = SURFACE
+    s.states[8] = other
+    s.interfaces[9] = BUFFER
+    s.states[9] = other
+    s
+}
+
+fn bad_drags_begin(mut t: Tally) {
+    judge(mut t, "drags.begin whole", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 0)
+    judge(mut t, "drags.begin size", take stage_drags_begin(0, 3), "00000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 1)
+    judge(mut t, "drags.begin size", take stage_drags_begin(0, 3), "08000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 1)
+    judge(mut t, "drags.begin size", take stage_drags_begin(0, 3), "11000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 1)
+    judge(mut t, "drags.begin size", take stage_drags_begin(0, 3), "08000100 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 1)
+    judge(mut t, "drags.begin short", take stage_drags_begin(0, 3), "30000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000", 1)
+    judge(mut t, "drags.begin long", take stage_drags_begin(0, 3), "40000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000*3", 1)
+    judge(mut t, "drags.begin zero", take stage_drags_begin(0, 3), "38000000 05000080 01000001 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 1)
+    judge(mut t, "drags.begin descriptors", take stage_drags_begin(0, 3), "38000000 05000080 01000100 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 1)
+    judge(mut t, "drags.begin sequence", take stage_drags_begin(0, 3), "38000000 05000080 01000000 08000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 1)
+    judge(mut t, "drags.begin sequence", take stage_drags_begin(0, 3), "38000000 05000080 01000000 0A000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 1)
+    judge(mut t, "drags.begin object", take stage_drags_begin(0, 3), "38000000 C0C62D00 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 3)
+    judge(mut t, "drags.begin number", take stage_drags_begin(0, 3), "38000000 05000080 60EA0000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 6)
+    judge(mut t, "drags.begin new", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 64000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 8)
+    judge(mut t, "drags.begin new", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000080 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 8)
+    judge(mut t, "drags.begin ref", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 C0C62D00 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 3)
+    judge(mut t, "drags.begin ref", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 01000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 5)
+    judge(mut t, "drags.begin ref", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 00000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 3)
+    judge(mut t, "drags.begin ref", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 2D000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 4)
+    judge(mut t, "drags.begin ref", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 C0C62D00 01000000 09000000 55150000 55150000 00000000", 3)
+    judge(mut t, "drags.begin ref", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 01000000 01000000 09000000 55150000 55150000 00000000", 5)
+    judge(mut t, "drags.begin ref", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 00000000 01000000 09000000 55150000 55150000 00000000", 3)
+    judge(mut t, "drags.begin ref", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 2D000000 01000000 09000000 55150000 55150000 00000000", 4)
+    judge(mut t, "drags.begin flag", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 05000000 09000000 55150000 55150000 00000000", 2)
+    judge(mut t, "drags.begin ref", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 C0C62D00 55150000 55150000 00000000", 3)
+    judge(mut t, "drags.begin ref", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 01000000 55150000 55150000 00000000", 5)
+    judge(mut t, "drags.begin ref", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 2D000000 55150000 55150000 00000000", 4)
+    judge(mut t, "drags.begin below", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 FFFFFFFF 55150000 00000000", 2)
+    judge(mut t, "drags.begin above", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 01400000 55150000 00000000", 2)
+    judge(mut t, "drags.begin below", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 FFFFFFFF 00000000", 2)
+    judge(mut t, "drags.begin above", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 01400000 00000000", 2)
+    judge(mut t, "drags.begin padding", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 01000000", 1)
+    judge(mut t, "drags.begin padding", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00010000", 1)
+    judge(mut t, "drags.begin padding", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000100", 1)
+    judge(mut t, "drags.begin padding", take stage_drags_begin(0, 3), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000001", 1)
+    judge(mut t, "drags.begin state", take stage_drags_begin(0, 0), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 7)
+    judge(mut t, "drags.begin state", take stage_drags_begin(0, 1), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 7)
+    judge(mut t, "drags.begin state", take stage_drags_begin(0, 2), "38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000", 7)
+}
+
+fn stage_drags_would(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[2147483653] = DRAGS
+    s.states[2147483653] = state
+    let _ = other
+    s
+}
+
+fn bad_drags_would(mut t: Tally) {
+    judge(mut t, "drags.would whole", take stage_drags_would(0, 0), "20000000 05000080 02000000 09000000 0710A5D4 E8000000 01000000 00000000", 0)
+    judge(mut t, "drags.would size", take stage_drags_would(0, 0), "00000000 05000080 02000000 09000000 0710A5D4 E8000000 01000000 00000000", 1)
+    judge(mut t, "drags.would size", take stage_drags_would(0, 0), "08000000 05000080 02000000 09000000 0710A5D4 E8000000 01000000 00000000", 1)
+    judge(mut t, "drags.would size", take stage_drags_would(0, 0), "11000000 05000080 02000000 09000000 0710A5D4 E8000000 01000000 00000000", 1)
+    judge(mut t, "drags.would size", take stage_drags_would(0, 0), "08000100 05000080 02000000 09000000 0710A5D4 E8000000 01000000 00000000", 1)
+    judge(mut t, "drags.would short", take stage_drags_would(0, 0), "18000000 05000080 02000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "drags.would long", take stage_drags_would(0, 0), "28000000 05000080 02000000 09000000 0710A5D4 E8000000 01000000 00000000*3", 1)
+    judge(mut t, "drags.would zero", take stage_drags_would(0, 0), "20000000 05000080 02000001 09000000 0710A5D4 E8000000 01000000 00000000", 1)
+    judge(mut t, "drags.would descriptors", take stage_drags_would(0, 0), "20000000 05000080 02000100 09000000 0710A5D4 E8000000 01000000 00000000", 1)
+    judge(mut t, "drags.would sequence", take stage_drags_would(0, 0), "20000000 05000080 02000000 08000000 0710A5D4 E8000000 01000000 00000000", 1)
+    judge(mut t, "drags.would sequence", take stage_drags_would(0, 0), "20000000 05000080 02000000 0A000000 0710A5D4 E8000000 01000000 00000000", 1)
+    judge(mut t, "drags.would object", take stage_drags_would(0, 0), "20000000 C0C62D00 02000000 09000000 0710A5D4 E8000000 01000000 00000000", 3)
+    judge(mut t, "drags.would number", take stage_drags_would(0, 0), "20000000 05000080 60EA0000 09000000 0710A5D4 E8000000 01000000 00000000", 6)
+    judge(mut t, "drags.would flag", take stage_drags_would(0, 0), "20000000 05000080 02000000 09000000 0710A5D4 E8000000 05000000 00000000", 2)
+    judge(mut t, "drags.would padding", take stage_drags_would(0, 0), "20000000 05000080 02000000 09000000 0710A5D4 E8000000 01000000 01000000", 1)
+    judge(mut t, "drags.would padding", take stage_drags_would(0, 0), "20000000 05000080 02000000 09000000 0710A5D4 E8000000 01000000 00010000", 1)
+    judge(mut t, "drags.would padding", take stage_drags_would(0, 0), "20000000 05000080 02000000 09000000 0710A5D4 E8000000 01000000 00000100", 1)
+    judge(mut t, "drags.would padding", take stage_drags_would(0, 0), "20000000 05000080 02000000 09000000 0710A5D4 E8000000 01000000 00000001", 1)
+}
+
+fn stage_drag_end(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[5] = DRAG
+    s.states[5] = state
+    let _ = other
+    s
+}
+
+fn bad_drag_end(mut t: Tally) {
+    judge(mut t, "drag.end whole", take stage_drag_end(0, 0), "10000000 05000000 00000000 09000000", 0)
+    judge(mut t, "drag.end size", take stage_drag_end(0, 0), "00000000 05000000 00000000 09000000", 1)
+    judge(mut t, "drag.end size", take stage_drag_end(0, 0), "08000000 05000000 00000000 09000000", 1)
+    judge(mut t, "drag.end size", take stage_drag_end(0, 0), "11000000 05000000 00000000 09000000", 1)
+    judge(mut t, "drag.end size", take stage_drag_end(0, 0), "08000100 05000000 00000000 09000000", 1)
+    judge(mut t, "drag.end long", take stage_drag_end(0, 0), "18000000 05000000 00000000 09000000 00000000 00000000", 1)
+    judge(mut t, "drag.end zero", take stage_drag_end(0, 0), "10000000 05000000 00000001 09000000", 1)
+    judge(mut t, "drag.end descriptors", take stage_drag_end(0, 0), "10000000 05000000 00000100 09000000", 1)
+    judge(mut t, "drag.end sequence", take stage_drag_end(0, 0), "10000000 05000000 00000000 08000000", 1)
+    judge(mut t, "drag.end sequence", take stage_drag_end(0, 0), "10000000 05000000 00000000 0A000000", 1)
+    judge(mut t, "drag.end object", take stage_drag_end(0, 0), "10000000 C0C62D00 00000000 09000000", 3)
+    judge(mut t, "drag.end number", take stage_drag_end(0, 0), "10000000 05000000 60EA0000 09000000", 6)
 }
 
 /// The ordinary case of each message.
@@ -3101,9 +3237,13 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("10000000 05000000 02000000 09000000"))
     (mut out).push(unhex("20000000 05000000 03000000 09000000 05000000 61F09F98 80000000 00000000"))
     (mut out).push(unhex("10000000 05000000 04000000 09000000"))
+    (mut out).push(unhex("10000000 05000000 05000000 09000000"))
     (mut out).push(unhex("10000000 05000000 00000000 09000000"))
     (mut out).push(unhex("10000000 05000000 01000000 09000000"))
     (mut out).push(unhex("10000000 05000000 02000000 09000000"))
+    (mut out).push(unhex("38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000"))
+    (mut out).push(unhex("20000000 05000080 02000000 09000000 0710A5D4 E8000000 01000000 00000000"))
+    (mut out).push(unhex("10000000 05000000 00000000 09000000"))
     out
 }
 
@@ -3207,9 +3347,13 @@ fn stage(i: int) -> Server {
         94 => stage_offer_done(0, 0),
         95 => stage_offer_add_path(0, 0),
         96 => stage_offer_withdraw(2, 0),
-        97 => stage_paste_end(0, 0),
-        98 => stage_paste_more(0, 0),
-        99 => stage_paste_moved(0, 0),
+        97 => stage_offer_pack(0, 0),
+        98 => stage_paste_end(0, 0),
+        99 => stage_paste_more(0, 0),
+        100 => stage_paste_moved(0, 0),
+        101 => stage_drags_begin(0, 3),
+        102 => stage_drags_would(0, 0),
+        103 => stage_drag_end(0, 0),
         _ => staged(),
     }
 }
@@ -3312,9 +3456,13 @@ fn all_bad(mut t: Tally) {
     bad_offer_done(mut t)
     bad_offer_add_path(mut t)
     bad_offer_withdraw(mut t)
+    bad_offer_pack(mut t)
     bad_paste_end(mut t)
     bad_paste_more(mut t)
     bad_paste_moved(mut t)
+    bad_drags_begin(mut t)
+    bad_drags_would(mut t)
+    bad_drag_end(mut t)
 }
 
 /// What became of the bytes that were fed: the fault, 0 for a message that was taken, or -1 if it waits for more.

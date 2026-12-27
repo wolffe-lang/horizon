@@ -3186,6 +3186,21 @@ sequence 9
 arg why 1
 hex 18000000 05000000 03000000 09000000 01000000 00000000
 
+golden offer.pack smallest
+object 5
+sequence 9
+hex 10000000 05000000 05000000 09000000
+
+golden offer.pack largest
+object 5
+sequence 9
+hex 10000000 05000000 05000000 09000000
+
+golden offer.pack ordinary
+object 5
+sequence 9
+hex 10000000 05000000 05000000 09000000
+
 golden paste.end smallest
 object 5
 sequence 9
@@ -3323,3 +3338,201 @@ object 5
 sequence 9
 arg path filled 5
 hex 20000000 05000000 05000000 09000000 05000000 61F09F98 80000000 00000000
+
+golden drags.begin smallest
+object 2147483653
+sequence 9
+arg drag 101
+arg what 7
+arg serial 0
+arg from 8
+arg ways 0
+arg picture 0
+arg hot_x 0
+arg hot_y 0
+hex 38000000 05000080 01000000 09000000 65000000 07000000 00000000 00000000 08000000 00000000*5
+
+golden drags.begin largest
+object 2147483653
+sequence 9
+arg drag 101
+arg what 7
+arg serial 18446744073709551615
+arg from 8
+arg ways 3
+arg picture 9
+arg hot_x 16384
+arg hot_y 16384
+hex 38000000 05000080 01000000 09000000 65000000 07000000 FFFFFFFF FFFFFFFF 08000000 03000000 09000000 00400000 00400000 00000000
+
+golden drags.begin ordinary
+object 2147483653
+sequence 9
+arg drag 101
+arg what 7
+arg serial 1000000000007
+arg from 8
+arg ways 1
+arg picture 9
+arg hot_x 5461
+arg hot_y 5461
+hex 38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000
+
+golden drags.would smallest
+object 2147483653
+sequence 9
+arg serial 0
+arg way 0
+hex 20000000 05000080 02000000 09000000 00000000*4
+
+golden drags.would largest
+object 2147483653
+sequence 9
+arg serial 18446744073709551615
+arg way 3
+hex 20000000 05000080 02000000 09000000 FFFFFFFF FFFFFFFF 03000000 00000000
+
+golden drags.would ordinary
+object 2147483653
+sequence 9
+arg serial 1000000000007
+arg way 1
+hex 20000000 05000080 02000000 09000000 0710A5D4 E8000000 01000000 00000000
+
+golden drags.enter smallest
+object 2147483653
+sequence 9
+arg serial 0
+arg surface 6
+arg x -2147483648
+arg y -2147483648
+arg contents 0
+arg ways 0
+arg modifiers 0
+hex 30000000 05000080 01000000 09000000 00000000 00000000 06000000 00000080 00000080 00000000*3
+
+golden drags.enter largest
+object 2147483653
+sequence 9
+arg serial 18446744073709551615
+arg surface 6
+arg x 2147483647
+arg y 2147483647
+arg contents 3
+arg ways 3
+arg modifiers 127
+hex 30000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 06000000 FFFFFF7F FFFFFF7F 03000000 03000000 7F000000
+
+golden drags.enter ordinary
+object 2147483653
+sequence 9
+arg serial 1000000000007
+arg surface 6
+arg x 2688
+arg y 2688
+arg contents 1
+arg ways 1
+arg modifiers 85
+hex 30000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000
+
+golden drags.motion smallest
+object 2147483653
+sequence 9
+arg time 0
+arg x -2147483648
+arg y -2147483648
+arg modifiers 0
+hex 28000000 05000080 02000000 09000000 00000000 00000000 00000080 00000080 00000000 00000000
+
+golden drags.motion largest
+object 2147483653
+sequence 9
+arg time 18446744073709551615
+arg x 2147483647
+arg y 2147483647
+arg modifiers 127
+hex 28000000 05000080 02000000 09000000 FFFFFFFF FFFFFFFF FFFFFF7F FFFFFF7F 7F000000 00000000
+
+golden drags.motion ordinary
+object 2147483653
+sequence 9
+arg time 1000000000007
+arg x 2688
+arg y 2688
+arg modifiers 85
+hex 28000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000
+
+golden drags.leave smallest
+object 2147483653
+sequence 9
+hex 10000000 05000080 03000000 09000000
+
+golden drags.leave largest
+object 2147483653
+sequence 9
+hex 10000000 05000080 03000000 09000000
+
+golden drags.leave ordinary
+object 2147483653
+sequence 9
+hex 10000000 05000080 03000000 09000000
+
+golden drags.drop smallest
+object 2147483653
+sequence 9
+arg serial 0
+arg x -2147483648
+arg y -2147483648
+arg way 0
+hex 28000000 05000080 04000000 09000000 00000000 00000000 00000080 00000080 00000000 00000000
+
+golden drags.drop largest
+object 2147483653
+sequence 9
+arg serial 18446744073709551615
+arg x 2147483647
+arg y 2147483647
+arg way 3
+hex 28000000 05000080 04000000 09000000 FFFFFFFF FFFFFFFF FFFFFF7F FFFFFF7F 03000000 00000000
+
+golden drags.drop ordinary
+object 2147483653
+sequence 9
+arg serial 1000000000007
+arg x 2688
+arg y 2688
+arg way 1
+hex 28000000 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000
+
+golden drag.end smallest
+object 5
+sequence 9
+hex 10000000 05000000 00000000 09000000
+
+golden drag.end largest
+object 5
+sequence 9
+hex 10000000 05000000 00000000 09000000
+
+golden drag.end ordinary
+object 5
+sequence 9
+hex 10000000 05000000 00000000 09000000
+
+golden drag.finished smallest
+object 5
+sequence 9
+arg way 0
+hex 18000000 05000000 01000000 09000000 00000000 00000000
+
+golden drag.finished largest
+object 5
+sequence 9
+arg way 3
+hex 18000000 05000000 01000000 09000000 03000000 00000000
+
+golden drag.finished ordinary
+object 5
+sequence 9
+arg way 1
+hex 18000000 05000000 01000000 09000000 01000000 00000000

@@ -101,7 +101,7 @@ fn sent(mut t: Tally, name: str, ok: bool, w: Writer, want: str, after: str) {
 fn at_work(object: int, interface: int, state: int) -> Server {
     let room = Allowance { objects: 9, pools: 9, pool_bytes: 9, surfaces: 9, unread_bytes: 9 }
     var s = open(room, List[str](), List[str]())
-    for i in 1..23 { s.agreed[interface_group(i)] = 65535 }
+    for i in 1..25 { s.agreed[interface_group(i)] = 65535 }
     s.interfaces[object] = interface
     s.states[object] = state
     s.out = ninth()
@@ -1363,6 +1363,9 @@ fn sent_offer_kept(mut t: Tally) {
     s = at_work(5, OFFER, 2)
     ok = send_offer_kept(mut s, 5)
     sent(mut t, "offer.kept, not in state 2", !ok, s.out, "", left(s, 5, 2, false, true))
+    s = at_work(5, OFFER, 3)
+    ok = send_offer_kept(mut s, 5)
+    sent(mut t, "offer.kept, not in state 3", !ok, s.out, "", left(s, 5, 3, false, true))
 }
 
 fn sent_offer_refused(mut t: Tally) {
@@ -1395,6 +1398,9 @@ fn sent_offer_refused(mut t: Tally) {
     s = at_work(5, OFFER, 2)
     ok = send_offer_refused(mut s, 5, 0)
     sent(mut t, "offer.refused, not in state 2", !ok, s.out, "", left(s, 5, 2, false, true))
+    s = at_work(5, OFFER, 3)
+    ok = send_offer_refused(mut s, 5, 0)
+    sent(mut t, "offer.refused, not in state 3", !ok, s.out, "", left(s, 5, 3, false, true))
 }
 
 fn sent_offer_gone(mut t: Tally) {
@@ -1421,6 +1427,9 @@ fn sent_offer_gone(mut t: Tally) {
     s = at_work(5, OFFER, 1)
     ok = send_offer_gone(mut s, 5, 0)
     sent(mut t, "offer.gone, not in state 1", !ok, s.out, "", left(s, 5, 1, false, true))
+    s = at_work(5, OFFER, 3)
+    ok = send_offer_gone(mut s, 5, 0)
+    sent(mut t, "offer.gone, not in state 3", !ok, s.out, "", left(s, 5, 3, false, true))
 }
 
 fn sent_paste_starts(mut t: Tally) {
@@ -1532,6 +1541,91 @@ fn sent_paste_path(mut t: Tally) {
     sent(mut t, "paste.path, not in state 0", !ok, s.out, "", left(s, 5, 0, false, true))
 }
 
+fn sent_drags_enter(mut t: Tally) {
+    var s = at_work(1, 0, 0)
+    var ok = false
+    s = at_work(2147483653, DRAGS, 0)
+    ok = send_drags_enter(mut s, 2147483653, 0, 6, -2147483648, -2147483648, 0, 0, 0)
+    sent(mut t, "drags.enter smallest, state 0", ok, s.out, "30000000 05000080 01000000 09000000 00000000 00000000 06000000 00000080 00000080 00000000*3", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, DRAGS, 0)
+    ok = send_drags_enter(mut s, 2147483653, 18446744073709551615, 6, 2147483647, 2147483647, 3, 3, 127)
+    sent(mut t, "drags.enter largest, state 0", ok, s.out, "30000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 06000000 FFFFFF7F FFFFFF7F 03000000 03000000 7F000000", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, DRAGS, 0)
+    ok = send_drags_enter(mut s, 2147483653, 1000000000007, 6, 2688, 2688, 1, 1, 85)
+    sent(mut t, "drags.enter ordinary, state 0", ok, s.out, "30000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000", left(s, 2147483653, 0, false, false))
+}
+
+fn sent_drags_motion(mut t: Tally) {
+    var s = at_work(1, 0, 0)
+    var ok = false
+    s = at_work(2147483653, DRAGS, 0)
+    ok = send_drags_motion(mut s, 2147483653, 0, -2147483648, -2147483648, 0)
+    sent(mut t, "drags.motion smallest, state 0", ok, s.out, "28000000 05000080 02000000 09000000 00000000 00000000 00000080 00000080 00000000 00000000", left(s, 2147483653, 0, false, false))
+    ok = replace_drags_motion(mut s, 2147483653, 0, -2147483648, -2147483648, 0)
+    sent(mut t, "drags.motion smallest, replacing", ok, s.out, "28000000 05000080 02000000 09000000 00000000 00000000 00000080 00000080 00000000 00000000", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, DRAGS, 0)
+    ok = send_drags_motion(mut s, 2147483653, 18446744073709551615, 2147483647, 2147483647, 127)
+    sent(mut t, "drags.motion largest, state 0", ok, s.out, "28000000 05000080 02000000 09000000 FFFFFFFF FFFFFFFF FFFFFF7F FFFFFF7F 7F000000 00000000", left(s, 2147483653, 0, false, false))
+    ok = replace_drags_motion(mut s, 2147483653, 18446744073709551615, 2147483647, 2147483647, 127)
+    sent(mut t, "drags.motion largest, replacing", ok, s.out, "28000000 05000080 02000000 09000000 FFFFFFFF FFFFFFFF FFFFFF7F FFFFFF7F 7F000000 00000000", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, DRAGS, 0)
+    ok = send_drags_motion(mut s, 2147483653, 1000000000007, 2688, 2688, 85)
+    sent(mut t, "drags.motion ordinary, state 0", ok, s.out, "28000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000", left(s, 2147483653, 0, false, false))
+    ok = replace_drags_motion(mut s, 2147483653, 1000000000007, 2688, 2688, 85)
+    sent(mut t, "drags.motion ordinary, replacing", ok, s.out, "28000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000", left(s, 2147483653, 0, false, false))
+}
+
+fn sent_drags_leave(mut t: Tally) {
+    var s = at_work(1, 0, 0)
+    var ok = false
+    s = at_work(2147483653, DRAGS, 0)
+    ok = send_drags_leave(mut s, 2147483653)
+    sent(mut t, "drags.leave smallest, state 0", ok, s.out, "10000000 05000080 03000000 09000000", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, DRAGS, 0)
+    ok = send_drags_leave(mut s, 2147483653)
+    sent(mut t, "drags.leave largest, state 0", ok, s.out, "10000000 05000080 03000000 09000000", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, DRAGS, 0)
+    ok = send_drags_leave(mut s, 2147483653)
+    sent(mut t, "drags.leave ordinary, state 0", ok, s.out, "10000000 05000080 03000000 09000000", left(s, 2147483653, 0, false, false))
+}
+
+fn sent_drags_drop(mut t: Tally) {
+    var s = at_work(1, 0, 0)
+    var ok = false
+    s = at_work(2147483653, DRAGS, 0)
+    ok = send_drags_drop(mut s, 2147483653, 0, -2147483648, -2147483648, 0)
+    sent(mut t, "drags.drop smallest, state 0", ok, s.out, "28000000 05000080 04000000 09000000 00000000 00000000 00000080 00000080 00000000 00000000", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, DRAGS, 0)
+    ok = send_drags_drop(mut s, 2147483653, 18446744073709551615, 2147483647, 2147483647, 3)
+    sent(mut t, "drags.drop largest, state 0", ok, s.out, "28000000 05000080 04000000 09000000 FFFFFFFF FFFFFFFF FFFFFF7F FFFFFF7F 03000000 00000000", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, DRAGS, 0)
+    ok = send_drags_drop(mut s, 2147483653, 1000000000007, 2688, 2688, 1)
+    sent(mut t, "drags.drop ordinary, state 0", ok, s.out, "28000000 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000", left(s, 2147483653, 0, false, false))
+}
+
+fn sent_drag_finished(mut t: Tally) {
+    var s = at_work(1, 0, 0)
+    var ok = false
+    s = at_work(5, DRAG, 0)
+    ok = send_drag_finished(mut s, 5, 0)
+    sent(mut t, "drag.finished smallest, state 0", ok, s.out, "18000000 05000000 01000000 09000000 00000000 00000000", left(s, 5, 1, false, false))
+    ok = replace_drag_finished(mut s, 5, 0)
+    sent(mut t, "drag.finished smallest, replacing", ok, s.out, "18000000 05000000 01000000 09000000 00000000 00000000", left(s, 5, 1, false, false))
+    s = at_work(5, DRAG, 0)
+    ok = send_drag_finished(mut s, 5, 3)
+    sent(mut t, "drag.finished largest, state 0", ok, s.out, "18000000 05000000 01000000 09000000 03000000 00000000", left(s, 5, 1, false, false))
+    ok = replace_drag_finished(mut s, 5, 3)
+    sent(mut t, "drag.finished largest, replacing", ok, s.out, "18000000 05000000 01000000 09000000 03000000 00000000", left(s, 5, 1, false, false))
+    s = at_work(5, DRAG, 0)
+    ok = send_drag_finished(mut s, 5, 1)
+    sent(mut t, "drag.finished ordinary, state 0", ok, s.out, "18000000 05000000 01000000 09000000 01000000 00000000", left(s, 5, 1, false, false))
+    ok = replace_drag_finished(mut s, 5, 1)
+    sent(mut t, "drag.finished ordinary, replacing", ok, s.out, "18000000 05000000 01000000 09000000 01000000 00000000", left(s, 5, 1, false, false))
+    s = at_work(5, DRAG, 1)
+    ok = send_drag_finished(mut s, 5, 0)
+    sent(mut t, "drag.finished, not in state 1", !ok, s.out, "", left(s, 5, 1, false, true))
+}
+
 fn main() -> int {
     var t = Tally { cases: 0, bad: 0 }
     sent_link_group(mut t)
@@ -1604,5 +1698,10 @@ fn main() -> int {
     sent_paste_ended(mut t)
     sent_paste_starts_paths(mut t)
     sent_paste_path(mut t)
+    sent_drags_enter(mut t)
+    sent_drags_motion(mut t)
+    sent_drags_leave(mut t)
+    sent_drags_drop(mut t)
+    sent_drag_finished(mut t)
     verdict(t)
 }

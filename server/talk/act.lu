@@ -364,6 +364,10 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.Broken(_m) => {},
         // Of groups that this server does not serve: a client that has none
         // of their roots cannot send these.
+        wire.Request.OfferPack(_m) => {},
+        wire.Request.DragsBegin(_m) => {},
+        wire.Request.DragsWould(_m) => {},
+        wire.Request.DragEnd(_m) => {},
         wire.Request.ControlMakeSteps(_m) => {},
         wire.Request.ControlRun(_m) => {},
         wire.Request.ControlWatch(_m) => {},

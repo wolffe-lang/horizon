@@ -61,7 +61,7 @@ The user wants the files here.
 
 One text on its way to the clipboard.
 Made by the client.
-States: `filling`, `whole`, `over`; it starts in the first.
+States: `filling`, `whole`, `over`, `packed`; it starts in the first.
 
 #### Request 0: `end`
 
@@ -118,6 +118,11 @@ Allowed in state `over`.
 | Argument | Type |
 |---|---|
 | `why` | gone_why |
+
+#### Request 5: `pack`
+
+That was all. It is for a drag, and does not go to the clipboard.
+Allowed in state `filling`. Leads to state `packed`. Faults: `too_short`.
 
 | Fault | Name | Meaning |
 |---|---|---|

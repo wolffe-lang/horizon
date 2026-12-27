@@ -2601,6 +2601,24 @@ fn golden_offer_gone(mut t: Tally) {
     wrote(mut t, "offer.gone ordinary", ok2, w2, "18000000 05000000 03000000 09000000 01000000 00000000")
 }
 
+fn golden_offer_pack(mut t: Tally) {
+    var c0 = cursor(take unhex("10000000 05000000 05000000 09000000"))
+    let got0 = read_offer_pack(5)
+    finished(mut c0)
+    let want0 = OfferPack { object: 5 }
+    read_back(mut t, "offer.pack smallest", c0.fault, "{got0}", "{want0}")
+    var c1 = cursor(take unhex("10000000 05000000 05000000 09000000"))
+    let got1 = read_offer_pack(5)
+    finished(mut c1)
+    let want1 = OfferPack { object: 5 }
+    read_back(mut t, "offer.pack largest", c1.fault, "{got1}", "{want1}")
+    var c2 = cursor(take unhex("10000000 05000000 05000000 09000000"))
+    let got2 = read_offer_pack(5)
+    finished(mut c2)
+    let want2 = OfferPack { object: 5 }
+    read_back(mut t, "offer.pack ordinary", c2.fault, "{got2}", "{want2}")
+}
+
 fn golden_paste_end(mut t: Tally) {
     var c0 = cursor(take unhex("10000000 05000000 00000000 09000000"))
     let got0 = read_paste_end(5)
@@ -2713,6 +2731,120 @@ fn golden_paste_path(mut t: Tally) {
     var w2 = ninth()
     let ok2 = write_paste_path(mut w2, 5, filled(5).bytes())
     wrote(mut t, "paste.path ordinary", ok2, w2, "20000000 05000000 05000000 09000000 05000000 61F09F98 80000000 00000000")
+}
+
+fn golden_drags_begin(mut t: Tally) {
+    var c0 = cursor(take unhex("38000000 05000080 01000000 09000000 65000000 07000000 00000000 00000000 08000000 00000000*5"))
+    let got0 = read_drags_begin(mut c0, 2147483653)
+    finished(mut c0)
+    let want0 = DragsBegin { object: 2147483653, drag: 101, what: 7, serial: 0, from: 8, ways: 0, picture: 0, hot_x: 0, hot_y: 0 }
+    read_back(mut t, "drags.begin smallest", c0.fault, "{got0}", "{want0}")
+    var c1 = cursor(take unhex("38000000 05000080 01000000 09000000 65000000 07000000 FFFFFFFF FFFFFFFF 08000000 03000000 09000000 00400000 00400000 00000000"))
+    let got1 = read_drags_begin(mut c1, 2147483653)
+    finished(mut c1)
+    let want1 = DragsBegin { object: 2147483653, drag: 101, what: 7, serial: 18446744073709551615, from: 8, ways: 3, picture: 9, hot_x: 16384, hot_y: 16384 }
+    read_back(mut t, "drags.begin largest", c1.fault, "{got1}", "{want1}")
+    var c2 = cursor(take unhex("38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000"))
+    let got2 = read_drags_begin(mut c2, 2147483653)
+    finished(mut c2)
+    let want2 = DragsBegin { object: 2147483653, drag: 101, what: 7, serial: 1000000000007, from: 8, ways: 1, picture: 9, hot_x: 5461, hot_y: 5461 }
+    read_back(mut t, "drags.begin ordinary", c2.fault, "{got2}", "{want2}")
+}
+
+fn golden_drags_would(mut t: Tally) {
+    var c0 = cursor(take unhex("20000000 05000080 02000000 09000000 00000000*4"))
+    let got0 = read_drags_would(mut c0, 2147483653)
+    finished(mut c0)
+    let want0 = DragsWould { object: 2147483653, serial: 0, way: 0 }
+    read_back(mut t, "drags.would smallest", c0.fault, "{got0}", "{want0}")
+    var c1 = cursor(take unhex("20000000 05000080 02000000 09000000 FFFFFFFF FFFFFFFF 03000000 00000000"))
+    let got1 = read_drags_would(mut c1, 2147483653)
+    finished(mut c1)
+    let want1 = DragsWould { object: 2147483653, serial: 18446744073709551615, way: 3 }
+    read_back(mut t, "drags.would largest", c1.fault, "{got1}", "{want1}")
+    var c2 = cursor(take unhex("20000000 05000080 02000000 09000000 0710A5D4 E8000000 01000000 00000000"))
+    let got2 = read_drags_would(mut c2, 2147483653)
+    finished(mut c2)
+    let want2 = DragsWould { object: 2147483653, serial: 1000000000007, way: 1 }
+    read_back(mut t, "drags.would ordinary", c2.fault, "{got2}", "{want2}")
+}
+
+fn golden_drags_enter(mut t: Tally) {
+    var w0 = ninth()
+    let ok0 = write_drags_enter(mut w0, 2147483653, 0, 6, -2147483648, -2147483648, 0, 0, 0)
+    wrote(mut t, "drags.enter smallest", ok0, w0, "30000000 05000080 01000000 09000000 00000000 00000000 06000000 00000080 00000080 00000000*3")
+    var w1 = ninth()
+    let ok1 = write_drags_enter(mut w1, 2147483653, 18446744073709551615, 6, 2147483647, 2147483647, 3, 3, 127)
+    wrote(mut t, "drags.enter largest", ok1, w1, "30000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 06000000 FFFFFF7F FFFFFF7F 03000000 03000000 7F000000")
+    var w2 = ninth()
+    let ok2 = write_drags_enter(mut w2, 2147483653, 1000000000007, 6, 2688, 2688, 1, 1, 85)
+    wrote(mut t, "drags.enter ordinary", ok2, w2, "30000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 800A0000 800A0000 01000000 01000000 55000000")
+}
+
+fn golden_drags_motion(mut t: Tally) {
+    var w0 = ninth()
+    let ok0 = write_drags_motion(mut w0, 2147483653, 0, -2147483648, -2147483648, 0)
+    wrote(mut t, "drags.motion smallest", ok0, w0, "28000000 05000080 02000000 09000000 00000000 00000000 00000080 00000080 00000000 00000000")
+    var w1 = ninth()
+    let ok1 = write_drags_motion(mut w1, 2147483653, 18446744073709551615, 2147483647, 2147483647, 127)
+    wrote(mut t, "drags.motion largest", ok1, w1, "28000000 05000080 02000000 09000000 FFFFFFFF FFFFFFFF FFFFFF7F FFFFFF7F 7F000000 00000000")
+    var w2 = ninth()
+    let ok2 = write_drags_motion(mut w2, 2147483653, 1000000000007, 2688, 2688, 85)
+    wrote(mut t, "drags.motion ordinary", ok2, w2, "28000000 05000080 02000000 09000000 0710A5D4 E8000000 800A0000 800A0000 55000000 00000000")
+}
+
+fn golden_drags_leave(mut t: Tally) {
+    var w0 = ninth()
+    let ok0 = write_drags_leave(mut w0, 2147483653)
+    wrote(mut t, "drags.leave smallest", ok0, w0, "10000000 05000080 03000000 09000000")
+    var w1 = ninth()
+    let ok1 = write_drags_leave(mut w1, 2147483653)
+    wrote(mut t, "drags.leave largest", ok1, w1, "10000000 05000080 03000000 09000000")
+    var w2 = ninth()
+    let ok2 = write_drags_leave(mut w2, 2147483653)
+    wrote(mut t, "drags.leave ordinary", ok2, w2, "10000000 05000080 03000000 09000000")
+}
+
+fn golden_drags_drop(mut t: Tally) {
+    var w0 = ninth()
+    let ok0 = write_drags_drop(mut w0, 2147483653, 0, -2147483648, -2147483648, 0)
+    wrote(mut t, "drags.drop smallest", ok0, w0, "28000000 05000080 04000000 09000000 00000000 00000000 00000080 00000080 00000000 00000000")
+    var w1 = ninth()
+    let ok1 = write_drags_drop(mut w1, 2147483653, 18446744073709551615, 2147483647, 2147483647, 3)
+    wrote(mut t, "drags.drop largest", ok1, w1, "28000000 05000080 04000000 09000000 FFFFFFFF FFFFFFFF FFFFFF7F FFFFFF7F 03000000 00000000")
+    var w2 = ninth()
+    let ok2 = write_drags_drop(mut w2, 2147483653, 1000000000007, 2688, 2688, 1)
+    wrote(mut t, "drags.drop ordinary", ok2, w2, "28000000 05000080 04000000 09000000 0710A5D4 E8000000 800A0000 800A0000 01000000 00000000")
+}
+
+fn golden_drag_end(mut t: Tally) {
+    var c0 = cursor(take unhex("10000000 05000000 00000000 09000000"))
+    let got0 = read_drag_end(5)
+    finished(mut c0)
+    let want0 = DragEnd { object: 5 }
+    read_back(mut t, "drag.end smallest", c0.fault, "{got0}", "{want0}")
+    var c1 = cursor(take unhex("10000000 05000000 00000000 09000000"))
+    let got1 = read_drag_end(5)
+    finished(mut c1)
+    let want1 = DragEnd { object: 5 }
+    read_back(mut t, "drag.end largest", c1.fault, "{got1}", "{want1}")
+    var c2 = cursor(take unhex("10000000 05000000 00000000 09000000"))
+    let got2 = read_drag_end(5)
+    finished(mut c2)
+    let want2 = DragEnd { object: 5 }
+    read_back(mut t, "drag.end ordinary", c2.fault, "{got2}", "{want2}")
+}
+
+fn golden_drag_finished(mut t: Tally) {
+    var w0 = ninth()
+    let ok0 = write_drag_finished(mut w0, 5, 0)
+    wrote(mut t, "drag.finished smallest", ok0, w0, "18000000 05000000 01000000 09000000 00000000 00000000")
+    var w1 = ninth()
+    let ok1 = write_drag_finished(mut w1, 5, 3)
+    wrote(mut t, "drag.finished largest", ok1, w1, "18000000 05000000 01000000 09000000 03000000 00000000")
+    var w2 = ninth()
+    let ok2 = write_drag_finished(mut w2, 5, 1)
+    wrote(mut t, "drag.finished ordinary", ok2, w2, "18000000 05000000 01000000 09000000 01000000 00000000")
 }
 
 fn main() -> int {
@@ -2879,6 +3011,7 @@ fn main() -> int {
     golden_offer_add_path(mut t)
     golden_offer_withdraw(mut t)
     golden_offer_gone(mut t)
+    golden_offer_pack(mut t)
     golden_paste_end(mut t)
     golden_paste_more(mut t)
     golden_paste_starts(mut t)
@@ -2887,5 +3020,13 @@ fn main() -> int {
     golden_paste_moved(mut t)
     golden_paste_starts_paths(mut t)
     golden_paste_path(mut t)
+    golden_drags_begin(mut t)
+    golden_drags_would(mut t)
+    golden_drags_enter(mut t)
+    golden_drags_motion(mut t)
+    golden_drags_leave(mut t)
+    golden_drags_drop(mut t)
+    golden_drag_end(mut t)
+    golden_drag_finished(mut t)
     verdict(t)
 }
