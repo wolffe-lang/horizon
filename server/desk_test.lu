@@ -134,6 +134,63 @@ fn test_limits() {
     assert(d.faces[at].limits[2] == 3)
 }
 
+// The colour of a window's strip: with the commit, so that it and the picture
+// that goes with it are in one frame.
+fn test_the_colour_waits_for_the_commit() {
+    var o = effect.out()
+    var d = start(mut o)
+    let at = desk.make_surface(mut d, 1, 5)
+    desk.make_window(mut d, at, 6)
+    // None is not black.
+    assert(d.faces[at].rgb == -1)
+    // Before the window is open it counts when it opens.
+    desk.background(mut d, at, 0x111111)
+    desk.open_window(mut d, mut o, at)
+    assert(d.faces[at].rgb == 0x111111)
+    desk.background(mut d, at, 0x222222)
+    assert(d.faces[at].rgb == 0x111111)
+    supplies(mut d, mut o, 1, 100, 80)
+    assert(surface.accept(mut d.faces[at].s, o.serial) == 0)
+    show(mut d, mut o, at, 40)
+    assert(d.faces[at].rgb == 0x222222)
+    desk.settle(mut d, mut o)
+    let _first = desk.draw(mut d, mut o, 0)
+    desk.settle(mut d, mut o)
+    assert(!d.pace.due)
+    // The last one said counts, and nothing is drawn for it before.
+    desk.background(mut d, at, 0)
+    desk.background(mut d, at, 0x444444)
+    desk.settle(mut d, mut o)
+    assert(!d.pace.due && zone.is_clear(d.damage))
+    assert(d.faces[at].rgb == 0x222222)
+    show(mut d, mut o, at, 41)
+    assert(d.faces[at].rgb == 0x444444)
+    // A commit that says none leaves it.
+    show(mut d, mut o, at, 42)
+    assert(d.faces[at].rgb == 0x444444)
+    // It needs no new picture.
+    desk.background(mut d, at, 0)
+    assert(desk.commit(mut d, mut o, at) == 0)
+    assert(d.faces[at].rgb == 0)
+}
+
+// The next window in the same place has no colour of the one before, neither
+// the one it had nor the one it was still to get.
+fn test_a_colour_ends_with_its_window() {
+    var o = effect.out()
+    var d = start(mut o)
+    let old = window(mut d, mut o, 1, 100, 80)
+    desk.background(mut d, old, 0x111111)
+    assert(desk.commit(mut d, mut o, old) == 0)
+    desk.background(mut d, old, 0x222222)
+    desk.end_window(mut d, mut o, old)
+    desk.end_surface(mut d, old)
+    let at = window(mut d, mut o, 2, 100, 80)
+    assert(at == old)
+    if d.faces[at].rgb != -1 { print("{d.faces[at].rgb}") }
+    assert(d.faces[at].rgb == -1)
+}
+
 fn test_the_pointer_enters_moves_and_leaves() {
     var o = effect.out()
     var d = start(mut o)
