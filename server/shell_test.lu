@@ -15,6 +15,8 @@ struct Peer {
     output: shell.OutputId,
     /// The serial that each surface was asked with last.
     serials: Map[int, u64],
+    /// The serial of the last part it was asked for.
+    wanted: u64,
 }
 
 fn start() -> talk.Talk {
@@ -58,6 +60,11 @@ fn listen(mut t: talk.Talk, mut p: Peer) -> str {
             let m = shell.as_surface_configure(e) else { continue }
             p.serials[e.object] = m.serial
         }
+        if e.kind == shell.SHELL_SHOW_WANTED {
+            let m = shell.as_shell_show_wanted(e) else { continue }
+            p.wanted = m.serial
+            text += "{m.name} "
+        }
         if e.kind == shell.LINK_FAULT {
             let m = shell.as_link_fault(e) else { continue }
             text += "{m.object_} {m.code} "
@@ -74,6 +81,7 @@ fn joins(mut t: talk.Talk, granted: bool) -> Peer {
         slot: slot,
         output: shell.OutputId { id: 0 },
         serials: Map[int, u64](),
+        wanted: 0,
     }
     let _hello = hear(mut t, mut p)
     p
@@ -145,6 +153,7 @@ fn handed(mut t: talk.Talk, high: u64, low: u64) -> str {
         slot: slot,
         output: shell.OutputId { id: 0 },
         serials: Map[int, u64](),
+        wanted: 0,
     }
     let told = hear(mut t, mut p)
     if shell.root(p.c, "shell") > 0 then "granted" else told
@@ -446,6 +455,18 @@ fn types(mut t: talk.Talk) -> Peer {
     w
 }
 
+const SUPER: int = 227
+
+const SPACE: int = 44
+
+// Super+Space, and both up again.
+fn chord(mut t: talk.Talk, now: int, k: int) {
+    key(mut t, now, SUPER, true)
+    key(mut t, now, k, true)
+    key(mut t, now, k, false)
+    key(mut t, now, SUPER, false)
+}
+
 // A panel for what is typed, not drawn yet.
 fn search(mut p: Peer, opened: bool) -> Panel {
     let s = shell.desk_make_surface(mut p.c, shell.root_desk(p.c))
@@ -464,6 +485,15 @@ fn search(mut p: Peer, opened: bool) -> Panel {
     let _k = shell.panel_keyboard(mut p.c, q, shell.KEYBOARD_USE_WHILE_SHOWN)
     if opened { let _o = shell.panel_open(mut p.c, q) }
     Panel { p: q, s: s }
+}
+
+fn answers(mut p: Peer, serial: u64, q: shell.PanelId) {
+    let _s = shell.shell_shown(mut p.c, shell.root_shell(p.c), serial, q)
+}
+
+fn same(got: str, want: str) {
+    if got != want { print("got  {got}\nwant {want}") }
+    assert(got == want)
 }
 
 // shell.asked: only a press asks, and one question at a time.
@@ -542,4 +572,268 @@ fn test_a_shell_that_hangs() {
     let next = joins(mut t, true)
     talk.judge(mut t, 9000 * MS)
     assert(!talk.is_over(t, next.slot))
+}
+
+// The same for a panel that was shown by key, is never drawn, and whose
+// shell never answers: the first thing it is given ends that, a key or the
+// chord that closes.
+fn test_a_part_that_never_draws() {
+    for closes in [false, true] {
+        var t = start()
+        hands(mut t)
+        let w = types(mut t)
+        var p = joins(mut t, true)
+        chord(mut t, 0, SPACE)
+        let _t = listen(mut t, mut p)
+        let q = search(mut p, true)
+        answers(mut p, p.wanted, q.p)
+        let _u = hear(mut t, mut p)
+        assert(t.desk.keys.client == p.slot && t.watch.due < 0)
+        if closes {
+            chord(mut t, 1000 * MS, 20)
+        } else {
+            key(mut t, 1000 * MS, 4, true)
+        }
+        talk.judge(mut t, 1000 * MS + 3000 * MS)
+        assert(!talk.is_over(t, p.slot) && t.desk.keys.client == p.slot)
+        talk.judge(mut t, 1000 * MS + 3010 * MS)
+        assert(talk.is_over(t, p.slot))
+        talk.part(mut t, p.slot)
+        assert(t.desk.keys.client == w.slot)
+    }
+}
+
+// A panel can be shown by key before it is open. The chord that closes has
+// nothing to close then, and what the server says breaks no rule.
+fn test_a_part_that_is_not_open_yet() {
+    var t = start()
+    hands(mut t)
+    let _w = types(mut t)
+    var p = joins(mut t, true)
+    chord(mut t, 0, SPACE)
+    let _t = listen(mut t, mut p)
+    let q = search(mut p, false)
+    answers(mut p, p.wanted, q.p)
+    let _u = hear(mut t, mut p)
+    assert(t.desk.keys.client == p.slot)
+    chord(mut t, 1 * MS, 20)
+    assert(talk.look(mut t).len == 0 && t.watch.token == 0)
+    let _o = shell.panel_open(mut p.c, q.p)
+    let _v = hear(mut t, mut p)
+    assert(!talk.is_over(t, p.slot) && t.desk.keys.client == p.slot)
+}
+
+// show.typing: all that is typed after the chord arrives in the panel, in its
+// order, though nothing of it is on the screen. The window gets none of it.
+fn test_typing_after_the_chord() {
+    var t = start()
+    hands(mut t)
+    var w = types(mut t)
+    var p = joins(mut t, true)
+    let m = memory(mut t, mut p)
+    let _w = listen(mut t, mut w)
+    key(mut t, 0, SUPER, true)
+    key(mut t, 0, SPACE, true)
+    let _x = listen(mut t, mut w)
+    key(mut t, 1 * MS, SPACE, false)
+    key(mut t, 1 * MS, SUPER, false)
+    key(mut t, 2 * MS, 4, true)
+    key(mut t, 2 * MS, 4, false)
+    // Meanwhile the chord does nothing.
+    chord(mut t, 3 * MS, SPACE)
+    key(mut t, 4 * MS, 5, true)
+    same(listen(mut t, mut p), "shell.show_wanted search ")
+    same(listen(mut t, mut w), "")
+    let q = search(mut p, true)
+    answers(mut p, p.wanted, q.p)
+    let told = hear(mut t, mut p)
+    // Super goes up, a down and up, Super down and up, b down.
+    let a = "keyboard.key keyboard.text keyboard.key "
+    same(
+        told.replace("surface.configure ", ""),
+        "keyboard.enter keyboard.modifiers {a}keyboard.modifiers keyboard.modifiers keyboard.key keyboard.text ",
+    )
+    same(listen(mut t, mut w), "keyboard.leave ")
+    key(mut t, 5 * MS, 5, false)
+    same(listen(mut t, mut p), "keyboard.key ")
+    // A press elsewhere ends it, and the first picture does not undo that.
+    button(mut t, 6 * MS, 600, 450, 0, true)
+    button(mut t, 6 * MS, 600, 450, 0, false)
+    assert(t.desk.keys.client == w.slot)
+    shows(mut p, m, q, 300, 40)
+    let _u = hear(mut t, mut p)
+    assert(t.desk.keys.client == w.slot)
+}
+
+// show.silent: without an answer the window has all of it after a quarter of
+// a second, and the shell is asked whether it is alive.
+fn test_a_shell_that_does_not_say() {
+    var t = start()
+    hands(mut t)
+    var w = types(mut t)
+    var p = joins(mut t, true)
+    let q = search(mut p, true)
+    let _t = hear(mut t, mut p)
+    chord(mut t, 0, SPACE)
+    key(mut t, 1 * MS, 4, true)
+    let _w = listen(mut t, mut w)
+    talk.settle(mut t, 250 * MS)
+    same(listen(mut t, mut w), "")
+    assert(t.watch.token == 0)
+    talk.settle(mut t, 260 * MS)
+    same(listen(mut t, mut w), "keyboard.modifiers keyboard.key keyboard.text ")
+    assert(t.watch.token == 1 && t.watch.due >= 0)
+    // Now it answers, and it is too late.
+    let _u = listen(mut t, mut p)
+    answers(mut p, p.wanted, q.p)
+    let _v = hear(mut t, mut p)
+    assert(t.desk.keys.client == w.slot)
+    key(mut t, 300 * MS, 4, false)
+    same(listen(mut t, mut w), "keyboard.key ")
+}
+
+// With none, with a number that was not asked, and with a panel that wants
+// no keys: the window has them, at once where it was an answer.
+fn test_answers_that_show_nothing() {
+    var t = start()
+    hands(mut t)
+    var w = types(mut t)
+    var p = joins(mut t, true)
+    let q = search(mut p, true)
+    let mute = opens(mut p, shell.LAYER_ABOVE, shell.EDGE_TOP, 0, 30, 30)
+    let _t = hear(mut t, mut p)
+    for how in 0..3 {
+        chord(mut t, 0, 16)
+        same(listen(mut t, mut p), "shell.show_wanted menus ")
+        let _w = listen(mut t, mut w)
+        key(mut t, 0, 4, true)
+        key(mut t, 0, 4, false)
+        if how == 0 {
+            answers(mut p, p.wanted + 1, q.p)
+            let _u = hear(mut t, mut p)
+            same(listen(mut t, mut w), "")
+        }
+        if how == 1 { answers(mut p, p.wanted, mute.p) } else { answers(mut p, p.wanted, shell.PanelId { id: 0 }) }
+        let _v = hear(mut t, mut p)
+        same(listen(mut t, mut w), "keyboard.modifiers keyboard.key keyboard.text keyboard.key ")
+        assert(t.desk.keys.client == w.slot)
+    }
+}
+
+// What ends the wait besides an answer: a press, a keyboard that goes, a
+// shell that goes. And without a shell there is none.
+fn test_what_ends_the_wait() {
+    for how in 0..4 {
+        var t = start()
+        hands(mut t)
+        var w = types(mut t)
+        var p = joins(mut t, how != 3)
+        let q = if how != 3 {
+            search(mut p, true)
+        } else {
+            Panel { p: shell.PanelId { id: 0 }, s: shell.SurfaceId { id: 0 } }
+        }
+        let _t = hear(mut t, mut p)
+        chord(mut t, 0, SPACE)
+        let _u = listen(mut t, mut p)
+        let _w = listen(mut t, mut w)
+        key(mut t, 0, 4, true)
+        if how == 0 { button(mut t, 0, 600, 450, 0, true) }
+        if how == 1 { let _l = talk.feel(mut t, 0, input.Input.KeysLost(1)) }
+        if how == 2 {
+            talk.part(mut t, p.slot)
+            talk.settle(mut t, 0)
+        }
+        let told = listen(mut t, mut w)
+        let all = told.contains("keyboard.key keyboard.text ")
+        if !all { print("{how}: {told}") }
+        assert(all && t.watch.token == 0)
+        if how < 2 {
+            answers(mut p, p.wanted, q.p)
+            let _v = hear(mut t, mut p)
+            assert(t.desk.keys.client == w.slot)
+        }
+    }
+}
+
+// Ask for a menu on this panel, with the serial of the last part that was
+// asked for.
+fn wants_menu(mut p: Peer, q: Panel) -> (shell.PopupId, shell.SurfaceId) {
+    let s = shell.desk_make_surface(mut p.c, shell.root_desk(p.c))
+    let wish = shell.Placement {
+        anchor: shell.Rect { x: 10, y: 0, width: 20, height: 40 },
+        side: shell.SIDE_BELOW,
+        align: shell.ALIGN_START,
+        gap: 0,
+        width: 50,
+        height: 30,
+    }
+    let menu = shell.desk_make_popup(
+        mut p.c,
+        shell.root_desk(p.c),
+        shell.SurfaceId { id: s.id },
+        shell.SurfaceId { id: q.s.id },
+        shell.POPUP_KIND_MENU,
+        wish,
+        p.wanted,
+    )
+    (menu, s)
+}
+
+// show.menu: the key is as good as a press on the panel that it showed, for
+// as long as that has the keyboard, whatever is typed.
+fn test_a_menu_opened_by_key() {
+    var t = start()
+    hands(mut t)
+    let w = types(mut t)
+    var p = joins(mut t, true)
+    let m = memory(mut t, mut p)
+    let q = search(mut p, true)
+    let _t = hear(mut t, mut p)
+    shows(mut p, m, q, 300, 40)
+    let _u = hear(mut t, mut p)
+    chord(mut t, 0, 16)
+    let _v = listen(mut t, mut p)
+    answers(mut p, p.wanted, q.p)
+    let _x = hear(mut t, mut p)
+    key(mut t, 1 * MS, 4, true)
+    key(mut t, 1 * MS, 4, false)
+    let _y = listen(mut t, mut p)
+    for again in [false, true] {
+        let (menu, s) = wants_menu(mut p, q)
+        let told = hear(mut t, mut p)
+        if told.contains("popup.dismissed") != again { print(told) }
+        assert(told.contains("popup.dismissed") == again)
+        let _e = shell.popup_end(mut p.c, menu)
+        let _f = shell.surface_end(mut p.c, s)
+        let _z = hear(mut t, mut p)
+        // The user goes back to the window.
+        button(mut t, 2 * MS, 600, 600, 0, true)
+        button(mut t, 2 * MS, 600, 600, 0, false)
+        assert(t.desk.keys.client == w.slot)
+    }
+}
+
+// Not while another panel of the shell has the keyboard: the user types
+// there, and did not press on the first one.
+fn test_a_menu_beside_the_panel_that_is_typed_into() {
+    var t = start()
+    hands(mut t)
+    var p = joins(mut t, true)
+    let m = memory(mut t, mut p)
+    let q = search(mut p, true)
+    let _t = hear(mut t, mut p)
+    shows(mut p, m, q, 300, 40)
+    let _u = hear(mut t, mut p)
+    chord(mut t, 0, 16)
+    let _v = listen(mut t, mut p)
+    answers(mut p, p.wanted, q.p)
+    let other = search(mut p, true)
+    let _x = hear(mut t, mut p)
+    shows(mut p, m, other, 300, 40)
+    assert(hear(mut t, mut p).contains("keyboard.enter"))
+    let _m = wants_menu(mut p, q)
+    let told = hear(mut t, mut p)
+    if !told.contains("popup.dismissed") { print(told) }
+    assert(told.contains("popup.dismissed"))
 }

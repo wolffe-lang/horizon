@@ -1,0 +1,75 @@
+use defaults
+use effect
+
+// A key that went down or up while nobody knew for whom it is.
+struct Kept {
+    time: int,
+    device: int,
+    key: int,
+    down: bool,
+}
+
+/// This client is the shell and can be asked for its parts.
+pub fn greet_shell(mut d: Desk, client: int) {
+    d.shell = client
+}
+
+/// There is no shell to ask. The kept keys go on with the next `rest`.
+pub fn lose_shell(mut d: Desk) {
+    d.shell = -1
+    if d.asked > 0 {
+        d.asked = 0
+        d.kept_until = 0
+    }
+}
+
+// Ask the shell to open or close a part of itself. Every key that follows is
+// kept until it has said which panel gets them. Without a shell nothing
+// happens.
+fn ask_shell(mut d: Desk, mut o: effect.Out, now: int, part: int) {
+    if d.shell < 0 then return
+    d.asked = effect.next(mut o)
+    d.kept_until = now + defaults.KEY_HOLD + defaults.STEP
+    effect.push(mut o, effect.Effect.ShowWanted(d.shell, d.asked, part))
+}
+
+/// The shell answers with a panel of its own, or -1. The panel has the
+/// keyboard at once, whether it has a picture or not. An answer to another
+/// question, or one that came too late, changes nothing: the two can cross.
+pub fn shown(mut d: Desk, mut o: effect.Out, client: int, serial: int, at: int) {
+    if client != d.shell || d.asked == 0 || serial != d.asked then return
+    d.asked = 0
+    // The kept keys follow in this turn.
+    d.kept_until = 0
+    if at < 0 || d.faces[at].panel == 0 || d.faces[at].typing == NEVER then return
+    let menus = chain(d)
+    if menus.len > 0 && d.faces[menus[0]].parent != at then close_chain(mut d, mut o)
+    d.faces[at].called = true
+    d.shown_panel = d.faces[at].panel
+    d.shown_with = serial
+    start_typing(mut d, at)
+    give_keys(mut d, mut o)
+}
+
+// Whether a panel of this client was shown with this serial, and has the
+// keyboard: that is as good as a press on it.
+fn is_shown_with(d: Desk, client: int, serial: int) -> bool {
+    if d.typists.len == 0 || serial != d.shown_with then return false
+    let at = d.typists[d.typists.len - 1]
+    d.faces[at].s.client == client && d.faces[at].panel == d.shown_panel
+}
+
+// No answer is awaited any more. What was typed meanwhile is carried out in
+// its order, as if it came now. A chord that asks the shell is not: one
+// question at a time.
+fn stop_asking(mut d: Desk, mut o: effect.Out, now: int) {
+    d.asked = 0
+    d.kept_until = -1
+    if d.kept.len == 0 then return
+    let all = copy d.kept
+    (mut d.kept).reset()
+    for k in all {
+        let action = turn_key(mut d, mut o, now, k.time, k.device, k.key, k.down)
+        act(mut d, mut o, action)
+    }
+}

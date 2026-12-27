@@ -55,6 +55,10 @@ pub enum Effect {
     Keyboards(bool),
     /// whether there is any pointer now
     Pointers(bool),
+    /// client, serial, part: the shell is to open or close it
+    ShowWanted(int, int, int),
+    /// client: the shell did not answer that in time
+    Silent(int),
     /// start the session's program once more
     StartProgram,
 }

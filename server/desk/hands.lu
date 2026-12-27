@@ -17,6 +17,12 @@ pub const CLOSE: int = 2
 /// Put the dragged window back.
 pub const CANCEL: int = 3
 
+/// Open or close the shell's search,
+pub const SHOW_SEARCH: int = 4
+
+/// and the menus in its bar.
+pub const SHOW_MENUS: int = 5
+
 /// The protocol's cursor shapes the desk itself uses.
 pub const HIDDEN: int = 0
 
@@ -39,21 +45,22 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
     rest(mut d, mut o, now)
     match what {
         input.Input.KeyChanged(time, device, key, down) => {
-            // The window under the pointer gets the focus first, and then
-            // the key.
-            if down && follow.press(mut d.follow) {
-                focus(mut d, mut o, d.follow.focused - 1)
+            if d.asked > 0 {
+                // Nobody knows yet for whom it is.
+                (mut d.kept).push(Kept { time: time, device: device, key: key, down: down })
+                return -1
             }
-            let fresh = down && !keys.is_down(d.keys, key)
-            let before = o.serial
-            let action = keys.change(mut d.keys, mut o, now, time, device, key, down)
-            // Only a client that is told of a key gives it a serial.
-            if fresh {
-                note_press(mut d, if o.serial > before then d.keys.client else -1, o.serial)
+            let action = turn_key(mut d, mut o, now, time, device, key, down)
+            if action == SHOW_SEARCH || action == SHOW_MENUS {
+                ask_shell(mut d, mut o, now, action)
+            } else {
+                act(mut d, mut o, action)
             }
-            act(mut d, mut o, action)
         },
-        input.Input.KeysLost(device) => { return device },
+        input.Input.KeysLost(device) => {
+            stop_asking(mut d, mut o, now)
+            return device
+        },
         input.Input.KeyboardCame(device) => {
             if d.keyboards.len == 0 {
                 effect.push(mut o, effect.Effect.Keyboards(true))
@@ -62,6 +69,7 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
             join(mut d.keyboards, device)
         },
         input.Input.KeyboardLeft(time, device) => {
+            stop_asking(mut d, mut o, now)
             keys.settle(mut d.keys, mut o, time, device, [])
             part(mut d.keyboards, device)
             if d.keyboards.len == 0 then effect.push(mut o, effect.Effect.Keyboards(false))
@@ -91,6 +99,7 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
             wander(mut d, now)
         },
         input.Input.ButtonChanged(time, device, button, down) => {
+            if down && defaults.PRESS_ENDS_SHOW { stop_asking(mut d, mut o, now) }
             click(mut d, mut o, time, device, button, down)
             // Where the pointer was taken with the button down counts from
             // here.
@@ -116,9 +125,39 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
     -1
 }
 
+// A key goes down or up for whoever has the keyboard. Answers the desktop's
+// own action, or 0.
+fn turn_key(
+    mut d: Desk,
+    mut o: effect.Out,
+    now: int,
+    time: int,
+    device: int,
+    key: int,
+    down: bool,
+) -> int {
+    // The window under the pointer gets the focus first, and then the key.
+    if down && follow.press(mut d.follow) {
+        focus(mut d, mut o, d.follow.focused - 1)
+    }
+    let fresh = down && !keys.is_down(d.keys, key)
+    let before = o.serial
+    let action = keys.change(mut d.keys, mut o, now, time, device, key, down)
+    // Only a client that is told of a key gives it a serial.
+    if fresh {
+        note_press(mut d, if o.serial > before then d.keys.client else -1, o.serial)
+    }
+    action
+}
+
 /// The time is `now`: a window that the pointer has rested on long enough
-/// gets the focus.
+/// gets the focus, and the keys that were kept for the shell go to whoever
+/// has the keyboard, if it has answered or taken too long.
 pub fn rest(mut d: Desk, mut o: effect.Out, now: int) {
+    if d.kept_until >= 0 && now >= d.kept_until {
+        if d.asked > 0 { effect.push(mut o, effect.Effect.Silent(d.shell)) }
+        stop_asking(mut d, mut o, now)
+    }
     if follow.tick(mut d.follow, now) then focus(mut d, mut o, d.follow.focused - 1)
 }
 
@@ -152,7 +191,11 @@ fn typed_panel(d: Desk) -> int {
     let menus = chain(d)
     if menus.len > 0 {
         let on = d.faces[menus[0]].parent
-        return if defaults.PANEL_MENUS_TAKE_CLOSE && on >= 0 && d.faces[on].panel != 0 then on else -1
+        return if defaults.PANEL_MENUS_TAKE_CLOSE && on >= 0 && d.faces[on].panel != 0 {
+            on
+        } else {
+            -1
+        }
     }
     if d.typists.len > 0 then d.typists[d.typists.len - 1] else -1
 }
@@ -162,6 +205,10 @@ fn act(mut d: Desk, mut o: effect.Out, action: int) {
     if action == CLOSE {
         let panel = typed_panel(d)
         if panel >= 0 {
+            // One that was shown by key may not be open yet.
+            if !d.faces[panel].opened {
+                return
+            }
             effect.push(
                 mut o,
                 effect.Effect.PanelCloseWanted(d.faces[panel].s.client, d.faces[panel].panel),

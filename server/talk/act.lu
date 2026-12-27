@@ -343,7 +343,10 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.ShellNoticeAct(_m) => {},
         wire.Request.ShellNoticeClose(_m) => {},
         wire.Request.ShellOpening(_m) => {},
-        wire.Request.ShellShown(_m) => {},
+        wire.Request.ShellShown(m) => {
+            let at = if m.panel != 0 then find(t, slot, m.panel) else -1
+            desk.shown(mut t.desk, mut o, slot, m.serial as int, at)
+        },
         wire.Request.StepsClose(_m) => {},
         wire.Request.StepsEnd(_m) => {},
         wire.Request.StepsEndSession(_m) => {},
@@ -391,6 +394,9 @@ fn greet(mut t: Talk, slot: int) {
     t.lines[slot].seat = seat
     if t.desk.pointers.len > 0 then give_pointer(mut t, slot)
     if t.desk.keyboards.len > 0 then give_keyboard(mut t, slot)
+    if slot == t.shell && wire.root(t.lines[slot].wire, "shell") != 0 {
+        desk.greet_shell(mut t.desk, slot)
+    }
 }
 
 fn say_output(mut t: Talk, slot: int) {
@@ -636,6 +642,12 @@ fn tell(mut t: Talk, e: effect.Effect) {
                 }
             }
         },
+        effect.Effect.ShowWanted(c, n, part) => {
+            let root = wire.root(t.lines[c].wire, "shell")
+            let name = if part == desk.SHOW_MENUS then "menus" else "search"
+            let _ = wire.send_shell_show_wanted(mut t.lines[c].wire, root, n as u64, name)
+        },
+        effect.Effect.Silent(c) => { gave(mut t, c) },
         effect.Effect.StartProgram => { t.chores.starts += 1 },
     }
 }

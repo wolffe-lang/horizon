@@ -252,7 +252,9 @@ fn show_panel(mut d: Desk, mut o: effect.Out, at: int, claimed: zone.Zone, first
     let before = d.faces[at].typing
     let now = d.faces[at].next_typing
     d.faces[at].typing = now
-    if now == WHILE_SHOWN && (first || before != now) { start_typing(mut d, at) }
+    if now == WHILE_SHOWN && (first && !d.faces[at].called || before != now) {
+        start_typing(mut d, at)
+    }
     if now == NEVER && before != now { stop_typing(mut d, at) }
     give_keys(mut d, mut o)
     exchange(mut d)

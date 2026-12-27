@@ -22,10 +22,18 @@ pub const DRAG_BESIDE_MENUS: bool = true
 /// are never made smaller.
 pub const WINDOWS_GIVE_WAY: bool = true
 
+/// So long, in nanoseconds, the keys are kept while the shell has not said
+/// which panel they are for.
+pub const KEY_HOLD: int = 250000000
+
+/// A button that is pressed meanwhile ends that wait: the user has pointed
+/// at something else.
+pub const PRESS_ENDS_SHOW: bool = true
+
 /// So long, in nanoseconds, the shell may take to say that it is alive.
 pub const PONG_WAIT: int = 3000000000
 
 /// The clock may move in steps of 10 ms (wolffe-lang/pax#299), so a time
-/// that is read from it may seem to have passed up to one step early. The
-/// wait above gets one step more.
+/// that is read from it may seem to have passed up to one step early. Each
+/// of the two waits above gets one step more.
 pub const STEP: int = 10000000

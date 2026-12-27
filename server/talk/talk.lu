@@ -154,6 +154,7 @@ pub fn part(mut t: Talk, slot: int) {
     if t.shell == slot {
         t.shell = -1
         stop_watching(mut t)
+        desk.lose_shell(mut t.desk)
     }
     var o = begin(t)
     desk.client_gone(mut t.desk, mut o, slot)
@@ -257,6 +258,7 @@ pub fn grant_shell(mut t: Talk, slot: int) {
     t.shell = slot
     t.shells += 1
     stop_watching(mut t)
+    desk.lose_shell(mut t.desk)
     wire.permit(mut t.lines[slot].wire, "shell")
     if old >= 0 {
         let root = wire.root(t.lines[old].wire, "shell")

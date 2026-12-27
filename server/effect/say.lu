@@ -28,6 +28,8 @@ pub fn say(e: Effect) -> str {
         Effect.PoolGone(i) => "pool-gone {i}",
         Effect.Keyboards(any) => "keyboards {any}",
         Effect.Pointers(any) => "pointers {any}",
+        Effect.ShowWanted(c, n, part) => "show-wanted {c} #{n} {part}",
+        Effect.Silent(c) => "silent {c}",
         Effect.StartProgram => "start-program",
     }
 }

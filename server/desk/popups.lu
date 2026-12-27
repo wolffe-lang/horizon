@@ -71,11 +71,13 @@ fn has_menu(d: Desk, at: int) -> bool {
 }
 
 // Whether the user wants a menu of this client: it got the latest press, or
+// a panel of its own was shown by this key and still has the keyboard, or
 // the open chain is its own and was opened with this one. Else a key that a
 // menu gets, or a shortcut, would keep its submenus from opening.
 fn is_wanted(d: Desk, client: int, serial: int) -> bool {
     if serial <= 0 then return false
     if client == d.pressed_by && serial == d.press then return true
+    if is_shown_with(d, client, serial) then return true
     let menus = chain(d)
     menus.len > 0 && d.faces[menus[0]].s.client == client && serial == d.opened_with
 }

@@ -8,6 +8,7 @@ use std.time
 // nothing here depends on how fast the machine is.
 use app
 use conn
+use desk
 use input
 use pixels
 use pool
@@ -759,5 +760,26 @@ fn test_what_arrived_is_read_before_the_shell_is_judged() {
     d.talk.watch.due = 1
     turn(mut d)
     assert(d.talk.shell < 0 && d.talk.chores.hung)
+    stop(take d, name)
+}
+
+// The same for keys that are kept until the shell says whose they are.
+fn test_the_server_wakes_for_kept_keys() {
+    let name = "kept"
+    var d = start(name) else |_| {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    rest(mut d, mut f)
+    assert(conn.patience(d, time.monotonic_ns()) == -1)
+    let now = time.monotonic_ns()
+    desk.greet_shell(mut d.talk.desk, 0)
+    for k in [227, 44] {
+        let _k = talk.feel(mut d.talk, now, input.Input.KeyChanged(now, 1, k, true))
+    }
+    let ms = conn.patience(d, now)
+    if ms < 250 || ms > 270 { print("{ms} ms") }
+    assert(ms >= 250 && ms <= 270)
     stop(take d, name)
 }

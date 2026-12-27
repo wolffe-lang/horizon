@@ -5,7 +5,8 @@
 //! answers its fault code and changes nothing.
 //!
 //! This file has the state and the windows; `hands.lu` the keyboard and the
-//! pointer; `screen.lu` damage and frames.
+//! pointer; `shows.lu` the keys that open a part of the shell; `screen.lu`
+//! damage and frames.
 
 use areas
 use effect
@@ -60,6 +61,8 @@ pub struct Face {
     /// When it has the keyboard, and from the next commit on.
     typing: int,
     next_typing: int,
+    /// It was shown by key: its first picture is no reason to type into it.
+    called: bool,
     /// Its shell is gone, and this stays until the next one is there. It
     /// belongs to no client.
     remains: bool,
@@ -149,6 +152,16 @@ pub struct Desk {
     opened_with: int,
     /// The panels that want the keyboard, the one that has it last.
     typists: List[int],
+    /// The shell's client, once it can be asked for a part of itself, or -1.
+    shell: int,
+    /// The serial of the question it has not answered, or 0; the keys that
+    /// came since; and until when they are kept, or -1.
+    asked: int,
+    kept: List[Kept],
+    kept_until: int,
+    /// The panel that was shown by key last, and the serial of that.
+    shown_panel: int,
+    shown_with: int,
 }
 
 /// An empty desk on a screen of this size. Frames are `interval` apart.
@@ -156,6 +169,8 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
     var k = keys.keys(keymap.us())
     keys.bind(mut k, keymap.SUPER, keymap.NAMED + 40, START)
     keys.bind(mut k, keymap.SUPER, 'q' as int, CLOSE)
+    keys.bind(mut k, keymap.SUPER, ' ' as int, SHOW_SEARCH)
+    keys.bind(mut k, keymap.SUPER, 'm' as int, SHOW_MENUS)
     var d = Desk {
         faces: List[Face](),
         images: Map[int, int](),
@@ -186,6 +201,12 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         press: 0,
         opened_with: 0,
         typists: List[int](),
+        shell: -1,
+        asked: 0,
+        kept: List[Kept](),
+        kept_until: -1,
+        shown_panel: 0,
+        shown_with: 0,
     }
     zone.add(mut d.damage, zone.rect(0, 0, w, h))
     d
@@ -229,6 +250,7 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
             placed: false,
             typing: NEVER,
             next_typing: NEVER,
+            called: false,
             remains: false,
             told_w: 0,
             told_h: 0,
@@ -267,6 +289,7 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
     d.faces[at].placed = false
     d.faces[at].typing = NEVER
     d.faces[at].next_typing = NEVER
+    d.faces[at].called = false
     d.faces[at].remains = false
     d.faces[at].kind = -1
     d.faces[at].dismissed = false
