@@ -461,7 +461,10 @@ fn test_who_does_not_read() {
         talk.settle(mut t, time)
         time += 1
     }
-    assert(talk.is_over(t, quiet.p.slot) && talk.waiting(t, quiet.p.slot) < talk.UNREAD + 4096)
+    // It may leave a mebibyte, and what goes over that is one key at most.
+    let left = talk.waiting(t, quiet.p.slot)
+    if left <= 1048576 || left >= 1048576 + 4096 { print("{left} bytes unread") }
+    assert(talk.is_over(t, quiet.p.slot) && left > 1048576 && left < 1048576 + 4096)
     talk.part(mut t, quiet.p.slot)
     let _t = hear(mut t, mut other.p)
     assert(!talk.is_over(t, other.p.slot) && t.desk.focused == 1)
@@ -512,7 +515,7 @@ fn test_devices_that_come_and_go() {
 
 fn test_every_slot_taken() {
     var t = start()
-    for i in 0..talk.LINES { assert(talk.join(mut t) == i) }
+    for i in 0..100 { assert(talk.join(mut t) == i) }
     assert(talk.join(mut t) == -1)
     talk.part(mut t, 40)
     assert(talk.join(mut t) == 40)
