@@ -3,6 +3,8 @@
 // A program that copies, one that pastes and one that only draws, for the rows that run them against the real server.
 //   copier copy TIMES EXTRA kept|leave|half|quiet    on a key: copies a pattern so many times, and so many letters after it
 //   copier paste TIMES EXTRA fast|slow               on a key: pastes, and compares with the same text
+//   copier cut TIMES                                 on a key: cuts so many files, and waits until they are gone
+//   copier take TIMES                                on a key: pastes the files, compares them, and says that it moved them
 //   copier draw                                      draws one picture after another until its standard input ends
 // The window's title says how far it is, for a scenario to wait for.
 use app
@@ -31,6 +33,25 @@ struct Desk {
     ended: int,
     text: str,
     came: bool,
+    gone: int,
+    cut: bool,
+    files: int,
+    wrong: int,
+}
+
+/// The path of this file. Its name ends in a byte that is no text.
+fn path(i: int) -> List[byte] {
+    var b = "/home/someone/a file/{i}".bytes()
+    (mut b).push(255 as byte)
+    b
+}
+
+fn is_same(a: List[byte], b: List[byte]) -> bool {
+    if a.len != b.len then return false
+    for i in 0..a.len {
+        if a[i] != b[i] then return false
+    }
+    true
 }
 
 /// Characters of one to four bytes, 67 bytes in all, so that pieces end at every place in it.
@@ -68,6 +89,20 @@ fn note(mut d: Desk, e: app.Event) -> bool {
     if e.kind == app.PASTE_STARTS {
         let m = app.as_paste_starts(e) else return false
         d.starts = m.bytes
+    }
+    if e.kind == app.OFFER_GONE {
+        let m = app.as_offer_gone(e) else return false
+        d.gone = m.why
+    }
+    if e.kind == app.PASTE_STARTS_PATHS {
+        let m = app.as_paste_starts_paths(e) else return false
+        d.starts = m.bytes
+        d.cut = m.cut
+    }
+    if e.kind == app.PASTE_PATH {
+        let m = app.as_paste_path(e) else return false
+        if !is_same(m.path, path(d.files)) { d.wrong += 1 }
+        d.files += 1
     }
     if e.kind == app.PASTE_ENDED {
         let m = app.as_paste_ended(e) else return false
@@ -119,6 +154,10 @@ fn begin() -> Desk ! {broken} {
         ended: -1,
         text: "",
         came: false,
+        gone: -1,
+        cut: false,
+        files: 0,
+        wrong: 0,
     }
     let desk = app.root_desk(d.k.client)
     d.surface = app.desk_make_surface(mut d.k.client, desk)
@@ -300,6 +339,47 @@ fn pastes(times: int, extra: int, how: str) -> int {
     0
 }
 
+/// Cuts files, and ends when another program has moved them.
+fn cuts(times: int) -> int {
+    var d = begin() else return 1
+    if !wait_for_key(mut d) then return 1
+    var whole = 0
+    for i in 0..times { whole += path(i).len + 1 }
+    let root = app.root_clipboard(d.k.client)
+    let o = app.clipboard_offer_paths(mut d.k.client, root, d.key, whole, true)
+    for i in 0..times {
+        if !app.offer_add_path(mut d.k.client, o, path(i)) then return 1
+        if app.waiting(d.k.client) > PIECE && !flush(mut d) then return 1
+    }
+    app.offer_done(mut d.k.client, o)
+    while !d.kept && d.refused < 0 {
+        if !turn(mut d) then return 1
+    }
+    print("kept {whole}")
+    title(mut d, "kept")
+    while d.gone < 0 {
+        if !turn(mut d) then return 1
+    }
+    print("gone {d.gone}")
+    0
+}
+
+fn takes(times: int) -> int {
+    var d = begin() else return 1
+    if !wait_for_key(mut d) then return 1
+    let w = app.clipboard_paste_paths(mut d.k.client, app.root_clipboard(d.k.client), d.key)
+    while d.ended < 0 && d.files < times {
+        if !turn(mut d) then return 1
+    }
+    print("{d.files} files, {d.wrong} wrong, cut {d.cut}, ended {d.ended}")
+    app.paste_moved(mut d.k.client, w)
+    app.paste_end(mut d.k.client, w)
+    title(mut d, "taken")
+    if !flush(mut d) then return 1
+    rest()
+    0
+}
+
 /// Draws all the time. At the end it says the longest time between two frames.
 fn draws() -> int {
     var d = begin() else return 1
@@ -327,6 +407,10 @@ fn draws() -> int {
 fn main() -> int {
     let args = env_args()
     if args.len == 1 && args[0] == "draw" then return draws()
+    if args.len == 2 {
+        let count = args[1].to_int() else return 2
+        return if args[0] == "cut" then cuts(count) else takes(count)
+    }
     if args.len != 4 then return 2
     let times = args[1].to_int() else return 2
     let extra = args[2].to_int() else return 2
