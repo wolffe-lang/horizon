@@ -55,6 +55,8 @@ the connection, with an order of its own: for bulk data that must not hold up th
 rest. Only the connection makes and ends the objects such messages are about.
 `next_on` keeps a message until its object is there, and drops it when the object
 is ended. `header_of` and `front` tell the size of a message before its body is read.
+Two builds that disagree about `lane` in a group at version 0 do not get that group,
+though the connection itself is ready: look for its root before anything else.
 
 ## Licence
 
