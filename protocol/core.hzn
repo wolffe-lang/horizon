@@ -1,5 +1,10 @@
 group core version 0 open "What every client that shows something needs."
 
+enum scheme "The desktop's colours." {
+  light = 0 "Dark on light."
+  dark = 1 "Light on dark."
+}
+
 interface desk made by server root "The root of core." {
   request make_surface = 1 (surface: new surface) "Creates a surface with no role."
   request make_pool = 2 (pool: new pool, bytes: u64 range 4096..1073741824) "Asks for shared memory."
@@ -9,6 +14,7 @@ interface desk made by server root "The root of core." {
   event seat = 2 (seat: new seat) "The user's input devices."
   event limits = 3 (image_bytes: u64 range 0..1099511627776, server_pool_bytes: u64 range 0..1099511627776) "What the images on all the client's surfaces may add up to, each counted as stride times height, and what the pools of all clients together may. Sent before anything else in core."
   fault bad_parent = 100 "The parent has not been shown yet, or a menu is asked for on a hint or on a menu that has one already."
+  event look = 4 (scheme: scheme, theme: bytes max 4096, revision: u64) "Light or dark, the path of the theme's file, and a number that rises when the file was read anew. Sent after limits, and at each change. It belongs to the configures that follow."
 }
 
 interface output made by server "One monitor." {
@@ -71,7 +77,7 @@ interface surface made by client "A rectangle of pixels." {
   request accept = 5 (serial: u64) from sized, shown pending faults bad_serial "The next content answers this configure."
   request want_frame = 6 () from sized, shown pending "Send frame when it is time to draw again."
   request commit = 7 () from sized, shown to shown applies faults nothing_to_show, bad_size, too_much "Makes everything pending take effect together."
-  event configure = 1 (serial: u64, width: u32 range 0..16384, height: u32 range 0..16384, scale_num: u32 range 1..1024, scale_den: u32 range 1..1024, state: state, output: ref output or none, round_top: u32 range 0..1024, round_bottom: u32 range 0..1024) from waiting, sized, shown enters sized from waiting "Draw at this size, scale and state. A length in points is that many times scale_num / scale_den pixels, to the nearest, halves up. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut."
+  event configure = 1 (serial: u64, width: u32 range 0..16384, height: u32 range 0..16384, scale_num: u32 range 1..1024, scale_den: u32 range 1..1024, state: state, output: ref output or none, round_top: u32 range 0..1024, round_bottom: u32 range 0..1024, strip: u32 range 0..1024, box_left: u32 range 0..16384, box_right: u32 range 0..16384) from waiting, sized, shown enters sized from waiting "Draw at this size, scale and state. A length in points is that many times scale_num / scale_den pixels, to the nearest, halves up. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut."
   event frame = 2 (time: u64, interval: u64) "Draw now for the next refresh. Buffers that became free by the last one were released before this."
   fault bad_serial = 100 "accept does not name the configure that is unanswered."
   fault nothing_to_show = 101 "The first commit needs both accept and attach."
@@ -91,7 +97,9 @@ interface window made by client "An ordinary application window." {
   request app_id = 2 (id: string max 128) from fresh "Which application this is, for rules, icon and grouping."
   request limits = 3 (min_width: u32 range 0..16384, min_height: u32 range 0..16384, max_width: u32 range 0..16384, max_height: u32 range 0..16384) pending in surface faults bad_limits "In pixels, 0 for no limit; send them again when the scale changes. Before open, applies at open."
   request parent = 4 (parent: ref window or none) from fresh "This is a dialog of parent."
-  request background = 5 (rgb: u32 range 0..16777215) "Colour for areas the content does not cover."
+  request background = 5 (rgb: u32 range 0..16777215) pending in surface "The colour of the strip, and of areas the content does not cover. Changes with the next commit; before open, applies at open."
+  request own_strip = 9 () from fresh "The strip is part of this window's picture. The server draws only its box there."
+  request controls = 10 (rects: list max 64 of rect) pending in surface "Where the strip is the program's. The first after a commit replaces, further ones before the next commit add. A press anywhere else in the strip moves the window. They count with the rectangles of input."
   request open = 6 () from fresh to opened "Properties are set; place me."
   request ask_state = 7 (state: wanted_state) from opened "The answer, if granted, is a configure."
   request ask_attention = 8 () from opened "Something here wants the user. Never moves focus."
@@ -177,6 +185,7 @@ enum shape "Named cursors drawn by the server from the theme." {
   resize_down = 9 "Up-down."
   resize_falling = 10 "Top left to bottom right."
   resize_rising = 11 "Bottom left to top right."
+  copy = 12 "What is dragged will be copied."
 }
 
 interface seat made by server "The user's input devices." {

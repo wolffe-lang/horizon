@@ -76,6 +76,16 @@ What the images on all the client's surfaces may add up to, each counted as stri
 | `image_bytes` | u64, 0 to 1099511627776 |
 | `server_pool_bytes` | u64, 0 to 1099511627776 |
 
+#### Event 4: `look`
+
+Light or dark, the path of the theme's file, and a number that rises when the file was read anew. Sent after limits, and at each change. It belongs to the configures that follow.
+
+| Argument | Type |
+|---|---|
+| `scheme` | scheme |
+| `theme` | bytes of at most 4096 bytes |
+| `revision` | u64 |
+
 | Fault | Name | Meaning |
 |---|---|---|
 | 100 | `bad_parent` | The parent has not been shown yet, or a menu is asked for on a hint or on a menu that has one already. |
@@ -256,6 +266,9 @@ Allowed in state `waiting`, `sized`, `shown`. Leads from state `waiting` to `siz
 | `output` | output or none |
 | `round_top` | u32, 0 to 1024 |
 | `round_bottom` | u32, 0 to 1024 |
+| `strip` | u32, 0 to 1024 |
+| `box_left` | u32, 0 to 16384 |
+| `box_right` | u32, 0 to 16384 |
 
 #### Event 2: `frame`
 
@@ -324,11 +337,26 @@ Allowed in state `fresh`.
 
 #### Request 5: `background`
 
-Colour for areas the content does not cover.
+The colour of the strip, and of areas the content does not cover. Changes with the next commit; before open, applies at open.
+Takes effect at the next applying request of `surface`.
 
 | Argument | Type |
 |---|---|
 | `rgb` | u32, 0 to 16777215 |
+
+#### Request 9: `own_strip`
+
+The strip is part of this window's picture. The server draws only its box there.
+Allowed in state `fresh`.
+
+#### Request 10: `controls`
+
+Where the strip is the program's. The first after a commit replaces, further ones before the next commit add. A press anywhere else in the strip moves the window. They count with the rectangles of input.
+Takes effect at the next applying request of `surface`.
+
+| Argument | Type |
+|---|---|
+| `rects` | list of at most 64: rect |
 
 #### Request 6: `open`
 
@@ -596,6 +624,15 @@ Where a popup goes. anchor is in pixels of the parent, may be empty and may reac
 | `width` | u32, 1 to 16384 |
 | `height` | u32, 1 to 16384 |
 
+## Enum `scheme`
+
+The desktop's colours.
+
+| Value | Name | Meaning |
+|---|---|---|
+| 0 | `light` | Dark on light. |
+| 1 | `dark` | Light on dark. |
+
 ## Enum `pool_problem`
 
 Why no memory was given.
@@ -702,6 +739,7 @@ Named cursors drawn by the server from the theme.
 | 9 | `resize_down` | Up-down. |
 | 10 | `resize_falling` | Top left to bottom right. |
 | 11 | `resize_rising` | Bottom left to top right. |
+| 12 | `copy` | What is dragged will be copied. |
 
 ## Flags `state`
 

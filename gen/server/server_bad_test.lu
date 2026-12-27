@@ -854,6 +854,72 @@ fn bad_window_background(mut t: Tally) {
     judge(mut t, "window.background padding", take stage_window_background(0, 0), "18000000 05000000 05000000 09000000 55555500 00000001", 1)
 }
 
+fn stage_window_own_strip(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[5] = WINDOW
+    s.states[5] = state
+    let _ = other
+    s
+}
+
+fn bad_window_own_strip(mut t: Tally) {
+    judge(mut t, "window.own_strip whole", take stage_window_own_strip(0, 0), "10000000 05000000 09000000 09000000", 0)
+    judge(mut t, "window.own_strip size", take stage_window_own_strip(0, 0), "00000000 05000000 09000000 09000000", 1)
+    judge(mut t, "window.own_strip size", take stage_window_own_strip(0, 0), "08000000 05000000 09000000 09000000", 1)
+    judge(mut t, "window.own_strip size", take stage_window_own_strip(0, 0), "11000000 05000000 09000000 09000000", 1)
+    judge(mut t, "window.own_strip size", take stage_window_own_strip(0, 0), "08000100 05000000 09000000 09000000", 1)
+    judge(mut t, "window.own_strip long", take stage_window_own_strip(0, 0), "18000000 05000000 09000000 09000000 00000000 00000000", 1)
+    judge(mut t, "window.own_strip zero", take stage_window_own_strip(0, 0), "10000000 05000000 09000001 09000000", 1)
+    judge(mut t, "window.own_strip descriptors", take stage_window_own_strip(0, 0), "10000000 05000000 09000100 09000000", 1)
+    judge(mut t, "window.own_strip sequence", take stage_window_own_strip(0, 0), "10000000 05000000 09000000 08000000", 1)
+    judge(mut t, "window.own_strip sequence", take stage_window_own_strip(0, 0), "10000000 05000000 09000000 0A000000", 1)
+    judge(mut t, "window.own_strip object", take stage_window_own_strip(0, 0), "10000000 C0C62D00 09000000 09000000", 3)
+    judge(mut t, "window.own_strip number", take stage_window_own_strip(0, 0), "10000000 05000000 60EA0000 09000000", 6)
+    judge(mut t, "window.own_strip state", take stage_window_own_strip(1, 0), "10000000 05000000 09000000 09000000", 7)
+}
+
+fn stage_window_controls(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[5] = WINDOW
+    s.states[5] = state
+    let _ = other
+    s
+}
+
+fn bad_window_controls(mut t: Tally) {
+    judge(mut t, "window.controls whole", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 0)
+    judge(mut t, "window.controls size", take stage_window_controls(0, 0), "00000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 1)
+    judge(mut t, "window.controls size", take stage_window_controls(0, 0), "08000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 1)
+    judge(mut t, "window.controls size", take stage_window_controls(0, 0), "11000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 1)
+    judge(mut t, "window.controls size", take stage_window_controls(0, 0), "08000100 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 1)
+    judge(mut t, "window.controls short", take stage_window_controls(0, 0), "30000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000", 1)
+    judge(mut t, "window.controls long", take stage_window_controls(0, 0), "40000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000*3", 1)
+    judge(mut t, "window.controls zero", take stage_window_controls(0, 0), "38000000 05000000 0A000001 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 1)
+    judge(mut t, "window.controls descriptors", take stage_window_controls(0, 0), "38000000 05000000 0A000100 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 1)
+    judge(mut t, "window.controls sequence", take stage_window_controls(0, 0), "38000000 05000000 0A000000 08000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 1)
+    judge(mut t, "window.controls sequence", take stage_window_controls(0, 0), "38000000 05000000 0A000000 0A000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 1)
+    judge(mut t, "window.controls object", take stage_window_controls(0, 0), "38000000 C0C62D00 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 3)
+    judge(mut t, "window.controls number", take stage_window_controls(0, 0), "38000000 05000000 60EA0000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 6)
+    judge(mut t, "window.controls count", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 41000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 2)
+    judge(mut t, "window.controls count", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 FFFFFFFF AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 2)
+    judge(mut t, "window.controls below", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 FFFFFEFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 2)
+    judge(mut t, "window.controls above", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 01000100 AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 2)
+    judge(mut t, "window.controls below", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 AAAAFFFF FFFFFEFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 2)
+    judge(mut t, "window.controls above", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 AAAAFFFF 01000100 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 2)
+    judge(mut t, "window.controls above", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 01000100 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 2)
+    judge(mut t, "window.controls above", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 01000100 AAAAFFFF AAAAFFFF 55550000 55550000 00000000", 2)
+    judge(mut t, "window.controls below", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 FFFFFEFF AAAAFFFF 55550000 55550000 00000000", 2)
+    judge(mut t, "window.controls above", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 01000100 AAAAFFFF 55550000 55550000 00000000", 2)
+    judge(mut t, "window.controls below", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF FFFFFEFF 55550000 55550000 00000000", 2)
+    judge(mut t, "window.controls above", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF 01000100 55550000 55550000 00000000", 2)
+    judge(mut t, "window.controls above", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 01000100 55550000 00000000", 2)
+    judge(mut t, "window.controls above", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 01000100 00000000", 2)
+    judge(mut t, "window.controls padding", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 01000000", 1)
+    judge(mut t, "window.controls padding", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00010000", 1)
+    judge(mut t, "window.controls padding", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000100", 1)
+    judge(mut t, "window.controls padding", take stage_window_controls(0, 0), "38000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000001", 1)
+}
+
 fn stage_window_open(state: int, other: int) -> Server {
     var s = staged()
     s.interfaces[5] = WINDOW
@@ -1006,24 +1072,24 @@ fn stage_pointer_cursor_shape(state: int, other: int) -> Server {
 }
 
 fn bad_pointer_cursor_shape(mut t: Tally) {
-    judge(mut t, "pointer.cursor_shape whole", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 0B000000 00000000", 0)
-    judge(mut t, "pointer.cursor_shape size", take stage_pointer_cursor_shape(0, 0), "00000000 05000080 01000000 09000000 0710A5D4 E8000000 0B000000 00000000", 1)
-    judge(mut t, "pointer.cursor_shape size", take stage_pointer_cursor_shape(0, 0), "08000000 05000080 01000000 09000000 0710A5D4 E8000000 0B000000 00000000", 1)
-    judge(mut t, "pointer.cursor_shape size", take stage_pointer_cursor_shape(0, 0), "11000000 05000080 01000000 09000000 0710A5D4 E8000000 0B000000 00000000", 1)
-    judge(mut t, "pointer.cursor_shape size", take stage_pointer_cursor_shape(0, 0), "08000100 05000080 01000000 09000000 0710A5D4 E8000000 0B000000 00000000", 1)
+    judge(mut t, "pointer.cursor_shape whole", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 0C000000 00000000", 0)
+    judge(mut t, "pointer.cursor_shape size", take stage_pointer_cursor_shape(0, 0), "00000000 05000080 01000000 09000000 0710A5D4 E8000000 0C000000 00000000", 1)
+    judge(mut t, "pointer.cursor_shape size", take stage_pointer_cursor_shape(0, 0), "08000000 05000080 01000000 09000000 0710A5D4 E8000000 0C000000 00000000", 1)
+    judge(mut t, "pointer.cursor_shape size", take stage_pointer_cursor_shape(0, 0), "11000000 05000080 01000000 09000000 0710A5D4 E8000000 0C000000 00000000", 1)
+    judge(mut t, "pointer.cursor_shape size", take stage_pointer_cursor_shape(0, 0), "08000100 05000080 01000000 09000000 0710A5D4 E8000000 0C000000 00000000", 1)
     judge(mut t, "pointer.cursor_shape short", take stage_pointer_cursor_shape(0, 0), "18000000 05000080 01000000 09000000 0710A5D4 E8000000", 1)
-    judge(mut t, "pointer.cursor_shape long", take stage_pointer_cursor_shape(0, 0), "28000000 05000080 01000000 09000000 0710A5D4 E8000000 0B000000 00000000*3", 1)
-    judge(mut t, "pointer.cursor_shape zero", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000001 09000000 0710A5D4 E8000000 0B000000 00000000", 1)
-    judge(mut t, "pointer.cursor_shape descriptors", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000100 09000000 0710A5D4 E8000000 0B000000 00000000", 1)
-    judge(mut t, "pointer.cursor_shape sequence", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 08000000 0710A5D4 E8000000 0B000000 00000000", 1)
-    judge(mut t, "pointer.cursor_shape sequence", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 0A000000 0710A5D4 E8000000 0B000000 00000000", 1)
-    judge(mut t, "pointer.cursor_shape object", take stage_pointer_cursor_shape(0, 0), "20000000 C0C62D00 01000000 09000000 0710A5D4 E8000000 0B000000 00000000", 3)
-    judge(mut t, "pointer.cursor_shape number", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 60EA0000 09000000 0710A5D4 E8000000 0B000000 00000000", 6)
-    judge(mut t, "pointer.cursor_shape enum", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 0C000000 00000000", 2)
-    judge(mut t, "pointer.cursor_shape padding", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 0B000000 01000000", 1)
-    judge(mut t, "pointer.cursor_shape padding", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 0B000000 00010000", 1)
-    judge(mut t, "pointer.cursor_shape padding", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 0B000000 00000100", 1)
-    judge(mut t, "pointer.cursor_shape padding", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 0B000000 00000001", 1)
+    judge(mut t, "pointer.cursor_shape long", take stage_pointer_cursor_shape(0, 0), "28000000 05000080 01000000 09000000 0710A5D4 E8000000 0C000000 00000000*3", 1)
+    judge(mut t, "pointer.cursor_shape zero", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000001 09000000 0710A5D4 E8000000 0C000000 00000000", 1)
+    judge(mut t, "pointer.cursor_shape descriptors", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000100 09000000 0710A5D4 E8000000 0C000000 00000000", 1)
+    judge(mut t, "pointer.cursor_shape sequence", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 08000000 0710A5D4 E8000000 0C000000 00000000", 1)
+    judge(mut t, "pointer.cursor_shape sequence", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 0A000000 0710A5D4 E8000000 0C000000 00000000", 1)
+    judge(mut t, "pointer.cursor_shape object", take stage_pointer_cursor_shape(0, 0), "20000000 C0C62D00 01000000 09000000 0710A5D4 E8000000 0C000000 00000000", 3)
+    judge(mut t, "pointer.cursor_shape number", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 60EA0000 09000000 0710A5D4 E8000000 0C000000 00000000", 6)
+    judge(mut t, "pointer.cursor_shape enum", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 0D000000 00000000", 2)
+    judge(mut t, "pointer.cursor_shape padding", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 0C000000 01000000", 1)
+    judge(mut t, "pointer.cursor_shape padding", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 0C000000 00010000", 1)
+    judge(mut t, "pointer.cursor_shape padding", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 0C000000 00000100", 1)
+    judge(mut t, "pointer.cursor_shape padding", take stage_pointer_cursor_shape(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 0C000000 00000001", 1)
 }
 
 fn stage_pointer_cursor_image(state: int, other: int) -> Server {
@@ -2816,12 +2882,14 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("20000000 05000000 03000000 09000000 55150000*4"))
     (mut out).push(unhex("18000000 05000000 04000000 09000000 06000000 00000000"))
     (mut out).push(unhex("18000000 05000000 05000000 09000000 55555500 00000000"))
+    (mut out).push(unhex("10000000 05000000 09000000 09000000"))
+    (mut out).push(unhex("38000000 05000000 0A000000 09000000 02000000 AAAAFFFF AAAAFFFF 55550000 55550000 AAAAFFFF AAAAFFFF 55550000 55550000 00000000"))
     (mut out).push(unhex("10000000 05000000 06000000 09000000"))
     (mut out).push(unhex("18000000 05000000 07000000 09000000 01000000 00000000"))
     (mut out).push(unhex("10000000 05000000 08000000 09000000"))
     (mut out).push(unhex("10000000 05000000 00000000 09000000"))
     (mut out).push(unhex("38000000 05000000 01000000 09000000 AAAAFFFF AAAAFFFF 55550000 55550000 03000000 02000000 AAFEFFFF 56150000 56150000 00000000"))
-    (mut out).push(unhex("20000000 05000080 01000000 09000000 0710A5D4 E8000000 0B000000 00000000"))
+    (mut out).push(unhex("20000000 05000080 01000000 09000000 0710A5D4 E8000000 0C000000 00000000"))
     (mut out).push(unhex("28000000 05000080 02000000 09000000 0710A5D4 E8000000 06000000 55000000 55000000 00000000"))
     (mut out).push(unhex("18000000 05000080 01000000 09000000 65000000 07000000"))
     (mut out).push(unhex("10000000 05000000 00000000 09000000"))
@@ -2915,73 +2983,75 @@ fn stage(i: int) -> Server {
         23 => stage_window_limits(0, 0),
         24 => stage_window_parent(0, 0),
         25 => stage_window_background(0, 0),
-        26 => stage_window_open(0, 0),
-        27 => stage_window_ask_state(1, 0),
-        28 => stage_window_ask_attention(1, 0),
-        29 => stage_popup_end(0, 0),
-        30 => stage_popup_place(0, 0),
-        31 => stage_pointer_cursor_shape(0, 0),
-        32 => stage_pointer_cursor_image(0, 0),
-        33 => stage_menus_make_menu(0, 0),
-        34 => stage_menu_end(0, 0),
-        35 => stage_menu_put(0, 0),
-        36 => stage_menu_remove(0, 0),
-        37 => stage_menu_commit(0, 0),
-        38 => stage_notices_post(0, 0),
-        39 => stage_notice_end(0, 0),
-        40 => stage_notice_change(0, 0),
-        41 => stage_control_make_steps(0, 0),
-        42 => stage_control_watch(0, 0),
-        43 => stage_control_run(0, 0),
-        44 => stage_steps_end(0, 0),
-        45 => stage_steps_on(0, 0),
-        46 => stage_steps_focus(0, 0),
-        47 => stage_steps_focus_window(0, 0),
-        48 => stage_steps_focus_last(0, 0),
-        49 => stage_steps_move(0, 0),
-        50 => stage_steps_swap(0, 0),
-        51 => stage_steps_resize(0, 0),
-        52 => stage_steps_equalise(0, 0),
-        53 => stage_steps_split_next(0, 0),
-        54 => stage_steps_flip_split(0, 0),
-        55 => stage_steps_promote(0, 0),
-        56 => stage_steps_stack(0, 0),
-        57 => stage_steps_float(0, 0),
-        58 => stage_steps_fullscreen(0, 0),
-        59 => stage_steps_close(0, 0),
-        60 => stage_steps_workspace(0, 0),
-        61 => stage_steps_workspace_near(0, 0),
-        62 => stage_steps_send_to(0, 0),
-        63 => stage_steps_workspace_to(0, 0),
-        64 => stage_steps_mode(0, 0),
-        65 => stage_steps_layout(0, 0),
-        66 => stage_steps_scratchpad(0, 0),
-        67 => stage_steps_send_to_scratchpad(0, 0),
-        68 => stage_steps_keys(0, 0),
-        69 => stage_steps_start(0, 0),
-        70 => stage_steps_reload(0, 0),
-        71 => stage_steps_show(0, 0),
-        72 => stage_steps_end_session(0, 0),
-        73 => stage_shell_make_panel(0, 0),
-        74 => stage_shell_shown(0, 0),
-        75 => stage_shell_menu_taken(0, 0),
-        76 => stage_shell_opening(0, 0),
-        77 => stage_shell_choose(0, 0),
-        78 => stage_shell_notice_act(0, 0),
-        79 => stage_shell_notice_close(0, 0),
-        80 => stage_shell_answer(0, 0),
-        81 => stage_shell_end_program(0, 0),
-        82 => stage_panel_end(0, 0),
-        83 => stage_panel_place(0, 0),
-        84 => stage_panel_keyboard(0, 0),
-        85 => stage_panel_open(0, 0),
-        86 => stage_clipboard_offer(0, 0),
-        87 => stage_clipboard_paste(0, 0),
-        88 => stage_offer_end(0, 0),
-        89 => stage_offer_add(0, 0),
-        90 => stage_offer_done(0, 0),
-        91 => stage_paste_end(0, 0),
-        92 => stage_paste_more(0, 0),
+        26 => stage_window_own_strip(0, 0),
+        27 => stage_window_controls(0, 0),
+        28 => stage_window_open(0, 0),
+        29 => stage_window_ask_state(1, 0),
+        30 => stage_window_ask_attention(1, 0),
+        31 => stage_popup_end(0, 0),
+        32 => stage_popup_place(0, 0),
+        33 => stage_pointer_cursor_shape(0, 0),
+        34 => stage_pointer_cursor_image(0, 0),
+        35 => stage_menus_make_menu(0, 0),
+        36 => stage_menu_end(0, 0),
+        37 => stage_menu_put(0, 0),
+        38 => stage_menu_remove(0, 0),
+        39 => stage_menu_commit(0, 0),
+        40 => stage_notices_post(0, 0),
+        41 => stage_notice_end(0, 0),
+        42 => stage_notice_change(0, 0),
+        43 => stage_control_make_steps(0, 0),
+        44 => stage_control_watch(0, 0),
+        45 => stage_control_run(0, 0),
+        46 => stage_steps_end(0, 0),
+        47 => stage_steps_on(0, 0),
+        48 => stage_steps_focus(0, 0),
+        49 => stage_steps_focus_window(0, 0),
+        50 => stage_steps_focus_last(0, 0),
+        51 => stage_steps_move(0, 0),
+        52 => stage_steps_swap(0, 0),
+        53 => stage_steps_resize(0, 0),
+        54 => stage_steps_equalise(0, 0),
+        55 => stage_steps_split_next(0, 0),
+        56 => stage_steps_flip_split(0, 0),
+        57 => stage_steps_promote(0, 0),
+        58 => stage_steps_stack(0, 0),
+        59 => stage_steps_float(0, 0),
+        60 => stage_steps_fullscreen(0, 0),
+        61 => stage_steps_close(0, 0),
+        62 => stage_steps_workspace(0, 0),
+        63 => stage_steps_workspace_near(0, 0),
+        64 => stage_steps_send_to(0, 0),
+        65 => stage_steps_workspace_to(0, 0),
+        66 => stage_steps_mode(0, 0),
+        67 => stage_steps_layout(0, 0),
+        68 => stage_steps_scratchpad(0, 0),
+        69 => stage_steps_send_to_scratchpad(0, 0),
+        70 => stage_steps_keys(0, 0),
+        71 => stage_steps_start(0, 0),
+        72 => stage_steps_reload(0, 0),
+        73 => stage_steps_show(0, 0),
+        74 => stage_steps_end_session(0, 0),
+        75 => stage_shell_make_panel(0, 0),
+        76 => stage_shell_shown(0, 0),
+        77 => stage_shell_menu_taken(0, 0),
+        78 => stage_shell_opening(0, 0),
+        79 => stage_shell_choose(0, 0),
+        80 => stage_shell_notice_act(0, 0),
+        81 => stage_shell_notice_close(0, 0),
+        82 => stage_shell_answer(0, 0),
+        83 => stage_shell_end_program(0, 0),
+        84 => stage_panel_end(0, 0),
+        85 => stage_panel_place(0, 0),
+        86 => stage_panel_keyboard(0, 0),
+        87 => stage_panel_open(0, 0),
+        88 => stage_clipboard_offer(0, 0),
+        89 => stage_clipboard_paste(0, 0),
+        90 => stage_offer_end(0, 0),
+        91 => stage_offer_add(0, 0),
+        92 => stage_offer_done(0, 0),
+        93 => stage_paste_end(0, 0),
+        94 => stage_paste_more(0, 0),
         _ => staged(),
     }
 }
@@ -3013,6 +3083,8 @@ fn all_bad(mut t: Tally) {
     bad_window_limits(mut t)
     bad_window_parent(mut t)
     bad_window_background(mut t)
+    bad_window_own_strip(mut t)
+    bad_window_controls(mut t)
     bad_window_open(mut t)
     bad_window_ask_state(mut t)
     bad_window_ask_attention(mut t)
