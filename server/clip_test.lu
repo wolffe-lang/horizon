@@ -701,3 +701,87 @@ fn test_a_hundred_thousand_files() {
     for p in a.parts { n += p + 1 }
     assert(a.parts.len == 100000 && n == paths.len)
 }
+
+// The program packs these files for a drag.
+fn packs(mut p: Peer, name: str) -> app.OfferId {
+    let o = app.clipboard_offer_paths(mut p.c, app.root_clipboard(p.c), p.press, name.len + 2, true)
+    var path = name.bytes()
+    (mut path).push(255 as byte)
+    let _a = app.offer_add_path(mut p.c, o, path)
+    let _p = app.offer_pack(mut p.c, o)
+    o
+}
+
+fn reads(mut p: Peer, serial: u64) {
+    p.text = ""
+    let _w = app.clipboard_paste_paths(mut p.c, app.root_clipboard(p.c), serial)
+}
+
+fn test_what_is_dragged_is_read_by_who_gets_it() {
+    // On the clipboard are two files that were cut.
+    var g = two()
+    let o = packs(mut g.a, "/home/dragged")
+    // The one behind may offer nothing: it was not asked.
+    expect(hear(mut g.t, mut g.a), "offer.refused 0\n")
+    let q = packs(mut g.b, "/home/dragged")
+    expect(hear(mut g.t, mut g.b), "")
+    assert(clip.contents(g.t.clip) == clip.PATHS && clip.length(g.t.clip) == 22)
+    assert(clip.held(g.t.clip, g.b.slot) == 15 && clip.carried(g.t.clip) == 0)
+    assert(clip.carry(mut g.t.clip, g.a.slot, o.id) == 0)
+    assert(clip.carry(mut g.t.clip, g.b.slot, q.id) == clip.PATHS)
+    // From here on it is the server's, and before the drop nobody reads it.
+    assert(clip.held(g.t.clip, g.b.slot) == 0)
+    for serial in [900 as u64, 901] { reads(mut g.a, serial) }
+    expect(hear(mut g.t, mut g.a), "paste.ended 1\npaste.ended 1\n")
+    clip.open_to(mut g.t.clip, g.a.slot, 900)
+    // Not the source, not with another serial, and once.
+    reads(mut g.b, 900)
+    expect(hear(mut g.t, mut g.b), "paste.ended 1\n")
+    reads(mut g.a, 901)
+    expect(hear(mut g.t, mut g.a), "paste.ended 1\n")
+    reads(mut g.a, 900)
+    reads(mut g.a, 900)
+    expect(hear(mut g.t, mut g.a), "paste.starts_paths 15 false\npaste.ended 1\n")
+    expect(g.a.text, "/home/dragged|")
+    // The clipboard is as it was, and is read as ever.
+    let _w = wants_files(mut g.b)
+    expect(hear(mut g.t, mut g.b), "paste.starts_paths 22 true\n")
+    expect(g.b.text, "/home/one|/home/two|")
+    assert(clip.all(g.t.clip) == 22)
+}
+
+fn test_a_drag_that_comes_to_nothing_leaves_no_memory() {
+    var g = two()
+    let one = packs(mut g.b, "/a")
+    let _b = hear(mut g.t, mut g.b)
+    let _c = clip.carry(mut g.t.clip, g.b.slot, one.id)
+    assert(clip.all(g.t.clip) == 26)
+    clip.drop_carried(mut g.t.clip)
+    assert(clip.all(g.t.clip) == 22 && clip.carried(g.t.clip) == 0)
+    // The next one takes its place, and goes with the program that got it.
+    let next = packs(mut g.b, "/b")
+    let last = packs(mut g.b, "/c")
+    let _d = hear(mut g.t, mut g.b)
+    let _e = clip.carry(mut g.t.clip, g.b.slot, next.id)
+    let _f = clip.carry(mut g.t.clip, g.b.slot, last.id)
+    assert(clip.all(g.t.clip) == 26)
+    clip.open_to(mut g.t.clip, g.a.slot, 900)
+    talk.part(mut g.t, g.a.slot)
+    assert(clip.all(g.t.clip) == 22 && clip.carried(g.t.clip) == 0)
+    // One that was packed and never dragged goes with its offer.
+    let left = packs(mut g.b, "/d")
+    let _g = app.offer_end(mut g.b.c, left)
+    let _h = hear(mut g.t, mut g.b)
+    assert(clip.all(g.t.clip) == 22)
+}
+
+fn test_a_packed_offer_must_be_whole() {
+    var t = start()
+    var a = shown(mut t)
+    key(mut t, KEY)
+    let _a = hear(mut t, mut a)
+    let o = app.clipboard_offer(mut a.c, app.root_clipboard(a.c), a.press, 5)
+    let _b = app.offer_add(mut a.c, o, "four")
+    let _p = app.offer_pack(mut a.c, o)
+    expect(hear(mut t, mut a), "link.fault {o.id} 101\n")
+}
