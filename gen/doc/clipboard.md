@@ -37,6 +37,26 @@ What is there now. Sent before the program gets the keyboard, and when it change
 |---|---|
 | `contents` | contents |
 
+#### Request 3: `offer_paths`
+
+The user copied or cut files. bytes is the length of all paths and one more for each.
+
+| Argument | Type |
+|---|---|
+| `offer` | new offer |
+| `serial` | u64 |
+| `bytes` | u64, 0 to 1099511627776 |
+| `cut` | bool |
+
+#### Request 4: `paste_paths`
+
+The user wants the files here.
+
+| Argument | Type |
+|---|---|
+| `paste` | new paste |
+| `serial` | u64 |
+
 ## Interface `offer`
 
 One text on its way to the clipboard.
@@ -76,10 +96,34 @@ Allowed in state `filling`, `whole`.
 |---|---|
 | `why` | refused_why |
 
+#### Request 3: `add_path`
+
+One more file.
+Allowed in state `filling`. Faults: `too_long`, `bad_path`.
+
+| Argument | Type |
+|---|---|
+| `path` | bytes of at most 65512 bytes |
+
+#### Request 4: `withdraw`
+
+Takes it off the clipboard if it is still there: a cut that the user cancelled.
+Allowed in state `over`.
+
+#### Event 3: `gone`
+
+It is not on the clipboard any more. End the offer.
+Allowed in state `over`.
+
+| Argument | Type |
+|---|---|
+| `why` | gone_why |
+
 | Fault | Name | Meaning |
 |---|---|---|
 | 100 | `too_long` | The pieces are longer than was said. |
 | 101 | `too_short` | They are shorter. |
+| 102 | `bad_path` | It does not begin with a slash, or has a zero byte. |
 
 ## Interface `paste`
 
@@ -122,6 +166,29 @@ There is nothing, or nothing more. End the paste.
 |---|---|
 | `why` | ended_why |
 
+#### Request 2: `moved`
+
+The files were moved to where the user wanted them. Empties the clipboard if the same cut is still there.
+
+#### Event 4: `starts_paths`
+
+There are files; the length counts as in offer_paths. All paths follow without being asked for.
+Allowed in state `asked`. Leads to state `reading`.
+
+| Argument | Type |
+|---|---|
+| `bytes` | u64, 0 to 1099511627776 |
+| `cut` | bool |
+
+#### Event 5: `path`
+
+One file.
+Allowed in state `reading`.
+
+| Argument | Type |
+|---|---|
+| `path` | bytes of at most 65512 bytes |
+
 ## Enum `refused_why`
 
 Why an offer was not taken.
@@ -142,6 +209,15 @@ Why a paste gives nothing, or no more.
 | 1 | `not_asked` | The serial shows no press of the user for this program, or another program has been used since. |
 | 2 | `no_memory` | The clipboard changed meanwhile, and the old text cannot be kept for this paste. What came is not whole. |
 
+## Enum `gone_why`
+
+Why an offer is not on the clipboard any more.
+
+| Value | Name | Meaning |
+|---|---|---|
+| 0 | `replaced` | Something else was copied, or it was emptied. |
+| 1 | `moved` | The files were cut, and a program has moved them. |
+
 ## Flags `contents`
 
 What is on the clipboard.
@@ -149,4 +225,5 @@ What is on the clipboard.
 | Bit | Name | Meaning |
 |---|---|---|
 | 0 | `text` | Text, not empty. |
+| 1 | `paths` | Files and folders, by their paths. |
 
