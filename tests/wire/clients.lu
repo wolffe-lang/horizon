@@ -1,0 +1,56 @@
+//! member: false
+
+// One connection of the server, made new for one client after another. Each is greeted, is permitted two groups, gets all it asks for and
+// leaves. After every round it says so, and its size is read from outside.
+use server
+use shell
+
+let CLIENTS: int = 25000
+
+/// One client, from its greeting to its end.
+fn serve(mut s: server.Server, hello: List[byte], wants: List[str]) -> bool {
+    server.permit(mut s, "commands")
+    server.permit(mut s, "shell")
+    server.feed(mut s, hello)
+    loop {
+        match server.next(mut s) {
+            server.Request.More => { break },
+            _ => {},
+        }
+    }
+    for g in wants {
+        if server.root(s, g) == 0 then return false
+    }
+    let all = server.waiting(s)
+    server.taken(mut s, all)
+    server.renew(mut s)
+    true
+}
+
+fn main() -> int {
+    let room = server.Allowance {
+        objects: 100,
+        pools: 4,
+        pool_bytes: 1000000,
+        surfaces: 8,
+        unread_bytes: 1000000,
+    }
+    let wants = ["core", "commands", "shell"]
+    let hello = shell.output(shell.open("one of many", wants))
+    var s = server.open(room, wants, [])
+    for round in 0..20 {
+        for _ in 0..CLIENTS {
+            var good = false
+            // As the server does with each turn: what was needed on the way is given back at the end of it.
+            region one {
+                good = serve(mut s, hello, wants)
+            }
+            if !good {
+                print("a client did not get all")
+                return 1
+            }
+        }
+        print("round {round}")
+    }
+    0
+}
