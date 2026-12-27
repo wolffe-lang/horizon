@@ -5,12 +5,14 @@
 //! draws into memory, on a screen of 1280x800 or of the size given.
 //!
 //! ```text
-//! horizon-headless [--screen WxH] [--scale N/D] [--scenario FILE] [--session NAME [--accounts DIR]] [--shell "PROGRAM ARGUMENT..."] DIR [-- PROGRAM ARGUMENT...]
+//! horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--scenario FILE] [--session NAME [--accounts DIR]] [--shell "PROGRAM ARGUMENT..."] DIR [-- PROGRAM ARGUMENT...]
 //! ```
 //!
 //! With a scale, every program is told that a length in points is N/D as many
 //! pixels. The size of the screen is in pixels either way, and the server
 //! stretches nothing: a program draws larger itself.
+//!
+//! The look is what programs are told of the colours: dark, if nothing is said.
 //!
 //! With a program, it starts that with HORIZON_SOCKET set and ends when the
 //! program does. Without one it ends on a signal. At its end it says how
@@ -176,7 +178,7 @@ fn settle(name: str, etc: str) -> session.Session ! {refused} {
 
 fn usage() -> int {
     say(
-        "usage: horizon-headless [--screen WxH] [--scale N/D] [--scenario FILE] [--session NAME [--accounts DIR]] DIR [-- PROGRAM ARGUMENT...]",
+        "usage: horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--scenario FILE] [--session NAME [--accounts DIR]] DIR [-- PROGRAM ARGUMENT...]",
     )
     2
 }
@@ -190,6 +192,7 @@ fn main() -> int {
     var width = 1280
     var height = 800
     var scale = [1, 1]
+    var look = desk.DARK
     var is_session = false
     var shell = List[str]()
     while args.len > 1 && args[0].starts_with("--") && args[0] != "--" {
@@ -211,6 +214,10 @@ fn main() -> int {
                 width = sides[0].to_int() else 0
                 height = sides[1].to_int() else 0
                 if width < 1 || height < 1 || width > 16384 || height > 16384 then return usage()
+            },
+            "--look" => {
+                look = desk.look_of(value)
+                if look < 0 then return usage()
             },
             "--scale" => {
                 let parts = value.split("/")
@@ -271,6 +278,7 @@ fn main() -> int {
     // Nobody is there yet to be told of a change.
     var nobody = effect.out()
     desk.set_screen(mut d.talk.desk, mut nobody, width, height, scale[0], scale[1])
+    d.talk.desk.scheme = look
     let _k = talk.feel(mut d.talk, 0, input.Input.KeyboardCame(1))
     let _p = talk.feel(mut d.talk, 0, input.Input.PointerCame(2))
     let ends = signal.terminate() | signal.interrupt() | signal.reload() | signal.quit()

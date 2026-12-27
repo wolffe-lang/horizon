@@ -224,6 +224,17 @@ fn test_what_can_be_waited_for() {
     assert(next.over && next.wrong == "" && next.lines.len == 1 && next.lines[0] == "shown")
 }
 
+// Light, and dark again. Each change asks the window for its picture.
+fn test_the_look_changes() {
+    var g = stage()
+    assert(g.t.desk.scheme == 1)
+    let light = play(mut g, "look light\n")
+    assert(g.t.desk.scheme == 0 && light.split("size 100 80\n").len == 2)
+    show(mut g, 100, 80)
+    let dark = play(mut g, "look dark\nlook dark\n")
+    assert(g.t.desk.scheme == 1 && dark.split("size 100 80\n").len == 2)
+}
+
 fn test_time_passes() {
     var g = stage()
     var r = script("pause 30\nsay a\npause 0\nsay b")
@@ -333,6 +344,9 @@ fn test_lines_that_are_no_steps() {
         "close 0",
         "hide",
         "plug mouse",
+        "look",
+        "look grey",
+        "look light dark",
         "pause -1",
         "limit 0",
         "wait",

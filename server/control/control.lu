@@ -14,6 +14,7 @@
 //! close [N]          ask a window to close
 //! hide N, show N     as another workspace will
 //! plug D, unplug D   keyboard or pointer
+//! look L             light or dark from here on
 //! copy TEXT          this text is on the clipboard, as if a program had copied it;
 //!                    \n, \t and \\ as above, and without a text it is empty
 //! pause MS           let time pass
@@ -80,6 +81,8 @@ const SAY: int = 13
 const LIMIT: int = 14
 
 const COPY: int = 15
+
+const LOOK: int = 16
 
 const PAUSE: int = 20
 
@@ -348,6 +351,12 @@ fn kind(map: keymap.Keymap, w: List[str], rest: str, mut n: List[int]) -> int {
     if first == "limit" then return if numbers(w, 1, 1, 1, 1, mut n) then LIMIT else 0
     if first == "say" then return SAY
     if first == "copy" then return if is_plain(rest) then COPY else 0
+    if first == "look" {
+        if w.len != 2 then return 0
+        let of = desk.look_of(w[1])
+        (mut n).push(of)
+        return if of < 0 then 0 else LOOK
+    }
     if first == "save" then return if rest != "" then SAVE else 0
     if first != "wait" || w.len < 2 then return 0
     let what = copy w[1]
@@ -469,6 +478,10 @@ fn act(mut r: Run, mut t: talk.Talk, s: Step, now: int) -> str {
         talk.copy_text(mut t, s.text)
         return ""
     }
+    if what == LOOK {
+        talk.change_look(mut t, now, s.n[0])
+        return ""
+    }
     if what == PLUG || what == UNPLUG {
         return plug(mut r, mut t, s.text == "keyboard", what == PLUG, now)
     }
@@ -520,7 +533,7 @@ fn act(mut r: Run, mut t: talk.Talk, s: Step, now: int) -> str {
 
 // What is so instead of what a step waits for, or "" when that is so.
 fn missing(r: Run, t: talk.Talk, s: Step) -> str {
-    if s.what == SAVE then return if t.desk.pace.due then "there is still something to draw" else ""
+    if s.what == SAVE then return if t.desk.pace.due || t.desk.look_until >= 0 then "there is still something to draw" else ""
     if s.what == WINDOWS || s.what == PANELS || s.what == POPUPS {
         var count: int = 0
         for i in 0..t.desk.faces.len {
