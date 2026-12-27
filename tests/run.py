@@ -422,6 +422,33 @@ def _():
         need(os.stat(os.path.join(tree, "gen/MANIFEST")).st_mtime_ns == stamp, "an unchanged file was written again")
 
 
+@row("gen.elsewhere")
+def _():
+    """Another project's own messages: a description with `link` and one group, and the parts from this repository."""
+    parts = os.path.join(ROOT, "hzgen", "parts")
+    with Tree(empty=True) as tree:
+        shutil.rmtree(os.path.join(tree, "hzgen"))
+        for f in ("link.hzn", "protocol.lock"):
+            put(tree, "protocol/" + f, get(ROOT, "protocol/" + f))
+        for f, text in (("groups", "link\nfiles\n"), ("bundles", "window link files\n"), ("paths", ""), ("samples", "")):
+            put(tree, "protocol/" + f, text)
+        put(tree, "protocol/files.hzn", get(ROOT, "tests/wire/files.hzn"))
+        status, out, err = hzgen(tree, "write")
+        need(status == 2 and "cannot read hzgen/parts" in err, f"without the parts: exit {status}: {out + err}")
+        need(hzgen(tree, "write", "--parts", parts) == (0, "", ""), "it is written")
+        need(hzgen(tree, "check", "--parts", parts) == (0, "", ""), "and is up to date")
+        for wrong in (["write", "--parts"], ["--parts", parts], ["write", "--parts", parts, "more"], ["write", "--part", parts]):
+            need(hzgen(tree, *wrong)[0] == 2, f"{wrong} is taken")
+        said = []
+        for side, name in (("server", "server"), ("client", "window")):
+            os.makedirs(os.path.join(tree, name))
+            for f in os.listdir(os.path.join(tree, "gen", side)):
+                shutil.copy(os.path.join(tree, "gen", side, f), os.path.join(tree, name, f))
+            said += [run("wolf", tree, f"{name}/{name}{kind}_test.lu").strip() for kind in ("", "_bad")]
+    need(all(re.fullmatch(r"[1-9]\d* cases", s) for s in said), str(said))
+    return ", ".join(said)
+
+
 @row("gen.check.stale")
 def _():
     with Written() as tree:

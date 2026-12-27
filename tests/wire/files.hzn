@@ -1,0 +1,11 @@
+group files version 0 open "What a window asks the program that reads folders for it."
+
+interface files made by server root "The root of files." {
+  request list = 1 (listing: new listing, path: bytes max 4096) "What is in this folder."
+}
+
+interface listing made by client "One folder that is being read." {
+  request end = 0 () ends "Nothing more is wanted."
+  event entry = 1 (name: bytes max 4096, kind: u32 range 0..15) "One entry."
+  event done = 2 (stamp: u64) "That was all."
+}
