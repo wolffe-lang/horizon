@@ -17,6 +17,9 @@
 //! look L             light or dark from here on
 //! copy TEXT          this text is on the clipboard, as if a program had copied it;
 //!                    \n, \t and \\ as above, and without a text it is empty
+//! copy-files PATH...  these files are there, as if a program had copied them; a
+//!                    blank in a path is \\s
+//! cut-files PATH...  the same, cut
 //! pause MS           let time pass
 //! say TEXT           a line on the standard output
 //! save FILE          the screen, once nothing is left to be drawn, as text: a line
@@ -31,6 +34,8 @@
 //! wait size W H      its content is this large
 //! wait picture       it showed a new picture after the last step that did something
 //! wait clipboard TEXT  the clipboard holds exactly this, or without a text nothing
+//! wait files PATH... the clipboard holds exactly these, in this order, or
+//!                    without a path no files; `wait cut-files` if they were cut
 //! wait exit CODE     the program ended with this code
 //! ```
 //!
@@ -84,6 +89,10 @@ const COPY: int = 15
 
 const LOOK: int = 16
 
+const COPY_FILES: int = 17
+
+const CUT_FILES: int = 18
+
 const PAUSE: int = 20
 
 // From here on: what is waited for.
@@ -108,6 +117,10 @@ const POPUPS: int = 29
 const SHELLS: int = 30
 
 const CLIPBOARD: int = 31
+
+const FILES: int = 32
+
+const FILES_CUT: int = 33
 
 // One line. Keys and buttons are each twice their number, and one more
 // when they go down.
@@ -269,6 +282,8 @@ fn plain(text: str, mut to: List[byte]) -> bool {
                 c = 10 as byte
             } else if c as int == 't' as int {
                 c = 9 as byte
+            } else if c as int == 's' as int {
+                c = 32 as byte
             } else if c as int != BACKSLASH {
                 return false
             }
@@ -277,6 +292,21 @@ fn plain(text: str, mut to: List[byte]) -> bool {
         i += 1
     }
     true
+}
+
+// The paths of a step, with a zero after each; false when one is no path.
+fn paths(words: str, mut to: List[byte]) -> bool {
+    if words == "" then return true
+    for w in words.split(" ") {
+        if !w.starts_with("/") || !plain(w, mut to) then return false
+        (mut to).push(0 as byte)
+    }
+    true
+}
+
+fn are_paths(words: str) -> bool {
+    var b = List[byte]()
+    paths(words, mut b)
 }
 
 fn is_plain(text: str) -> bool {
@@ -357,12 +387,16 @@ fn kind(map: keymap.Keymap, w: List[str], rest: str, mut n: List[int]) -> int {
         (mut n).push(of)
         return if of < 0 then 0 else LOOK
     }
+    if first == "copy-files" then return if are_paths(rest) then COPY_FILES else 0
+    if first == "cut-files" then return if are_paths(rest) then CUT_FILES else 0
     if first == "save" then return if rest != "" then SAVE else 0
     if first != "wait" || w.len < 2 then return 0
     let what = copy w[1]
     if what == "title" then return TITLE
     if what == "app" then return APP
     if what == "clipboard" then return if is_plain(after(rest, what.len)) then CLIPBOARD else 0
+    if what == "files" then return if are_paths(after(rest, what.len)) then FILES else 0
+    if what == "cut-files" then return if are_paths(after(rest, what.len)) then FILES_CUT else 0
     if what == "windows" then return if numbers(w, 2, 1, 1, 0, mut n) then WINDOWS else 0
     if what == "panels" then return if numbers(w, 2, 1, 1, 0, mut n) then PANELS else 0
     if what == "popups" then return if numbers(w, 2, 1, 1, 0, mut n) then POPUPS else 0
@@ -392,7 +426,7 @@ pub fn read(text: str) -> Run {
         var n = List[int]()
         let what = kind(map, w, rest, mut n)
         if what == 0 && wrong == "" { wrong = "line {i + 1} is no step: {l}" }
-        var words = if what == TITLE || what == APP || what == CLIPBOARD {
+        var words = if what == TITLE || what == APP || what >= CLIPBOARD {
             after(rest, w[1].len)
         } else {
             rest
@@ -482,6 +516,12 @@ fn act(mut r: Run, mut t: talk.Talk, s: Step, now: int) -> str {
         talk.change_look(mut t, now, s.n[0])
         return ""
     }
+    if what == COPY_FILES || what == CUT_FILES {
+        var b = List[byte]()
+        let _ = paths(s.text, mut b)
+        talk.copy_paths(mut t, b, what == CUT_FILES)
+        return ""
+    }
     if what == PLUG || what == UNPLUG {
         return plug(mut r, mut t, s.text == "keyboard", what == PLUG, now)
     }
@@ -551,8 +591,18 @@ fn missing(r: Run, t: talk.Talk, s: Step) -> str {
         return if count == s.n[0] then "" else "there are {count}"
     }
     if s.what == SHELLS then return if t.shells == s.n[0] then "" else "it was {t.shells} times"
+    if s.what == FILES || s.what == FILES_CUT {
+        var b = List[byte]()
+        let _ = paths(s.text, mut b)
+        let there = clip.contents(t.clip)
+        if there == clip.TEXT then return "there is a text"
+        if clip.differs(t.clip, b) >= 0 then return "there are others"
+        if there == 0 || clip.is_cut(t.clip) == (s.what == FILES_CUT) then return ""
+        return if s.what == FILES then "they were cut" else "they were copied"
+    }
     if s.what == CLIPBOARD {
-        let at = clip.differs(t.clip, s.text)
+        if clip.contents(t.clip) == clip.PATHS then return "there are files"
+        let at = clip.differs(t.clip, s.text.bytes())
         // Not what is there: it may be a secret, and this is written down.
         return if at < 0 {
             ""
