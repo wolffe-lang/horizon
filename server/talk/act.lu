@@ -328,6 +328,8 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.PasteEnd(m) => clip.end_paste(mut t.clip, slot, m.object),
         // Accepted, and nothing done about them yet.
         wire.Request.WindowParent(_m) => {},
+        wire.Request.WindowOwnStrip(_m) => {},
+        wire.Request.WindowControls(_m) => {},
         wire.Request.WindowAskState(_m) => {},
         wire.Request.WindowAskAttention(_m) => {},
         // Answered already, or nothing to answer.
@@ -641,6 +643,10 @@ fn tell(mut t: Talk, e: effect.Effect) {
                     den,
                     state,
                     t.lines[c].output,
+                    0,
+                    0,
+                    // It draws no strip yet.
+                    0,
                     0,
                     0,
                 )

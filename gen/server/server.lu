@@ -74,6 +74,9 @@ pub const DESK_SEAT: int = 17
 /// The event desk.limits.
 pub const DESK_LIMITS: int = 18
 
+/// The event desk.look.
+pub const DESK_LOOK: int = 19
+
 /// The parent has not been shown yet, or a menu is asked for on a hint or on a menu that has one already.
 pub const DESK_FAULT_BAD_PARENT: int = 100
 
@@ -81,28 +84,28 @@ pub const DESK_FAULT_BAD_PARENT: int = 100
 pub const OUTPUT: int = 3
 
 /// The event output.gone.
-pub const OUTPUT_GONE: int = 19
+pub const OUTPUT_GONE: int = 20
 
 /// The event output.info.
-pub const OUTPUT_INFO: int = 20
+pub const OUTPUT_INFO: int = 21
 
 /// The interface pool: A block of shared memory.
 pub const POOL: int = 4
 
 /// The request pool.end.
-pub const POOL_END: int = 21
+pub const POOL_END: int = 22
 
 /// The request pool.opened.
-pub const POOL_OPENED: int = 22
+pub const POOL_OPENED: int = 23
 
 /// The request pool.make_buffer.
-pub const POOL_MAKE_BUFFER: int = 23
+pub const POOL_MAKE_BUFFER: int = 24
 
 /// The event pool.ready.
-pub const POOL_READY: int = 24
+pub const POOL_READY: int = 25
 
 /// The event pool.refused.
-pub const POOL_REFUSED: int = 25
+pub const POOL_REFUSED: int = 26
 
 /// A state of pool.
 pub const POOL_STATE_ASKED: int = 0
@@ -126,43 +129,43 @@ pub const POOL_FAULT_SHRUNK: int = 101
 pub const BUFFER: int = 5
 
 /// The request buffer.end.
-pub const BUFFER_END: int = 26
+pub const BUFFER_END: int = 27
 
 /// The event buffer.release.
-pub const BUFFER_RELEASE: int = 27
+pub const BUFFER_RELEASE: int = 28
 
 /// The interface surface: A rectangle of pixels.
 pub const SURFACE: int = 6
 
 /// The request surface.end.
-pub const SURFACE_END: int = 28
+pub const SURFACE_END: int = 29
 
 /// The request surface.attach.
-pub const SURFACE_ATTACH: int = 29
+pub const SURFACE_ATTACH: int = 30
 
 /// The request surface.damage.
-pub const SURFACE_DAMAGE: int = 30
+pub const SURFACE_DAMAGE: int = 31
 
 /// The request surface.opaque.
-pub const SURFACE_OPAQUE: int = 31
+pub const SURFACE_OPAQUE: int = 32
 
 /// The request surface.input.
-pub const SURFACE_INPUT: int = 32
+pub const SURFACE_INPUT: int = 33
 
 /// The request surface.accept.
-pub const SURFACE_ACCEPT: int = 33
+pub const SURFACE_ACCEPT: int = 34
 
 /// The request surface.want_frame.
-pub const SURFACE_WANT_FRAME: int = 34
+pub const SURFACE_WANT_FRAME: int = 35
 
 /// The request surface.commit.
-pub const SURFACE_COMMIT: int = 35
+pub const SURFACE_COMMIT: int = 36
 
 /// The event surface.configure.
-pub const SURFACE_CONFIGURE: int = 36
+pub const SURFACE_CONFIGURE: int = 37
 
 /// The event surface.frame.
-pub const SURFACE_FRAME: int = 37
+pub const SURFACE_FRAME: int = 38
 
 /// A state of surface.
 pub const SURFACE_STATE_BARE: int = 0
@@ -195,34 +198,40 @@ pub const SURFACE_FAULT_TOO_MUCH: int = 103
 pub const WINDOW: int = 7
 
 /// The request window.end.
-pub const WINDOW_END: int = 38
+pub const WINDOW_END: int = 39
 
 /// The request window.title.
-pub const WINDOW_TITLE: int = 39
+pub const WINDOW_TITLE: int = 40
 
 /// The request window.app_id.
-pub const WINDOW_APP_ID: int = 40
+pub const WINDOW_APP_ID: int = 41
 
 /// The request window.limits.
-pub const WINDOW_LIMITS: int = 41
+pub const WINDOW_LIMITS: int = 42
 
 /// The request window.parent.
-pub const WINDOW_PARENT: int = 42
+pub const WINDOW_PARENT: int = 43
 
 /// The request window.background.
-pub const WINDOW_BACKGROUND: int = 43
+pub const WINDOW_BACKGROUND: int = 44
+
+/// The request window.own_strip.
+pub const WINDOW_OWN_STRIP: int = 45
+
+/// The request window.controls.
+pub const WINDOW_CONTROLS: int = 46
 
 /// The request window.open.
-pub const WINDOW_OPEN: int = 44
+pub const WINDOW_OPEN: int = 47
 
 /// The request window.ask_state.
-pub const WINDOW_ASK_STATE: int = 45
+pub const WINDOW_ASK_STATE: int = 48
 
 /// The request window.ask_attention.
-pub const WINDOW_ASK_ATTENTION: int = 46
+pub const WINDOW_ASK_ATTENTION: int = 49
 
 /// The event window.close_wanted.
-pub const WINDOW_CLOSE_WANTED: int = 47
+pub const WINDOW_CLOSE_WANTED: int = 50
 
 /// A state of window.
 pub const WINDOW_STATE_FRESH: int = 0
@@ -237,16 +246,16 @@ pub const WINDOW_FAULT_BAD_LIMITS: int = 100
 pub const POPUP: int = 8
 
 /// The request popup.end.
-pub const POPUP_END: int = 48
+pub const POPUP_END: int = 51
 
 /// The request popup.place.
-pub const POPUP_PLACE: int = 49
+pub const POPUP_PLACE: int = 52
 
 /// The event popup.placed.
-pub const POPUP_PLACED: int = 50
+pub const POPUP_PLACED: int = 53
 
 /// The event popup.dismissed.
-pub const POPUP_DISMISSED: int = 51
+pub const POPUP_DISMISSED: int = 54
 
 /// A state of popup.
 pub const POPUP_STATE_LIVE: int = 0
@@ -261,40 +270,40 @@ pub const POPUP_FAULT_NOT_TOPMOST: int = 100
 pub const SEAT: int = 9
 
 /// The event seat.gone.
-pub const SEAT_GONE: int = 52
+pub const SEAT_GONE: int = 55
 
 /// The event seat.pointer.
-pub const SEAT_POINTER: int = 53
+pub const SEAT_POINTER: int = 56
 
 /// The event seat.keyboard.
-pub const SEAT_KEYBOARD: int = 54
+pub const SEAT_KEYBOARD: int = 57
 
 /// The interface pointer: All mice together.
 pub const POINTER: int = 10
 
 /// The event pointer.gone.
-pub const POINTER_GONE: int = 55
+pub const POINTER_GONE: int = 58
 
 /// The request pointer.cursor_shape.
-pub const POINTER_CURSOR_SHAPE: int = 56
+pub const POINTER_CURSOR_SHAPE: int = 59
 
 /// The request pointer.cursor_image.
-pub const POINTER_CURSOR_IMAGE: int = 57
+pub const POINTER_CURSOR_IMAGE: int = 60
 
 /// The event pointer.enter.
-pub const POINTER_ENTER: int = 58
+pub const POINTER_ENTER: int = 61
 
 /// The event pointer.leave.
-pub const POINTER_LEAVE: int = 59
+pub const POINTER_LEAVE: int = 62
 
 /// The event pointer.motion.
-pub const POINTER_MOTION: int = 60
+pub const POINTER_MOTION: int = 63
 
 /// The event pointer.button.
-pub const POINTER_BUTTON: int = 61
+pub const POINTER_BUTTON: int = 64
 
 /// The event pointer.scroll.
-pub const POINTER_SCROLL: int = 62
+pub const POINTER_SCROLL: int = 65
 
 /// The image is too large, or the hot spot is outside it.
 pub const POINTER_FAULT_BAD_CURSOR: int = 100
@@ -303,28 +312,28 @@ pub const POINTER_FAULT_BAD_CURSOR: int = 100
 pub const KEYBOARD: int = 11
 
 /// The event keyboard.gone.
-pub const KEYBOARD_GONE: int = 63
+pub const KEYBOARD_GONE: int = 66
 
 /// The event keyboard.enter.
-pub const KEYBOARD_ENTER: int = 64
+pub const KEYBOARD_ENTER: int = 67
 
 /// The event keyboard.leave.
-pub const KEYBOARD_LEAVE: int = 65
+pub const KEYBOARD_LEAVE: int = 68
 
 /// The event keyboard.key.
-pub const KEYBOARD_KEY: int = 66
+pub const KEYBOARD_KEY: int = 69
 
 /// The event keyboard.text.
-pub const KEYBOARD_TEXT: int = 67
+pub const KEYBOARD_TEXT: int = 70
 
 /// The event keyboard.modifiers.
-pub const KEYBOARD_MODIFIERS: int = 68
+pub const KEYBOARD_MODIFIERS: int = 71
 
 /// The interface menus: The root of menus.
 pub const MENUS: int = 12
 
 /// The request menus.make_menu.
-pub const MENUS_MAKE_MENU: int = 69
+pub const MENUS_MAKE_MENU: int = 72
 
 /// The window already has a menu.
 pub const MENUS_FAULT_HAS_MENU: int = 100
@@ -333,22 +342,22 @@ pub const MENUS_FAULT_HAS_MENU: int = 100
 pub const MENU: int = 13
 
 /// The request menu.end.
-pub const MENU_END: int = 70
+pub const MENU_END: int = 73
 
 /// The request menu.put.
-pub const MENU_PUT: int = 71
+pub const MENU_PUT: int = 74
 
 /// The request menu.remove.
-pub const MENU_REMOVE: int = 72
+pub const MENU_REMOVE: int = 75
 
 /// The request menu.commit.
-pub const MENU_COMMIT: int = 73
+pub const MENU_COMMIT: int = 76
 
 /// The event menu.chosen.
-pub const MENU_CHOSEN: int = 74
+pub const MENU_CHOSEN: int = 77
 
 /// The event menu.opening.
-pub const MENU_OPENING: int = 75
+pub const MENU_OPENING: int = 78
 
 /// A parent is missing or not a submenu, before names an item that is not there, there is a loop, or there are too many items.
 pub const MENU_FAULT_BAD_TREE: int = 100
@@ -357,22 +366,22 @@ pub const MENU_FAULT_BAD_TREE: int = 100
 pub const NOTICES: int = 14
 
 /// The request notices.post.
-pub const NOTICES_POST: int = 76
+pub const NOTICES_POST: int = 79
 
 /// The interface notice: One thing told.
 pub const NOTICE: int = 15
 
 /// The request notice.end.
-pub const NOTICE_END: int = 77
+pub const NOTICE_END: int = 80
 
 /// The request notice.change.
-pub const NOTICE_CHANGE: int = 78
+pub const NOTICE_CHANGE: int = 81
 
 /// The event notice.acted.
-pub const NOTICE_ACTED: int = 79
+pub const NOTICE_ACTED: int = 82
 
 /// The event notice.closed.
-pub const NOTICE_CLOSED: int = 80
+pub const NOTICE_CLOSED: int = 83
 
 /// A state of notice.
 pub const NOTICE_STATE_LIVE: int = 0
@@ -384,211 +393,211 @@ pub const NOTICE_STATE_OVER: int = 1
 pub const CONTROL: int = 16
 
 /// The request control.make_steps.
-pub const CONTROL_MAKE_STEPS: int = 81
+pub const CONTROL_MAKE_STEPS: int = 84
 
 /// The request control.watch.
-pub const CONTROL_WATCH: int = 82
+pub const CONTROL_WATCH: int = 85
 
 /// The request control.run.
-pub const CONTROL_RUN: int = 83
+pub const CONTROL_RUN: int = 86
 
 /// The event control.ran.
-pub const CONTROL_RAN: int = 84
+pub const CONTROL_RAN: int = 87
 
 /// The event control.watching.
-pub const CONTROL_WATCHING: int = 85
+pub const CONTROL_WATCHING: int = 88
 
 /// The event control.window.
-pub const CONTROL_WINDOW: int = 86
+pub const CONTROL_WINDOW: int = 89
 
 /// The event control.window_closed.
-pub const CONTROL_WINDOW_CLOSED: int = 87
+pub const CONTROL_WINDOW_CLOSED: int = 90
 
 /// The event control.titled.
-pub const CONTROL_TITLED: int = 88
+pub const CONTROL_TITLED: int = 91
 
 /// The event control.focused.
-pub const CONTROL_FOCUSED: int = 89
+pub const CONTROL_FOCUSED: int = 92
 
 /// The event control.workspace.
-pub const CONTROL_WORKSPACE: int = 90
+pub const CONTROL_WORKSPACE: int = 93
 
 /// The event control.output.
-pub const CONTROL_OUTPUT: int = 91
+pub const CONTROL_OUTPUT: int = 94
 
 /// The event control.output_gone.
-pub const CONTROL_OUTPUT_GONE: int = 92
+pub const CONTROL_OUTPUT_GONE: int = 95
 
 /// The interface steps: A list of commands. Each request adds one.
 pub const STEPS: int = 17
 
 /// The request steps.end.
-pub const STEPS_END: int = 93
+pub const STEPS_END: int = 96
 
 /// The request steps.on.
-pub const STEPS_ON: int = 94
+pub const STEPS_ON: int = 97
 
 /// The request steps.focus.
-pub const STEPS_FOCUS: int = 95
+pub const STEPS_FOCUS: int = 98
 
 /// The request steps.focus_window.
-pub const STEPS_FOCUS_WINDOW: int = 96
+pub const STEPS_FOCUS_WINDOW: int = 99
 
 /// The request steps.focus_last.
-pub const STEPS_FOCUS_LAST: int = 97
+pub const STEPS_FOCUS_LAST: int = 100
 
 /// The request steps.move.
-pub const STEPS_MOVE: int = 98
+pub const STEPS_MOVE: int = 101
 
 /// The request steps.swap.
-pub const STEPS_SWAP: int = 99
+pub const STEPS_SWAP: int = 102
 
 /// The request steps.resize.
-pub const STEPS_RESIZE: int = 100
+pub const STEPS_RESIZE: int = 103
 
 /// The request steps.equalise.
-pub const STEPS_EQUALISE: int = 101
+pub const STEPS_EQUALISE: int = 104
 
 /// The request steps.split_next.
-pub const STEPS_SPLIT_NEXT: int = 102
+pub const STEPS_SPLIT_NEXT: int = 105
 
 /// The request steps.flip_split.
-pub const STEPS_FLIP_SPLIT: int = 103
+pub const STEPS_FLIP_SPLIT: int = 106
 
 /// The request steps.promote.
-pub const STEPS_PROMOTE: int = 104
+pub const STEPS_PROMOTE: int = 107
 
 /// The request steps.stack.
-pub const STEPS_STACK: int = 105
+pub const STEPS_STACK: int = 108
 
 /// The request steps.float.
-pub const STEPS_FLOAT: int = 106
+pub const STEPS_FLOAT: int = 109
 
 /// The request steps.fullscreen.
-pub const STEPS_FULLSCREEN: int = 107
+pub const STEPS_FULLSCREEN: int = 110
 
 /// The request steps.close.
-pub const STEPS_CLOSE: int = 108
+pub const STEPS_CLOSE: int = 111
 
 /// The request steps.workspace.
-pub const STEPS_WORKSPACE: int = 109
+pub const STEPS_WORKSPACE: int = 112
 
 /// The request steps.workspace_near.
-pub const STEPS_WORKSPACE_NEAR: int = 110
+pub const STEPS_WORKSPACE_NEAR: int = 113
 
 /// The request steps.send_to.
-pub const STEPS_SEND_TO: int = 111
+pub const STEPS_SEND_TO: int = 114
 
 /// The request steps.workspace_to.
-pub const STEPS_WORKSPACE_TO: int = 112
+pub const STEPS_WORKSPACE_TO: int = 115
 
 /// The request steps.mode.
-pub const STEPS_MODE: int = 113
+pub const STEPS_MODE: int = 116
 
 /// The request steps.layout.
-pub const STEPS_LAYOUT: int = 114
+pub const STEPS_LAYOUT: int = 117
 
 /// The request steps.scratchpad.
-pub const STEPS_SCRATCHPAD: int = 115
+pub const STEPS_SCRATCHPAD: int = 118
 
 /// The request steps.send_to_scratchpad.
-pub const STEPS_SEND_TO_SCRATCHPAD: int = 116
+pub const STEPS_SEND_TO_SCRATCHPAD: int = 119
 
 /// The request steps.keys.
-pub const STEPS_KEYS: int = 117
+pub const STEPS_KEYS: int = 120
 
 /// The request steps.start.
-pub const STEPS_START: int = 118
+pub const STEPS_START: int = 121
 
 /// The request steps.reload.
-pub const STEPS_RELOAD: int = 119
+pub const STEPS_RELOAD: int = 122
 
 /// The request steps.show.
-pub const STEPS_SHOW: int = 120
+pub const STEPS_SHOW: int = 123
 
 /// The request steps.end_session.
-pub const STEPS_END_SESSION: int = 121
+pub const STEPS_END_SESSION: int = 124
 
 /// The interface shell: The root of shell.
 pub const SHELL: int = 18
 
 /// The request shell.make_panel.
-pub const SHELL_MAKE_PANEL: int = 122
+pub const SHELL_MAKE_PANEL: int = 125
 
 /// The request shell.shown.
-pub const SHELL_SHOWN: int = 123
+pub const SHELL_SHOWN: int = 126
 
 /// The request shell.menu_taken.
-pub const SHELL_MENU_TAKEN: int = 124
+pub const SHELL_MENU_TAKEN: int = 127
 
 /// The request shell.opening.
-pub const SHELL_OPENING: int = 125
+pub const SHELL_OPENING: int = 128
 
 /// The request shell.choose.
-pub const SHELL_CHOOSE: int = 126
+pub const SHELL_CHOOSE: int = 129
 
 /// The request shell.notice_act.
-pub const SHELL_NOTICE_ACT: int = 127
+pub const SHELL_NOTICE_ACT: int = 130
 
 /// The request shell.notice_close.
-pub const SHELL_NOTICE_CLOSE: int = 128
+pub const SHELL_NOTICE_CLOSE: int = 131
 
 /// The request shell.answer.
-pub const SHELL_ANSWER: int = 129
+pub const SHELL_ANSWER: int = 132
 
 /// The request shell.end_program.
-pub const SHELL_END_PROGRAM: int = 130
+pub const SHELL_END_PROGRAM: int = 133
 
 /// The event shell.show_wanted.
-pub const SHELL_SHOW_WANTED: int = 131
+pub const SHELL_SHOW_WANTED: int = 134
 
 /// The event shell.menu.
-pub const SHELL_MENU: int = 132
+pub const SHELL_MENU: int = 135
 
 /// The event shell.menu_items.
-pub const SHELL_MENU_ITEMS: int = 133
+pub const SHELL_MENU_ITEMS: int = 136
 
 /// The event shell.menu_removed.
-pub const SHELL_MENU_REMOVED: int = 134
+pub const SHELL_MENU_REMOVED: int = 137
 
 /// The event shell.menu_ready.
-pub const SHELL_MENU_READY: int = 135
+pub const SHELL_MENU_READY: int = 138
 
 /// The event shell.notice.
-pub const SHELL_NOTICE: int = 136
+pub const SHELL_NOTICE: int = 139
 
 /// The event shell.notice_gone.
-pub const SHELL_NOTICE_GONE: int = 137
+pub const SHELL_NOTICE_GONE: int = 140
 
 /// The event shell.approval_wanted.
-pub const SHELL_APPROVAL_WANTED: int = 138
+pub const SHELL_APPROVAL_WANTED: int = 141
 
 /// The event shell.approval_over.
-pub const SHELL_APPROVAL_OVER: int = 139
+pub const SHELL_APPROVAL_OVER: int = 142
 
 /// The event shell.replaced.
-pub const SHELL_REPLACED: int = 140
+pub const SHELL_REPLACED: int = 143
 
 /// The interface panel: A surface that is part of the desktop and not a window.
 pub const PANEL: int = 19
 
 /// The request panel.end.
-pub const PANEL_END: int = 141
+pub const PANEL_END: int = 144
 
 /// The request panel.place.
-pub const PANEL_PLACE: int = 142
+pub const PANEL_PLACE: int = 145
 
 /// The request panel.keyboard.
-pub const PANEL_KEYBOARD: int = 143
+pub const PANEL_KEYBOARD: int = 146
 
 /// The request panel.open.
-pub const PANEL_OPEN: int = 144
+pub const PANEL_OPEN: int = 147
 
 /// The event panel.close_wanted.
-pub const PANEL_CLOSE_WANTED: int = 145
+pub const PANEL_CLOSE_WANTED: int = 148
 
 /// The event panel.closed.
-pub const PANEL_CLOSED: int = 146
+pub const PANEL_CLOSED: int = 149
 
 /// A state of panel.
 pub const PANEL_STATE_FRESH: int = 0
@@ -609,31 +618,31 @@ pub const PANEL_FAULT_NO_SPOT: int = 101
 pub const CLIPBOARD: int = 20
 
 /// The request clipboard.offer.
-pub const CLIPBOARD_OFFER: int = 147
+pub const CLIPBOARD_OFFER: int = 150
 
 /// The request clipboard.paste.
-pub const CLIPBOARD_PASTE: int = 148
+pub const CLIPBOARD_PASTE: int = 151
 
 /// The event clipboard.holds.
-pub const CLIPBOARD_HOLDS: int = 149
+pub const CLIPBOARD_HOLDS: int = 152
 
 /// The interface offer: One text on its way to the clipboard.
 pub const OFFER: int = 21
 
 /// The request offer.end.
-pub const OFFER_END: int = 150
+pub const OFFER_END: int = 153
 
 /// The request offer.add.
-pub const OFFER_ADD: int = 151
+pub const OFFER_ADD: int = 154
 
 /// The request offer.done.
-pub const OFFER_DONE: int = 152
+pub const OFFER_DONE: int = 155
 
 /// The event offer.kept.
-pub const OFFER_KEPT: int = 153
+pub const OFFER_KEPT: int = 156
 
 /// The event offer.refused.
-pub const OFFER_REFUSED: int = 154
+pub const OFFER_REFUSED: int = 157
 
 /// A state of offer.
 pub const OFFER_STATE_FILLING: int = 0
@@ -654,19 +663,19 @@ pub const OFFER_FAULT_TOO_SHORT: int = 101
 pub const PASTE: int = 22
 
 /// The request paste.end.
-pub const PASTE_END: int = 155
+pub const PASTE_END: int = 158
 
 /// The request paste.more.
-pub const PASTE_MORE: int = 156
+pub const PASTE_MORE: int = 159
 
 /// The event paste.starts.
-pub const PASTE_STARTS: int = 157
+pub const PASTE_STARTS: int = 160
 
 /// The event paste.part.
-pub const PASTE_PART: int = 158
+pub const PASTE_PART: int = 161
 
 /// The event paste.ended.
-pub const PASTE_ENDED: int = 159
+pub const PASTE_ENDED: int = 162
 
 /// A state of paste.
 pub const PASTE_STATE_ASKED: int = 0
@@ -688,6 +697,12 @@ pub const FAREWELL_SESSION_ENDING: int = 0
 
 /// No connection slots are left.
 pub const FAREWELL_SERVER_FULL: int = 1
+
+/// Dark on light.
+pub const SCHEME_LIGHT: int = 0
+
+/// Light on dark.
+pub const SCHEME_DARK: int = 1
 
 /// The client would exceed its own limit.
 pub const POOL_PROBLEM_OVER_ALLOWANCE: int = 0
@@ -847,6 +862,9 @@ pub const SHAPE_RESIZE_FALLING: int = 10
 
 /// Bottom left to top right.
 pub const SHAPE_RESIZE_RISING: int = 11
+
+/// What is dragged will be copied.
+pub const SHAPE_COPY: int = 12
 
 /// Does something.
 pub const ITEM_KIND_ACTION: int = 0
@@ -1347,11 +1365,24 @@ pub struct WindowParent {
     parent: int,
 }
 
-/// Colour for areas the content does not cover.
+/// The colour of the strip, and of areas the content does not cover. Changes with the next commit; before open, applies at open.
 pub struct WindowBackground {
     /// The id of the window it is for.
     object: int,
     rgb: int,
+}
+
+/// The strip is part of this window's picture. The server draws only its box there.
+pub struct WindowOwnStrip {
+    /// The id of the window it is for.
+    object: int,
+}
+
+/// Where the strip is the program's. The first after a commit replaces, further ones before the next commit add. A press anywhere else in the strip moves the window. They count with the rectangles of input.
+pub struct WindowControls {
+    /// The id of the window it is for.
+    object: int,
+    rects: List[Rect],
 }
 
 /// Properties are set; place me.
@@ -1840,7 +1871,7 @@ fn known_group(name: str) -> Known {
         "core" => Known {
             interface: 2,
             version: 0,
-            digest: 9078077389327671934,
+            digest: 4592352776686555675,
             granted: false,
         },
         "menus" => Known {
@@ -1917,91 +1948,93 @@ fn request_kind(interface: int, number: int) -> int {
         131074 => 13,
         131075 => 14,
         131076 => 15,
-        262144 => 21,
-        262145 => 22,
-        262146 => 23,
-        327680 => 26,
-        393216 => 28,
-        393217 => 29,
-        393218 => 30,
-        393219 => 31,
-        393220 => 32,
-        393221 => 33,
-        393222 => 34,
-        393223 => 35,
-        458752 => 38,
-        458753 => 39,
-        458754 => 40,
-        458755 => 41,
-        458756 => 42,
-        458757 => 43,
-        458758 => 44,
-        458759 => 45,
-        458760 => 46,
-        524288 => 48,
-        524289 => 49,
-        655361 => 56,
-        655362 => 57,
-        786433 => 69,
-        851968 => 70,
-        851969 => 71,
-        851970 => 72,
-        851971 => 73,
-        917505 => 76,
-        983040 => 77,
-        983041 => 78,
-        1048577 => 81,
-        1048579 => 82,
-        1048580 => 83,
-        1114112 => 93,
-        1114113 => 94,
-        1114114 => 95,
-        1114115 => 96,
-        1114116 => 97,
-        1114117 => 98,
-        1114118 => 99,
-        1114119 => 100,
-        1114120 => 101,
-        1114121 => 102,
-        1114122 => 103,
-        1114123 => 104,
-        1114124 => 105,
-        1114125 => 106,
-        1114126 => 107,
-        1114127 => 108,
-        1114128 => 109,
-        1114129 => 110,
-        1114130 => 111,
-        1114131 => 112,
-        1114132 => 113,
-        1114133 => 114,
-        1114134 => 115,
-        1114135 => 116,
-        1114136 => 117,
-        1114137 => 118,
-        1114138 => 119,
-        1114140 => 120,
-        1114139 => 121,
-        1179649 => 122,
-        1179650 => 123,
-        1179651 => 124,
-        1179652 => 125,
-        1179653 => 126,
-        1179654 => 127,
-        1179655 => 128,
-        1179656 => 129,
-        1179657 => 130,
-        1245184 => 141,
-        1245185 => 142,
-        1245186 => 143,
-        1245187 => 144,
-        1310721 => 147,
-        1310722 => 148,
-        1376256 => 150,
-        1376257 => 151,
-        1376258 => 152,
-        1441792 => 155,
-        1441793 => 156,
+        262144 => 22,
+        262145 => 23,
+        262146 => 24,
+        327680 => 27,
+        393216 => 29,
+        393217 => 30,
+        393218 => 31,
+        393219 => 32,
+        393220 => 33,
+        393221 => 34,
+        393222 => 35,
+        393223 => 36,
+        458752 => 39,
+        458753 => 40,
+        458754 => 41,
+        458755 => 42,
+        458756 => 43,
+        458757 => 44,
+        458761 => 45,
+        458762 => 46,
+        458758 => 47,
+        458759 => 48,
+        458760 => 49,
+        524288 => 51,
+        524289 => 52,
+        655361 => 59,
+        655362 => 60,
+        786433 => 72,
+        851968 => 73,
+        851969 => 74,
+        851970 => 75,
+        851971 => 76,
+        917505 => 79,
+        983040 => 80,
+        983041 => 81,
+        1048577 => 84,
+        1048579 => 85,
+        1048580 => 86,
+        1114112 => 96,
+        1114113 => 97,
+        1114114 => 98,
+        1114115 => 99,
+        1114116 => 100,
+        1114117 => 101,
+        1114118 => 102,
+        1114119 => 103,
+        1114120 => 104,
+        1114121 => 105,
+        1114122 => 106,
+        1114123 => 107,
+        1114124 => 108,
+        1114125 => 109,
+        1114126 => 110,
+        1114127 => 111,
+        1114128 => 112,
+        1114129 => 113,
+        1114130 => 114,
+        1114131 => 115,
+        1114132 => 116,
+        1114133 => 117,
+        1114134 => 118,
+        1114135 => 119,
+        1114136 => 120,
+        1114137 => 121,
+        1114138 => 122,
+        1114140 => 123,
+        1114139 => 124,
+        1179649 => 125,
+        1179650 => 126,
+        1179651 => 127,
+        1179652 => 128,
+        1179653 => 129,
+        1179654 => 130,
+        1179655 => 131,
+        1179656 => 132,
+        1179657 => 133,
+        1245184 => 144,
+        1245185 => 145,
+        1245186 => 146,
+        1245187 => 147,
+        1310721 => 150,
+        1310722 => 151,
+        1376256 => 153,
+        1376257 => 154,
+        1376258 => 155,
+        1441792 => 158,
+        1441793 => 159,
         _ => 0,
     }
 }
@@ -2013,17 +2046,17 @@ fn request_since(kind: int) -> int {
 
 fn request_ends(kind: int) -> bool {
     match kind {
-        21 => true,
-        26 => true,
-        28 => true,
-        38 => true,
-        48 => true,
-        70 => true,
-        77 => true,
-        93 => true,
-        141 => true,
-        150 => true,
-        155 => true,
+        22 => true,
+        27 => true,
+        29 => true,
+        39 => true,
+        51 => true,
+        73 => true,
+        80 => true,
+        96 => true,
+        144 => true,
+        153 => true,
+        158 => true,
         _ => false,
     }
 }
@@ -2034,24 +2067,25 @@ fn request_allows(kind: int, state: int) -> bool {
         2 => state == 0 || state == 1,
         3 => state == 2,
         4 => state == 2,
-        22 => state == 1,
-        23 => state == 2,
-        28 => state == 0 || state == 4,
-        29 => state == 2 || state == 3,
+        23 => state == 1,
+        24 => state == 2,
+        29 => state == 0 || state == 4,
         30 => state == 2 || state == 3,
-        31 => state == 1 || state == 2 || state == 3,
+        31 => state == 2 || state == 3,
         32 => state == 1 || state == 2 || state == 3,
-        33 => state == 2 || state == 3,
+        33 => state == 1 || state == 2 || state == 3,
         34 => state == 2 || state == 3,
         35 => state == 2 || state == 3,
-        40 => state == 0,
-        42 => state == 0,
-        44 => state == 0,
-        45 => state == 1,
-        46 => state == 1,
-        144 => state == 0,
-        151 => state == 0,
-        152 => state == 0,
+        36 => state == 2 || state == 3,
+        41 => state == 0,
+        43 => state == 0,
+        45 => state == 0,
+        47 => state == 0,
+        48 => state == 1,
+        49 => state == 1,
+        147 => state == 0,
+        154 => state == 0,
+        155 => state == 0,
         _ => true,
     }
 }
@@ -2060,11 +2094,11 @@ fn request_leads(kind: int, state: int) -> int {
     match kind {
         1 => 1,
         2 => 2,
-        22 => 2,
-        35 => 3,
-        44 => 1,
-        144 => 1,
-        152 => 1,
+        23 => 2,
+        36 => 3,
+        47 => 1,
+        147 => 1,
+        155 => 1,
         _ => state,
     }
 }
@@ -2080,7 +2114,7 @@ fn request_moves(kind: int) -> Move {
     match kind {
         14 => Move { place: 0, from: 0, to: 1 },
         15 => Move { place: 0, from: 0, to: 1 },
-        122 => Move { place: 0, from: 0, to: 1 },
+        125 => Move { place: 0, from: 0, to: 1 },
         _ => Move { place: -1, from: 0, to: 0 },
     }
 }
@@ -2150,6 +2184,24 @@ fn pull_enum_farewell(mut c: Cursor) -> int {
 
 fn put_enum_farewell(mut w: Writer, n: int) {
     if !is_farewell(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_scheme(n: int) -> bool {
+    match n {
+        0 | 1 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_scheme(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_scheme(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_scheme(mut w: Writer, n: int) {
+    if !is_scheme(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2369,7 +2421,7 @@ fn put_enum_scroll_kind(mut w: Writer, n: int) {
 
 fn is_shape(n: int) -> bool {
     match n {
-        0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 => true,
+        0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 => true,
         _ => false,
     }
 }
@@ -3034,6 +3086,14 @@ fn write_desk_limits(mut w: Writer, object: int, image_bytes: int, server_pool_b
     end_message(mut w, object, DESK_LIMITS)
 }
 
+fn write_desk_look(mut w: Writer, object: int, scheme: int, theme: List[byte], revision: u64) -> bool {
+    begin(mut w, object, 4)
+    put_enum_scheme(mut w, scheme)
+    put_run(mut w, theme, 4096)
+    put_u64(mut w, revision)
+    end_message(mut w, object, DESK_LOOK)
+}
+
 fn write_output_gone(mut w: Writer, object: int) -> bool {
     begin(mut w, object, 0)
     end_message(mut w, object, OUTPUT_GONE)
@@ -3154,7 +3214,7 @@ fn read_surface_commit(object: int) -> SurfaceCommit {
     }
 }
 
-fn write_surface_configure(mut w: Writer, object: int, serial: u64, width: int, height: int, scale_num: int, scale_den: int, state_: int, output: int, round_top: int, round_bottom: int) -> bool {
+fn write_surface_configure(mut w: Writer, object: int, serial: u64, width: int, height: int, scale_num: int, scale_den: int, state_: int, output: int, round_top: int, round_bottom: int, strip: int, box_left: int, box_right: int) -> bool {
     begin(mut w, object, 1)
     put_u64(mut w, serial)
     put_u32(mut w, width, 0, 16384)
@@ -3165,6 +3225,9 @@ fn write_surface_configure(mut w: Writer, object: int, serial: u64, width: int, 
     put_id(mut w, output, true)
     put_u32(mut w, round_top, 0, 1024)
     put_u32(mut w, round_bottom, 0, 1024)
+    put_u32(mut w, strip, 0, 1024)
+    put_u32(mut w, box_left, 0, 16384)
+    put_u32(mut w, box_right, 0, 16384)
     end_message(mut w, object, SURFACE_CONFIGURE)
 }
 
@@ -3216,6 +3279,19 @@ fn read_window_background(mut c: Cursor, object: int) -> WindowBackground {
     WindowBackground {
         object: object,
         rgb: pull_u32(mut c, 0, 16777215),
+    }
+}
+
+fn read_window_own_strip(object: int) -> WindowOwnStrip {
+    WindowOwnStrip {
+        object: object,
+    }
+}
+
+fn read_window_controls(mut c: Cursor, object: int) -> WindowControls {
+    WindowControls {
+        object: object,
+        rects: pull_list_64_core_rect_(mut c),
     }
 }
 
@@ -4059,6 +4135,8 @@ pub enum Request {
     WindowLimits(WindowLimits),
     WindowParent(WindowParent),
     WindowBackground(WindowBackground),
+    WindowOwnStrip(WindowOwnStrip),
+    WindowControls(WindowControls),
     WindowOpen(WindowOpen),
     WindowAskState(WindowAskState),
     WindowAskAttention(WindowAskAttention),
@@ -4138,91 +4216,93 @@ fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
         13 => Request.DeskMakePool(read_desk_make_pool(mut c, object)),
         14 => Request.DeskMakeWindow(read_desk_make_window(mut c, object)),
         15 => Request.DeskMakePopup(read_desk_make_popup(mut c, object)),
-        21 => Request.PoolEnd(read_pool_end(object)),
-        22 => Request.PoolOpened(read_pool_opened(object)),
-        23 => Request.PoolMakeBuffer(read_pool_make_buffer(mut c, object)),
-        26 => Request.BufferEnd(read_buffer_end(object)),
-        28 => Request.SurfaceEnd(read_surface_end(object)),
-        29 => Request.SurfaceAttach(read_surface_attach(mut c, object)),
-        30 => Request.SurfaceDamage(read_surface_damage(mut c, object)),
-        31 => Request.SurfaceOpaque(read_surface_opaque(mut c, object)),
-        32 => Request.SurfaceInput(read_surface_input(mut c, object)),
-        33 => Request.SurfaceAccept(read_surface_accept(mut c, object)),
-        34 => Request.SurfaceWantFrame(read_surface_want_frame(object)),
-        35 => Request.SurfaceCommit(read_surface_commit(object)),
-        38 => Request.WindowEnd(read_window_end(object)),
-        39 => Request.WindowTitle(read_window_title(mut c, object)),
-        40 => Request.WindowAppId(read_window_app_id(mut c, object)),
-        41 => Request.WindowLimits(read_window_limits(mut c, object)),
-        42 => Request.WindowParent(read_window_parent(mut c, object)),
-        43 => Request.WindowBackground(read_window_background(mut c, object)),
-        44 => Request.WindowOpen(read_window_open(object)),
-        45 => Request.WindowAskState(read_window_ask_state(mut c, object)),
-        46 => Request.WindowAskAttention(read_window_ask_attention(object)),
-        48 => Request.PopupEnd(read_popup_end(object)),
-        49 => Request.PopupPlace(read_popup_place(mut c, object)),
-        56 => Request.PointerCursorShape(read_pointer_cursor_shape(mut c, object)),
-        57 => Request.PointerCursorImage(read_pointer_cursor_image(mut c, object)),
-        69 => Request.MenusMakeMenu(read_menus_make_menu(mut c, object)),
-        70 => Request.MenuEnd(read_menu_end(object)),
-        71 => Request.MenuPut(read_menu_put(mut c, object)),
-        72 => Request.MenuRemove(read_menu_remove(mut c, object)),
-        73 => Request.MenuCommit(read_menu_commit(object)),
-        76 => Request.NoticesPost(read_notices_post(mut c, object)),
-        77 => Request.NoticeEnd(read_notice_end(object)),
-        78 => Request.NoticeChange(read_notice_change(mut c, object)),
-        81 => Request.ControlMakeSteps(read_control_make_steps(mut c, object)),
-        82 => Request.ControlWatch(read_control_watch(mut c, object)),
-        83 => Request.ControlRun(read_control_run(mut c, object)),
-        93 => Request.StepsEnd(read_steps_end(object)),
-        94 => Request.StepsOn(read_steps_on(mut c, object)),
-        95 => Request.StepsFocus(read_steps_focus(mut c, object)),
-        96 => Request.StepsFocusWindow(read_steps_focus_window(mut c, object)),
-        97 => Request.StepsFocusLast(read_steps_focus_last(object)),
-        98 => Request.StepsMove(read_steps_move(mut c, object)),
-        99 => Request.StepsSwap(read_steps_swap(mut c, object)),
-        100 => Request.StepsResize(read_steps_resize(mut c, object)),
-        101 => Request.StepsEqualise(read_steps_equalise(object)),
-        102 => Request.StepsSplitNext(read_steps_split_next(mut c, object)),
-        103 => Request.StepsFlipSplit(read_steps_flip_split(object)),
-        104 => Request.StepsPromote(read_steps_promote(object)),
-        105 => Request.StepsStack(read_steps_stack(mut c, object)),
-        106 => Request.StepsFloat(read_steps_float(mut c, object)),
-        107 => Request.StepsFullscreen(read_steps_fullscreen(mut c, object)),
-        108 => Request.StepsClose(read_steps_close(object)),
-        109 => Request.StepsWorkspace(read_steps_workspace(mut c, object)),
-        110 => Request.StepsWorkspaceNear(read_steps_workspace_near(mut c, object)),
-        111 => Request.StepsSendTo(read_steps_send_to(mut c, object)),
-        112 => Request.StepsWorkspaceTo(read_steps_workspace_to(mut c, object)),
-        113 => Request.StepsMode(read_steps_mode(mut c, object)),
-        114 => Request.StepsLayout(read_steps_layout(mut c, object)),
-        115 => Request.StepsScratchpad(read_steps_scratchpad(mut c, object)),
-        116 => Request.StepsSendToScratchpad(read_steps_send_to_scratchpad(mut c, object)),
-        117 => Request.StepsKeys(read_steps_keys(mut c, object)),
-        118 => Request.StepsStart(read_steps_start(mut c, object)),
-        119 => Request.StepsReload(read_steps_reload(object)),
-        120 => Request.StepsShow(read_steps_show(mut c, object)),
-        121 => Request.StepsEndSession(read_steps_end_session(object)),
-        122 => Request.ShellMakePanel(read_shell_make_panel(mut c, object)),
-        123 => Request.ShellShown(read_shell_shown(mut c, object)),
-        124 => Request.ShellMenuTaken(read_shell_menu_taken(mut c, object)),
-        125 => Request.ShellOpening(read_shell_opening(mut c, object)),
-        126 => Request.ShellChoose(read_shell_choose(mut c, object)),
-        127 => Request.ShellNoticeAct(read_shell_notice_act(mut c, object)),
-        128 => Request.ShellNoticeClose(read_shell_notice_close(mut c, object)),
-        129 => Request.ShellAnswer(read_shell_answer(mut c, object)),
-        130 => Request.ShellEndProgram(read_shell_end_program(mut c, object)),
-        141 => Request.PanelEnd(read_panel_end(object)),
-        142 => Request.PanelPlace(read_panel_place(mut c, object)),
-        143 => Request.PanelKeyboard(read_panel_keyboard(mut c, object)),
-        144 => Request.PanelOpen(read_panel_open(object)),
-        147 => Request.ClipboardOffer(read_clipboard_offer(mut c, object)),
-        148 => Request.ClipboardPaste(read_clipboard_paste(mut c, object)),
-        150 => Request.OfferEnd(read_offer_end(object)),
-        151 => Request.OfferAdd(read_offer_add(mut c, object)),
-        152 => Request.OfferDone(read_offer_done(object)),
-        155 => Request.PasteEnd(read_paste_end(object)),
-        156 => Request.PasteMore(read_paste_more(object)),
+        22 => Request.PoolEnd(read_pool_end(object)),
+        23 => Request.PoolOpened(read_pool_opened(object)),
+        24 => Request.PoolMakeBuffer(read_pool_make_buffer(mut c, object)),
+        27 => Request.BufferEnd(read_buffer_end(object)),
+        29 => Request.SurfaceEnd(read_surface_end(object)),
+        30 => Request.SurfaceAttach(read_surface_attach(mut c, object)),
+        31 => Request.SurfaceDamage(read_surface_damage(mut c, object)),
+        32 => Request.SurfaceOpaque(read_surface_opaque(mut c, object)),
+        33 => Request.SurfaceInput(read_surface_input(mut c, object)),
+        34 => Request.SurfaceAccept(read_surface_accept(mut c, object)),
+        35 => Request.SurfaceWantFrame(read_surface_want_frame(object)),
+        36 => Request.SurfaceCommit(read_surface_commit(object)),
+        39 => Request.WindowEnd(read_window_end(object)),
+        40 => Request.WindowTitle(read_window_title(mut c, object)),
+        41 => Request.WindowAppId(read_window_app_id(mut c, object)),
+        42 => Request.WindowLimits(read_window_limits(mut c, object)),
+        43 => Request.WindowParent(read_window_parent(mut c, object)),
+        44 => Request.WindowBackground(read_window_background(mut c, object)),
+        45 => Request.WindowOwnStrip(read_window_own_strip(object)),
+        46 => Request.WindowControls(read_window_controls(mut c, object)),
+        47 => Request.WindowOpen(read_window_open(object)),
+        48 => Request.WindowAskState(read_window_ask_state(mut c, object)),
+        49 => Request.WindowAskAttention(read_window_ask_attention(object)),
+        51 => Request.PopupEnd(read_popup_end(object)),
+        52 => Request.PopupPlace(read_popup_place(mut c, object)),
+        59 => Request.PointerCursorShape(read_pointer_cursor_shape(mut c, object)),
+        60 => Request.PointerCursorImage(read_pointer_cursor_image(mut c, object)),
+        72 => Request.MenusMakeMenu(read_menus_make_menu(mut c, object)),
+        73 => Request.MenuEnd(read_menu_end(object)),
+        74 => Request.MenuPut(read_menu_put(mut c, object)),
+        75 => Request.MenuRemove(read_menu_remove(mut c, object)),
+        76 => Request.MenuCommit(read_menu_commit(object)),
+        79 => Request.NoticesPost(read_notices_post(mut c, object)),
+        80 => Request.NoticeEnd(read_notice_end(object)),
+        81 => Request.NoticeChange(read_notice_change(mut c, object)),
+        84 => Request.ControlMakeSteps(read_control_make_steps(mut c, object)),
+        85 => Request.ControlWatch(read_control_watch(mut c, object)),
+        86 => Request.ControlRun(read_control_run(mut c, object)),
+        96 => Request.StepsEnd(read_steps_end(object)),
+        97 => Request.StepsOn(read_steps_on(mut c, object)),
+        98 => Request.StepsFocus(read_steps_focus(mut c, object)),
+        99 => Request.StepsFocusWindow(read_steps_focus_window(mut c, object)),
+        100 => Request.StepsFocusLast(read_steps_focus_last(object)),
+        101 => Request.StepsMove(read_steps_move(mut c, object)),
+        102 => Request.StepsSwap(read_steps_swap(mut c, object)),
+        103 => Request.StepsResize(read_steps_resize(mut c, object)),
+        104 => Request.StepsEqualise(read_steps_equalise(object)),
+        105 => Request.StepsSplitNext(read_steps_split_next(mut c, object)),
+        106 => Request.StepsFlipSplit(read_steps_flip_split(object)),
+        107 => Request.StepsPromote(read_steps_promote(object)),
+        108 => Request.StepsStack(read_steps_stack(mut c, object)),
+        109 => Request.StepsFloat(read_steps_float(mut c, object)),
+        110 => Request.StepsFullscreen(read_steps_fullscreen(mut c, object)),
+        111 => Request.StepsClose(read_steps_close(object)),
+        112 => Request.StepsWorkspace(read_steps_workspace(mut c, object)),
+        113 => Request.StepsWorkspaceNear(read_steps_workspace_near(mut c, object)),
+        114 => Request.StepsSendTo(read_steps_send_to(mut c, object)),
+        115 => Request.StepsWorkspaceTo(read_steps_workspace_to(mut c, object)),
+        116 => Request.StepsMode(read_steps_mode(mut c, object)),
+        117 => Request.StepsLayout(read_steps_layout(mut c, object)),
+        118 => Request.StepsScratchpad(read_steps_scratchpad(mut c, object)),
+        119 => Request.StepsSendToScratchpad(read_steps_send_to_scratchpad(mut c, object)),
+        120 => Request.StepsKeys(read_steps_keys(mut c, object)),
+        121 => Request.StepsStart(read_steps_start(mut c, object)),
+        122 => Request.StepsReload(read_steps_reload(object)),
+        123 => Request.StepsShow(read_steps_show(mut c, object)),
+        124 => Request.StepsEndSession(read_steps_end_session(object)),
+        125 => Request.ShellMakePanel(read_shell_make_panel(mut c, object)),
+        126 => Request.ShellShown(read_shell_shown(mut c, object)),
+        127 => Request.ShellMenuTaken(read_shell_menu_taken(mut c, object)),
+        128 => Request.ShellOpening(read_shell_opening(mut c, object)),
+        129 => Request.ShellChoose(read_shell_choose(mut c, object)),
+        130 => Request.ShellNoticeAct(read_shell_notice_act(mut c, object)),
+        131 => Request.ShellNoticeClose(read_shell_notice_close(mut c, object)),
+        132 => Request.ShellAnswer(read_shell_answer(mut c, object)),
+        133 => Request.ShellEndProgram(read_shell_end_program(mut c, object)),
+        144 => Request.PanelEnd(read_panel_end(object)),
+        145 => Request.PanelPlace(read_panel_place(mut c, object)),
+        146 => Request.PanelKeyboard(read_panel_keyboard(mut c, object)),
+        147 => Request.PanelOpen(read_panel_open(object)),
+        150 => Request.ClipboardOffer(read_clipboard_offer(mut c, object)),
+        151 => Request.ClipboardPaste(read_clipboard_paste(mut c, object)),
+        153 => Request.OfferEnd(read_offer_end(object)),
+        154 => Request.OfferAdd(read_offer_add(mut c, object)),
+        155 => Request.OfferDone(read_offer_done(object)),
+        158 => Request.PasteEnd(read_paste_end(object)),
+        159 => Request.PasteMore(read_paste_more(object)),
         _ => Request.More,
     }
 }
@@ -4240,62 +4320,63 @@ fn own_name(kind: int) -> str {
         16 => "desk.output",
         17 => "desk.seat",
         18 => "desk.limits",
-        19 => "output.gone",
-        20 => "output.info",
-        24 => "pool.ready",
-        25 => "pool.refused",
-        27 => "buffer.release",
-        36 => "surface.configure",
-        37 => "surface.frame",
-        47 => "window.close_wanted",
-        50 => "popup.placed",
-        51 => "popup.dismissed",
-        52 => "seat.gone",
-        53 => "seat.pointer",
-        54 => "seat.keyboard",
-        55 => "pointer.gone",
-        58 => "pointer.enter",
-        59 => "pointer.leave",
-        60 => "pointer.motion",
-        61 => "pointer.button",
-        62 => "pointer.scroll",
-        63 => "keyboard.gone",
-        64 => "keyboard.enter",
-        65 => "keyboard.leave",
-        66 => "keyboard.key",
-        67 => "keyboard.text",
-        68 => "keyboard.modifiers",
-        74 => "menu.chosen",
-        75 => "menu.opening",
-        79 => "notice.acted",
-        80 => "notice.closed",
-        84 => "control.ran",
-        85 => "control.watching",
-        86 => "control.window",
-        87 => "control.window_closed",
-        88 => "control.titled",
-        89 => "control.focused",
-        90 => "control.workspace",
-        91 => "control.output",
-        92 => "control.output_gone",
-        131 => "shell.show_wanted",
-        132 => "shell.menu",
-        133 => "shell.menu_items",
-        134 => "shell.menu_removed",
-        135 => "shell.menu_ready",
-        136 => "shell.notice",
-        137 => "shell.notice_gone",
-        138 => "shell.approval_wanted",
-        139 => "shell.approval_over",
-        140 => "shell.replaced",
-        145 => "panel.close_wanted",
-        146 => "panel.closed",
-        149 => "clipboard.holds",
-        153 => "offer.kept",
-        154 => "offer.refused",
-        157 => "paste.starts",
-        158 => "paste.part",
-        159 => "paste.ended",
+        19 => "desk.look",
+        20 => "output.gone",
+        21 => "output.info",
+        25 => "pool.ready",
+        26 => "pool.refused",
+        28 => "buffer.release",
+        37 => "surface.configure",
+        38 => "surface.frame",
+        50 => "window.close_wanted",
+        53 => "popup.placed",
+        54 => "popup.dismissed",
+        55 => "seat.gone",
+        56 => "seat.pointer",
+        57 => "seat.keyboard",
+        58 => "pointer.gone",
+        61 => "pointer.enter",
+        62 => "pointer.leave",
+        63 => "pointer.motion",
+        64 => "pointer.button",
+        65 => "pointer.scroll",
+        66 => "keyboard.gone",
+        67 => "keyboard.enter",
+        68 => "keyboard.leave",
+        69 => "keyboard.key",
+        70 => "keyboard.text",
+        71 => "keyboard.modifiers",
+        77 => "menu.chosen",
+        78 => "menu.opening",
+        82 => "notice.acted",
+        83 => "notice.closed",
+        87 => "control.ran",
+        88 => "control.watching",
+        89 => "control.window",
+        90 => "control.window_closed",
+        91 => "control.titled",
+        92 => "control.focused",
+        93 => "control.workspace",
+        94 => "control.output",
+        95 => "control.output_gone",
+        134 => "shell.show_wanted",
+        135 => "shell.menu",
+        136 => "shell.menu_items",
+        137 => "shell.menu_removed",
+        138 => "shell.menu_ready",
+        139 => "shell.notice",
+        140 => "shell.notice_gone",
+        141 => "shell.approval_wanted",
+        142 => "shell.approval_over",
+        143 => "shell.replaced",
+        148 => "panel.close_wanted",
+        149 => "panel.closed",
+        152 => "clipboard.holds",
+        156 => "offer.kept",
+        157 => "offer.refused",
+        160 => "paste.starts",
+        161 => "paste.part",
+        162 => "paste.ended",
         _ => "nothing",
     }
 }
@@ -4398,6 +4479,13 @@ pub fn replace_desk_limits(mut s: Server, object: int, image_bytes: int, server_
     write_desk_limits(mut s.out, object, image_bytes, server_pool_bytes)
 }
 
+/// Light or dark, the path of the theme's file, and a number that rises when the file was read anew. Sent after limits, and at each change. It belongs to the configures that follow. The answer is false if it could not be sent.
+pub fn send_desk_look(mut s: Server, object: int, scheme: int, theme: List[byte], revision: u64) -> bool {
+    if !may_send(s, object, DESK, 0) then return false
+    if !write_desk_look(mut s.out, object, scheme, theme, revision) then return false
+    true
+}
+
 /// The monitor was removed. The answer is false if it could not be sent.
 pub fn send_output_gone(mut s: Server, object: int) -> bool {
     if !may_send(s, object, OUTPUT, 0) then return false
@@ -4448,11 +4536,11 @@ pub fn send_buffer_release(mut s: Server, object: int) -> bool {
 }
 
 /// Draw at this size, scale and state. A length in points is that many times scale_num / scale_den pixels, to the nearest, halves up. The top and bottom corners will be cut to circles of these radii, in pixels; 0 is not cut. The answer is false if it could not be sent.
-pub fn send_surface_configure(mut s: Server, object: int, serial: u64, width: int, height: int, scale_num: int, scale_den: int, state_: int, output: int, round_top: int, round_bottom: int) -> bool {
+pub fn send_surface_configure(mut s: Server, object: int, serial: u64, width: int, height: int, scale_num: int, scale_den: int, state_: int, output: int, round_top: int, round_bottom: int, strip: int, box_left: int, box_right: int) -> bool {
     if !may_send(s, object, SURFACE, 0) then return false
     let state = state_of(s, object)
     if !(state == 1 || state == 2 || state == 3) then return not_now(mut s, object, SURFACE_CONFIGURE, state)
-    if !write_surface_configure(mut s.out, object, serial, width, height, scale_num, scale_den, state_, output, round_top, round_bottom) then return false
+    if !write_surface_configure(mut s.out, object, serial, width, height, scale_num, scale_den, state_, output, round_top, round_bottom, strip, box_left, box_right) then return false
     s.states[object] = if state == 1 then 2 else state
     true
 }
