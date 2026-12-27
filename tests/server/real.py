@@ -324,8 +324,34 @@ save {at("given-up")}
                  "given-up": window + "cursor arrow 5 110\n"}, there)
 
 
+def hung():
+    """A shell that stops reading when it gets a press is ended and started again."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+        begun = time.monotonic()
+        code, out, last = play("", screen="160x120", shell=f"{BAR} tiles 5 12", text=f"""
+wait shell 1
+wait panels 2
+screen 30 5
+press middle
+release middle
+wait shell 2
+wait panels 2
+screen 5 110
+save {at("again")}
+""")
+        took = time.monotonic() - begun
+        assert (code, out) == (0, ""), (code, out, last)
+        assert last == "horizon-headless: the shell does not answer and is ended", last
+        assert took >= 3, took
+        compare({"again": "panel background 0 0 160 120 tiles 5\npanel above 0 0 160 12 tiles 6\n"
+                          "cursor arrow 5 110\n"}, there)
+
+
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.menu", menu), ("real.shell", shell)]
+        ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.menu", menu), ("real.shell", shell),
+        ("real.hung", hung)]
 
 
 def main():

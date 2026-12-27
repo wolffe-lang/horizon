@@ -414,3 +414,132 @@ fn test_a_thousand_shells() {
     }
     assert(t.lines.len == 1 && faces <= 4)
 }
+
+// One key at that time, and the end of a turn.
+fn key(mut t: talk.Talk, now: int, k: int, down: bool) {
+    let _a = talk.feel(mut t, now, input.Input.KeyChanged(now, 1, k, down))
+    talk.settle(mut t, now)
+}
+
+fn button(mut t: talk.Talk, now: int, x: int, y: int, b: int, down: bool) {
+    let _a = talk.feel(mut t, now, input.Input.Placed(now, 2, x * 32768 / 1200, y * 32768 / 900))
+    let _b = talk.feel(mut t, now, input.Input.ButtonChanged(now, 2, b, down))
+    talk.settle(mut t, now)
+}
+
+fn hands(mut t: talk.Talk) {
+    let _k = talk.feel(mut t, 0, input.Input.KeyboardCame(1))
+    let _p = talk.feel(mut t, 0, input.Input.PointerCame(2))
+}
+
+// A program with one window, which has the keyboard.
+fn types(mut t: talk.Talk) -> Peer {
+    var w = joins(mut t, false)
+    let m = memory(mut t, mut w)
+    let s = shell.desk_make_surface(mut w.c, shell.root_desk(w.c))
+    let win = shell.desk_make_window(mut w.c, shell.root_desk(w.c), s)
+    let _o = shell.window_open(mut w.c, win)
+    let _t = hear(mut t, mut w)
+    shows(mut w, m, Panel { p: shell.PanelId { id: 0 }, s: s }, 300, 200)
+    let _u = hear(mut t, mut w)
+    assert(t.desk.keys.client == w.slot)
+    w
+}
+
+// A panel for what is typed, not drawn yet.
+fn search(mut p: Peer, opened: bool) -> Panel {
+    let s = shell.desk_make_surface(mut p.c, shell.root_desk(p.c))
+    let q = shell.shell_make_panel(mut p.c, shell.root_shell(p.c), s, p.output)
+    let spot = shell.Spot {
+        layer: shell.LAYER_OVERLAY,
+        edge: shell.EDGE_MIDDLE,
+        align: shell.ALIGN_START,
+        gap: 0,
+        inset: 0,
+        width: 300,
+        height: 40,
+        keep: 0,
+    }
+    let _p = shell.panel_place(mut p.c, q, spot)
+    let _k = shell.panel_keyboard(mut p.c, q, shell.KEYBOARD_USE_WHILE_SHOWN)
+    if opened { let _o = shell.panel_open(mut p.c, q) }
+    Panel { p: q, s: s }
+}
+
+// shell.asked: only a press asks, and one question at a time.
+fn test_the_shell_is_asked_when_it_was_given_something() {
+    var t = start()
+    hands(mut t)
+    var p = joins(mut t, true)
+    let m = memory(mut t, mut p)
+    let q = search(mut p, true)
+    let _t = hear(mut t, mut p)
+    shows(mut p, m, q, 300, 40)
+    let _u = hear(mut t, mut p)
+    // It has the pointer and the keyboard, and nothing was asked.
+    let _m = talk.feel(mut t, MS, input.Input.Moved(MS, 2, 3, 3))
+    let _w = talk.feel(mut t, MS, input.Input.Wheeled(MS, 2, 1))
+    talk.settle(mut t, MS)
+    assert(t.watch.token == 0 && t.watch.due < 0)
+    key(mut t, 2 * MS, 4, true)
+    assert(t.watch.token == 1 && t.watch.due > 0)
+    let due = t.watch.due
+    // Another press while it is asked waits for the answer.
+    button(mut t, 3 * MS, 600, 450, 0, true)
+    assert(t.watch.token == 1 && t.watch.due == due)
+    let _v = listen(mut t, mut p)
+    let _x = hear(mut t, mut p)
+    assert(t.watch.token == 2 && t.watch.due >= 0)
+    let _y = hear(mut t, mut p)
+    let _z = hear(mut t, mut p)
+    assert(t.watch.token == 2 && t.watch.due < 0)
+    // Neither a repeat nor what goes up is a reason.
+    talk.settle(mut t, 1000 * MS)
+    assert(listen(mut t, mut p).starts_with("keyboard.key "))
+    key(mut t, 1001 * MS, 4, false)
+    button(mut t, 1001 * MS, 600, 450, 0, false)
+    assert(t.watch.token == 2 && t.watch.due < 0)
+    // An answer with another number is none.
+    key(mut t, 1002 * MS, 5, true)
+    let _a = listen(mut t, mut p)
+    t.watch.token += 1
+    let _b = hear(mut t, mut p)
+    assert(t.watch.due >= 0)
+}
+
+// shell.hung: a panel over everything gives the pointer and the keyboard
+// back after three seconds and not before. No window moves.
+fn test_a_shell_that_hangs() {
+    var t = start()
+    hands(mut t)
+    var p = joins(mut t, true)
+    let m = memory(mut t, mut p)
+    let a = opens(mut p, shell.LAYER_ABOVE, shell.EDGE_TOP, 0, 30, 30)
+    let b = opens(mut p, shell.LAYER_OVERLAY, shell.EDGE_EVERYWHERE, 0, 0, 0)
+    let _k = shell.panel_keyboard(mut p.c, b.p, shell.KEYBOARD_USE_WHEN_CLICKED)
+    let _t = hear(mut t, mut p)
+    shows(mut p, m, a, 1200, 30)
+    shows(mut p, m, b, 1200, 900)
+    let _u = hear(mut t, mut p)
+    let w = types(mut t)
+    let where_ = spell(t.desk.layout.spots[0].frame)
+    let area = spell(t.desk.layout.area)
+    // Over the middle of the window, which is under the panel.
+    let under = desk.content_of(t.desk, t.desk.focused)
+    button(mut t, 0, under.x + 150, under.y + 100, 0, true)
+    button(mut t, 0, under.x + 150, under.y + 100, 0, false)
+    assert(t.desk.keys.client == p.slot && t.desk.faces[t.desk.over].s.client == p.slot)
+    talk.judge(mut t, 3000 * MS)
+    assert(!talk.is_over(t, p.slot) && !t.chores.hung)
+    talk.judge(mut t, 3010 * MS)
+    assert(talk.is_over(t, p.slot) && t.chores.hung)
+    talk.part(mut t, p.slot)
+    talk.settle(mut t, 4000 * MS)
+    assert(t.desk.keys.client == w.slot && t.desk.faces[t.desk.over].s.client == w.slot)
+    assert(spell(t.desk.layout.spots[0].frame) == where_ && spell(t.desk.layout.area) == area)
+    assert(desk.remains(t.desk).len == 1)
+    // The next one is not blamed for it.
+    let next = joins(mut t, true)
+    talk.judge(mut t, 9000 * MS)
+    assert(!talk.is_over(t, next.slot))
+}

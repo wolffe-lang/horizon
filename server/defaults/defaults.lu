@@ -21,3 +21,11 @@ pub const DRAG_BESIDE_MENUS: bool = true
 /// example, and do not only keep a grip in it and lie under the bar. They
 /// are never made smaller.
 pub const WINDOWS_GIVE_WAY: bool = true
+
+/// So long, in nanoseconds, the shell may take to say that it is alive.
+pub const PONG_WAIT: int = 3000000000
+
+/// The clock may move in steps of 10 ms (wolffe-lang/pax#299), so a time
+/// that is read from it may seem to have passed up to one step early. The
+/// wait above gets one step more.
+pub const STEP: int = 10000000

@@ -2,13 +2,15 @@
 //!
 //! A small shell for the rows: a wallpaper and a bar along the top, drawn
 //! with patterns. `horizon-bar KIND SEED HEIGHT`. A press on the bar with the
-//! left button opens a menu under it, and one with the right button ends the
-//! program on the spot, as a crash would.
+//! left button opens a menu under it, one with the right button ends the
+//! program on the spot, as a crash would, and one with the middle button lets
+//! it hang.
 
 use far
 use patterns
 use std.env
 use std.fs
+use std.time
 
 struct Panel {
     p: far.PanelId,
@@ -101,6 +103,7 @@ fn main() -> int {
         if e.kind == far.POINTER_BUTTON {
             let c = far.as_pointer_button(e) else |_| return 5
             if c.down && c.button == 1 then return 7
+            if c.down && c.button == 2 { time.sleep(time.seconds(60)) }
             if c.down && c.button == 0 && popup == 0 {
                 let under = far.desk_make_surface(mut k.client, far.root_desk(k.client))
                 let wish = far.Placement {

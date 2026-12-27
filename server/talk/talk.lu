@@ -52,6 +52,8 @@ pub struct Chores {
     unname: List[int],
     drop: List[int],
     starts: int,
+    /// The shell does not answer, and its program is to be ended.
+    hung: bool,
     /// Mistakes of the server's that `look` will tell of.
     mistakes: List[str],
 }
@@ -62,6 +64,7 @@ pub struct Talk {
     lines: List[Line],
     /// The connection that may have panels, or -1.
     shell: int,
+    watch: Watch,
     /// How many shells there were.
     shells: int,
     /// The ticket that the next shell's connection will show, if one is
@@ -81,13 +84,20 @@ pub fn talk(w: int, h: int, interval: int) -> Talk {
         desk: desk.desk(w, h, interval),
         lines: List[Line](),
         shell: -1,
+        watch: watch(),
         shells: 0,
         awaited: false,
         ticket_high: 0,
         ticket_low: 0,
         serial: 0,
         paths: List[str](),
-        chores: Chores { unname: List[int](), drop: List[int](), starts: 0, mistakes: List[str]() },
+        chores: Chores {
+            unname: List[int](),
+            drop: List[int](),
+            starts: 0,
+            hung: false,
+            mistakes: List[str](),
+        },
     }
 }
 
@@ -141,7 +151,10 @@ pub fn join(mut t: Talk) -> int {
 pub fn part(mut t: Talk, slot: int) {
     if !t.lines[slot].used then return
     t.lines[slot].used = false
-    if t.shell == slot { t.shell = -1 }
+    if t.shell == slot {
+        t.shell = -1
+        stop_watching(mut t)
+    }
     var o = begin(t)
     desk.client_gone(mut t.desk, mut o, slot)
     carry(mut t, o)
@@ -243,6 +256,7 @@ pub fn grant_shell(mut t: Talk, slot: int) {
     let old = t.shell
     t.shell = slot
     t.shells += 1
+    stop_watching(mut t)
     wire.permit(mut t.lines[slot].wire, "shell")
     if old >= 0 {
         let root = wire.root(t.lines[old].wire, "shell")
@@ -282,6 +296,7 @@ pub fn settle(mut t: Talk, now: int) {
     keys.tick(mut t.desk.keys, mut o, now, busy)
     desk.settle(mut t.desk, mut o)
     carry(mut t, o)
+    ask(mut t, now)
     for i in 0..t.lines.len {
         if t.lines[i].used && !is_over(t, i) && waiting(t, i) > UNREAD {
             wire.fault(mut t.lines[i].wire, 1, NOT_READING, sentence(NOT_READING))

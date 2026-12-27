@@ -1,0 +1,56 @@
+use defaults
+use wire
+
+// The protocol's `press` of a key that went down.
+const PRESSED: int = 1
+
+/// Whether the shell still answers. It is asked only after it was given
+/// something to answer, so one that is at rest is left alone.
+pub struct Watch {
+    /// It was given something since it was asked last.
+    given: bool,
+    /// The number it was asked with last.
+    token: int,
+    /// When it has taken too long, or -1 while nothing is asked.
+    due: int,
+}
+
+fn watch() -> Watch {
+    Watch { given: false, token: 0, due: -1 }
+}
+
+// There is another shell, or none: nothing is awaited.
+fn stop_watching(mut t: Talk) {
+    t.watch.given = false
+    t.watch.due = -1
+}
+
+// This client was given a press or a question.
+fn gave(mut t: Talk, slot: int) {
+    if slot >= 0 && slot == t.shell { t.watch.given = true }
+}
+
+// Ask the shell whether it is alive, if there is a reason. One question at a
+// time: what it is given meanwhile asks again after the answer.
+fn ask(mut t: Talk, now: int) {
+    if !t.watch.given || t.watch.due >= 0 || t.shell < 0 || is_over(t, t.shell) then return
+    t.watch.given = false
+    t.watch.token += 1
+    t.watch.due = now + defaults.PONG_WAIT + defaults.STEP
+    let _ = wire.send_link_ping(mut t.lines[t.shell].wire, 1, t.watch.token as u64)
+}
+
+// The client says that it is alive. Only the number it was asked with
+// counts.
+fn answered(mut t: Talk, slot: int, token: u64) {
+    if slot == t.shell && token == t.watch.token as u64 { t.watch.due = -1 }
+}
+
+/// Put the shell out if it has not answered in time. Call it when all that
+/// it sent has been read, for the answer may be in that.
+pub fn judge(mut t: Talk, now: int) {
+    if t.shell < 0 || t.watch.due < 0 || now < t.watch.due then return
+    stop_watching(mut t)
+    t.lines[t.shell].leaves = true
+    t.chores.hung = true
+}

@@ -290,7 +290,7 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.WindowAskAttention(_m) => {},
         // Answered already, or nothing to answer.
         wire.Request.LinkSync(_m) => {},
-        wire.Request.LinkPong(_m) => {},
+        wire.Request.LinkPong(m) => { answered(mut t, slot, m.token) },
         wire.Request.More => {},
         wire.Request.Broken(_m) => {},
         // Of groups that this server does not serve: a client that has none
@@ -453,6 +453,7 @@ fn tell(mut t: Talk, e: effect.Effect) {
         },
         effect.Effect.Key(c, n, time, k, a, b, press, m) => {
             if listens(t, c) {
+                if press == PRESSED { gave(mut t, c) }
                 let _ = wire.send_keyboard_key(
                     mut t.lines[c].wire,
                     t.lines[c].keyboard,
@@ -519,6 +520,7 @@ fn tell(mut t: Talk, e: effect.Effect) {
         },
         effect.Effect.Button(c, n, time, b, down, m) => {
             if listens(t, c) {
+                if down { gave(mut t, c) }
                 let _ = wire.send_pointer_button(
                     mut t.lines[c].wire,
                     t.lines[c].pointer,
@@ -572,7 +574,10 @@ fn tell(mut t: Talk, e: effect.Effect) {
             }
         },
         effect.Effect.PanelCloseWanted(c, p) => {
-            if listens(t, c) { let _ = wire.send_panel_close_wanted(mut t.lines[c].wire, p) }
+            if listens(t, c) {
+                gave(mut t, c)
+                let _ = wire.send_panel_close_wanted(mut t.lines[c].wire, p)
+            }
         },
         effect.Effect.Placed(c, p, x, y, side) => {
             if listens(t, c) { let _ = wire.send_popup_placed(mut t.lines[c].wire, p, x, y, side) }

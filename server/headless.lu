@@ -307,6 +307,15 @@ fn main() -> int {
                 }
             }
             conn.work(mut d)
+            if d.talk.chores.hung {
+                d.talk.chores.hung = false
+                if bar >= 0 {
+                    say("the shell does not answer and is ended")
+                    // It would not notice that its connection is gone.
+                    var child = process.Child { slot: bar }
+                    process.kill(mut child) else |e| { say("the shell cannot be ended: {e}") }
+                }
+            }
             // Its connection ends with it, so what it had is gone by now.
             if lost && d.talk.shell < 0 {
                 lost = false

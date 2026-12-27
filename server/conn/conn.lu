@@ -148,10 +148,15 @@ pub fn patience(d: Door, now: int) -> int {
         if p.open && p.more then return 0
     }
     if pool.piece(d.talk.desk.book).pool >= 0 then return 0
-    // The next frame, the next repeat of a key, and the end of the pointer's
-    // rest: each is there only while something waits for it.
+    // The next frame, the next repeat of a key, the end of the pointer's
+    // rest, and how long the shell may take to say that it is alive: each is
+    // there only while something waits for it.
     var at: int = pace.next(d.talk.desk.pace)
-    for due in [d.talk.desk.keys.due, d.talk.desk.follow.due] {
+    for due in [
+        d.talk.desk.keys.due,
+        d.talk.desk.follow.due,
+        d.talk.watch.due,
+    ] {
         if due >= 0 && (at < 0 || due < at) { at = due }
     }
     pace.patience(at, now, d.step)
@@ -256,6 +261,8 @@ pub fn work(mut d: Door) {
         }
     }
     if d.plugs.len > 0 { d.first = (d.first + 1) % d.plugs.len }
+    let bar = d.talk.shell
+    if bar >= 0 && !d.plugs[bar].more { talk.judge(mut d.talk, time.monotonic_ns()) }
     blank(mut d)
     talk.settle(mut d.talk, time.monotonic_ns())
     chores(mut d)
