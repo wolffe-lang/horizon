@@ -434,6 +434,9 @@ pub const OFFER_WITHDRAW: int = 95
 /// The event offer.gone.
 pub const OFFER_GONE: int = 96
 
+/// The request offer.pack.
+pub const OFFER_PACK: int = 97
+
 /// A state of offer.
 pub const OFFER_STATE_FILLING: int = 0
 
@@ -442,6 +445,9 @@ pub const OFFER_STATE_WHOLE: int = 1
 
 /// A state of offer.
 pub const OFFER_STATE_OVER: int = 2
+
+/// A state of offer.
+pub const OFFER_STATE_PACKED: int = 3
 
 /// The pieces are longer than was said.
 pub const OFFER_FAULT_TOO_LONG: int = 100
@@ -456,34 +462,73 @@ pub const OFFER_FAULT_BAD_PATH: int = 102
 pub const PASTE: int = 18
 
 /// The request paste.end.
-pub const PASTE_END: int = 97
+pub const PASTE_END: int = 98
 
 /// The request paste.more.
-pub const PASTE_MORE: int = 98
+pub const PASTE_MORE: int = 99
 
 /// The event paste.starts.
-pub const PASTE_STARTS: int = 99
+pub const PASTE_STARTS: int = 100
 
 /// The event paste.part.
-pub const PASTE_PART: int = 100
+pub const PASTE_PART: int = 101
 
 /// The event paste.ended.
-pub const PASTE_ENDED: int = 101
+pub const PASTE_ENDED: int = 102
 
 /// The request paste.moved.
-pub const PASTE_MOVED: int = 102
+pub const PASTE_MOVED: int = 103
 
 /// The event paste.starts_paths.
-pub const PASTE_STARTS_PATHS: int = 103
+pub const PASTE_STARTS_PATHS: int = 104
 
 /// The event paste.path.
-pub const PASTE_PATH: int = 104
+pub const PASTE_PATH: int = 105
 
 /// A state of paste.
 pub const PASTE_STATE_ASKED: int = 0
 
 /// A state of paste.
 pub const PASTE_STATE_READING: int = 1
+
+/// The interface drags: The root of drag.
+pub const DRAGS: int = 19
+
+/// The request drags.begin.
+pub const DRAGS_BEGIN: int = 106
+
+/// The request drags.would.
+pub const DRAGS_WOULD: int = 107
+
+/// The event drags.enter.
+pub const DRAGS_ENTER: int = 108
+
+/// The event drags.motion.
+pub const DRAGS_MOTION: int = 109
+
+/// The event drags.leave.
+pub const DRAGS_LEAVE: int = 110
+
+/// The event drags.drop.
+pub const DRAGS_DROP: int = 111
+
+/// The hot spot is outside the picture.
+pub const DRAGS_FAULT_BAD_PICTURE: int = 100
+
+/// The interface drag: One drag, for the program it came from.
+pub const DRAG: int = 20
+
+/// The request drag.end.
+pub const DRAG_END: int = 112
+
+/// The event drag.finished.
+pub const DRAG_FINISHED: int = 113
+
+/// A state of drag.
+pub const DRAG_STATE_CARRIED: int = 0
+
+/// A state of drag.
+pub const DRAG_STATE_OVER: int = 1
 
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
@@ -754,6 +799,12 @@ pub const GONE_WHY_REPLACED: int = 0
 
 /// The files were cut, and a program has moved them.
 pub const GONE_WHY_MOVED: int = 1
+
+/// It is there and here.
+pub const WAY_COPIED: int = 1
+
+/// It is there and no longer here.
+pub const WAY_MOVED: int = 2
 
 /// One group the client wants.
 pub struct Wish {
@@ -1290,6 +1341,62 @@ pub struct PastePath {
     path: List[byte],
 }
 
+/// The root of drag. An id of 0 is none.
+pub struct DragsId {
+    id: int,
+}
+
+/// Something is dragged over this surface.
+pub struct DragsEnter {
+    /// The id of the drags it is for.
+    object: int,
+    serial: u64,
+    surface: SurfaceId,
+    x: int,
+    y: int,
+    contents: int,
+    ways: int,
+    modifiers: int,
+}
+
+/// It moves there, or a modifier changed.
+pub struct DragsMotion {
+    /// The id of the drags it is for.
+    object: int,
+    time: u64,
+    x: int,
+    y: int,
+    modifiers: int,
+}
+
+/// It is elsewhere, or the drag is over.
+pub struct DragsLeave {
+    /// The id of the drags it is for.
+    object: int,
+}
+
+/// It is yours. Read it with paste or paste_paths and this serial, and do what you said.
+pub struct DragsDrop {
+    /// The id of the drags it is for.
+    object: int,
+    serial: u64,
+    x: int,
+    y: int,
+    way: int,
+}
+
+/// One drag, for the program it came from. An id of 0 is none.
+pub struct DragId {
+    id: int,
+}
+
+/// It was dropped, and this is what the target does. No flag: nothing came of it. End the drag.
+pub struct DragFinished {
+    /// The id of the drag it is for.
+    object: int,
+    way: int,
+}
+
 struct Known {
     interface: int,
     version: int,
@@ -1321,7 +1428,13 @@ fn known_group(name: str) -> Known {
         "clipboard" => Known {
             interface: 16,
             version: 0,
-            digest: 6865871822098702169,
+            digest: 12477200223608404663,
+            granted: false,
+        },
+        "drag" => Known {
+            interface: 19,
+            version: 0,
+            digest: 11735470094707478304,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -1349,6 +1462,8 @@ fn interface_group(interface: int) -> int {
         16 => 16,
         17 => 16,
         18 => 16,
+        19 => 19,
+        20 => 19,
         _ => 0,
     }
 }
@@ -1400,11 +1515,16 @@ fn event_kind(interface: int, number: int) -> int {
         1114113 => 92,
         1114114 => 93,
         1114115 => 96,
-        1179649 => 99,
-        1179650 => 100,
-        1179651 => 101,
-        1179652 => 103,
-        1179653 => 104,
+        1179649 => 100,
+        1179650 => 101,
+        1179651 => 102,
+        1179652 => 104,
+        1179653 => 105,
+        1245185 => 108,
+        1245186 => 109,
+        1245187 => 110,
+        1245188 => 111,
+        1310721 => 113,
         _ => 0,
     }
 }
@@ -1428,6 +1548,7 @@ fn event_enters(kind: int) -> bool {
     match kind {
         61 => true,
         67 => true,
+        108 => true,
         _ => false,
     }
 }
@@ -1928,6 +2049,14 @@ fn pull_enum_gone_why(mut c: Cursor) -> int {
 fn put_enum_gone_why(mut w: Writer, n: int) {
     if !is_gone_why(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
+}
+
+fn pull_flags_way(mut c: Cursor) -> int {
+    pull_flags(mut c, 3)
+}
+
+fn put_flags_way(mut w: Writer, n: int) {
+    put_flags(mut w, n, 3)
 }
 
 fn pull_list_32_link_wish_(mut c: Cursor) -> List[Wish] {
@@ -2708,6 +2837,11 @@ fn read_offer_gone(mut c: Cursor, object: int) -> OfferGone {
     }
 }
 
+fn write_offer_pack(mut w: Writer, object: int) -> bool {
+    begin(mut w, object, 5)
+    end_message(mut w, object, OFFER_PACK)
+}
+
 fn write_paste_end(mut w: Writer, object: int) -> bool {
     begin(mut w, object, 0)
     end_message(mut w, object, PASTE_END)
@@ -2756,6 +2890,77 @@ fn read_paste_path(mut c: Cursor, object: int) -> PastePath {
     PastePath {
         object: object,
         path: pull_run(mut c, 65512),
+    }
+}
+
+fn write_drags_begin(mut w: Writer, object: int, drag: DragId, what: OfferId, serial: u64, from: SurfaceId, ways: int, picture: BufferId, hot_x: int, hot_y: int) -> bool {
+    begin(mut w, object, 1)
+    put_id(mut w, drag.id, false)
+    put_id(mut w, what.id, false)
+    put_u64(mut w, serial)
+    put_id(mut w, from.id, false)
+    put_flags_way(mut w, ways)
+    put_id(mut w, picture.id, true)
+    put_i32(mut w, hot_x, 0, 16384)
+    put_i32(mut w, hot_y, 0, 16384)
+    end_message(mut w, object, DRAGS_BEGIN)
+}
+
+fn write_drags_would(mut w: Writer, object: int, serial: u64, way: int) -> bool {
+    begin(mut w, object, 2)
+    put_u64(mut w, serial)
+    put_flags_way(mut w, way)
+    end_message(mut w, object, DRAGS_WOULD)
+}
+
+fn read_drags_enter(mut c: Cursor, object: int) -> DragsEnter {
+    DragsEnter {
+        object: object,
+        serial: pull_u64(mut c),
+        surface: SurfaceId { id: pull_ref(mut c, SURFACE, false) },
+        x: pull_i32(mut c, -2147483648, 2147483647),
+        y: pull_i32(mut c, -2147483648, 2147483647),
+        contents: pull_flags_contents(mut c),
+        ways: pull_flags_way(mut c),
+        modifiers: pull_flags_modifiers(mut c),
+    }
+}
+
+fn read_drags_motion(mut c: Cursor, object: int) -> DragsMotion {
+    DragsMotion {
+        object: object,
+        time: pull_u64(mut c),
+        x: pull_i32(mut c, -2147483648, 2147483647),
+        y: pull_i32(mut c, -2147483648, 2147483647),
+        modifiers: pull_flags_modifiers(mut c),
+    }
+}
+
+fn read_drags_leave(object: int) -> DragsLeave {
+    DragsLeave {
+        object: object,
+    }
+}
+
+fn read_drags_drop(mut c: Cursor, object: int) -> DragsDrop {
+    DragsDrop {
+        object: object,
+        serial: pull_u64(mut c),
+        x: pull_i32(mut c, -2147483648, 2147483647),
+        y: pull_i32(mut c, -2147483648, 2147483647),
+        way: pull_flags_way(mut c),
+    }
+}
+
+fn write_drag_end(mut w: Writer, object: int) -> bool {
+    begin(mut w, object, 0)
+    end_message(mut w, object, DRAG_END)
+}
+
+fn read_drag_finished(mut c: Cursor, object: int) -> DragFinished {
+    DragFinished {
+        object: object,
+        way: pull_flags_way(mut c),
     }
 }
 
@@ -2811,6 +3016,11 @@ fn check_event(kind: int, mut c: Cursor) -> bool {
             true
         },
         92 => true,
+        108 => {
+            let _ = read_drags_enter(mut c, 0)
+            true
+        },
+        110 => true,
         _ => false,
     }
 }
@@ -2862,11 +3072,16 @@ fn event_name(kind: int) -> str {
         92 => "offer.kept",
         93 => "offer.refused",
         96 => "offer.gone",
-        99 => "paste.starts",
-        100 => "paste.part",
-        101 => "paste.ended",
-        103 => "paste.starts_paths",
-        104 => "paste.path",
+        100 => "paste.starts",
+        101 => "paste.part",
+        102 => "paste.ended",
+        104 => "paste.starts_paths",
+        105 => "paste.path",
+        108 => "drags.enter",
+        109 => "drags.motion",
+        110 => "drags.leave",
+        111 => "drags.drop",
+        113 => "drag.finished",
         _ => "nothing",
     }
 }
@@ -2926,9 +3141,13 @@ fn own_name(kind: int) -> str {
         91 => "offer.done",
         94 => "offer.add_path",
         95 => "offer.withdraw",
-        97 => "paste.end",
-        98 => "paste.more",
-        102 => "paste.moved",
+        97 => "offer.pack",
+        98 => "paste.end",
+        99 => "paste.more",
+        103 => "paste.moved",
+        106 => "drags.begin",
+        107 => "drags.would",
+        112 => "drag.end",
         _ => "nothing",
     }
 }
@@ -3695,6 +3914,12 @@ pub fn as_offer_gone(e: Event) -> OfferGone ! {other} {
     m
 }
 
+/// That was all. It is for a drag, and does not go to the clipboard. The answer is false if nothing was sent.
+pub fn offer_pack(mut c: Client, offer_: OfferId) -> bool {
+    if !may_ask(c, offer_.id, OFFER, 0) then return false
+    write_offer_pack(mut c.out, offer_.id)
+}
+
 /// Nothing more is wanted. The answer is false if nothing was sent.
 pub fn paste_end(mut c: Client, paste_: PasteId) -> bool {
     if !may_ask(c, paste_.id, PASTE, 0) then return false
@@ -3759,6 +3984,79 @@ pub fn as_paste_path(e: Event) -> PastePath ! {other} {
     if e.kind != PASTE_PATH then return other
     var c = cursor(take copy e.bytes)
     let m = read_paste_path(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// The root of drag. Its id is 0 if the group was not given.
+pub fn root_drags(c: Client) -> DragsId {
+    DragsId { id: root(c, "drag") }
+}
+
+/// The user drags this. serial is that of the button that is down. The picture hangs at the pointer by its hot spot. The new object's id is 0 if nothing was sent.
+pub fn drags_begin(mut c: Client, drags_: DragsId, what: OfferId, serial: u64, from: SurfaceId, ways: int, picture: BufferId, hot_x: int, hot_y: int) -> DragId {
+    if !may_ask(c, drags_.id, DRAGS, 0) then return DragId { id: 0 }
+    let fresh = DragId { id: make(mut c, DRAG) }
+    if write_drags_begin(mut c.out, drags_.id, fresh, what, serial, from, ways, picture, hot_x, hot_y) then return fresh
+    forget(mut c, fresh.id)
+    DragId { id: 0 }
+}
+
+/// The answer to enter and motion: what a drop here would do. No flag: nothing. It holds until the next answer. The answer is false if nothing was sent.
+pub fn drags_would(mut c: Client, drags_: DragsId, serial: u64, way: int) -> bool {
+    if !may_ask(c, drags_.id, DRAGS, 0) then return false
+    write_drags_would(mut c.out, drags_.id, serial, way)
+}
+
+/// Something is dragged over this surface.
+pub fn as_drags_enter(e: Event) -> DragsEnter ! {other} {
+    if e.kind != DRAGS_ENTER then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_drags_enter(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// It moves there, or a modifier changed.
+pub fn as_drags_motion(e: Event) -> DragsMotion ! {other} {
+    if e.kind != DRAGS_MOTION then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_drags_motion(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// It is elsewhere, or the drag is over.
+pub fn as_drags_leave(e: Event) -> DragsLeave ! {other} {
+    if e.kind != DRAGS_LEAVE then return other
+    read_drags_leave(e.object)
+}
+
+/// It is yours. Read it with paste or paste_paths and this serial, and do what you said.
+pub fn as_drags_drop(e: Event) -> DragsDrop ! {other} {
+    if e.kind != DRAGS_DROP then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_drags_drop(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// Cancels it if it is not over. The answer is false if nothing was sent.
+pub fn drag_end(mut c: Client, drag_: DragId) -> bool {
+    if !may_ask(c, drag_.id, DRAG, 0) then return false
+    forget(mut c, drag_.id)
+    write_drag_end(mut c.out, drag_.id)
+}
+
+/// It was dropped, and this is what the target does. No flag: nothing came of it. End the drag.
+pub fn as_drag_finished(e: Event) -> DragFinished ! {other} {
+    if e.kind != DRAG_FINISHED then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_drag_finished(mut c, e.object)
     finished(mut c)
     if c.fault != 0 then return other
     m
