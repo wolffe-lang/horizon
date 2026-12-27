@@ -159,3 +159,20 @@ shape resize_rising -6 -6
 #oooo#
 #ooooo#
 #######
+shape copy 0 0
+#
+##
+#o#
+#oo#
+#ooo#
+#oooo#
+#ooooo#
+#oooooo#
+#ooooooo#
+#oooo####..###
+#oo#oo#....#o#
+#o#.#o#..###o###
+##..#oo#.#ooooo#
+#....#o#.###o###
+......#....#o#
+...........###

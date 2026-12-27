@@ -65,6 +65,7 @@ fn index(name: str) -> int {
         "resize_down",
         "resize_falling",
         "resize_rising",
+        "copy",
     ]
     for i in 0..names.len {
         if names[i] == name then return i
@@ -356,7 +357,7 @@ fn test_the_pictures() {
         if play(n) > 0 { bad += 1 }
     }
     if bad > 0 { print("{bad} of {names.len} pictures are wrong") }
-    assert(bad == 0 && names.len == 21)
+    assert(bad == 0 && names.len == 22)
 }
 
 // A shell dies, and its memory with it. Its wallpaper is still what it was,
@@ -585,7 +586,7 @@ fn test_every_frame_is_as_if_painted_anew() {
         }
         if (what == 10 || what == 11) && d.over >= 0 {
             let client = d.faces[d.over].s.client
-            desk.cursor(mut d, client, d.entered, next(mut seed, 12))
+            desk.cursor(mut d, client, d.entered, next(mut seed, 13))
         }
         // Popups: on a window or on another one, and with a new place.
         let open = popups(d)

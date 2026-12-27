@@ -180,7 +180,7 @@ def self_test():
     arrow = draw("screen 4 4\ncursor arrow 1 1\n")
     assert arrow == [[DESK] * 4, [DESK, dark, DESK, DESK], [DESK, dark, dark, DESK], [DESK, dark, light, dark]]
     assert text([[1, 1, 2], [3, 4, 4]]) == "px 3 2\n2*000001 000002\n000003 2*000004\n"
-    assert len(cursors()) == 12
+    assert len(cursors()) == 13
     for name, (x, y, art) in cursors().items():
         for row, line in enumerate(art):
             assert -16 <= y + row < 16 and -16 <= x and x + len(line) <= 16, f"{name} does not fit its square"
