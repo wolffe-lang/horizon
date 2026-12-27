@@ -208,6 +208,22 @@ fn test_an_answer_from_before() {
     assert(t.d.faces[t.one].s.asked.serial == 0)
 }
 
+// The same size once more, before the first answer, does not take back that a
+// new picture is wanted.
+fn test_the_same_size_after_the_change() {
+    var t = both()
+    desk.resize(mut t.d, mut t.o, t.one, 300, 200)
+    desk.turn(mut t.d, mut t.o, 0)
+    desk.resize(mut t.d, mut t.o, t.one, 300, 200)
+    let first = t.d.faces[t.one].s.asked.serial
+    answer(mut t.d, mut t.o, t.one, 41)
+    assert(t.d.faces[t.one].s.asked.serial > first)
+    answer(mut t.d, mut t.o, t.two, 41)
+    expect(frame(mut t.d, mut t.o, 20), "nothing new")
+    answer(mut t.d, mut t.o, t.one, 42)
+    expect(frame(mut t.d, mut t.o, 40), "1 2")
+}
+
 // Two sizes and a change: the last size and the change are one question.
 fn test_a_size_after_the_change() {
     var t = both()
