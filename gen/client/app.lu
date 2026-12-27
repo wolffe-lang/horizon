@@ -401,23 +401,38 @@ pub const CLIPBOARD_PASTE: int = 85
 /// The event clipboard.holds.
 pub const CLIPBOARD_HOLDS: int = 86
 
+/// The request clipboard.offer_paths.
+pub const CLIPBOARD_OFFER_PATHS: int = 87
+
+/// The request clipboard.paste_paths.
+pub const CLIPBOARD_PASTE_PATHS: int = 88
+
 /// The interface offer: One text on its way to the clipboard.
 pub const OFFER: int = 17
 
 /// The request offer.end.
-pub const OFFER_END: int = 87
+pub const OFFER_END: int = 89
 
 /// The request offer.add.
-pub const OFFER_ADD: int = 88
+pub const OFFER_ADD: int = 90
 
 /// The request offer.done.
-pub const OFFER_DONE: int = 89
+pub const OFFER_DONE: int = 91
 
 /// The event offer.kept.
-pub const OFFER_KEPT: int = 90
+pub const OFFER_KEPT: int = 92
 
 /// The event offer.refused.
-pub const OFFER_REFUSED: int = 91
+pub const OFFER_REFUSED: int = 93
+
+/// The request offer.add_path.
+pub const OFFER_ADD_PATH: int = 94
+
+/// The request offer.withdraw.
+pub const OFFER_WITHDRAW: int = 95
+
+/// The event offer.gone.
+pub const OFFER_GONE: int = 96
 
 /// A state of offer.
 pub const OFFER_STATE_FILLING: int = 0
@@ -434,23 +449,35 @@ pub const OFFER_FAULT_TOO_LONG: int = 100
 /// They are shorter.
 pub const OFFER_FAULT_TOO_SHORT: int = 101
 
+/// It does not begin with a slash, or has a zero byte.
+pub const OFFER_FAULT_BAD_PATH: int = 102
+
 /// The interface paste: One text on its way from the clipboard.
 pub const PASTE: int = 18
 
 /// The request paste.end.
-pub const PASTE_END: int = 92
+pub const PASTE_END: int = 97
 
 /// The request paste.more.
-pub const PASTE_MORE: int = 93
+pub const PASTE_MORE: int = 98
 
 /// The event paste.starts.
-pub const PASTE_STARTS: int = 94
+pub const PASTE_STARTS: int = 99
 
 /// The event paste.part.
-pub const PASTE_PART: int = 95
+pub const PASTE_PART: int = 100
 
 /// The event paste.ended.
-pub const PASTE_ENDED: int = 96
+pub const PASTE_ENDED: int = 101
+
+/// The request paste.moved.
+pub const PASTE_MOVED: int = 102
+
+/// The event paste.starts_paths.
+pub const PASTE_STARTS_PATHS: int = 103
+
+/// The event paste.path.
+pub const PASTE_PATH: int = 104
 
 /// A state of paste.
 pub const PASTE_STATE_ASKED: int = 0
@@ -701,6 +728,9 @@ pub const CLOSING_TOO_MANY: int = 1
 /// Text, not empty.
 pub const CONTENTS_TEXT: int = 1
 
+/// Files and folders, by their paths.
+pub const CONTENTS_PATHS: int = 2
+
 /// The serial shows no press of the user for this program, or another program has been used since.
 pub const REFUSED_WHY_NOT_ASKED: int = 0
 
@@ -718,6 +748,12 @@ pub const ENDED_WHY_NOT_ASKED: int = 1
 
 /// The clipboard changed meanwhile, and the old text cannot be kept for this paste. What came is not whole.
 pub const ENDED_WHY_NO_MEMORY: int = 2
+
+/// Something else was copied, or it was emptied.
+pub const GONE_WHY_REPLACED: int = 0
+
+/// The files were cut, and a program has moved them.
+pub const GONE_WHY_MOVED: int = 1
 
 /// One group the client wants.
 pub struct Wish {
@@ -1206,6 +1242,13 @@ pub struct OfferRefused {
     why: int,
 }
 
+/// It is not on the clipboard any more. End the offer.
+pub struct OfferGone {
+    /// The id of the offer it is for.
+    object: int,
+    why: int,
+}
+
 /// One text on its way from the clipboard. An id of 0 is none.
 pub struct PasteId {
     id: int,
@@ -1230,6 +1273,21 @@ pub struct PasteEnded {
     /// The id of the paste it is for.
     object: int,
     why: int,
+}
+
+/// There are files; the length counts as in offer_paths. All paths follow without being asked for.
+pub struct PasteStartsPaths {
+    /// The id of the paste it is for.
+    object: int,
+    bytes: int,
+    cut: bool,
+}
+
+/// One file.
+pub struct PastePath {
+    /// The id of the paste it is for.
+    object: int,
+    path: List[byte],
 }
 
 struct Known {
@@ -1263,7 +1321,7 @@ fn known_group(name: str) -> Known {
         "clipboard" => Known {
             interface: 16,
             version: 0,
-            digest: 5709078801043619683,
+            digest: 6865871822098702169,
             granted: false,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -1339,11 +1397,14 @@ fn event_kind(interface: int, number: int) -> int {
         983041 => 82,
         983042 => 83,
         1048577 => 86,
-        1114113 => 90,
-        1114114 => 91,
-        1179649 => 94,
-        1179650 => 95,
-        1179651 => 96,
+        1114113 => 92,
+        1114114 => 93,
+        1114115 => 96,
+        1179649 => 99,
+        1179650 => 100,
+        1179651 => 101,
+        1179652 => 103,
+        1179653 => 104,
         _ => 0,
     }
 }
@@ -1808,11 +1869,11 @@ fn put_enum_closing(mut w: Writer, n: int) {
 }
 
 fn pull_flags_contents(mut c: Cursor) -> int {
-    pull_flags(mut c, 1)
+    pull_flags(mut c, 3)
 }
 
 fn put_flags_contents(mut w: Writer, n: int) {
-    put_flags(mut w, n, 1)
+    put_flags(mut w, n, 3)
 }
 
 fn is_refused_why(n: int) -> bool {
@@ -1848,6 +1909,24 @@ fn pull_enum_ended_why(mut c: Cursor) -> int {
 
 fn put_enum_ended_why(mut w: Writer, n: int) {
     if !is_ended_why(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_gone_why(n: int) -> bool {
+    match n {
+        0 | 1 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_gone_why(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_gone_why(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_gone_why(mut w: Writer, n: int) {
+    if !is_gone_why(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -2566,6 +2645,22 @@ fn read_clipboard_holds(mut c: Cursor, object: int) -> ClipboardHolds {
     }
 }
 
+fn write_clipboard_offer_paths(mut w: Writer, object: int, offer: OfferId, serial: u64, bytes: int, cut: bool) -> bool {
+    begin(mut w, object, 3)
+    put_id(mut w, offer.id, false)
+    put_u64(mut w, serial)
+    put_wide(mut w, bytes, 0, 1099511627776)
+    put_raw(mut w, if cut then 1 else 0)
+    end_message(mut w, object, CLIPBOARD_OFFER_PATHS)
+}
+
+fn write_clipboard_paste_paths(mut w: Writer, object: int, paste: PasteId, serial: u64) -> bool {
+    begin(mut w, object, 4)
+    put_id(mut w, paste.id, false)
+    put_u64(mut w, serial)
+    end_message(mut w, object, CLIPBOARD_PASTE_PATHS)
+}
+
 fn write_offer_end(mut w: Writer, object: int) -> bool {
     begin(mut w, object, 0)
     end_message(mut w, object, OFFER_END)
@@ -2592,6 +2687,24 @@ fn read_offer_refused(mut c: Cursor, object: int) -> OfferRefused {
     OfferRefused {
         object: object,
         why: pull_enum_refused_why(mut c),
+    }
+}
+
+fn write_offer_add_path(mut w: Writer, object: int, path: List[byte]) -> bool {
+    begin(mut w, object, 3)
+    put_run(mut w, path, 65512)
+    end_message(mut w, object, OFFER_ADD_PATH)
+}
+
+fn write_offer_withdraw(mut w: Writer, object: int) -> bool {
+    begin(mut w, object, 4)
+    end_message(mut w, object, OFFER_WITHDRAW)
+}
+
+fn read_offer_gone(mut c: Cursor, object: int) -> OfferGone {
+    OfferGone {
+        object: object,
+        why: pull_enum_gone_why(mut c),
     }
 }
 
@@ -2623,6 +2736,26 @@ fn read_paste_ended(mut c: Cursor, object: int) -> PasteEnded {
     PasteEnded {
         object: object,
         why: pull_enum_ended_why(mut c),
+    }
+}
+
+fn write_paste_moved(mut w: Writer, object: int) -> bool {
+    begin(mut w, object, 2)
+    end_message(mut w, object, PASTE_MOVED)
+}
+
+fn read_paste_starts_paths(mut c: Cursor, object: int) -> PasteStartsPaths {
+    PasteStartsPaths {
+        object: object,
+        bytes: pull_wide(mut c, false, 0, 1099511627776),
+        cut: pull_u32(mut c, 0, 1) == 1,
+    }
+}
+
+fn read_paste_path(mut c: Cursor, object: int) -> PastePath {
+    PastePath {
+        object: object,
+        path: pull_run(mut c, 65512),
     }
 }
 
@@ -2677,7 +2810,7 @@ fn check_event(kind: int, mut c: Cursor) -> bool {
             let _ = read_keyboard_leave(mut c, 0)
             true
         },
-        90 => true,
+        92 => true,
         _ => false,
     }
 }
@@ -2726,11 +2859,14 @@ fn event_name(kind: int) -> str {
         82 => "notice.acted",
         83 => "notice.closed",
         86 => "clipboard.holds",
-        90 => "offer.kept",
-        91 => "offer.refused",
-        94 => "paste.starts",
-        95 => "paste.part",
-        96 => "paste.ended",
+        92 => "offer.kept",
+        93 => "offer.refused",
+        96 => "offer.gone",
+        99 => "paste.starts",
+        100 => "paste.part",
+        101 => "paste.ended",
+        103 => "paste.starts_paths",
+        104 => "paste.path",
         _ => "nothing",
     }
 }
@@ -2783,11 +2919,16 @@ fn own_name(kind: int) -> str {
         81 => "notice.change",
         84 => "clipboard.offer",
         85 => "clipboard.paste",
-        87 => "offer.end",
-        88 => "offer.add",
-        89 => "offer.done",
-        92 => "paste.end",
-        93 => "paste.more",
+        87 => "clipboard.offer_paths",
+        88 => "clipboard.paste_paths",
+        89 => "offer.end",
+        90 => "offer.add",
+        91 => "offer.done",
+        94 => "offer.add_path",
+        95 => "offer.withdraw",
+        97 => "paste.end",
+        98 => "paste.more",
+        102 => "paste.moved",
         _ => "nothing",
     }
 }
@@ -3479,6 +3620,24 @@ pub fn as_clipboard_holds(e: Event) -> ClipboardHolds ! {other} {
     m
 }
 
+/// The user copied or cut files. bytes is the length of all paths and one more for each. The new object's id is 0 if nothing was sent.
+pub fn clipboard_offer_paths(mut c: Client, clipboard_: ClipboardId, serial: u64, bytes: int, cut: bool) -> OfferId {
+    if !may_ask(c, clipboard_.id, CLIPBOARD, 0) then return OfferId { id: 0 }
+    let fresh = OfferId { id: make(mut c, OFFER) }
+    if write_clipboard_offer_paths(mut c.out, clipboard_.id, fresh, serial, bytes, cut) then return fresh
+    forget(mut c, fresh.id)
+    OfferId { id: 0 }
+}
+
+/// The user wants the files here. The new object's id is 0 if nothing was sent.
+pub fn clipboard_paste_paths(mut c: Client, clipboard_: ClipboardId, serial: u64) -> PasteId {
+    if !may_ask(c, clipboard_.id, CLIPBOARD, 0) then return PasteId { id: 0 }
+    let fresh = PasteId { id: make(mut c, PASTE) }
+    if write_clipboard_paste_paths(mut c.out, clipboard_.id, fresh, serial) then return fresh
+    forget(mut c, fresh.id)
+    PasteId { id: 0 }
+}
+
 /// Takes it back if it is not whole yet. One that was kept stays on the clipboard. The answer is false if nothing was sent.
 pub fn offer_end(mut c: Client, offer_: OfferId) -> bool {
     if !may_ask(c, offer_.id, OFFER, 0) then return false
@@ -3509,6 +3668,28 @@ pub fn as_offer_refused(e: Event) -> OfferRefused ! {other} {
     if e.kind != OFFER_REFUSED then return other
     var c = cursor(take copy e.bytes)
     let m = read_offer_refused(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// One more file. The answer is false if nothing was sent.
+pub fn offer_add_path(mut c: Client, offer_: OfferId, path: List[byte]) -> bool {
+    if !may_ask(c, offer_.id, OFFER, 0) then return false
+    write_offer_add_path(mut c.out, offer_.id, path)
+}
+
+/// Takes it off the clipboard if it is still there: a cut that the user cancelled. The answer is false if nothing was sent.
+pub fn offer_withdraw(mut c: Client, offer_: OfferId) -> bool {
+    if !may_ask(c, offer_.id, OFFER, 0) then return false
+    write_offer_withdraw(mut c.out, offer_.id)
+}
+
+/// It is not on the clipboard any more. End the offer.
+pub fn as_offer_gone(e: Event) -> OfferGone ! {other} {
+    if e.kind != OFFER_GONE then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_offer_gone(mut c, e.object)
     finished(mut c)
     if c.fault != 0 then return other
     m
@@ -3552,6 +3733,32 @@ pub fn as_paste_ended(e: Event) -> PasteEnded ! {other} {
     if e.kind != PASTE_ENDED then return other
     var c = cursor(take copy e.bytes)
     let m = read_paste_ended(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// The files were moved to where the user wanted them. Empties the clipboard if the same cut is still there. The answer is false if nothing was sent.
+pub fn paste_moved(mut c: Client, paste_: PasteId) -> bool {
+    if !may_ask(c, paste_.id, PASTE, 0) then return false
+    write_paste_moved(mut c.out, paste_.id)
+}
+
+/// There are files; the length counts as in offer_paths. All paths follow without being asked for.
+pub fn as_paste_starts_paths(e: Event) -> PasteStartsPaths ! {other} {
+    if e.kind != PASTE_STARTS_PATHS then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_paste_starts_paths(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// One file.
+pub fn as_paste_path(e: Event) -> PastePath ! {other} {
+    if e.kind != PASTE_PATH then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_paste_path(mut c, e.object)
     finished(mut c)
     if c.fault != 0 then return other
     m
