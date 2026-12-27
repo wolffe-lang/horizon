@@ -238,6 +238,15 @@ def made_up(table, count, seed=1):
                     on = pick([w for w in range(4) if w != on])
                 out.append(f"{what} {t}" + (f" {on}" if what == "over" else ""))
             out.append(f"until {t + pick([0, 99, 100, 500])}")
+        elif table == "title":
+            w, h, box, right = r.randint(40, 1000), pick([0, 40, 60]), pick([0, 40, 120]), r.random() < 0.5
+            out = [f"window {w} {h} {0 if right else box} {box if right else 0} {pick(['own', 'own', 'own', 'plain'])}"]
+            where = lambda: f"{pick([0, box - 1, box, w - box - 1, w - box, w - 1, r.randrange(w)]) % w} {pick([0, 1, r.randint(0, 79), abs(h - 1), h])}"
+            for _ in range(r.randint(3, 15)):
+                what = pick(["control", "at", "at", "at", "drag", "hung", "answers", "close", "close super"])
+                more = {"control": lambda: f" {r.randint(-50, w)} {r.randint(-10, 50)} {r.randint(0, w)} {r.randint(0, 60)}", "at": lambda: " " + where(),
+                        "drag": lambda: f" {where()} {where()}"}.get(what, str)
+                out.append(what + more())
         yield f"made-up-{n}", out
 
 

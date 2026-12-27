@@ -83,3 +83,17 @@ moves on the same one), `press T` and `key T`. `until T` ends the case. Answers:
 
 A window the pointer has come onto gets the focus when the pointer has not moved for 100 ms, or at once with a press or a key. Coming onto a panel, onto nothing or back
 onto the focused window ends the waiting.
+
+## title: what the pointer meets at the top of a window
+`window WIDTH STRIP LEFT RIGHT own` or `... plain`: the content's width, the height of its strip, and how much of that is the server's box at the left and
+right end; `own` if the program draws its strip. `control X Y WIDTH HEIGHT` is one place in it that is the program's. `hung`: the program is marked as not answering;
+`answers`: no longer. Places count from the window's top left corner.
+
+- `at X Y` is answered `box`, `control`, `move` (the press moves the window) or `content`.
+- `drag X Y X Y` is a button held from the first place to the second. The answer is whose it is at the end.
+- `close` and `close super` are a press on the close button, without and with Super. Answer: `asks` or `ends`.
+
+1. Below the strip is the content. In the strip the box comes first, then the controls, and the rest moves the window. A box is never covered: a control ends where it begins.
+2. A window whose strip is `plain` has no controls, whatever it says. While a program hangs its controls count for nothing.
+3. What a press began stays so until the button is let go.
+4. A press on the close button asks, and ends the program only if it hangs or Super is down.

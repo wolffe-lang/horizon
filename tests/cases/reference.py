@@ -261,8 +261,36 @@ def focus(lines):
         due = t + 100
 
 
+def title(lines):
+    _, w, h, left, right, whose = lines[0].split()
+    w, h, left, right = map(int, (w, h, left, right))
+    controls, hung = [], False
+
+    def at(x, y):
+        if y >= h:
+            return "content"
+        if x < left or x >= w - right:
+            return "box"
+        for cx, cy, cw, ch in controls:
+            if cx <= x < cx + cw and cy <= y < cy + ch and whose == "own" and not hung:
+                return "control"
+        return "move"
+
+    for l in lines[1:]:
+        what, *rest = l.split()
+        if what == "control":
+            controls.append(tuple(map(int, rest)))
+        elif what in ("hung", "answers"):
+            hung = what == "hung"
+        elif what == "close":
+            yield "ends" if hung or rest else "asks"
+        else:
+            x, y, *_ = map(int, rest)  # where it began decides
+            yield at(x, y)
+
+
 def main():
-    rule = {f.__name__: f for f in (spots, panels, sizes, changes, choices, popups, focus)}[sys.argv[1]]
+    rule = {f.__name__: f for f in (spots, panels, sizes, changes, choices, popups, focus, title)}[sys.argv[1]]
     cases, lines = [], []
     with open(sys.argv[2]) as f:
         for l in f.read().split("\n"):

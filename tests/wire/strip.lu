@@ -1,0 +1,131 @@
+//! member: false
+
+// A window that draws its own strip, and the desktop's look, between a client and a server joined by hand.
+use app
+use server
+
+struct Pipe {
+    c: app.Client,
+    s: server.Server,
+}
+
+fn to_server(mut p: Pipe) {
+    let bytes = app.output(p.c)
+    app.taken(mut p.c, bytes.len)
+    server.feed(mut p.s, bytes)
+    loop {
+        match server.next(mut p.s) {
+            server.Request.More => { break },
+            server.Request.Broken(b) => {
+                print("server: broken {b.code} on {b.object}")
+                break
+            },
+            server.Request.WindowOwnStrip(m) => print("server: {m.object} draws its strip"),
+            server.Request.WindowBackground(m) =>
+                print("server: {m.object} has the colour {m.rgb}"),
+            server.Request.WindowControls(m) => {
+                var said = ""
+                for r in m.rects { said += " {r.x},{r.y},{r.width},{r.height}" }
+                print("server: {m.object} has {m.rects.len} controls{said}")
+            },
+            server.Request.WindowOpen(m) => print("server: {m.object} opens"),
+            server.Request.SurfaceCommit(m) => print("server: {m.object} commits"),
+            server.Request.PointerCursorShape(m) =>
+                print("server: the pointer has shape {m.shape}"),
+            _ => {},
+        }
+    }
+}
+
+fn to_client(mut p: Pipe) {
+    let bytes = server.output(p.s)
+    server.taken(mut p.s, bytes.len)
+    app.feed(mut p.c, bytes)
+    loop {
+        let e = app.next(mut p.c)
+        if e.kind == app.NOTHING { break }
+        if e.kind == app.DESK_LOOK {
+            let m = app.as_desk_look(e) else { break }
+            let theme = str_from_utf8(m.theme) else "not text"
+            print("client: scheme {m.scheme}, theme {theme}, revision {m.revision}")
+        } else if e.kind == app.SURFACE_CONFIGURE {
+            let m = app.as_surface_configure(e) else { break }
+            print(
+                "client: {m.width} by {m.height}, a strip of {m.strip}, the box {m.box_left} left and {m.box_right} right",
+            )
+        } else {
+            print("client: {app.name_of(e.kind)}")
+        }
+        if e.kind == app.BROKEN { break }
+    }
+}
+
+fn main() {
+    let room = server.Allowance {
+        objects: 100,
+        pools: 4,
+        pool_bytes: 1000000,
+        surfaces: 8,
+        unread_bytes: 1000000,
+    }
+    var p = Pipe { c: app.open("strip", ["core"]), s: server.open(room, ["core"], []) }
+    to_server(mut p)
+    print("-- the look comes first")
+    let root = server.root(p.s, "core")
+    let _ = server.send_desk_look(
+        mut p.s,
+        root,
+        server.SCHEME_DARK,
+        "/usr/share/aurora/theme".bytes(),
+        1,
+    )
+    to_client(mut p)
+    print("-- before it opens")
+    let desk = app.root_desk(p.c)
+    let s = app.desk_make_surface(mut p.c, desk)
+    let w = app.desk_make_window(mut p.c, desk, s)
+    let _ = app.window_own_strip(mut p.c, w)
+    let _ = app.window_own_strip(mut p.c, w)
+    let _ = app.window_background(mut p.c, w, 1579045)
+    let _ = app.window_open(mut p.c, w)
+    to_server(mut p)
+    let _ = server.send_surface_configure(
+        mut p.s,
+        s.id,
+        1,
+        800,
+        600,
+        1,
+        1,
+        0,
+        0,
+        10,
+        10,
+        40,
+        120,
+        0,
+    )
+    to_client(mut p)
+    print("-- controls in two messages, and one place too many for a message")
+    let one = app.Rect { x: 200, y: 6, width: 100, height: 28 }
+    var many = List[app.Rect]()
+    for _ in 0..65 { (mut many).push(one) }
+    let sent = app.window_controls(mut p.c, w, many)
+    print("client: {sent}")
+    let _ = app.window_controls(mut p.c, w, [one])
+    let _ = app.window_controls(
+        mut p.c,
+        w,
+        [
+            app.Rect { x: 310, y: 6, width: 90, height: 28 },
+            app.Rect { x: 0, y: 0, width: 0, height: 0 },
+        ],
+    )
+    let _ = app.window_background(mut p.c, w, 15132143)
+    to_server(mut p)
+    print("-- no strip while it covers the screen, and none is asked for after it opened")
+    let _ = server.send_surface_configure(mut p.s, s.id, 2, 2560, 1440, 1, 1, 0, 0, 0, 0, 0, 0, 0)
+    to_client(mut p)
+    let _ = app.window_own_strip(mut p.c, w)
+    to_server(mut p)
+}
