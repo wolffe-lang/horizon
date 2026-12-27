@@ -212,6 +212,30 @@ fn test_a_change_of_the_look() {
     assert(hello.contains("desk.look 0 0 0\n") && hello.split("desk.look").len == 2)
 }
 
+// Another theme: every client is told where it is and how often it was read,
+// also one that comes later, and each surface is asked once more. Light and
+// dark alone do not move that number.
+fn test_a_change_of_the_theme() {
+    var t = start()
+    var x = shown(mut t)
+    let at = desk.find(t.desk, x.p.slot, x.s.id)
+    let _a = app.surface_accept(mut x.p.c, x.s, t.desk.faces[at].s.asked.serial as u64)
+    let _c = app.surface_commit(mut x.p.c, x.s)
+    let _state = hear(mut t, mut x.p)
+    let plain = copy t.desk.dress
+    talk.change_theme(mut t, 1000 * MS, plain, "/run/x/1.conf", 1)
+    let told = hear(mut t, mut x.p)
+    if !told.starts_with("desk.look 1 13 1\nsurface.configure #") { print(told) }
+    assert(told.starts_with("desk.look 1 13 1\nsurface.configure #"))
+    assert(told.split("desk.look").len == 2 && told.split("surface.configure").len == 2)
+    var y = peer(mut t, ["core"])
+    assert(hear(mut t, mut y).contains("desk.look 1 13 1\n"))
+    talk.change_look(mut t, 1010 * MS, wire.SCHEME_LIGHT)
+    expect(hear(mut t, mut y), "desk.look 0 13 1\n")
+    talk.change_theme(mut t, 1020 * MS, plain, "", 2)
+    expect(hear(mut t, mut y), "desk.look 0 0 2\n")
+}
+
 // A program may say that it draws its strip, and where its controls are. The
 // server draws no strip yet and says so: none of the window's height is one.
 fn test_a_strip_of_ones_own_is_none_yet() {

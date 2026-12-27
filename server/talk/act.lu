@@ -485,11 +485,16 @@ fn greet(mut t: Talk, slot: int) {
     }
 }
 
-// There is no theme's file yet, so its number never rises.
 fn say_look(mut t: Talk, slot: int) {
     let root = wire.root(t.lines[slot].wire, "core")
     if root == 0 then return
-    let _ = wire.send_desk_look(mut t.lines[slot].wire, root, t.desk.scheme, List[byte](), 0)
+    let _ = wire.send_desk_look(
+        mut t.lines[slot].wire,
+        root,
+        t.desk.scheme,
+        t.theme,
+        t.revision as u64,
+    )
 }
 
 /// Light or dark from now on. Every client hears it, and each surface is
@@ -498,6 +503,21 @@ fn say_look(mut t: Talk, slot: int) {
 pub fn change_look(mut t: Talk, now: int, scheme: int) {
     if scheme == t.desk.scheme then return
     t.desk.scheme = scheme
+    tell_look(mut t, now)
+}
+
+/// Another theme from now on: what the server draws with, the path of its
+/// file, "" for the one that is built in, and how often that was read.
+/// Everything changes in one frame, as with light and dark.
+pub fn change_theme(mut t: Talk, now: int, dress: desk.Dress, path: str, revision: int) {
+    t.desk.dress = copy dress
+    (mut t.theme).reset()
+    for b in path.bytes() { (mut t.theme).push(b) }
+    t.revision = revision
+    tell_look(mut t, now)
+}
+
+fn tell_look(mut t: Talk, now: int) {
     for slot in 0..t.lines.len {
         if t.lines[slot].used && !is_over(t, slot) then say_look(mut t, slot)
     }
