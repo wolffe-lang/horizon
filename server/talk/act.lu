@@ -469,6 +469,9 @@ fn greet(mut t: Talk, slot: int) {
     let desk_ = wire.root(t.lines[slot].wire, "core")
     if desk_ == 0 then return
     let _ = wire.send_desk_limits(mut t.lines[slot].wire, desk_, desk.IMAGE_BYTES, pool.ALL_BYTES)
+    // Dark, and no theme's file yet, so it never changes. Every `configure`
+    // comes after it.
+    let _ = wire.send_desk_look(mut t.lines[slot].wire, desk_, wire.SCHEME_DARK, List[byte](), 0)
     let output = wire.create(mut t.lines[slot].wire, wire.OUTPUT)
     let _ = wire.send_desk_output(mut t.lines[slot].wire, desk_, output)
     t.lines[slot].output = output

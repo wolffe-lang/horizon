@@ -80,6 +80,10 @@ fn line(e: app.Event) -> str {
         let m = app.as_desk_limits(e) else { return "bad" }
         return "{name} {m.image_bytes} {m.server_pool_bytes}"
     }
+    if e.kind == app.DESK_LOOK {
+        let m = app.as_desk_look(e) else { return "bad" }
+        return "{name} {m.scheme} {m.theme.len} {m.revision}"
+    }
     if e.kind == app.OUTPUT_INFO {
         let m = app.as_output_info(e) else { return "bad" }
         return "{name} {m.width}x{m.height} {m.scale_num}/{m.scale_den} {m.refresh_mhz}"
@@ -150,11 +154,70 @@ fn test_the_greeting() {
     var p = peer(mut t, ["core", "nothing"])
     expect(
         hear(mut t, mut p),
-        "link.group\nlink.group_refused\nlink.ready\ndesk.limits 268435456 1073741824\ndesk.output\noutput.info 1200x900 1/1 0\ndesk.seat\nseat.pointer\nseat.keyboard\n",
+        "link.group\nlink.group_refused\nlink.ready\ndesk.limits 268435456 1073741824\ndesk.look 1 0 0\ndesk.output\noutput.info 1200x900 1/1 0\ndesk.seat\nseat.pointer\nseat.keyboard\n",
     )
     // Without core there is nothing more to say.
     var q = peer(mut t, ["nothing"])
     expect(hear(mut t, mut q), "link.group_refused\nlink.ready\n")
+}
+
+// Dark, no file, and never again while nothing changes.
+fn test_the_look_comes_once() {
+    var t = start()
+    var p = peer(mut t, ["core"])
+    let hello = hear(mut t, mut p)
+    assert(hello.split("desk.look").len == 2)
+    let d = app.root_desk(p.c)
+    for _i in 0..3 {
+        let s = app.desk_make_surface(mut p.c, d)
+        let w = app.desk_make_window(mut p.c, d, s)
+        let _o = app.window_open(mut p.c, w)
+        let told = hear(mut t, mut p)
+        assert(told.contains("surface.configure") && !told.contains("desk.look"))
+    }
+    // Another client has its own.
+    var q = peer(mut t, ["core"])
+    assert(hear(mut t, mut q).contains("desk.look 1 0 0\n"))
+    expect(hear(mut t, mut p), "")
+}
+
+// A program may say that it draws its strip, and where its controls are. The
+// server draws no strip yet and says so: none of the window's height is one.
+fn test_a_strip_of_ones_own_is_none_yet() {
+    var t = start()
+    var p = peer(mut t, ["core"])
+    let _hello = hear(mut t, mut p)
+    let d = app.root_desk(p.c)
+    let s = app.desk_make_surface(mut p.c, d)
+    let w = app.desk_make_window(mut p.c, d, s)
+    let _a = app.window_own_strip(mut p.c, w)
+    let _b = app.window_controls(mut p.c, w, [app.Rect { x: 10, y: 0, width: 50, height: 40 }])
+    let _o = app.window_open(mut p.c, w)
+    push(mut t, mut p)
+    app.feed(mut p.c, talk.to_send(t, p.slot))
+    let m = app.as_surface_configure(app.next(mut p.c)) else {
+        assert(false)
+        return
+    }
+    if m.strip != 0 || m.box_left != 0 || m.box_right != 0 {
+        print("{m.strip} {m.box_left} {m.box_right}")
+    }
+    assert(m.strip == 0 && m.box_left == 0 && m.box_right == 0)
+    // And the picture has the size of the content, as before.
+    assert(m.width == 796 && m.height == 596)
+}
+
+fn test_a_colour_comes_with_the_commit() {
+    var t = start()
+    var x = shown(mut t)
+    let at = desk.find(t.desk, x.p.slot, x.s.id)
+    assert(t.desk.faces[at].rgb == -1)
+    let _b = app.window_background(mut x.p.c, x.w, 0x102030)
+    push(mut t, mut x.p)
+    assert(t.desk.faces[at].rgb == -1)
+    let _c = app.surface_commit(mut x.p.c, x.s)
+    push(mut t, mut x.p)
+    assert(t.desk.faces[at].rgb == 0x102030)
 }
 
 fn test_a_window_from_start_to_end() {
