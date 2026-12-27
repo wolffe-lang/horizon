@@ -635,6 +635,16 @@ def _():
     need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
 
 
+@row("wire.paths")
+def _():
+    """Files that are cut, pasted and moved, by their paths, and what crosses with word that they are gone."""
+    with Wired() as tree:
+        shutil.copy(os.path.join(ROOT, "tests", "wire", "paths.lu"), tree)
+        got = run("wolf", tree, "paths.lu")
+    wanted = get(ROOT, "tests/wire/paths.expected")
+    need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
+
+
 @row("wire.strip")
 def _():
     """A window that draws its own strip and names its controls there, and the desktop's look."""
