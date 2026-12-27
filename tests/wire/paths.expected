@@ -1,0 +1,26 @@
+-- two files are cut, one with a name that is no text
+client: a path longer than a message: false
+server: 2 offers files of 17, cut true, serial 7
+server: 2 adds /home/a
+server: 2 adds /home/b<255>
+server: 2 is done
+client: offer.kept
+client: holds 2
+-- they are pasted, and moved
+server: 3 asks for files, serial 8
+client: files of 17, cut true
+client: /home/a
+client: /home/b<255>
+server: 3 has moved them
+server: 3 ends
+client: gone 1
+-- it is withdrawn while word that it is gone is on its way
+server: 2 is withdrawn
+server: 2 ends
+-- moved, though the paste was refused in the meantime
+server: 4 asks for files, serial 9
+server: 4 has moved them
+client: paste.ended
+-- nothing is withdrawn that was never kept
+server: 5 offers files of 3, cut false, serial 9
+server: broken 7 on 5

@@ -1,0 +1,146 @@
+//! member: false
+
+// Files on the clipboard, between a client and a server joined by hand. It prints what each side sees.
+use app
+use server
+
+struct Pipe {
+    c: app.Client,
+    s: server.Server,
+}
+
+/// The bytes of a path as numbers where they are no letters: a file's name need not be text.
+fn plain(path: List[byte]) -> str {
+    var out = ""
+    for b in path {
+        let n = b as int
+        out += if n > 32 && n < 127 then "{n as char}" else "<{n}>"
+    }
+    out
+}
+
+fn to_server(mut p: Pipe) {
+    let bytes = app.output(p.c)
+    app.taken(mut p.c, bytes.len)
+    server.feed(mut p.s, bytes)
+    loop {
+        match server.next(mut p.s) {
+            server.Request.More => { break },
+            server.Request.Broken(b) => {
+                print("server: broken {b.code} on {b.object}")
+                break
+            },
+            server.Request.ClipboardOfferPaths(m) =>
+                print(
+                    "server: {m.offer} offers files of {m.bytes}, cut {m.cut}, serial {m.serial}",
+                ),
+            server.Request.OfferAddPath(m) => print("server: {m.object} adds {plain(m.path)}"),
+            server.Request.OfferDone(m) => print("server: {m.object} is done"),
+            server.Request.OfferWithdraw(m) => print("server: {m.object} is withdrawn"),
+            server.Request.OfferEnd(m) => print("server: {m.object} ends"),
+            server.Request.ClipboardPastePaths(m) =>
+                print("server: {m.paste} asks for files, serial {m.serial}"),
+            server.Request.PasteMoved(m) => print("server: {m.object} has moved them"),
+            server.Request.PasteEnd(m) => print("server: {m.object} ends"),
+            _ => {},
+        }
+    }
+}
+
+fn to_client(mut p: Pipe) {
+    let bytes = server.output(p.s)
+    server.taken(mut p.s, bytes.len)
+    app.feed(mut p.c, bytes)
+    loop {
+        let e = app.next(mut p.c)
+        if e.kind == app.NOTHING { break }
+        if e.kind == app.PASTE_STARTS_PATHS {
+            let m = app.as_paste_starts_paths(e) else { break }
+            print("client: files of {m.bytes}, cut {m.cut}")
+        } else if e.kind == app.PASTE_PATH {
+            let m = app.as_paste_path(e) else { break }
+            print("client: {plain(m.path)}")
+        } else if e.kind == app.OFFER_GONE {
+            let m = app.as_offer_gone(e) else { break }
+            print("client: gone {m.why}")
+        } else if e.kind == app.CLIPBOARD_HOLDS {
+            let m = app.as_clipboard_holds(e) else { break }
+            print("client: holds {m.contents}")
+        } else {
+            print("client: {app.name_of(e.kind)}")
+        }
+        if e.kind == app.BROKEN { break }
+    }
+}
+
+fn joined() -> Pipe {
+    let room = server.Allowance {
+        objects: 100,
+        pools: 4,
+        pool_bytes: 1000000,
+        surfaces: 8,
+        unread_bytes: 1000000,
+    }
+    var p = Pipe {
+        c: app.open("paths", ["clipboard"]),
+        s: server.open(room, ["core", "clipboard"], []),
+    }
+    to_server(mut p)
+    let bytes = server.output(p.s)
+    server.taken(mut p.s, bytes.len)
+    app.feed(mut p.c, bytes)
+    while app.next(mut p.c).kind != app.NOTHING {}
+    p
+}
+
+fn long(n: int) -> List[byte] {
+    var b = "/".bytes()
+    while b.len < n { (mut b).push(97 as byte) }
+    b
+}
+
+fn main() {
+    var p = joined()
+    let clip = app.root_clipboard(p.c)
+    let root = server.root(p.s, "clipboard")
+    print("-- two files are cut, one with a name that is no text")
+    var odd = "/home/b".bytes()
+    (mut odd).push(255 as byte)
+    let o = app.clipboard_offer_paths(mut p.c, clip, 7, 17, true)
+    let _ = app.offer_add_path(mut p.c, o, "/home/a".bytes())
+    let _ = app.offer_add_path(mut p.c, o, odd)
+    let over = app.offer_add_path(mut p.c, o, long(65513))
+    let _ = app.offer_done(mut p.c, o)
+    print("client: a path longer than a message: {over}")
+    to_server(mut p)
+    let _ = server.send_offer_kept(mut p.s, o.id)
+    let _ = server.send_clipboard_holds(mut p.s, root, server.CONTENTS_PATHS)
+    to_client(mut p)
+    print("-- they are pasted, and moved")
+    let w = app.clipboard_paste_paths(mut p.c, clip, 8)
+    to_server(mut p)
+    let _ = server.send_paste_starts_paths(mut p.s, w.id, 17, true)
+    let _ = server.send_paste_path(mut p.s, w.id, "/home/a".bytes())
+    let _ = server.send_paste_path(mut p.s, w.id, odd)
+    to_client(mut p)
+    let _ = app.paste_moved(mut p.c, w)
+    let _ = app.paste_end(mut p.c, w)
+    to_server(mut p)
+    let _ = server.send_offer_gone(mut p.s, o.id, server.GONE_WHY_MOVED)
+    to_client(mut p)
+    print("-- it is withdrawn while word that it is gone is on its way")
+    let _ = app.offer_withdraw(mut p.c, o)
+    let _ = app.offer_end(mut p.c, o)
+    to_server(mut p)
+    print("-- moved, though the paste was refused in the meantime")
+    let q = app.clipboard_paste_paths(mut p.c, clip, 9)
+    to_server(mut p)
+    let _ = server.send_paste_ended(mut p.s, q.id, server.ENDED_WHY_EMPTY)
+    let _ = app.paste_moved(mut p.c, q)
+    to_server(mut p)
+    to_client(mut p)
+    print("-- nothing is withdrawn that was never kept")
+    let n = app.clipboard_offer_paths(mut p.c, clip, 9, 3, false)
+    let _ = app.offer_withdraw(mut p.c, n)
+    to_server(mut p)
+}
