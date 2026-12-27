@@ -34,7 +34,8 @@ pub const FINE: int = -1
 // Texts lie in rooms of this many bytes. A room is used again when its text
 // goes, for memory that a long-lived list had is not given back. So what the
 // texts take is the most that there ever was at once, and not all that was
-// ever copied.
+// ever copied. `let_go` is the place to give it back, once a value can own a
+// region (wolffe-lang/wolf-lang#1574).
 const ROOM: int = 65536
 
 // A text, whole or on its way: how long it is by now, and its rooms.
