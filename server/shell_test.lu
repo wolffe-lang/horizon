@@ -230,6 +230,62 @@ fn test_every_edge_by_its_number() {
     }
 }
 
+// The same for the layers: a program's numbers give the order on the screen,
+// whatever the order of opening. The window is between them.
+fn test_every_layer_by_its_number() {
+    var t = start()
+    hands(mut t)
+    let w = types(mut t)
+    var p = joins(mut t, true)
+    let m = memory(mut t, mut p)
+    var want = List[int]()
+    for layer in [
+        shell.LAYER_OVERLAY,
+        shell.LAYER_ABOVE,
+        shell.LAYER_BELOW,
+        shell.LAYER_BACKGROUND,
+    ] {
+        let q = opens(mut p, layer, shell.EDGE_TOP, 100, 20, 0)
+        let _c = hear(mut t, mut p)
+        shows(mut p, m, q, 100, 20)
+        let _u = hear(mut t, mut p)
+        (mut want).push(desk.find(t.desk, p.slot, q.s.id))
+    }
+    let window = t.desk.layout.spots[0].window - 1
+    assert(t.desk.faces[window].s.client == w.slot)
+    same("{desk.stack(t.desk)}", "{[want[3], want[2], window, want[1], want[0]]}")
+}
+
+// And for where a panel stands along its edge.
+fn test_every_alignment_by_its_number() {
+    for one in [
+        (shell.ALIGN_START, "0,0 100x20"),
+        (shell.ALIGN_CENTRE, "550,0 100x20"),
+        (shell.ALIGN_END_EDGE, "1100,0 100x20"),
+    ] {
+        let (align, want) = one
+        var t = start()
+        var p = joins(mut t, true)
+        let m = memory(mut t, mut p)
+        let q = opens(mut p, shell.LAYER_ABOVE, shell.EDGE_TOP, 100, 20, 0)
+        let spot = shell.Spot {
+            layer: shell.LAYER_ABOVE,
+            edge: shell.EDGE_TOP,
+            align: align,
+            gap: 0,
+            inset: 0,
+            width: 100,
+            height: 20,
+            keep: 0,
+        }
+        let _p = shell.panel_place(mut p.c, q.p, spot)
+        let _c = hear(mut t, mut p)
+        shows(mut p, m, q, 100, 20)
+        let _u = hear(mut t, mut p)
+        same(spell(desk.content_of(t.desk, desk.find(t.desk, p.slot, q.s.id))), want)
+    }
+}
+
 // The faults, on the object that the protocol names.
 fn test_faults_of_panels() {
     for which in 0..3 {
