@@ -6,7 +6,6 @@ use effect
 use input
 use keys
 use layout.floating
-use layout.follow
 use layout.popup
 use pool
 use surface
@@ -230,14 +229,14 @@ fn test_how_much_input_a_client_has() {
     assert(desk.areas_of(d, 1) == 0)
     // To the limit, and one more. The other client still has all of its own.
     var many = List[zone.Rect]()
-    for _ in 0..desk.AREAS { (mut many).push(zone.rect(0, 0, 1, 1)) }
+    for _ in 0..65536 { (mut many).push(zone.rect(0, 0, 1, 1)) }
     assert(desk.feel(mut d, one, false, many) == 0)
     assert(desk.feel(mut d, one, false, List[zone.Rect]()) == 0)
     assert(desk.feel(mut d, one, false, [zone.rect(0, 0, 1, 1)]) == desk.OVER_LIMIT)
     assert(desk.feel(mut d, two, false, many) == 0)
     // Who goes leaves nothing behind for the next with this number.
     desk.client_gone(mut d, mut o, 1)
-    assert(desk.areas_of(d, 1) == 0 && desk.areas_of(d, 2) == desk.AREAS)
+    assert(desk.areas_of(d, 1) == 0 && desk.areas_of(d, 2) == 65536)
     let again = window(mut d, mut o, 1, 100, 80)
     assert(desk.areas_of(d, 1) == 0)
     assert(desk.feel(mut d, again, false, many) == 0)
@@ -263,7 +262,7 @@ fn test_input_that_ends_leaves_its_storage() {
     var o = effect.out()
     var d = start(mut o)
     var many = List[zone.Rect]()
-    for _ in 0..desk.AREAS { (mut many).push(zone.rect(7, 7, 1, 1)) }
+    for _ in 0..65536 { (mut many).push(zone.rect(7, 7, 1, 1)) }
     for i in 0..3 {
         let at = desk.make_surface(mut d, 1, 100 + i)
         assert(desk.feel(mut d, at, false, many) == 0)
@@ -283,8 +282,8 @@ fn test_input_that_ends_leaves_its_storage() {
         assert(desk.commit(mut d, mut o, at) == 0)
         desk.client_gone(mut d, mut o, client)
     }
-    if d.areas.rects.len != desk.AREAS { print("room for {d.areas.rects.len}") }
-    assert(d.areas.rects.len == desk.AREAS)
+    if d.areas.rects.len != 65536 { print("room for {d.areas.rects.len}") }
+    assert(d.areas.rects.len == 65536)
 }
 
 // A wish of 40 by 30 under a point of the parent.
@@ -1533,7 +1532,7 @@ fn test_what_moves_under_a_still_pointer_gets_nothing() {
     assert(t.d.follow.due == -1)
     // Now it moves.
     point(mut t.d, mut t.o, 5000 * MS, t.d.x + 1, t.d.y)
-    assert(t.d.follow.due == 5000 * MS + follow.REST)
+    assert(t.d.follow.due == 5100 * MS)
     // The window it waits on goes, and so does the wait.
     desk.client_gone(mut t.d, mut t.o, 1)
     assert(t.d.follow.due == -1)
