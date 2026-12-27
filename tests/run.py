@@ -1483,6 +1483,22 @@ def _():
     return said
 
 
+@row("clip.files")
+def _():
+    """Files cut in one program and moved by another: the same paths in the same order, though their names are no text. Then none are
+    there, and the first program hears that they were moved, behind another window."""
+    hands = "limit 20000\nwait windows 1\nwait title ready\nkey c\nwait title kept\nwait windows 2\nwait title ready\nkey v\nwait title taken\n" \
+            "wait windows 1\nwait files\n"
+    for count in (1, 20000):
+        with Desktop(hands, "copier") as d:
+            first = d.start("cut", str(count))
+            says(first, r"kept \d+")
+            says(d.start("take", str(count)), rf"{count} files, 0 wrong, cut true, ended -1")
+            says(first, "gone 1")
+            need(finish(first) == (0, ""), "the first ends")
+            d.played()
+
+
 @row("clip.again")
 def _():
     """100 copies of 8 MiB, each by a program of its own: the room of an old text is used again. The first four show how much a text
