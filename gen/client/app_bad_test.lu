@@ -340,6 +340,40 @@ fn bad_desk_limits(mut t: Tally) {
     judge(mut t, "desk.limits above", take stage_desk_limits(), "20000000 05000080 03000000 09000000 55555555 55000000 01000000 00010000", 2)
 }
 
+fn stage_desk_look() -> Client {
+    var c = staged()
+    c.interfaces[2147483653] = DESK
+    c
+}
+
+fn again_desk_look(e: Event) -> int {
+    var c = cursor(take copy e.bytes)
+    let _ = read_desk_look(mut c, 0)
+    finished(mut c)
+    c.fault
+}
+
+fn bad_desk_look(mut t: Tally) {
+    judge(mut t, "desk.look whole", take stage_desk_look(), "28000000 05000080 04000000 09000000 01000000 05000000 61F09F98 80000000 0710A5D4 E8000000", 0)
+    judge(mut t, "desk.look size", take stage_desk_look(), "00000000 05000080 04000000 09000000 01000000 05000000 61F09F98 80000000 0710A5D4 E8000000", 1)
+    judge(mut t, "desk.look size", take stage_desk_look(), "08000000 05000080 04000000 09000000 01000000 05000000 61F09F98 80000000 0710A5D4 E8000000", 1)
+    judge(mut t, "desk.look size", take stage_desk_look(), "11000000 05000080 04000000 09000000 01000000 05000000 61F09F98 80000000 0710A5D4 E8000000", 1)
+    judge(mut t, "desk.look size", take stage_desk_look(), "08000100 05000080 04000000 09000000 01000000 05000000 61F09F98 80000000 0710A5D4 E8000000", 1)
+    judge(mut t, "desk.look short", take stage_desk_look(), "20000000 05000080 04000000 09000000 01000000 05000000 61F09F98 80000000", 1)
+    judge(mut t, "desk.look long", take stage_desk_look(), "30000000 05000080 04000000 09000000 01000000 05000000 61F09F98 80000000 0710A5D4 E8000000 00000000 00000000", 1)
+    judge(mut t, "desk.look zero", take stage_desk_look(), "28000000 05000080 04000001 09000000 01000000 05000000 61F09F98 80000000 0710A5D4 E8000000", 1)
+    judge(mut t, "desk.look descriptors", take stage_desk_look(), "28000000 05000080 04000100 09000000 01000000 05000000 61F09F98 80000000 0710A5D4 E8000000", 1)
+    judge(mut t, "desk.look sequence", take stage_desk_look(), "28000000 05000080 04000000 08000000 01000000 05000000 61F09F98 80000000 0710A5D4 E8000000", 1)
+    judge(mut t, "desk.look sequence", take stage_desk_look(), "28000000 05000080 04000000 0A000000 01000000 05000000 61F09F98 80000000 0710A5D4 E8000000", 1)
+    judge(mut t, "desk.look object", take stage_desk_look(), "28000000 C0C62D00 04000000 09000000 01000000 05000000 61F09F98 80000000 0710A5D4 E8000000", 3)
+    judge(mut t, "desk.look number", take stage_desk_look(), "28000000 05000080 60EA0000 09000000 01000000 05000000 61F09F98 80000000 0710A5D4 E8000000", 6)
+    judge(mut t, "desk.look enum", take stage_desk_look(), "28000000 05000080 04000000 09000000 02000000 05000000 61F09F98 80000000 0710A5D4 E8000000", 2)
+    judge(mut t, "desk.look text", take stage_desk_look(), "28000000 05000080 04000000 09000000 01000000 01100000 61F09F98 80000000 0710A5D4 E8000000", 2)
+    judge(mut t, "desk.look padding", take stage_desk_look(), "28000000 05000080 04000000 09000000 01000000 05000000 61F09F98 80010000 0710A5D4 E8000000", 1)
+    judge(mut t, "desk.look padding", take stage_desk_look(), "28000000 05000080 04000000 09000000 01000000 05000000 61F09F98 80000100 0710A5D4 E8000000", 1)
+    judge(mut t, "desk.look padding", take stage_desk_look(), "28000000 05000080 04000000 09000000 01000000 05000000 61F09F98 80000001 0710A5D4 E8000000", 1)
+}
+
 fn stage_output_gone() -> Client {
     var c = staged()
     c.interfaces[2147483653] = OUTPUT
@@ -524,30 +558,37 @@ fn again_surface_configure(e: Event) -> int {
 }
 
 fn bad_surface_configure(mut t: Tally) {
-    judge(mut t, "surface.configure whole", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 0)
-    judge(mut t, "surface.configure size", take stage_surface_configure(), "00000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
-    judge(mut t, "surface.configure size", take stage_surface_configure(), "08000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
-    judge(mut t, "surface.configure size", take stage_surface_configure(), "11000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
-    judge(mut t, "surface.configure size", take stage_surface_configure(), "08000100 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
-    judge(mut t, "surface.configure short", take stage_surface_configure(), "30000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080", 1)
-    judge(mut t, "surface.configure long", take stage_surface_configure(), "40000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000 00000000 00000000", 1)
-    judge(mut t, "surface.configure zero", take stage_surface_configure(), "38000000 05000000 01000001 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
-    judge(mut t, "surface.configure descriptors", take stage_surface_configure(), "38000000 05000000 01000100 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
-    judge(mut t, "surface.configure sequence", take stage_surface_configure(), "38000000 05000000 01000000 08000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
-    judge(mut t, "surface.configure sequence", take stage_surface_configure(), "38000000 05000000 01000000 0A000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 1)
-    judge(mut t, "surface.configure object", take stage_surface_configure(), "38000000 C0C62D00 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 3)
-    judge(mut t, "surface.configure number", take stage_surface_configure(), "38000000 05000000 60EA0000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 6)
-    judge(mut t, "surface.configure above", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 01400000 55150000 56010000 56010000 55010000 06000080 55010000 55010000", 2)
-    judge(mut t, "surface.configure above", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 01400000 56010000 56010000 55010000 06000080 55010000 55010000", 2)
-    judge(mut t, "surface.configure below", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 00000000 56010000 55010000 06000080 55010000 55010000", 2)
-    judge(mut t, "surface.configure above", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 01040000 56010000 55010000 06000080 55010000 55010000", 2)
-    judge(mut t, "surface.configure below", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 00000000 55010000 06000080 55010000 55010000", 2)
-    judge(mut t, "surface.configure above", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 01040000 55010000 06000080 55010000 55010000", 2)
-    judge(mut t, "surface.configure flag", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55030000 06000080 55010000 55010000", 2)
-    judge(mut t, "surface.configure ref", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 C0C62D80 55010000 55010000", 3)
-    judge(mut t, "surface.configure ref", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 01000000 55010000 55010000", 5)
-    judge(mut t, "surface.configure above", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 01040000 55010000", 2)
-    judge(mut t, "surface.configure above", take stage_surface_configure(), "38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 01040000", 2)
+    judge(mut t, "surface.configure whole", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000", 0)
+    judge(mut t, "surface.configure size", take stage_surface_configure(), "00000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000", 1)
+    judge(mut t, "surface.configure size", take stage_surface_configure(), "08000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000", 1)
+    judge(mut t, "surface.configure size", take stage_surface_configure(), "11000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000", 1)
+    judge(mut t, "surface.configure size", take stage_surface_configure(), "08000100 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000", 1)
+    judge(mut t, "surface.configure short", take stage_surface_configure(), "40000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000", 1)
+    judge(mut t, "surface.configure long", take stage_surface_configure(), "50000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000*3", 1)
+    judge(mut t, "surface.configure zero", take stage_surface_configure(), "48000000 05000000 01000001 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000", 1)
+    judge(mut t, "surface.configure descriptors", take stage_surface_configure(), "48000000 05000000 01000100 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000", 1)
+    judge(mut t, "surface.configure sequence", take stage_surface_configure(), "48000000 05000000 01000000 08000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000", 1)
+    judge(mut t, "surface.configure sequence", take stage_surface_configure(), "48000000 05000000 01000000 0A000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000", 1)
+    judge(mut t, "surface.configure object", take stage_surface_configure(), "48000000 C0C62D00 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000", 3)
+    judge(mut t, "surface.configure number", take stage_surface_configure(), "48000000 05000000 60EA0000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000", 6)
+    judge(mut t, "surface.configure above", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 01400000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000", 2)
+    judge(mut t, "surface.configure above", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 01400000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000", 2)
+    judge(mut t, "surface.configure below", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 00000000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000", 2)
+    judge(mut t, "surface.configure above", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 01040000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000", 2)
+    judge(mut t, "surface.configure below", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 00000000 55010000 06000080 55010000*3 55150000 55150000 00000000", 2)
+    judge(mut t, "surface.configure above", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 01040000 55010000 06000080 55010000*3 55150000 55150000 00000000", 2)
+    judge(mut t, "surface.configure flag", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55030000 06000080 55010000*3 55150000 55150000 00000000", 2)
+    judge(mut t, "surface.configure ref", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 C0C62D80 55010000*3 55150000 55150000 00000000", 3)
+    judge(mut t, "surface.configure ref", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 01000000 55010000*3 55150000 55150000 00000000", 5)
+    judge(mut t, "surface.configure above", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 01040000 55010000 55010000 55150000 55150000 00000000", 2)
+    judge(mut t, "surface.configure above", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 01040000 55010000 55150000 55150000 00000000", 2)
+    judge(mut t, "surface.configure above", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000 01040000 55150000 55150000 00000000", 2)
+    judge(mut t, "surface.configure above", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 01400000 55150000 00000000", 2)
+    judge(mut t, "surface.configure above", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 01400000 00000000", 2)
+    judge(mut t, "surface.configure padding", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 01000000", 1)
+    judge(mut t, "surface.configure padding", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00010000", 1)
+    judge(mut t, "surface.configure padding", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000100", 1)
+    judge(mut t, "surface.configure padding", take stage_surface_configure(), "48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000001", 1)
 }
 
 fn stage_surface_frame() -> Client {
@@ -1517,6 +1558,7 @@ fn again(e: Event) -> int {
     if e.kind == DESK_OUTPUT then return again_desk_output(e)
     if e.kind == DESK_SEAT then return again_desk_seat(e)
     if e.kind == DESK_LIMITS then return again_desk_limits(e)
+    if e.kind == DESK_LOOK then return again_desk_look(e)
     if e.kind == OUTPUT_GONE then return again_output_gone(e)
     if e.kind == OUTPUT_INFO then return again_output_info(e)
     if e.kind == POOL_READY then return again_pool_ready(e)
@@ -1568,12 +1610,13 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("18000000 05000080 01000000 09000000 65000080 00000000"))
     (mut out).push(unhex("18000000 05000080 02000000 09000000 65000080 00000000"))
     (mut out).push(unhex("20000000 05000080 03000000 09000000 55555555 55000000 55555555 55000000"))
+    (mut out).push(unhex("28000000 05000080 04000000 09000000 01000000 05000000 61F09F98 80000000 0710A5D4 E8000000"))
     (mut out).push(unhex("10000000 05000080 00000000 09000000"))
     (mut out).push(unhex("48000000 05000080 01000000 09000000 07000000 436166C3 A92F3100 07000000 436166C3 A92F3100 56150000 56150000 56010000 56010000 07000000*3 00000000"))
     (mut out).push(unhex("20000000 05000000 01000000 09000000 00000000 07000000 436166C3 A92F3100"))
     (mut out).push(unhex("18000000 05000000 02000000 09000000 01000000 00000000"))
     (mut out).push(unhex("10000000 05000000 01000000 09000000"))
-    (mut out).push(unhex("38000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000 55010000"))
+    (mut out).push(unhex("48000000 05000000 01000000 09000000 0710A5D4 E8000000 55150000 55150000 56010000 56010000 55010000 06000080 55010000*3 55150000 55150000 00000000"))
     (mut out).push(unhex("20000000 05000000 02000000 09000000 0710A5D4 E8000000 0710A5D4 E8000000"))
     (mut out).push(unhex("10000000 05000000 01000000 09000000"))
     (mut out).push(unhex("20000000 05000000 01000000 09000000 AAAAFFFF AAAAFFFF 03000000 00000000"))
@@ -1619,41 +1662,42 @@ fn stage(i: int) -> Client {
         7 => stage_desk_output(),
         8 => stage_desk_seat(),
         9 => stage_desk_limits(),
-        10 => stage_output_gone(),
-        11 => stage_output_info(),
-        12 => stage_pool_ready(),
-        13 => stage_pool_refused(),
-        14 => stage_buffer_release(),
-        15 => stage_surface_configure(),
-        16 => stage_surface_frame(),
-        17 => stage_window_close_wanted(),
-        18 => stage_popup_placed(),
-        19 => stage_popup_dismissed(),
-        20 => stage_seat_gone(),
-        21 => stage_seat_pointer(),
-        22 => stage_seat_keyboard(),
-        23 => stage_pointer_gone(),
-        24 => stage_pointer_enter(),
-        25 => stage_pointer_leave(),
-        26 => stage_pointer_motion(),
-        27 => stage_pointer_button(),
-        28 => stage_pointer_scroll(),
-        29 => stage_keyboard_gone(),
-        30 => stage_keyboard_enter(),
-        31 => stage_keyboard_leave(),
-        32 => stage_keyboard_key(),
-        33 => stage_keyboard_text(),
-        34 => stage_keyboard_modifiers(),
-        35 => stage_menu_chosen(),
-        36 => stage_menu_opening(),
-        37 => stage_notice_acted(),
-        38 => stage_notice_closed(),
-        39 => stage_clipboard_holds(),
-        40 => stage_offer_kept(),
-        41 => stage_offer_refused(),
-        42 => stage_paste_starts(),
-        43 => stage_paste_part(),
-        44 => stage_paste_ended(),
+        10 => stage_desk_look(),
+        11 => stage_output_gone(),
+        12 => stage_output_info(),
+        13 => stage_pool_ready(),
+        14 => stage_pool_refused(),
+        15 => stage_buffer_release(),
+        16 => stage_surface_configure(),
+        17 => stage_surface_frame(),
+        18 => stage_window_close_wanted(),
+        19 => stage_popup_placed(),
+        20 => stage_popup_dismissed(),
+        21 => stage_seat_gone(),
+        22 => stage_seat_pointer(),
+        23 => stage_seat_keyboard(),
+        24 => stage_pointer_gone(),
+        25 => stage_pointer_enter(),
+        26 => stage_pointer_leave(),
+        27 => stage_pointer_motion(),
+        28 => stage_pointer_button(),
+        29 => stage_pointer_scroll(),
+        30 => stage_keyboard_gone(),
+        31 => stage_keyboard_enter(),
+        32 => stage_keyboard_leave(),
+        33 => stage_keyboard_key(),
+        34 => stage_keyboard_text(),
+        35 => stage_keyboard_modifiers(),
+        36 => stage_menu_chosen(),
+        37 => stage_menu_opening(),
+        38 => stage_notice_acted(),
+        39 => stage_notice_closed(),
+        40 => stage_clipboard_holds(),
+        41 => stage_offer_kept(),
+        42 => stage_offer_refused(),
+        43 => stage_paste_starts(),
+        44 => stage_paste_part(),
+        45 => stage_paste_ended(),
         _ => staged(),
     }
 }
@@ -1669,6 +1713,7 @@ fn all_bad(mut t: Tally) {
     bad_desk_output(mut t)
     bad_desk_seat(mut t)
     bad_desk_limits(mut t)
+    bad_desk_look(mut t)
     bad_output_gone(mut t)
     bad_output_info(mut t)
     bad_pool_ready(mut t)

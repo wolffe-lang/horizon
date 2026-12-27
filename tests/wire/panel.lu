@@ -24,7 +24,22 @@ fn to_server(mut p: Pipe) {
             server.Request.Broken(b) => print("server: broken {b.code} on {b.object}"),
             server.Request.PanelOpen(m) => {
                 print("server: panel {m.object} opens")
-                let _ = server.send_surface_configure(mut p.s, 2, 1, 2560, 28, 1, 1, 0, 0, 0, 0)
+                let _ = server.send_surface_configure(
+                    mut p.s,
+                    2,
+                    1,
+                    2560,
+                    28,
+                    1,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                )
             },
             server.Request.PanelPlace(m) =>
                 print(
