@@ -1,3 +1,4 @@
+use defaults
 use effect
 use input
 use keymap
@@ -151,7 +152,7 @@ fn typed_panel(d: Desk) -> int {
     let menus = chain(d)
     if menus.len > 0 {
         let on = d.faces[menus[0]].parent
-        return if PANEL_MENUS_TAKE_CLOSE && on >= 0 && d.faces[on].panel != 0 then on else -1
+        return if defaults.PANEL_MENUS_TAKE_CLOSE && on >= 0 && d.faces[on].panel != 0 then on else -1
     }
     if d.typists.len > 0 then d.typists[d.typists.len - 1] else -1
 }
@@ -336,7 +337,7 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
         let drags = first && button == LEFT && is_dragging_chord(d)
         if menus.len > 0 && (menu < 0 || drags) {
             close_chain(mut d, mut o)
-            if menu >= 0 || !drags || !DRAG_BESIDE_MENUS {
+            if menu >= 0 || !drags || !defaults.DRAG_BESIDE_MENUS {
                 // Nobody gets it, nor what follows until all buttons are up.
                 leave(mut d, mut o)
                 d.grabbed = -1

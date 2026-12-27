@@ -2,6 +2,7 @@
 //! knows numbers and rectangles only: no client, no pixel, no clock. The
 //! same state and the same event always give the same next state.
 
+use defaults
 use zone
 
 /// How far a new window stands from the one opened before it.
@@ -9,11 +10,6 @@ pub const STEP: int = 32
 
 /// How much of a window stays in the room when the room shrinks.
 pub const GRIP: int = 64
-
-// What the user meets, and may want otherwise: whether windows are moved out
-// of the way when the room shrinks, for a bar for example, or only keep a
-// grip in it and lie under the bar. They are never made smaller.
-const WINDOWS_GIVE_WAY: bool = true
 
 /// One window's place, frame included.
 pub struct Spot {
@@ -136,7 +132,7 @@ pub fn give_way(frame: zone.Rect, old: zone.Rect, room: zone.Rect) -> zone.Rect 
         frame.y >= old.y &&
         frame.x + frame.w <= old.x + old.w &&
         frame.y + frame.h <= old.y + old.h
-    if inside && WINDOWS_GIVE_WAY {
+    if inside && defaults.WINDOWS_GIVE_WAY {
         return zone.rect(
             brought(frame.x, frame.w, room.x, room.w),
             brought(frame.y, frame.h, room.y, room.h),

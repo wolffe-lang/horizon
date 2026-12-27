@@ -1,0 +1,23 @@
+//! What the user meets and may want otherwise, all in one place. Each of
+//! these can be changed here alone, and each has a row that says what it
+//! does.
+
+/// A window that gets the focus while a menu is open, such as a new one,
+/// closes that menu.
+pub const FOCUS_CLOSES_MENUS: bool = true
+
+/// The same for a menu that stands on a panel, such as one of the bar.
+pub const FOCUS_CLOSES_PANEL_MENUS: bool = false
+
+/// The chord that closes a window means the panel while a menu that stands
+/// on it is open, and not the window behind.
+pub const PANEL_MENUS_TAKE_CLOSE: bool = true
+
+/// Super with the left button, pressed beside an open menu, drags the window
+/// there in one go, and does not only close the menu.
+pub const DRAG_BESIDE_MENUS: bool = true
+
+/// Windows are moved out of the way when the room shrinks, for a bar for
+/// example, and do not only keep a grip in it and lie under the bar. They
+/// are never made smaller.
+pub const WINDOWS_GIVE_WAY: bool = true

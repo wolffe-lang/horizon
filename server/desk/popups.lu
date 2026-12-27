@@ -1,3 +1,4 @@
+use defaults
 use effect
 use layout.follow
 use layout.popup
@@ -16,21 +17,6 @@ pub const MENU: int = 0
 
 /// It takes no input at all.
 pub const HINT: int = 1
-
-// What the user meets, and may want otherwise: whether a window that gets
-// the focus while a menu is open, such as a new one, closes that menu.
-const FOCUS_CLOSES_MENUS: bool = true
-
-// The same for a menu that stands on a panel, such as one of the bar.
-const FOCUS_CLOSES_PANEL_MENUS: bool = false
-
-// The same: whether the chord that closes a window means the panel while a
-// menu that stands on it is open, or still the window behind.
-const PANEL_MENUS_TAKE_CLOSE: bool = true
-
-// The same: whether Super with the left button, pressed beside an open menu,
-// drags the window there in one go, or only closes the menu.
-const DRAG_BESIDE_MENUS: bool = true
 
 /// The surface becomes a popup of `parent`, at the place that is wished for
 /// in pixels of the parent. Answers 0 or a fault. What the client could not
@@ -124,7 +110,7 @@ fn closes_for_focus(d: Desk) -> bool {
     if menus.len == 0 then return false
     let on = d.faces[menus[0]].parent
     let bars = on >= 0 && d.faces[on].panel != 0
-    if bars then FOCUS_CLOSES_PANEL_MENUS else FOCUS_CLOSES_MENUS
+    if bars then defaults.FOCUS_CLOSES_PANEL_MENUS else defaults.FOCUS_CLOSES_MENUS
 }
 
 // Close every menu, and all that stands on them.
