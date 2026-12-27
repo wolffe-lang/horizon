@@ -1,0 +1,131 @@
+# What the pointer meets at the top of a window. README.md has the rule.
+
+case the-order-in-the-strip
+window 800 40 120 0 own
+control 200 6 100 28
+at 0 0
+want box
+at 119 39
+want box
+at 120 39
+want move
+at 199 6
+want move
+at 200 6
+want control
+at 299 33
+want control
+at 300 33
+want move
+at 299 34
+want move
+at 200 5
+want move
+at 799 0
+want move
+at 200 40
+want content
+at 0 40
+want content
+
+case the-box-at-the-right
+window 800 40 0 120 own
+control 0 0 800 40
+at 679 20
+want control
+at 680 20
+want box
+at 799 39
+want box
+at 0 0
+want control
+
+case a-claim-on-everything
+window 800 40 120 0 own
+control -100 -100 5000 5000
+at 60 20
+want box
+at 120 0
+want control
+at 799 39
+want control
+at 400 40
+want content
+
+case a-program-that-hangs
+window 800 40 120 0 own
+control 0 0 800 40
+at 400 20
+want control
+close
+want asks
+hung
+at 400 20
+want move
+at 60 20
+want box
+at 400 41
+want content
+close
+want ends
+answers
+at 400 20
+want control
+close
+want asks
+
+case super-ends-it
+window 800 40 120 0 own
+close super
+want ends
+close
+want asks
+hung
+close super
+want ends
+
+case a-strip-of-the-servers
+window 800 40 120 0 plain
+control 200 0 100 40
+at 250 20
+want move
+at 60 20
+want box
+
+case no-strip-at-all
+window 2560 0 0 0 own
+control 0 0 2560 40
+at 0 0
+want content
+at 100 20
+want content
+
+case two-controls-that-touch
+window 800 40 120 0 own
+control 200 0 50 40
+control 250 0 50 40
+control 400 0 0 40
+at 249 20
+want control
+at 250 20
+want control
+at 300 20
+want move
+at 400 20
+want move
+
+case a-press-stays-what-it-was
+window 800 40 120 0 own
+control 200 0 100 40
+drag 250 20 700 20
+want control
+drag 700 20 250 20
+want move
+drag 250 20 10 10
+want control
+drag 10 10 250 20
+want box
+drag 250 20 250 300
+want control
+drag 250 300 250 20
+want content
