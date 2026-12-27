@@ -1,0 +1,5 @@
+# Two windows and a cursor in light: every colour of the server's own is another one than in dark.
+screen 160 120 light
+window 10 10 80 50 tiles 3
+window 40 35 90 60 glass 5 focused
+cursor arrow 100 20

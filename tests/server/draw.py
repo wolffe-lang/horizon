@@ -9,7 +9,7 @@ part in either. The rules are few: the desk's colour, then each window from the 
 its pixels) and directly over it its hints, then the menus, each with its hints, then the cursor. Panels are under and over the
 windows by their layer, in the order background, below, windows, above, menus, overlay, and hints are over them too. Values are blended as they are stored, and x/255 is rounded to the nearest whole number.
 
-    screen W H                          first line
+    screen W H [light]                  first line; dark, if it does not say light
     window X Y W H PATTERN SEED [focused] [opaque X Y W H]
                                         X Y W H is the content; the border stands around it
     popup KIND ON X Y W H PATTERN SEED  a menu or a hint, without a border, on the ON-th window or popup of the scene, counted
@@ -24,9 +24,30 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PICTURES = os.path.join(HERE, "pictures")
-DESK, FOCUSED, OTHER = 0x1D2330, 0x6AA5FF, 0x4A5160
-INK = {"#": 0xFF101418, "o": 0xFFF4F6FA}
-BORDER = 2
+THEME = os.path.join(os.path.dirname(os.path.dirname(HERE)), "server", "theme", "default.theme")
+
+
+class Look:
+    """The colours of one look, by the names that a theme's file has for them, read from the text of the built-in one."""
+
+    def __init__(self, text, look):
+        of, section = {}, ""
+        for line in text.split("\n"):
+            if line.startswith("["):
+                section = line.strip("[]")
+            elif " = " in line and not line.startswith("#"):
+                name, value = line.split(" = ")
+                of[f"{section}.{name}"] = value
+        rgb = lambda role: int(of[f"{look}.{role}"][1:], 16)
+        self.desk, self.focused, self.other = rgb("strip"), rgb("ring"), rgb("line")
+        # A cursor is drawn in the colour of text, with an edge in that of the sheet under it.
+        self.ink = {"#": 0xFF000000 | rgb("sheet"), "o": 0xFF000000 | rgb("text")}
+        self.border = int(of["window.border"])
+
+
+with open(THEME, encoding="utf-8") as opened:
+    BUILT_IN = opened.read()
+LOOKS = {look: Look(BUILT_IN, look) for look in ("dark", "light")}
 
 
 def nearest(n):
@@ -103,10 +124,11 @@ def in_order(lines):
 def draw(scene):
     """The rows of the picture, as lists of 0xRRGGBB."""
     lines = [line.split() for line in scene.split("\n") if line.strip() and not line.startswith("#")]
-    if not lines or lines[0][0] != "screen":
+    if not lines or lines[0][0] != "screen" or lines[0][3:] not in ([], ["light"]):
         raise SystemExit("draw: a scene begins with its screen")
+    look = LOOKS[(lines[0][3:] or ["dark"])[0]]
     width, height = int(lines[0][1]), int(lines[0][2])
-    rows = [[DESK] * width for _ in range(height)]
+    rows = [[look.desk] * width for _ in range(height)]
 
     def put(x, y, argb):
         if 0 <= x < width and 0 <= y < height:
@@ -114,11 +136,11 @@ def draw(scene):
 
     for words in in_order(lines[1:]) + [words for words in lines[1:] if words[0] not in ("window", "popup", "panel")]:
         if words[0] in ("window", "popup", "panel"):
-            border = BORDER if words[0] == "window" else 0
+            border = look.border if words[0] == "window" else 0
             left, top, w, h, seed = *map(int, words[1:5]), int(words[6])
-            rest, colour, solid = words[7:], OTHER, None
+            rest, colour, solid = words[7:], look.other, None
             if rest[:1] == ["focused"]:
-                rest, colour = rest[1:], FOCUSED
+                rest, colour = rest[1:], look.focused
             if rest[:1] == ["opaque"]:
                 solid, rest = [int(n) for n in rest[1:5]], rest[5:]
             if rest:
@@ -137,7 +159,7 @@ def draw(scene):
             for y, line in enumerate(art):
                 for x, mark in enumerate(line):
                     if mark != ".":
-                        put(int(words[2]) + dx + x, int(words[3]) + dy + y, INK[mark])
+                        put(int(words[2]) + dx + x, int(words[3]) + dy + y, look.ink[mark])
         else:
             raise SystemExit(f"draw: what is {words[0]}?")
     return rows
@@ -173,6 +195,14 @@ def self_test():
     assert over(0x80808080, 0x000000) == 0x808080 and over(0x80808080, 0xFFFFFF) == 0xFFFFFF
     # Against the rules: blue 0x90 with alpha 0x10 over white. 0x90 + 239 is 0x17f; the 1 goes into green, which is 239.
     assert over(0x10000090, 0xFFFFFF) == 0xEFF07F
+    # The theme's file, by its own words.
+    small = Look("# x = 1\n[dark]\nstrip = #010203\nring = #040506\nline = #070809\nsheet = #0a0b0c\ntext = #0d0e0f\n"
+                 "[light]\nstrip = #ffffff\n[window]\nborder = 3\n", "dark")
+    assert (small.desk, small.focused, small.other, small.border) == (0x010203, 0x040506, 0x070809, 3)
+    assert small.ink == {"#": 0xFF0A0B0C, "o": 0xFF0D0E0F}
+    DESK, FOCUSED, OTHER, INK = LOOKS["dark"].desk, LOOKS["dark"].focused, LOOKS["dark"].other, LOOKS["dark"].ink
+    assert (DESK, FOCUSED, OTHER, LOOKS["dark"].border) == (0x181825, 0x5294E2, 0x313244, 2)
+    assert draw("screen 1 1 light\n") == [[0xE6E9EF]]
     tiny = draw("screen 7 6\nwindow 2 2 2 1 tiles 0 focused\n")
     assert tiny[0] == [FOCUSED] * 6 + [DESK] and tiny[5] == [DESK] * 7
     assert tiny[2] == [FOCUSED] * 2 + [0x000000, 0x030007] + [FOCUSED] * 2 + [DESK]

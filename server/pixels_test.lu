@@ -3,6 +3,7 @@ use std.fs
 // What is on the screen, pixel by pixel, against the pictures in
 // tests/server/pictures, which another program drew from the same scenes.
 use desk
+use dress
 use effect
 use input
 use layout.panels
@@ -23,14 +24,17 @@ fn test_the_damaged_parts_are_painted() {
         return
     }
     let all = zone.rect(0, 0, 80, 60)
-    pixels.paint(mut s, desk.Frame { damage: area([copy all]), layers: List[desk.Layer]() })
+    let ink = dress.usual().dark
+    pixels.paint(mut s, desk.
+        Frame { damage: area([copy all]), paint: copy ink, layers: List[desk.Layer]() })
     let some = area([zone.rect(3, 4, 10, 20), zone.rect(70, 50, 100, 100)])
     let leaf = [desk.Layer.Plain(all, 0x204060)]
-    pixels.paint(mut s, desk.Frame { damage: copy some, layers: leaf })
-    pixels.paint(mut s, desk.Frame { damage: zone.empty(), layers: List[desk.Layer]() })
+    pixels.paint(mut s, desk.Frame { damage: copy some, paint: copy ink, layers: leaf })
+    pixels.paint(mut s, desk.
+        Frame { damage: zone.empty(), paint: copy ink, layers: List[desk.Layer]() })
     for y in 0..60 {
         for x in 0..80 {
-            let want = if zone.holds(some, x, y) then 0x204060 else desk.BEHIND
+            let want = if zone.holds(some, x, y) then 0x204060 else ink.behind
             assert(pixels.pixel(s, x, y) == want)
         }
     }
@@ -226,6 +230,9 @@ fn play(name: str) -> int {
     let h = number(lines[0][2])
     var d = desk.desk(w, h, 20 * MS)
     var o = effect.out()
+    d.dress = dress.usual()
+    if lines[0].len > 3 && lines[0][3] == "light" { d.scheme = desk.LIGHT }
+    desk.turn(mut d, mut o, 0)
     var s = pixels.screen(w, h) else {
         assert(false)
         return 1
@@ -357,7 +364,7 @@ fn test_the_pictures() {
         if play(n) > 0 { bad += 1 }
     }
     if bad > 0 { print("{bad} of {names.len} pictures are wrong") }
-    assert(bad == 0 && names.len == 22)
+    assert(bad == 0 && names.len == 23)
 }
 
 // A shell dies, and its memory with it. Its wallpaper is still what it was,
@@ -390,7 +397,7 @@ fn test_the_wallpaper_of_a_dead_shell() {
     frame(mut d, mut o, mut s, 0)
     var before = List[int]()
     shot(s, 80, 60, mut before)
-    assert(before[0] != desk.BEHIND && before[4799] != desk.BEHIND)
+    assert(before[0] != d.paint.behind && before[4799] != d.paint.behind)
     window(mut d, mut o, mut s, ["window", "20", "20", "20", "10", "tiles", "9"], 1)
     frame(mut d, mut o, mut s, 100 * MS)
     let pool_of = d.book.buffers[b].pool
@@ -702,8 +709,11 @@ fn test_every_frame_is_as_if_painted_anew() {
         if !zone.is_clear(f.damage) { drawn += 1 }
         pixels.paint(mut s, f)
         shot(s, 80, 60, mut before)
-        pixels.paint(mut s, desk.
-            Frame { damage: area([zone.rect(0, 0, 80, 60)]), layers: copy f.layers })
+        pixels.paint(mut s, desk.Frame {
+            damage: area([zone.rect(0, 0, 80, 60)]),
+            paint: copy f.paint,
+            layers: copy f.layers,
+        })
         for i in 0..before.len {
             if pixels.pixel(s, i % 80, i / 80) != before[i] {
                 print("turn {turn}, after {what}: {i % 80},{i / 80} was forgotten")
@@ -731,5 +741,44 @@ fn test_every_frame_is_as_if_painted_anew() {
     }
     assert(barred)
     assert(lively)
+    pixels.end(take s)
+}
+
+// The cursor and what has one colour are made again for another theme, and
+// what was made before does not stay.
+fn test_another_theme_has_another_cursor() {
+    var s = pixels.screen(40, 40) else {
+        assert(false)
+        return
+    }
+    let all = zone.rect(0, 0, 40, 40)
+    for n in 0..50 {
+        let ink = desk.Paint {
+            behind: n,
+            focused: 1000 + n,
+            other: 2000 + n,
+            body: 3000 + n,
+            edge: 4000 + n,
+        }
+        let half = desk.CURSOR / 2
+        let layers = [
+            desk.Layer.Plain(zone.rect(0, 0, 4, 4), ink.focused),
+            desk.Layer.Cursor(zone.rect(20 - half, 20 - half, desk.CURSOR, desk.CURSOR), 1),
+        ]
+        pixels.paint(mut s, desk.
+            Frame { damage: area([copy all]), paint: copy ink, layers: layers })
+        assert(pixels.pixel(s, 0, 0) == 1000 + n && pixels.pixel(s, 39, 39) == n)
+        // The arrow's tip is its edge, and there is body inside.
+        assert(pixels.pixel(s, 20, 20) == 4000 + n)
+        var inside = 0
+        for y in 0..40 {
+            for x in 0..40 {
+                if pixels.pixel(s, x, y) == 3000 + n { inside += 1 }
+            }
+        }
+        assert(inside > 10)
+        // One colour and one cursor, however many themes there were.
+        assert(pixels.kept(mut s) == 2)
+    }
     pixels.end(take s)
 }
