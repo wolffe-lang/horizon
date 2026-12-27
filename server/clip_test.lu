@@ -614,6 +614,8 @@ fn test_a_newer_copy_is_not_moved_away() {
     let _y = app.paste_moved(mut g.b.c, v)
     expect(hear(mut g.t, mut g.b), "paste.starts_paths 12 false\n")
     assert(clip.contents(g.t.clip) == clip.PATHS)
+    // Its own went two copies ago, and it heard of that once.
+    expect(hear(mut g.t, mut g.a), "")
 }
 
 fn test_a_cut_is_withdrawn() {
