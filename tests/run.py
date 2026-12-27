@@ -645,25 +645,29 @@ def _():
     need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
 
 
+def with_pieces(tree, bundle, text):
+    """Another project's tree with one group beside link, written by hzgen, its code as the modules `server` and the bundle's name."""
+    shutil.rmtree(os.path.join(tree, "hzgen"))
+    for f in ("link.hzn", "protocol.lock"):
+        put(tree, "protocol/" + f, get(ROOT, "protocol/" + f))
+    for f, held in (("groups", "link\npieces\n"), ("bundles", bundle + " link pieces\n"), ("paths", ""), ("samples", "")):
+        put(tree, "protocol/" + f, held)
+    put(tree, "protocol/pieces.hzn", text)
+    got = hzgen(tree, "write", "--parts", os.path.join(ROOT, "hzgen", "parts"))
+    need(got == (0, "", ""), f"it is not written: {got}")
+    for side, name in (("server", "server"), ("client", bundle)):
+        os.makedirs(os.path.join(tree, name))
+        for f in os.listdir(os.path.join(tree, "gen", side)):
+            shutil.copy(os.path.join(tree, "gen", side, f), os.path.join(tree, name, f))
+
+
 @row("wire.lane")
 def _():
     """Messages on a stream of their own beside a link, by bytes worked out by hand; and the generated tests of a description that has
     some. What the rest of the repository generates knows nothing of them."""
     with Tree(empty=True) as tree:
-        shutil.rmtree(os.path.join(tree, "hzgen"))
-        for f in ("link.hzn", "protocol.lock"):
-            put(tree, "protocol/" + f, get(ROOT, "protocol/" + f))
-        for f, text in (("groups", "link\npieces\n"), ("bundles", "window link pieces\n"), ("paths", ""), ("samples", "")):
-            put(tree, "protocol/" + f, text)
-        put(tree, "protocol/pieces.hzn", get(ROOT, "tests/wire/pieces.hzn"))
-        got = hzgen(tree, "write", "--parts", os.path.join(ROOT, "hzgen", "parts"))
-        need(got == (0, "", ""), f"it is not written: {got}")
-        said = []
-        for side, name in (("server", "server"), ("client", "window")):
-            os.makedirs(os.path.join(tree, name))
-            for f in os.listdir(os.path.join(tree, "gen", side)):
-                shutil.copy(os.path.join(tree, "gen", side, f), os.path.join(tree, name, f))
-            said += [run("wolf", tree, f"{name}/{name}{kind}_test.lu").strip() for kind in ("", "_bad", "_sent")]
+        with_pieces(tree, "window", get(ROOT, "tests/wire/pieces.hzn"))
+        said = [run("wolf", tree, f"{name}/{name}{kind}_test.lu").strip() for name in ("server", "window") for kind in ("", "_bad", "_sent")]
         need(all(re.fullmatch(r"[1-9]\d* cases", s) for s in said), str(said))
         shutil.copy(os.path.join(ROOT, "tests", "wire", "lane.lu"), tree)
         got = run("wolf", tree, "lane.lu")
@@ -671,6 +675,22 @@ def _():
     need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
     with_lanes = [f for side, name, _ in sides() for f in [f"gen/{side}/{name}.lu"] if "Lane" in get(ROOT, f)]
     need(not with_lanes, f"lanes where nobody asked for them: {with_lanes}")
+
+
+@row("wire.lane.builds")
+def _():
+    """Two builds of a group at version 0 whose descriptions differ in the word `lane` alone. The group is refused, and only the group: the
+    link is ready all the same, so a program must look for the root it asked for."""
+    text = get(ROOT, "tests/wire/pieces.hzn")
+    need(text.count(") lane ") == 2, "two messages on a lane")
+    with Tree(empty=True) as tree, Tree(empty=True) as other:
+        with_pieces(tree, "window", text)
+        with_pieces(other, "plain", text.replace(") lane ", ") "))
+        shutil.copytree(os.path.join(other, "plain"), os.path.join(tree, "plain"))
+        shutil.copy(os.path.join(ROOT, "tests", "wire", "builds.lu"), tree)
+        got = run("wolf", tree, "builds.lu")
+    wanted = "server: greeted\nclient: pieces refused, another build: true\nclient: link.ready\nroots 0 and 0\nmade 0, waiting 0\nserver: waits for 2\n"
+    need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
 
 
 @row("wire.strip")
