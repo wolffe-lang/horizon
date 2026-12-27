@@ -71,6 +71,25 @@ fn note(mut p: Peer, e: app.Event) {
         p.told += "{name} {m.why}\n"
         return
     }
+    if e.kind == app.PASTE_STARTS_PATHS {
+        let m = app.as_paste_starts_paths(e) else return
+        p.told += "{name} {m.bytes} {m.cut}\n"
+        return
+    }
+    if e.kind == app.PASTE_PATH {
+        let m = app.as_paste_path(e) else return
+        // Its last byte is no text, and is left out here.
+        let all = str_from_utf8(m.path[0..m.path.len - 1]) else "?"
+        // Each addition copies the whole text, so a long list is only counted.
+        if p.text.len < 100 { p.text += "{all}|" }
+        (mut p.parts).push(m.path.len)
+        return
+    }
+    if e.kind == app.OFFER_GONE {
+        let m = app.as_offer_gone(e) else return
+        p.told += "{name} {m.why}\n"
+        return
+    }
     if e.kind == app.OFFER_REFUSED {
         let m = app.as_offer_refused(e) else return
         p.told += "{name} {m.why}\n"
@@ -243,7 +262,8 @@ fn test_one_copies_and_another_pastes() {
     // An empty copy empties it.
     let _e = offers(mut b, copy b.press, "")
     expect(hear(mut t, mut b), "offer.kept\nclipboard.holds 0\n")
-    expect(hear(mut t, mut a), "")
+    // The one behind hears only that its own is gone.
+    expect(hear(mut t, mut a), "offer.gone 0\n")
     let _q = asks(mut b, copy b.press)
     expect(hear(mut t, mut b), "paste.ended 0\n")
 }
@@ -286,7 +306,7 @@ fn test_the_users_hand() {
     let _w = offers(mut a, old, "two")
     expect(hear(mut t, mut a), "offer.refused 0\n")
     let _x = offers(mut a, copy a.press, "two")
-    expect(hear(mut t, mut a), "offer.kept\n")
+    expect(hear(mut t, mut a), "offer.kept\noffer.gone 0\n")
 }
 
 fn test_the_next_in_a_slot_is_somebody_else() {
@@ -300,7 +320,7 @@ fn test_the_next_in_a_slot_is_somebody_else() {
     assert(clip.held(t.clip, a.slot) == 1000)
     talk.part(mut t, a.slot)
     // The text is there, and what was on its way is not.
-    assert(clip.differs(t.clip, "stays") == -1 && clip.all(t.clip) == 5)
+    assert(clip.differs(t.clip, "stays".bytes()) == -1 && clip.all(t.clip) == 5)
     var b = shown(mut t)
     let _b = hear(mut t, mut b)
     assert(b.slot == a.slot)
@@ -341,7 +361,7 @@ fn test_lengths() {
         let _z = app.offer_done(mut a.c, o)
         let code = if which == 2 then clip.TOO_SHORT else clip.TOO_LONG
         expect(hear(mut t, mut a), "link.fault {o.id} {code}\n")
-        assert(!clip.holds(t.clip))
+        assert(clip.contents(t.clip) == 0)
     }
 }
 
@@ -519,4 +539,163 @@ fn test_a_text_waits_for_room_in_the_total() {
     let _a = hear(mut t, mut a)
     let _o = offers(mut a, copy a.press, "a")
     expect(hear(mut t, mut a), "offer.refused 2\n")
+}
+
+// Offers files, each path with one byte more that is no text.
+fn files(mut p: Peer, names: List[str], cut: bool) -> app.OfferId {
+    var bytes: int = 0
+    for n in names { bytes += n.len + 2 }
+    let clipboard = app.root_clipboard(p.c)
+    let o = app.clipboard_offer_paths(mut p.c, clipboard, p.press, bytes, cut)
+    for n in names {
+        var path = n.bytes()
+        (mut path).push(255 as byte)
+        assert(app.offer_add_path(mut p.c, o, path))
+    }
+    let _d = app.offer_done(mut p.c, o)
+    o
+}
+
+fn wants_files(mut p: Peer) -> app.PasteId {
+    let clipboard = app.root_clipboard(p.c)
+    p.text = ""
+    (mut p.parts).reset()
+    app.clipboard_paste_paths(mut p.c, clipboard, p.press)
+}
+
+// Two programs, and each was given a key: the second has the keyboard.
+struct Two {
+    t: talk.Talk,
+    a: Peer,
+    b: Peer,
+}
+
+fn two() -> Two {
+    var t = start()
+    var a = shown(mut t)
+    key(mut t, KEY)
+    let _a = hear(mut t, mut a)
+    let _o = files(mut a, ["/home/one", "/home/two"], true)
+    expect(hear(mut t, mut a), "offer.kept\nclipboard.holds 2\n")
+    var b = shown(mut t)
+    key(mut t, KEY)
+    let _b = hear(mut t, mut b)
+    Two { t: t, a: a, b: b }
+}
+
+fn test_files_are_cut_and_moved() {
+    var g = two()
+    let w = wants_files(mut g.b)
+    expect(hear(mut g.t, mut g.b), "paste.starts_paths 22 true\n")
+    expect(g.b.text, "/home/one|/home/two|")
+    expect(hear(mut g.t, mut g.a), "")
+    // Now they are elsewhere: the one that cut them hears it, and a second paste finds nothing.
+    let _m = app.paste_moved(mut g.b.c, w)
+    let _n = app.paste_moved(mut g.b.c, w)
+    let _p = wants_files(mut g.b)
+    expect(hear(mut g.t, mut g.b), "clipboard.holds 0\npaste.ended 0\n")
+    expect(hear(mut g.t, mut g.a), "offer.gone 1\n")
+    assert(clip.all(g.t.clip) == 0)
+}
+
+fn test_a_newer_copy_is_not_moved_away() {
+    var g = two()
+    let w = wants_files(mut g.b)
+    let _h = hear(mut g.t, mut g.b)
+    let _o = files(mut g.b, ["/home/three"], true)
+    let _m = app.paste_moved(mut g.b.c, w)
+    expect(hear(mut g.t, mut g.b), "offer.kept\n")
+    expect(hear(mut g.t, mut g.a), "offer.gone 0\n")
+    assert(clip.contents(g.t.clip) == clip.PATHS && clip.length(g.t.clip) == 13)
+    // Files that were copied stay, whatever is said about them.
+    let _c = files(mut g.b, ["/home/four"], false)
+    let _x = hear(mut g.t, mut g.b)
+    let v = wants_files(mut g.b)
+    let _y = app.paste_moved(mut g.b.c, v)
+    expect(hear(mut g.t, mut g.b), "paste.starts_paths 12 false\n")
+    assert(clip.contents(g.t.clip) == clip.PATHS)
+}
+
+fn test_a_cut_is_withdrawn() {
+    var t = start()
+    var a = shown(mut t)
+    key(mut t, KEY)
+    let _a = hear(mut t, mut a)
+    let o = files(mut a, ["/home/one"], true)
+    let _k = hear(mut t, mut a)
+    // It said so itself, and is not told.
+    let _w = app.offer_withdraw(mut a.c, o)
+    expect(hear(mut t, mut a), "clipboard.holds 0\n")
+    // What came later is not its own to withdraw.
+    let _s = offers(mut a, copy a.press, "text")
+    let _v = app.offer_withdraw(mut a.c, o)
+    expect(hear(mut t, mut a), "offer.kept\nclipboard.holds 1\n")
+    assert(clip.length(t.clip) == 4)
+}
+
+fn test_one_kind_at_a_time() {
+    var g = two()
+    let _p = asks(mut g.b, copy g.b.press)
+    expect(hear(mut g.t, mut g.b), "paste.ended 0\n")
+    let _o = offers(mut g.b, copy g.b.press, "text")
+    let _q = wants_files(mut g.b)
+    expect(hear(mut g.t, mut g.b), "offer.kept\nclipboard.holds 1\npaste.ended 0\n")
+}
+
+fn test_wrong_paths() {
+    let zero = [47 as byte, 0 as byte, 97 as byte]
+    let cases = [
+        ["path", "7"],
+        ["text", "7"],
+        ["relative", "102"],
+        ["zero", "102"],
+        ["empty", "102"],
+        ["long", "100"],
+        ["short", "101"],
+    ]
+    for one in cases {
+        var t = start()
+        var a = shown(mut t)
+        key(mut t, KEY)
+        let _a = hear(mut t, mut a)
+        let c = app.root_clipboard(a.c)
+        let which = copy one[0]
+        let o = if which == "path" {
+            app.clipboard_offer(mut a.c, c, a.press, 5)
+        } else {
+            app.clipboard_offer_paths(mut a.c, c, a.press, 5, true)
+        }
+        if which == "text" { let _x = app.offer_add(mut a.c, o, "text") }
+        if which == "path" { let _x = app.offer_add_path(mut a.c, o, "/a".bytes()) }
+        if which == "relative" { let _x = app.offer_add_path(mut a.c, o, "a/b".bytes()) }
+        if which == "zero" { let _x = app.offer_add_path(mut a.c, o, zero) }
+        if which == "empty" { let _x = app.offer_add_path(mut a.c, o, List[byte]()) }
+        // The zero after it counts too: four bytes and that are all it said.
+        if which == "long" { let _x = app.offer_add_path(mut a.c, o, "/abcd".bytes()) }
+        if which == "short" { let _x = app.offer_add_path(mut a.c, o, "/ab".bytes()) }
+        let _d = app.offer_done(mut a.c, o)
+        expect(hear(mut t, mut a), "link.fault {o.id} {one[1]}\n")
+    }
+}
+
+fn test_a_hundred_thousand_files() {
+    var t = start()
+    var paths = List[byte]()
+    for i in 0..100000 {
+        for b in "/home/someone/pictures/{i}".bytes() { (mut paths).push(b) }
+        (mut paths).push(0 as byte)
+    }
+    talk.copy_paths(mut t, paths, false)
+    var a = shown(mut t)
+    key(mut t, KEY)
+    let _a = hear(mut t, mut a)
+    let _w = wants_files(mut a)
+    say(mut t, mut a)
+    // It reads nothing yet: about a piece waits for it, and not all.
+    for _ in 0..20 { settle(mut t) }
+    assert(talk.waiting(t, a.slot) < 2 * LONG && !talk.is_busy(t))
+    var n: int = 0
+    let _h = hear(mut t, mut a)
+    for p in a.parts { n += p + 1 }
+    assert(a.parts.len == 100000 && n == paths.len)
 }
