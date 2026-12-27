@@ -1,0 +1,18 @@
+-- the look comes first
+client: link.group
+client: link.ready
+client: scheme 1, theme /usr/share/aurora/theme, revision 1
+-- before it opens
+server: 3 draws its strip
+server: 3 draws its strip
+server: 3 has the colour 1579045
+server: 3 opens
+client: 800 by 600, a strip of 40, the box 120 left and 0 right
+-- controls in two messages, and one place too many for a message
+client: false
+server: 3 has 1 controls 200,6,100,28
+server: 3 has 2 controls 310,6,90,28 0,0,0,0
+server: 3 has the colour 15132143
+-- no strip while it covers the screen, and none is asked for after it opened
+client: 2560 by 1440, a strip of 0, the box 0 left and 0 right
+server: broken 7 on 3

@@ -633,6 +633,16 @@ def _():
     need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
 
 
+@row("wire.strip")
+def _():
+    """A window that draws its own strip and names its controls there, and the desktop's look."""
+    with Wired() as tree:
+        shutil.copy(os.path.join(ROOT, "tests", "wire", "strip.lu"), tree)
+        got = run("wolf", tree, "strip.lu")
+    wanted = get(ROOT, "tests/wire/strip.expected")
+    need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
+
+
 @row("grant.sequence")
 def _():
     """What the starter says first is not of the program's conversation: the message after `admit` is number 1 again."""
@@ -1499,7 +1509,7 @@ def _():
 
 
 CASES = os.path.join(ROOT, "tests", "cases")
-TABLES = ["spots", "panels", "sizes", "changes", "choices", "popups", "focus"]
+TABLES = ["spots", "panels", "sizes", "changes", "choices", "popups", "focus", "title"]
 
 
 def against(table, program, *more):
@@ -1573,6 +1583,18 @@ MISTAKES = [
     ("focus", "if due and due <= t:", "if due and due < t:"),
     ("focus", "if on in (0, focused):", "if on == focused:"),
     ("focus", "if on in (0, focused):", "if on == 0:"),
+    ("title", 'if y >= h:', 'if y > h:'),
+    ("title", 'if x < left or x >= w - right:', 'if x <= left or x >= w - right:'),
+    ("title", 'if x < left or x >= w - right:', 'if x < left or x > w - right:'),
+    ("title", 'if x < left or x >= w - right:', 'if False:'),
+    ("title", 'cx <= x < cx + cw and cy <= y < cy + ch and whose', 'cx <= x <= cx + cw and cy <= y < cy + ch and whose'),
+    ("title", 'cx <= x < cx + cw and cy <= y < cy + ch and whose', 'cx <= x < cx + cw and cy <= y <= cy + ch and whose'),
+    ("title", 'cx <= x < cx + cw and cy <= y < cy + ch and whose', 'cx < x < cx + cw and cy < y < cy + ch and whose'),
+    ("title", ' and whose == "own" and not hung:', ' and not hung:'),
+    ("title", ' and whose == "own" and not hung:', ' and whose == "own":'),
+    ("title", '"ends" if hung or rest else "asks"', '"ends" if hung else "asks"'),
+    ("title", '"ends" if hung or rest else "asks"', '"ends" if rest else "asks"'),
+    ("title", 'x, y, *_ = map(int, rest)', '*_, x, y = map(int, rest)'),
 ]
 
 
