@@ -16,8 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
-        # Side by side: the release build of the rows alone takes half an hour.
-        build: [default, release]
+        # Side by side: the rows alone take half an hour and more in the release build, so they are in two parts there.
+        build: [default, release, release talk]
     runs-on: ${{ matrix.os }}
     # Each row is built by itself, and those with both ends of a conversation
     # take seconds each in the release build.
@@ -38,9 +38,12 @@ jobs:
         run: sudo -n "$(command -v python3)" -I tests/server/session.py --root --plants
       - run: tools/server-build --release
         if: matrix.build == 'release'
-      - name: every row again with the release build
+      - name: every other row again with the release build
         if: matrix.build == 'release'
-        run: tools/server-test --release
+        run: tools/server-test --release --part rest
+      - name: the rows of whole conversations with the release build
+        if: matrix.build == 'release talk'
+        run: tools/server-test --release --part talk
       - name: the start of a session as root with the release build
         # Also after a row that failed, so that one run shows everything.
         if: ${{ !cancelled() && matrix.build == 'release' }}
