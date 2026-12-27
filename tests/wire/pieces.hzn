@@ -1,0 +1,11 @@
+group pieces version 0 open "Files that are written in pieces, on a stream beside the link."
+
+interface store made by server root "Where pieces go." {
+  request open = 1 (piece: new piece) "Begins a file."
+}
+
+interface piece made by client "One file." {
+  request end = 0 () ends "Nothing more comes."
+  request put = 1 (offset: u64 range 0..1099511627776, data: bytes max 4096, near: ref piece or none) lane "Some of its bytes, perhaps to be kept near another file."
+  event taken = 2 (bytes: u64 range 0..1099511627776) lane "So many are written."
+}
