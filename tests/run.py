@@ -494,15 +494,22 @@ WOLF = os.path.join(ROOT, ".wolf-bin", "wolf")
 LUPIN = os.path.join(ROOT, ".wolf-bin", "lupin")
 
 
+def compiled(tree, entry):
+    """Builds a wolf program from a tree, and gives the path of what was made."""
+    path = os.path.join(tree, entry)
+    env = dict(os.environ, WOLF_STD=os.path.join(ROOT, ".wolf-bin", "std"))
+    made = path + ".out"
+    built = subprocess.run([WOLF, "build", "--deny-warnings", path, "-o", made], env=env, capture_output=True, timeout=300)
+    need(built.returncode == 0, f"{entry} does not build:\n{(built.stdout + built.stderr).decode()[:3000]}")
+    return made
+
+
 def run(machine, tree, entry):
     """Runs a wolf program from a tree, compiled or interpreted, and gives what it printed."""
     path = os.path.join(tree, entry)
     env = dict(os.environ, WOLF_STD=os.path.join(ROOT, ".wolf-bin", "std"), LUPIN_STD=os.path.join(ROOT, ".wolf-bin", "std"))
     if machine == "wolf":
-        made = path + ".out"
-        built = subprocess.run([WOLF, "build", "--deny-warnings", path, "-o", made], env=env, capture_output=True, timeout=300)
-        need(built.returncode == 0, f"{entry} does not build:\n{(built.stdout + built.stderr).decode()[:3000]}")
-        command = [made]
+        command = [compiled(tree, entry)]
     else:
         command = [LUPIN, "run", path]
     done = subprocess.run(command, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=300)
@@ -890,6 +897,33 @@ def _():
             for field in re.findall(r"^    (\w+): ", body, flags=re.M):
                 need(field == "out" or re.search(r"\{" + at + field + r"\b", test), f"{struct}.{field} is not looked at")
         run("wolf", tree, "server/server_renew_test.lu")
+
+
+@row("wire.renew.memory")
+def _():
+    """A connection made new for 500,000 clients, one after another, grows by nothing for any of them. The first four rounds show
+    what one needs; the other 16 are held against each other, half against half, 200,000 clients apart. 16 bytes that stay for each
+    would be 3 MiB."""
+    seen = []
+    with Wired() as tree:
+        shutil.copy(os.path.join(ROOT, "tests", "wire", "clients.lu"), tree)
+        made = compiled(tree, "clients.lu")
+        p = subprocess.Popen([made], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True)
+        try:
+            for round in range(20):
+                said = p.stdout.readline()
+                need(said == f"round {round}\n", f"round {round}: {said!r}")
+                # The last reading may come when the program has ended.
+                if round < 19:
+                    seen.append(memory.size(p.pid))
+            need(p.wait(timeout=60) == 0, "it ends")
+        finally:
+            p.kill()
+            p.wait()
+    more = memory.grown(seen[3:])
+    said = f"{more:.0f} KiB more after 200,000 clients; readings from {min(seen)} to {max(seen)}"
+    need(more < 1024, said)
+    return said
 
 
 @row("wire.replace")
