@@ -1,0 +1,53 @@
+//! The one file with unsafe code of the server's own. To map a device, the
+//! system wants its number for the open file, and std keeps that to itself.
+//! So the file is opened here, and the number is known before std gets it.
+//! No address leaves this file, and none of a pixel is ever in it.
+
+use std.fs
+
+extern "c" fn calloc(n: u64, size: u64) -> *u8
+
+extern "c" fn free(at: *u8)
+
+extern "c" fn fopen(path: *u8, mode: *u8) -> *u8
+
+extern "c" fn fileno(stream: *u8) -> i32
+
+// An open file as std knows it, and the system's number for it.
+struct Opened {
+    file: fs.File,
+    number: int,
+}
+
+// Open what is there, to read and to write. It is never made and never cut.
+// The number is good for as long as the file is open.
+fn open_both(path: str) -> Opened ! {no_file} {
+    let name = path.bytes()
+    for b in name {
+        if b as int == 0 then return no_file
+    }
+    // # Safety: each block is zeroed and longer than what is stored in it, so
+    // both strings end in a zero. Each is given back once, right after its use.
+    // The stream is never closed or used again: std owns its descriptor from
+    // here on. What the C library keeps for it stays for the program's life.
+    let number = unsafe {
+        let p = calloc(name.len as u64 + 1, 1)
+        let m = calloc(3, 1)
+        var n: int = -1
+        if !p.is_null() && !m.is_null() {
+            for i in 0..name.len { p[i] = name[i] as int as u8 }
+            // "r+", and not closed at an exec: std takes no other, and
+            // closes it there itself.
+            m[0] = 114
+            m[1] = 43
+            let stream = fopen(p, m)
+            if !stream.is_null() { n = fileno(stream) as int }
+        }
+        free(p)
+        free(m)
+        n
+    }
+    if number < 0 then return no_file
+    let file = fs.adopt(number) else |_| return no_file
+    Opened { file: file, number: number }
+}

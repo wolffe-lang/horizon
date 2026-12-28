@@ -1,0 +1,108 @@
+//! The screen of PAX, `/dev/display0`. A program asks what it is, takes it,
+//! stores pixels in it, says which, and gives it back. The kernel takes it
+//! back by itself however this program ends, so nothing here must succeed
+//! for the console to return.
+
+use backend.shape
+use pixels
+use std.fs
+use zone
+
+/// Why there is no screen for us.
+pub error ScreenErrors = {
+    /// There is no such device, or we may not open it.
+    missing,
+    /// Another program has it.
+    busy,
+    /// It says something that we cannot draw on.
+    odd,
+    /// The system would not give it, though nobody has it.
+    refused,
+}
+
+// The system's number for "in use", the same on every system we run on.
+const IN_USE: int = 16
+
+/// The device, open. The console still has the screen.
+pub struct Display {
+    file: fs.File,
+    number: int,
+    output: shape.Output,
+    buffer: shape.Buffer,
+    order: int,
+}
+
+/// Open the device and ask what it is.
+pub fn open(path: str) -> Display ! ScreenErrors {
+    let o = open_both(path) else |_| return missing
+    var f = copy o.file
+    let what = look(mut f, o.number) else |e| {
+        fs.close(take f) else |_| {}
+        match e {
+            missing => return missing,
+            busy => return busy,
+            odd => return odd,
+            refused => return refused,
+        }
+    }
+    what
+}
+
+fn look(mut f: fs.File, number: int) -> Display ! ScreenErrors {
+    // A read after a wait that was for nothing must answer, and not stop us.
+    if number > 0 then return refused
+    let all = shape.display(ask(mut f, 0, shape.INFO_SIZE)) else |_| return odd
+    if all.state != 0 then return busy
+    let out = shape.output(ask(mut f, shape.output_at(0), shape.OUTPUT_SIZE), 0) else |_| return odd
+    if !out.connected || out.buffer >= all.buffers then return odd
+    let place = shape.buffer_at(out.buffer)
+    let b = shape.buffer(ask(mut f, place, shape.BUFFER_SIZE), out.buffer) else |_| return odd
+    if b.w != out.w || b.h != out.h then return odd
+    let order = shape.order(b) else |_| return odd
+    Display { file: copy f, number: number, output: out, buffer: b, order: order }
+}
+
+// An answer, or nothing, which is no answer of any length.
+fn ask(mut f: fs.File, at: int, size: int) -> List[byte] {
+    fs.read_at(mut f, at, size) else |_| List[byte]()
+}
+
+// One request is one write, taken whole or not at all.
+fn request(mut d: Display, what: List[byte]) -> bool {
+    let n = fs.write_some(mut d.file, what) else |_| return false
+    n == what.len
+}
+
+/// Take the screen from the console. What it shows stays until we draw.
+pub fn take_screen(mut d: Display) -> pixels.Onto ! ScreenErrors {
+    if !request(mut d, shape.hold()) then return if os_error() == IN_USE then busy else refused
+    let b = copy d.buffer
+    let red_first = d.order == shape.RED_FIRST
+    pixels.onto(d.number, b.offset, b.bytes, b.stride, b.w, b.h, red_first) else |_| {
+        let _back = request(mut d, shape.release())
+        return refused
+    }
+}
+
+/// Put these parts of the picture on the screen. False when the screen is
+/// not ours any more: then nothing may be stored there again.
+pub fn show(mut d: Display, mut to: pixels.Onto, s: pixels.Screen, parts: zone.Zone) -> bool {
+    var seen = copy parts
+    zone.keep(mut seen, zone.rect(0, 0, d.buffer.w, d.buffer.h))
+    if zone.is_clear(seen) then return true
+    pixels.show(s, mut to, seen) else |_| return false
+    request(mut d, shape.present(d.output.buffer, 0, 0, seen))
+}
+
+/// Give the screen back. The mapping goes first: a pixel stored after the
+/// screen is the console's again would end this program. Whether the device
+/// said yes; the console returns in any case when it is closed.
+pub fn give_back(mut d: Display, take to: pixels.Onto) -> bool {
+    pixels.off(take to)
+    request(mut d, shape.release())
+}
+
+/// Close the device.
+pub fn close(take d: Display) {
+    fs.close(take d.file) else |_| {}
+}

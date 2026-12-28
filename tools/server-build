@@ -25,6 +25,9 @@ echo "server-build: target/$tier/horizon-steady"
 # A small shell for the rows in real time.
 "$WOLF" build ${flag:+"$flag"} --deny-warnings server/bar.lu -o "target/$tier/horizon-bar"
 echo "server-build: target/$tier/horizon-bar"
+# The way to PAX's screen, to be tried with a file in its place.
+"$WOLF" build ${flag:+"$flag"} --deny-warnings server/trial.lu -o "target/$tier/horizon-trial"
+echo "server-build: target/$tier/horizon-trial"
 # The server's rules behind the tables in tests/cases/.
 "$WOLF" build ${flag:+"$flag"} --deny-warnings server/cases.lu -o "target/$tier/horizon-cases"
 echo "server-build: target/$tier/horizon-cases"
