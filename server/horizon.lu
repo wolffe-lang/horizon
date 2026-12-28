@@ -1,0 +1,280 @@
+//! member: false
+//!
+//! horizon: the display server on PAX's own screen. It takes the screen and
+//! the keys and the mouse from the console, and ends with the program it
+//! was started with. Then the console is back.
+//!
+//! ```text
+//! horizon [--session NAME] [--scale N/D] [--look light|dark] [--theme FILE] -- PROGRAM [ARGUMENT...]
+//! ```
+//!
+//! Root starts it, since the devices are root's, and says whose desktop it
+//! is. It opens the devices, becomes that user for good, and only then takes
+//! the screen. So whatever goes wrong before leaves the console as it was.
+//!
+//! **The console does not depend on this program.** The kernel takes the
+//! screen back however it ends, and Ctrl+Alt+Backspace ends it. What the
+//! clean end here does first is no more than good manners.
+
+use backend.pax
+use conn
+use desk
+use dress
+use effect
+use input
+use session
+use start
+use talk
+use std.env
+use std.fs
+use std.poll
+use std.signal
+use std.time
+use zone
+
+const MS: int = 1000000
+
+const DISPLAY: str = "/dev/display0"
+
+const KEYS: str = "/dev/keys0"
+
+const MOUSE: str = "/dev/mouse0"
+
+// Where the directories of users are, and the files about accounts.
+const USERS: str = "/run/user"
+
+const ETC: str = "/etc"
+
+// PAX gives only the processor's own random numbers here, or an error.
+// std's call refuses on PAX.
+const RANDOM: str = "/dev/urandom"
+
+fn say(text: str) {
+    var err = fs.stderr()
+    fs.write(mut err, "horizon: {text}\n") else |_| {}
+}
+
+fn fail(text: str) -> int {
+    say(text)
+    1
+}
+
+fn usage() -> int {
+    say(
+        "usage: horizon [--session NAME] [--scale N/D] [--look light|dark] [--theme FILE] -- PROGRAM [ARGUMENT...]",
+    )
+    2
+}
+
+// Random bytes that nobody can guess, or fewer when there are none.
+fn secret(n: int) -> List[byte] {
+    var all = List[byte]()
+    var f = fs.open(RANDOM) else |_| return all
+    while all.len < n {
+        let some = fs.read_chunk(mut f, n - all.len) else |_| { break }
+        for b in some { (mut all).push(b) }
+    }
+    fs.close(take f) else |_| {}
+    all
+}
+
+fn why(e: str) -> str {
+    match copy e {
+        "missing" => "there is no {DISPLAY} for us: another system, or not started as root",
+        "busy" => "another program has the screen",
+        "odd" => "this screen is of a kind that cannot be drawn on",
+        "no_keyboard" => "there is no keyboard",
+        _ => "{e}",
+    }
+}
+
+// Everything the hands did goes to the desktop. False when a device failed.
+fn listen(mut d: conn.Door, mut i: pax.Inputs) -> bool {
+    var did = List[input.Input]()
+    pax.hear(mut i, mut did) else |_| return false
+    feel(mut d, did)
+    while pax.hears_more(i) {
+        let now = time.monotonic_ns()
+        var more = List[input.Input]()
+        let down = pax.settle(mut i, now, mut more) else |_| return false
+        feel(mut d, more)
+        if down.device >= 0 { talk.keys_down(mut d.talk, now, down.device, down.keys) }
+    }
+    true
+}
+
+fn feel(mut d: conn.Door, did: List[input.Input]) {
+    // Which keyboards must be asked is known without the desktop's answer.
+    for one in did { let _ask = talk.feel(mut d.talk, time.monotonic_ns(), copy one) }
+}
+
+fn main() -> int {
+    var args = env.args()
+    var scale = [1, 1]
+    var look = desk.DARK
+    var clothes = ""
+    var rest = List[str]()
+    while args.len > 1 && args[0] != "--" {
+        let value = copy args[1]
+        match copy args[0] {
+            "--scale" => {
+                let parts = value.split("/")
+                if parts.len != 2 then return usage()
+                scale = [parts[0].to_int() else 0, parts[1].to_int() else 0]
+                for n in scale {
+                    if n < 1 || n > 1024 then return usage()
+                }
+            },
+            "--look" => {
+                look = desk.look_of(value)
+                if look < 0 then return usage()
+            },
+            "--theme" => {
+                clothes = value
+                if clothes == "" then return usage()
+            },
+            _ => { for i in 0..2 { (mut rest).push(copy args[i]) } },
+        }
+        args = args[2..]
+    }
+    for a in args { (mut rest).push(copy a) }
+    let asked = session.arguments(rest)
+    if asked.wrong != "" then return usage()
+    let left = start.shed()
+    if left != "" then return fail(left)
+    let passwd = fs.read_text(fs.join(ETC, "passwd")) else ""
+    let group = fs.read_text(fs.join(ETC, "group")) else ""
+    let whose = session.choose(passwd, group, env.uid() else -1, env.euid() else -1, asked.name)
+    if whose.wrong != "" then return fail(whose.wrong)
+    let s = copy whose.session
+    let bytes = secret(16)
+    if bytes.len < 16 then return fail("{RANDOM} gives no random bytes")
+
+    // The devices, and nothing else, are opened as root.
+    var screen = pax.open(DISPLAY) else |e| return fail(why("{e}"))
+    var inputs = pax.open_inputs(KEYS, MOUSE) else |e| return fail(why("{e}"))
+    let wrong = start.become(s, USERS)
+    if wrong != "" then return fail(wrong)
+    let own = start.directory(USERS, s.uid)
+    let dir = fs.join(own, "horizon")
+    let path = session.search_path(fs.read_text(fs.join(ETC, "login.defs")) else "", s.uid)
+    let rc = if fs.is_file("/etc/shrc") then "/etc/shrc" else ""
+    let vars = session.environment(s, path, own, fs.join(dir, "display-1"), rc)
+    let w = screen.buffer.w
+    let h = screen.buffer.h
+    var d = conn.open(take talk.talk(w, h, 20 * MS), dir, s.uid, bytes, inputs.step) else |e| {
+        let trouble = conn.trouble(dir)
+        return fail(if trouble != "" then trouble else "{e}")
+    }
+    // Nobody is there yet to be told of a change.
+    var nobody = effect.out()
+    desk.set_screen(mut d.talk.desk, mut nobody, w, h, scale[0], scale[1])
+    d.talk.desk.scheme = look
+    talk.change_theme(mut d.talk, 0, dress.usual(), "", 0)
+    var closet = dress.closet(fs.join(dir, "theme"))
+    if clothes != "" {
+        let found = dress.change(mut closet, clothes)
+        if found.wrong != "" { say("theme: {found.wrong}") }
+        for name in found.unknown { say("theme: nothing is known of {name}") }
+        if found.taken {
+            let to = dress.copied(closet)
+            talk.change_theme(mut d.talk, 0, found.dress, to, closet.revision)
+        }
+        dress.settle(mut closet)
+    }
+    let ends = signal.terminate() | signal.interrupt() | signal.reload() | signal.quit()
+    signal.listen(ends | signal.child()) else |_| {
+        conn.close(take d)
+        return fail("signals cannot be heard")
+    }
+    let furnished = start.furnish(vars)
+    if furnished != "" {
+        conn.close(take d)
+        return fail(furnished)
+    }
+    let over = poll.add_file(mut d.waiter, screen.file, poll.READ) else |_| -1
+    let typed = poll.add_file(mut d.waiter, inputs.keys, poll.READ) else |_| -1
+    var moved: int = -1
+    if inputs.has_mouse { moved = poll.add_file(mut d.waiter, inputs.mouse, poll.READ) else |_| -1 }
+    if over < 0 || typed < 0 || inputs.has_mouse && moved < 0 {
+        conn.close(take d)
+        return fail("the devices cannot be waited on")
+    }
+
+    // From here on the screen is ours. The first picture is a whole one.
+    var glass = pax.take_screen(mut screen) else |e| {
+        conn.close(take d)
+        return fail(why("{e}"))
+    }
+    var wrongs = List[str]()
+    var going = listen(mut d, mut inputs)
+    if !going then (mut wrongs).push("the keyboard or the mouse does not answer")
+    if going {
+        zone.add(mut d.talk.desk.damage, d.talk.desk.screen)
+        let f = conn.draw(mut d)
+        going = pax.show(mut screen, mut glass, d.screen, f.damage)
+        if !going then (mut wrongs).push("the screen was taken away")
+    }
+    var first: int = -1
+    if going {
+        let got = start.launch(asked.program)
+        first = got.slot
+        if first < 0 {
+            (mut wrongs).push(copy got.wrong)
+            going = false
+        }
+    }
+    while going {
+        // Whatever a turn makes for itself is given back at its end.
+        region turn {
+            var others = List[int]()
+            let came = conn.wait(mut d, ends | signal.child(), -1, mut others)
+            if came & ends != 0 { going = false }
+            if came == signal.child() {
+                for one in start.reap() { if one.slot == first { going = false } }
+            }
+            var hands = false
+            for key in others {
+                if key == over {
+                    (mut wrongs).push("the screen was taken away")
+                    going = false
+                } else {
+                    hands = true
+                }
+            }
+            if going && hands && !listen(mut d, mut inputs) {
+                (mut wrongs).push("the keyboard or the mouse does not answer")
+                going = false
+            }
+            conn.work(mut d)
+            if going && conn.is_frame_due(d) {
+                let f = conn.draw(mut d)
+                if !pax.show(mut screen, mut glass, d.screen, f.damage) {
+                    (mut wrongs).push("the screen was taken away")
+                    going = false
+                }
+            }
+            conn.send(mut d)
+            dress.settle(mut closet)
+            for what in talk.look(mut d.talk) { say(what) }
+            for _ in 0..d.talk.chores.starts {
+                let more = start.launch(asked.program)
+                if more.wrong != "" { say(more.wrong) }
+            }
+            d.talk.chores.starts = 0
+        }
+    }
+
+    // The console first, before anything that could still go wrong. A screen
+    // that ended would wake every wait, so it leaves the wait before.
+    poll.remove(mut d.waiter, over) else |_| {}
+    let _given = pax.give_back(mut screen, take glass)
+    pax.close(take screen)
+    poll.remove(mut d.waiter, typed) else |_| {}
+    if moved >= 0 { poll.remove(mut d.waiter, moved) else |_| {} }
+    pax.close_inputs(take inputs)
+    conn.close(take d)
+    dress.end(mut closet)
+    for one in wrongs { say(one) }
+    if wrongs.len > 0 then 1 else 0
+}
