@@ -2,8 +2,6 @@
 //! ends the program. The rules are in tests/cases/README.md, and its table
 //! is the row. Places count from the window's top left corner.
 
-use zone
-
 /// Under the strip: the program's.
 pub const CONTENT: int = 0
 
@@ -115,20 +113,15 @@ pub struct Strip {
     right: int,
     /// The program draws it.
     own: bool,
-    /// Where the program's own things are in it. They may reach over it.
-    controls: List[zone.Rect],
 }
 
-/// What is at this place. `hung`: the program does not answer, so nothing
-/// in the strip is its own.
-pub fn meets(s: Strip, hung: bool, x: int, y: int) -> int {
+/// What is at this place. `named`: it is in one of the program's controls,
+/// which may reach over the strip and the box. `hung`: the program does not
+/// answer, so nothing in the strip is its own.
+pub fn meets(s: Strip, hung: bool, named: bool, x: int, y: int) -> int {
     if y >= s.h then return CONTENT
     if x < s.left || x >= s.w - s.right then return BOX
-    if !s.own || hung then return MOVE
-    for c in s.controls {
-        if zone.has(c, x, y) then return CONTROL
-    }
-    MOVE
+    if s.own && !hung && named then CONTROL else MOVE
 }
 
 /// A press on the close button ends the program, or only asks it to close.

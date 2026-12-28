@@ -28,8 +28,9 @@ pub enum Effect {
     /// client, time, y in 1/256 pixels, notches
     Wheel(int, int, int, int),
     /// client, surface, serial, width, height, scale as a fraction, state,
-    /// the radii of the upper and of the lower corners
-    Configure(int, int, int, int, int, int, int, int, int, int),
+    /// the radii of the upper and of the lower corners, the strip's height
+    /// and the width of the box at its left
+    Configure(int, int, int, int, int, int, int, int, int, int, int, int),
     /// client, surface, time, interval
     Frame(int, int, int, int),
     /// client, buffer

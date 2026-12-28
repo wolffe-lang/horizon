@@ -1355,9 +1355,7 @@ fn test_the_images_of_a_client_have_a_limit() {
     for i in 0..5 {
         let at = desk.make_surface(mut d, 1, 50 + i)
         desk.make_window(mut d, at, 60 + i)
-        surface.configure(mut d.faces[
-            at,
-        ].s, mut o, surface.Wanted {
+        surface.configure(mut d.faces[at].s, mut o, surface.Wanted {
             w: 0,
             h: 0,
             scale_num: 1,
@@ -1365,6 +1363,8 @@ fn test_the_images_of_a_client_have_a_limit() {
             state: 4,
             round_top: 0,
             round_bottom: 0,
+            strip: 0,
+            box: 0,
         })
         assert(surface.accept(mut d.faces[at].s, o.serial) == 0)
         desk.attach(mut d, mut o, at, b)

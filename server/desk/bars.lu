@@ -223,6 +223,8 @@ fn tell_length(mut d: Desk, mut o: effect.Out, at: int, always: bool) {
         state: 0,
         round_top: 0,
         round_bottom: 0,
+        strip: 0,
+        box: 0,
     }
     if always && d.faces[at].s.asked.serial == 0 {
         surface.ask(mut d.faces[at].s, mut o, wanted)

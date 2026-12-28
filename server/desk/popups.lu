@@ -179,6 +179,8 @@ fn send_place(mut d: Desk, mut o: effect.Out, at: int) {
         state: surface.EXACT,
         round_top: told_round(d, at, r.w, r.h),
         round_bottom: told_round(d, at, r.w, r.h),
+        strip: 0,
+        box: 0,
     }
     surface.ask(mut d.faces[at].s, mut o, wanted)
 }

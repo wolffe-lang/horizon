@@ -1,0 +1,400 @@
+// A strip that the program draws: what it is told, how large its window is,
+// whose a press in the strip is, and where its controls count. A screen of
+// 1200 by 900 in the built-in theme: a border of 2, a strip of 40.
+use desk
+use dress
+use effect
+use input
+use layout.popup
+use pool
+use surface
+use zone
+
+const MS: int = 1000000
+
+struct World {
+    d: desk.Desk,
+    o: effect.Out,
+}
+
+fn world() -> World {
+    var o = effect.out()
+    var d = desk.desk(1200, 900, 20 * MS)
+    d.dress = dress.usual()
+    desk.turn(mut d, mut o, 0)
+    let _a = desk.hear(mut d, mut o, 0, input.Input.KeyboardCame(1))
+    let _b = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
+    let _t = effect.drain(mut o)
+    World { d: d, o: o }
+}
+
+// The client answers whatever it is asked with its one buffer.
+fn show(mut w: World, at: int) {
+    while w.d.faces[at].s.asked.serial > 0 {
+        assert(surface.accept(mut w.d.faces[at].s, w.d.faces[at].s.asked.serial) == 0)
+        let b = pool.find(w.d.book, w.d.faces[at].s.client, 40)
+        desk.attach(mut w.d, mut w.o, at, b)
+        assert(desk.commit(mut w.d, mut w.o, at) == 0)
+    }
+}
+
+fn supplies(mut w: World, client: int, width: int, height: int) {
+    let p = pool.ask(mut w.d.book, mut w.o, client, 30, width * height * 4, 0)
+    while pool.piece(w.d.book).pool >= 0 { pool.wrote(mut w.d.book, mut w.o, pool.piece(w.d.book)) }
+    pool.opened(mut w.d.book, mut w.o, p)
+    assert(pool.describe(mut w.d.book, p, 40, 0, width, height, width * 4, 0) >= 0)
+}
+
+// A new window that draws its strip, or one that does not, not open yet.
+fn fresh(mut w: World, client: int, own: bool) -> int {
+    let at = desk.make_surface(mut w.d, client, 5)
+    desk.make_window(mut w.d, at, 6)
+    if own then desk.own_strip(mut w.d, at)
+    at
+}
+
+// The same with a picture of this size, and its frame at 100, 100.
+fn window(mut w: World, client: int, own: bool, width: int, height: int) -> int {
+    supplies(mut w, client, width, height)
+    let at = fresh(mut w, client, own)
+    desk.open_window(mut w.d, mut w.o, at)
+    show(mut w, at)
+    let f = desk.frame_of(w.d, at)
+    w.d.layout.spots[w.d.layout.spots.len - 1].frame = zone.rect(100, 100, f.w, f.h)
+    rest(mut w)
+    at
+}
+
+fn rest(mut w: World) {
+    desk.settle(mut w.d, mut w.o)
+    let _f = desk.draw(mut w.d, mut w.o, 0)
+    zone.clear(mut w.d.damage)
+    let _t = effect.drain(mut w.o)
+}
+
+fn point(mut w: World, x: int, y: int) {
+    let _a = desk.hear(mut w.d, mut w.o, 0, input.Input.Moved(0, 2, x - w.d.x, y - w.d.y))
+    desk.settle(mut w.d, mut w.o)
+}
+
+fn button(mut w: World, which: int, down: bool) {
+    let _a = desk.hear(mut w.d, mut w.o, 0, input.Input.ButtonChanged(0, 2, which, down))
+    desk.settle(mut w.d, mut w.o)
+}
+
+fn ends(text: str, with: str) {
+    if !text.trim().ends_with(with) { print("{text}\nwants {with}") }
+    assert(text.trim().ends_with(with))
+}
+
+fn spell(r: zone.Rect) -> str {
+    "{r.x},{r.y} {r.w}x{r.h}"
+}
+
+fn expect(got: str, want: str) {
+    if got != want { print("got:\n{got}\nwant:\n{want}") }
+    assert(got == want)
+}
+
+// The kinds of messages about the pointer and the window's end that went out.
+fn told(mut w: World) -> str {
+    var text = ""
+    for l in effect.drain(mut w.o).lines() {
+        let kind = l.split(" ")[0]
+        if kind != "configure" && kind != "frame" && !kind.starts_with("keyboard") {
+            text += kind + " "
+        }
+    }
+    text.trim()
+}
+
+// These are the controls, and in force.
+fn name(mut w: World, at: int, some: List[zone.Rect]) {
+    assert(desk.controls(mut w.d, at, some) == 0 && desk.commit(mut w.d, mut w.o, at) == 0)
+    rest(mut w)
+}
+
+// Its size counts the strip, which has the window's upper corners; and it is
+// told where the box is. Nobody else is told of a strip.
+fn test_what_it_is_told() {
+    var w = world()
+    let at = fresh(mut w, 1, true)
+    desk.open_window(mut w.d, mut w.o, at)
+    ends(effect.drain(mut w.o), " 796x596 at 1/1 state=4 round=8/8 strip=40/106")
+    let two = fresh(mut w, 2, false)
+    desk.open_window(mut w.d, mut w.o, two)
+    ends(effect.drain(mut w.o), " 796x556 at 1/1 state=4 round=0/8")
+    // At a scale, in pixels. What was asked first is not answered yet.
+    for c in [[3, 2, 60, 159, 12], [2, 1, 80, 212, 16]] {
+        desk.set_screen(mut w.d, mut w.o, 1200, 900, c[0], c[1])
+        let later = copy w.d.faces[at].s.later
+        assert(later.strip == c[2] && later.box == c[3])
+        assert(later.round_top == c[4] && later.round_bottom == c[4])
+        let plain = copy w.d.faces[two].s.later
+        assert(plain.strip == 0 && plain.box == 0 && plain.round_top == 0)
+    }
+}
+
+// A menu on it is a picture of its own, without a strip.
+fn test_its_menu_is_told_of_no_strip() {
+    var w = world()
+    let at = window(mut w, 1, true, 300, 200)
+    w.d.pressed_by = 1
+    w.d.press = 1
+    let menu = desk.make_surface(mut w.d, 1, 12)
+    let wish = popup.Wish {
+        anchor: zone.rect(10, 50, 0, 0),
+        side: popup.BELOW,
+        align: popup.START,
+        gap: 0,
+        w: 80,
+        h: 60,
+    }
+    assert(desk.make_popup(mut w.d, mut w.o, menu, 13, at, desk.MENU, wish, 1) == 0)
+    let asked = copy w.d.faces[menu].s.asked.wanted
+    assert(asked.w == 80 && asked.h == 60 && asked.strip == 0 && asked.box == 0)
+    // Its place counts from the window's top edge.
+    assert(spell(desk.content_of(w.d, at)) == "102,102 300x200")
+}
+
+fn test_its_size() {
+    var w = world()
+    let at = window(mut w, 1, true, 300, 200)
+    assert(spell(desk.frame_of(w.d, at)) == "100,100 304x204")
+    assert(spell(desk.content_of(w.d, at)) == "102,102 300x200")
+    assert(spell(desk.strip_of(w.d, at)) == "102,102 300x40")
+    // It is asked for its own size again, and not for its frame's.
+    desk.focus(mut w.d, mut w.o, -1)
+    let again = copy w.d.faces[at].s.asked.wanted
+    assert(again.w == 300 && again.h == 200)
+    // The strip is counted in its limits.
+    let two = fresh(mut w, 2, true)
+    assert(desk.limit(mut w.d, two, 0, 0, 500, 300) == 0)
+    desk.open_window(mut w.d, mut w.o, two)
+    let f = desk.frame_of(w.d, two)
+    let asked = copy w.d.faces[two].s.asked.wanted
+    assert(f.w == 504 && f.h == 304 && asked.w == 500 && asked.h == 300)
+}
+
+// No window is narrower than its box or lower than its strip.
+fn test_a_small_picture() {
+    for c in [[50, 10, 110, 44], [50, 90, 110, 94], [300, 10, 304, 44], [300, 90, 304, 94]] {
+        var w = world()
+        let at = window(mut w, 1, true, c[0], c[1])
+        let f = desk.frame_of(w.d, at)
+        if f.w != c[2] || f.h != c[3] { print("{c[0]}x{c[1]}: {spell(f)}") }
+        assert(f.w == c[2] && f.h == c[3])
+    }
+}
+
+// A control ends where the picture does: the rest of a strip that it does
+// not fill moves the window.
+fn test_a_control_beside_the_picture() {
+    var w = world()
+    let at = window(mut w, 1, true, 300, 10)
+    name(mut w, at, [zone.rect(150, 0, 50, 40)])
+    point(mut w, 102 + 160, 102 + 9)
+    assert(w.d.over == at)
+    point(mut w, 102 + 160, 102 + 10)
+    assert(w.d.over == -1)
+    button(mut w, 0, true)
+    point(mut w, 102 + 165, 102 + 10)
+    button(mut w, 0, false)
+    assert(desk.frame_of(w.d, at).x == 105)
+}
+
+// The box over the picture, and the colour where that does not reach. The
+// title is not drawn.
+fn test_what_is_drawn() {
+    var w = world()
+    let at = window(mut w, 1, true, 50, 10)
+    desk.entitle(mut w.d, at, "a file")
+    // Nothing on the screen shows it.
+    assert(zone.is_clear(w.d.damage))
+    zone.add(mut w.d.damage, w.d.screen)
+    var text = ""
+    for l in desk.draw(mut w.d, mut w.o, 0).layers {
+        match l {
+            desk.Layer.Plain(r, _) => { text += "plain {spell(r)}\n" },
+            desk.Layer.Title(_, _, _, _, _) => { text += "title\n" },
+            desk.Layer.Button(r, _, _, _) => { text += "button {spell(r)}\n" },
+            desk.Layer.Picture(r, _, _) => { text += "picture {spell(r)}\n" },
+            _ => {},
+        }
+    }
+    expect(
+        text,
+        "plain 152,102 56x40\nplain 102,112 106x30\npicture 102,102 50x10\nplain 102,102 106x40\n" +
+            "button 116,116 12x12\nbutton 136,116 12x12\nbutton 156,116 12x12\n",
+    )
+}
+
+// Another theme says all in one question, and the box on the screen changes
+// with the pictures; or without the picture of one that is late.
+fn test_another_theme() {
+    for late in [false, true] {
+        var w = world()
+        let at = window(mut w, 1, true, 300, 200)
+        w.d.dress.strip = 60
+        w.d.dress.border = 4
+        w.d.dress.round = 20
+        desk.turn(mut w.d, mut w.o, 0)
+        ends(effect.drain(mut w.o), " 300x200 at 1/1 state=5 round=16/16 strip=60/126")
+        assert(desk.strip_of(w.d, at).h == 40)
+        if !late then show(mut w, at)
+        desk.rest(mut w.d, mut w.o, if late then 500 * MS else 0)
+        assert(spell(desk.frame_of(w.d, at)) == "100,100 308x208")
+        assert(spell(desk.strip_of(w.d, at)) == "104,104 300x60")
+        assert(spell(desk.content_of(w.d, at)) == "104,104 300x200")
+        // Whoever is late is still asked for that.
+        if late { assert(w.d.faces[at].s.asked.wanted.strip == 60) }
+    }
+}
+
+// In a control the pointer is the program's, whatever it says of input;
+// beside that and in the box it is the server's; below, input decides.
+fn test_whose_the_pointer_is() {
+    var w = world()
+    let at = window(mut w, 1, true, 300, 200)
+    name(mut w, at, [zone.rect(90, 5, 60, 40)])
+    for all in [true, false] {
+        assert(desk.feel(mut w.d, at, all, List[zone.Rect]()) == 0)
+        assert(desk.commit(mut w.d, mut w.o, at) == 0)
+        for c in [
+            [120, 5, 1],
+            [120, 4, 0],
+            [106, 20, 1],
+            [105, 20, 0],
+            [149, 39, 1],
+            [150, 39, 0],
+            [20, 20, 0],
+            [149, 40, if all then 1 else 0],
+            [250, 40, if all then 1 else 0],
+        ] {
+            point(mut w, 700, 700)
+            let _t = effect.drain(mut w.o)
+            point(mut w, 102 + c[0], 102 + c[1])
+            let got = told(mut w)
+            if got != (if c[2] == 1 then "pointer-enter" else "") { print("{c[0]},{c[1]}: {got}") }
+            assert(got == if c[2] == 1 then "pointer-enter" else "")
+        }
+    }
+    // From a control to what is beside it.
+    point(mut w, 102 + 120, 122)
+    let _t = effect.drain(mut w.o)
+    point(mut w, 102 + 200, 122)
+    expect(told(mut w), "pointer-leave")
+    // The right button there is nobody's, and moves nothing.
+    button(mut w, 1, true)
+    point(mut w, 102 + 210, 132)
+    button(mut w, 1, false)
+    expect(told(mut w), "")
+    assert(spell(desk.frame_of(w.d, at)) == "100,100 304x204")
+}
+
+// What began in a control stays the program's until the release: over the
+// box, over its close button and beside the window.
+fn test_a_tab_is_dragged() {
+    var w = world()
+    let at = window(mut w, 1, true, 300, 200)
+    name(mut w, at, [zone.rect(106, 0, 60, 40)])
+    point(mut w, 102 + 120, 122)
+    let _t = effect.drain(mut w.o)
+    button(mut w, 0, true)
+    expect(told(mut w), "button")
+    point(mut w, 102 + 200, 122)
+    point(mut w, 600, 600)
+    point(mut w, 102 + 20, 122)
+    expect(told(mut w), "motion motion motion")
+    button(mut w, 0, false)
+    // Then it has the pointer no longer; and nobody asks it to close.
+    expect(told(mut w), "button pointer-leave")
+    assert(spell(desk.frame_of(w.d, at)) == "100,100 304x204")
+}
+
+// They count from the commit on: the first after one replace, and further
+// ones add. What ends the picture ends a control.
+fn test_when_controls_count() {
+    var w = world()
+    let at = window(mut w, 1, true, 300, 200)
+    let first = zone.rect(110, 0, 20, 40)
+    let second = zone.rect(150, 0, 20, 40)
+    let third = zone.rect(290, 0, 60, 40)
+    assert(desk.controls(mut w.d, at, [copy first]) == 0)
+    assert(!is_named(w, at, 115))
+    assert(desk.controls(mut w.d, at, [copy second]) == 0)
+    assert(desk.commit(mut w.d, mut w.o, at) == 0)
+    assert(is_named(w, at, 115) && is_named(w, at, 155) && !is_named(w, at, 140))
+    // A commit without them changes nothing.
+    assert(desk.commit(mut w.d, mut w.o, at) == 0 && is_named(w, at, 115))
+    name(mut w, at, [third])
+    assert(!is_named(w, at, 115) && !is_named(w, at, 155) && is_named(w, at, 299))
+    // None at all is an answer too.
+    name(mut w, at, List[zone.Rect]())
+    assert(!is_named(w, at, 299))
+}
+
+// Whether a press this far from the window's side is the program's.
+fn is_named(w: World, at: int, x: int) -> bool {
+    var d = copy w.d
+    var o = effect.out()
+    let _a = desk.hear(mut d, mut o, 0, input.Input.Moved(0, 2, 102 + x - d.x, 110 - d.y))
+    desk.settle(mut d, mut o)
+    d.over == at
+}
+
+// Whoever claims all of the strip still has a window that can be moved and
+// closed. And one without a strip of its own claims nothing.
+fn test_all_of_the_strip_claimed() {
+    var w = world()
+    let at = window(mut w, 1, true, 300, 200)
+    let all = zone.rect(0, 0, 16384, 16384)
+    name(mut w, at, [copy all])
+    let _t = effect.drain(mut w.o)
+    // The free piece, 66 to 105.
+    point(mut w, 102 + 80, 122)
+    button(mut w, 0, true)
+    point(mut w, 102 + 90, 132)
+    button(mut w, 0, false)
+    assert(spell(desk.frame_of(w.d, at)) == "110,110 304x204")
+    point(mut w, 112 + 20, 132)
+    let _u = effect.drain(mut w.o)
+    button(mut w, 0, true)
+    button(mut w, 0, false)
+    expect(told(mut w), "close-wanted")
+    let two = window(mut w, 2, false, 300, 200)
+    name(mut w, two, [all])
+    point(mut w, 102 + 200, 122)
+    assert(w.d.over == -1)
+}
+
+// They are counted with the pieces of input, before the commit and after,
+// and given back with what they were in.
+fn test_how_many_controls() {
+    var w = world()
+    let at = window(mut w, 1, true, 300, 200)
+    let one = zone.rect(0, 0, 1, 1)
+    var many = List[zone.Rect]()
+    for _ in 0..desk.AREAS - 1 { (mut many).push(copy one) }
+    assert(desk.feel(mut w.d, at, false, many) == 0)
+    assert(desk.controls(mut w.d, at, [copy one]) == 0)
+    assert(desk.controls(mut w.d, at, [copy one]) == desk.OVER_LIMIT)
+    assert(desk.feel(mut w.d, at, false, [copy one]) == desk.OVER_LIMIT)
+    assert(desk.commit(mut w.d, mut w.o, at) == 0 && desk.areas_of(w.d, 1) == desk.AREAS)
+    assert(desk.feel(mut w.d, at, true, List[zone.Rect]()) == 0)
+    assert(desk.commit(mut w.d, mut w.o, at) == 0 && desk.areas_of(w.d, 1) == 1)
+    // Whatever is said again and again needs no more room than it once did.
+    let room = w.d.areas.rects.len
+    for n in 0..3000 {
+        assert(desk.controls(mut w.d, at, [zone.rect(n, 0, 1, 1), zone.rect(n, 5, 1, 1)]) == 0)
+        assert(desk.commit(mut w.d, mut w.o, at) == 0)
+    }
+    assert(desk.areas_of(w.d, 1) == 2 && w.d.areas.rects.len == room)
+    assert(desk.controls(mut w.d, at, [copy one]) == 0 && desk.areas_of(w.d, 1) == 3)
+    desk.end_window(mut w.d, mut w.o, at)
+    desk.end_surface(mut w.d, at)
+    assert(desk.areas_of(w.d, 1) == 0)
+    // The next window in this place has neither the strip nor the controls.
+    let next = window(mut w, 1, false, 300, 200)
+    assert(next == at && spell(desk.content_of(w.d, next)) == "102,142 300x200")
+}

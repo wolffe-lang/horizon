@@ -30,8 +30,8 @@ pub fn turn(mut d: Desk, mut o: effect.Out, now: int) {
     if d.look_until < 0 then put_on(mut d)
 }
 
-// Ask for the picture once more, with the corners that the theme will give
-// it.
+// Ask for the picture once more, with the corners and the strip that the
+// theme will give it.
 fn ask_again(mut d: Desk, mut o: effect.Out, at: int) -> bool {
     let of = if d.faces[at].s.asked.serial > 0 {
         copy d.faces[at].s.asked.wanted
@@ -39,8 +39,8 @@ fn ask_again(mut d: Desk, mut o: effect.Out, at: int) -> bool {
         copy d.faces[at].s.accepted.wanted
     }
     let bottom = told_round(d, at, of.w, of.h)
-    let top = if d.faces[at].popup != 0 then bottom else 0
-    surface.again(mut d.faces[at].s, mut o, top, bottom)
+    let top = told_top(d, at, of.w, of.h)
+    surface.again(mut d.faces[at].s, mut o, top, bottom, told_strip(d, at), told_box(d, at))
 }
 
 // The widest corner that the painter can do.
@@ -57,9 +57,26 @@ fn told_round(d: Desk, at: int, w: int, h: int) -> int {
     if d.faces[at].panel != 0 then return 0
     if d.faces[at].popup != 0 then return bent(radius_of(d, d.dress.menu_round), zone.rect(0, 0, w, h))
     let b = border_of(d)
-    let frame = zone.rect(0, 0, w + 2 * b, h + strip_height(d) + 2 * b)
+    let strip = strip_height(d)
+    let high = if !d.faces[at].own then h + strip else if h < strip then strip else h
+    let frame = zone.rect(0, 0, w + 2 * b, high + 2 * b)
     let outer = bent(radius_of(d, d.dress.round), frame)
     if outer > b then outer - b else 0
+}
+
+// The same for the upper corners. Those of a window are its strip's.
+fn told_top(d: Desk, at: int, w: int, h: int) -> int {
+    if d.faces[at].popup != 0 || d.faces[at].own then told_round(d, at, w, h) else 0
+}
+
+// How high the strip is in a program's picture, and how much of its left
+// end is the server's, by the same theme.
+fn told_strip(d: Desk, at: int) -> int {
+    if d.faces[at].own then strip_height(d) else 0
+}
+
+fn told_box(d: Desk, at: int) -> int {
+    title.box_width(told_strip(d, at), d.scale_num, d.scale_den)
 }
 
 // The width of the border in pixels. One that is asked for is always seen,
@@ -118,7 +135,7 @@ fn put_on(mut d: Desk) {
     for i in 0..d.faces.len {
         if floating.find(d.layout, i + 1) >= 0 && surface.is_shown(d.faces[i].s) {
             let now = copy d.faces[i].s.now
-            floating.reframe(mut d.layout, i + 1, frame_w(d, now.w), frame_h(d, now.h))
+            floating.reframe(mut d.layout, i + 1, frame_w(d, now.w), frame_h(d, i, now.h))
         }
     }
     zone.clear(mut d.damage)

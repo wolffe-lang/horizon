@@ -23,6 +23,8 @@ fn size(w: int, h: int, state: int) -> surface.Wanted {
         state: state,
         round_top: 0,
         round_bottom: 0,
+        strip: 0,
+        box: 0,
     }
 }
 
@@ -360,6 +362,7 @@ fn test_again_with_other_corners() {
     var s = surface.surface(1, 5)
     surface.configure(mut s, mut o, size(100, 80, FLOATS))
     let _t = effect.drain(mut o)
-    assert(surface.again(mut s, mut o, 0, 8) && effect.drain(mut o) == "")
+    assert(surface.again(mut s, mut o, 0, 8, 40, 106) && effect.drain(mut o) == "")
     assert(s.later.round_bottom == 8 && s.later.w == 100)
+    assert(s.later.strip == 40 && s.later.box == 106)
 }
