@@ -315,7 +315,8 @@ fn test_the_order_of_layers() {
 }
 
 // The screen changes: panels are asked again, those with a chosen length as
-// well, and the strips are worked out anew.
+// well, and the strips are worked out anew. The window touched two edges and
+// does so again, with a border that is twice as wide in pixels.
 fn test_the_screen_changes_under_panels() {
     var o = effect.out()
     var d = start(mut o)
@@ -328,7 +329,7 @@ fn test_the_screen_changes_under_panels() {
     let told = effect.drain(mut o)
     if !told.contains("configure 7/20 ") { print(told) }
     assert(told.contains(" 800x28 at 2/1 state=0\n") && told.contains(" 300x50 at 2/1 state=0\n"))
-    assert(spell(d.layout.area) == "0,30 800x570" && frame(d, one) == "696,516 104x84")
+    assert(spell(d.layout.area) == "0,30 800x570" && frame(d, one) == "692,512 108x88")
     paint(mut d, mut o, b)
     assert(
         spell(desk.content_of(d, b)) == "0,0 800x28" &&

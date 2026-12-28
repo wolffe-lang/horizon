@@ -60,10 +60,7 @@ fn put_on(mut d: Desk) {
     for i in 0..d.faces.len {
         if floating.find(d.layout, i + 1) >= 0 && surface.is_shown(d.faces[i].s) {
             let now = copy d.faces[i].s.now
-            floating.step(
-                mut d.layout,
-                floating.Event.Sized(i + 1, now.w + 2 * border, now.h + 2 * border),
-            )
+            floating.reframe(mut d.layout, i + 1, now.w + 2 * border, now.h + 2 * border)
         }
     }
     zone.clear(mut d.damage)

@@ -128,11 +128,7 @@ fn brought(at: int, size: int, start: int, room: int) -> int {
 /// so again, moved by the least. One that hung over an edge was put there by
 /// the user, and only a grip of it is kept inside.
 pub fn give_way(frame: zone.Rect, old: zone.Rect, room: zone.Rect) -> zone.Rect {
-    let inside = frame.x >= old.x &&
-        frame.y >= old.y &&
-        frame.x + frame.w <= old.x + old.w &&
-        frame.y + frame.h <= old.y + old.h
-    if inside && defaults.WINDOWS_GIVE_WAY {
+    if is_inside(frame, old) && defaults.WINDOWS_GIVE_WAY {
         return zone.rect(
             brought(frame.x, frame.w, room.x, room.w),
             brought(frame.y, frame.h, room.y, room.h),
@@ -146,6 +142,29 @@ pub fn give_way(frame: zone.Rect, old: zone.Rect, room: zone.Rect) -> zone.Rect 
         frame.w,
         frame.h,
     )
+}
+
+/// The window's frame has another width around the same content. Where it
+/// was wholly in the room it is so again, moved by the least; the one that
+/// the user holds stays in the hand.
+pub fn reframe(mut f: Floating, window: int, w: int, h: int) {
+    let i = find(f, window)
+    if i < 0 then return
+    let old = copy f.spots[i].frame
+    if window == f.dragged || !is_inside(old, f.area) {
+        place(mut f, window, zone.rect(old.x, old.y, w, h))
+        return
+    }
+    let room = copy f.area
+    place(
+        mut f,
+        window,
+        zone.rect(brought(old.x, w, room.x, room.w), brought(old.y, h, room.y, room.h), w, h),
+    )
+}
+
+fn is_inside(r: zone.Rect, room: zone.Rect) -> bool {
+    r.x >= room.x && r.y >= room.y && r.x + r.w <= room.x + room.w && r.y + r.h <= room.y + room.h
 }
 
 /// Apply one event. Events about windows that are not here do nothing.

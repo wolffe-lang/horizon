@@ -407,3 +407,36 @@ fn test_the_borders_width() {
         assert(d.border == c[4])
     }
 }
+
+// Where a window was wholly in the room it still is with a wider border,
+// moved by the least. One that the user put over an edge stays there, and so
+// does one that is being dragged.
+fn test_a_wider_border_at_the_edge() {
+    for c in [
+        [1096, 816, 1088, 808],
+        [0, 0, 0, 0],
+        [1095, 400, 1088, 400],
+        [1150, 400, 1150, 400],
+        [-10, 850, -10, 850],
+    ] {
+        var t = both()
+        t.d.layout.spots[0].frame = zone.rect(c[0], c[1], 104, 84)
+        wear(mut t.d, 1000, 2000, 6)
+        desk.turn(mut t.d, mut t.o, 10 * MS)
+        for i in [t.one, t.two] { answer(mut t.d, mut t.o, i, 41) }
+        expect(frame(mut t.d, mut t.o, 10), "1 2")
+        let f = desk.frame_of(t.d, t.one)
+        if f.x != c[2] || f.y != c[3] { print("from {c[0]},{c[1]}: {f.x},{f.y}") }
+        assert(f.x == c[2] && f.y == c[3] && f.w == 112 && f.h == 92)
+    }
+    var t = both()
+    let at = desk.frame_of(t.d, t.one)
+    t.d.layout.dragged = t.one + 1
+    t.d.layout.spots[0].frame = zone.rect(1096, 816, 104, 84)
+    wear(mut t.d, 1000, 2000, 6)
+    desk.turn(mut t.d, mut t.o, 10 * MS)
+    for i in [t.one, t.two] { answer(mut t.d, mut t.o, i, 41) }
+    expect(frame(mut t.d, mut t.o, 10), "1 2")
+    let f = desk.frame_of(t.d, t.one)
+    assert(at.w == 104 && f.x == 1096 && f.y == 816 && f.w == 112)
+}
