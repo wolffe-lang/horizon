@@ -283,7 +283,7 @@ def deep():
         assert os.listdir(there) == [], "something is left behind"
 
 
-def compare(scenes, there, more=""):
+def compare(scenes, there, more="", screen="160 120"):
     """Every saved screen against what draw.py draws of the scene with its name."""
     spec = importlib.util.spec_from_file_location("draw", os.path.join(ROOT, "tests", "server", "draw.py"))
     draw = importlib.util.module_from_spec(spec)
@@ -292,7 +292,7 @@ def compare(scenes, there, more=""):
     for name, scene in scenes.items():
         with open(os.path.join(there, name)) as f:
             got = f.read()
-        if got != draw.text(draw.draw(f"screen 160 120 strip round{more}\n{scene}")):
+        if got != draw.text(draw.draw(f"screen {screen} strip round{more}\n{scene}")):
             bad.append(name)
     assert not bad, f"not as drawn: {', '.join(bad)}"
 
@@ -361,6 +361,38 @@ wait exit 4
         lit = [(x, y) for y, row in enumerate(whole) for x, colour in enumerate(row) if colour == "5294e2"]
         sides = [side(at[n] for at in lit) for n in (0, 1) for side in (min, max)]
         assert sides == [73, 285, 50, 209], sides
+
+
+def own():
+    """A real window that draws its own strip: a press in its control is the program's until the release, also over the box and
+    beside the window; the rest of the strip moves it, and the server's button closes it."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+        code, out, last = play("", STEADY, "tabs", "tiles", "3", screen="240x160", text=f"""
+wait windows 1
+screen 160 45
+press left
+wait title pressed
+screen 60 40
+screen 20 45
+release left
+wait title let go at -22 16
+save {at("there")}
+screen 185 45
+press left
+move -20 5
+release left
+save {at("moved")}
+screen 42 54
+click left
+wait exit 4
+""")
+        assert (code, out, last) == (0, "", ""), (code, out, last)
+        compare({
+            "there": "window 42 29 156 102 tiles 3 focused own\ncursor arrow 20 45\n",
+            "moved": "window 22 34 156 102 tiles 3 focused own\ncursor arrow 165 50\n",
+        }, there, screen="240 160")
 
 
 def menu():
@@ -490,7 +522,7 @@ save {at("again")}
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.strip", strip), ("real.menu", menu), ("real.shell", shell),
+        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.strip", strip), ("real.own", own), ("real.menu", menu), ("real.shell", shell),
         ("real.hung", hung)]
 
 

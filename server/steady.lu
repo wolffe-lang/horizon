@@ -11,6 +11,10 @@
 //! steady menu KIND SEED   the same, and a press opens a menu there, 50 by 30
 //!                     with the next pattern; the title says `open`, `gone`
 //!                     when it was dismissed, and `chosen` for a press on it
+//! steady tabs KIND SEED   a window with a pattern that draws its own strip,
+//!                     with a control of 30 pixels beside the server's box;
+//!                     the title says `pressed`, and `let go at X Y` in the
+//!                     window; a wish to close it ends it with 4
 //! steady commits N     one client that commits N times: another picture, one
 //!                     cell of it new, and where it can be hit and hides
 //! steady scale         says what it is told of the screen and of its window,
@@ -148,6 +152,12 @@ fn commits(times: int) -> int {
                 s,
                 false,
                 [app.Rect { x: x, y: 0, width: 50, height: 50 }],
+            )
+            // It has no strip of its own, so they count and do nothing.
+            let _r = app.window_controls(
+                mut f.c,
+                shown.w,
+                [app.Rect { x: x, y: 0, width: 9, height: 9 }],
             )
             let _w = app.surface_want_frame(mut f.c, s)
             let _c = app.surface_commit(mut f.c, s)
@@ -314,6 +324,52 @@ fn pattern(menus: bool) -> int {
     }
 }
 
+// A window whose strip is its own, with one control in it.
+fn tabs() -> int {
+    var f = dial()
+    let _ready = until(mut f, app.SEAT_KEYBOARD)
+    let d = app.root_desk(f.c)
+    let s = app.desk_make_surface(mut f.c, d)
+    let w = app.desk_make_window(mut f.c, d, s)
+    let p = app.desk_make_pool(mut f.c, d, 4194304)
+    let ready = app.as_pool_ready(until(mut f, app.POOL_READY)) else return 1
+    var file = fs.open_mode(ready.memory.path, 3) else |_| return 1
+    let _p = app.pool_opened(mut f.c, p)
+    let _s = app.window_own_strip(mut f.c, w)
+    let _o = app.window_open(mut f.c, w)
+    speak(mut f)
+    var x: int = 0
+    var y: int = 0
+    loop {
+        let e = until_any(mut f)
+        if e.kind == app.BROKEN || e.kind == app.LINK_GOODBYE || e.kind == app.LINK_FAULT then return 0
+        if e.kind == app.WINDOW_CLOSE_WANTED then return 4
+        if e.kind == app.SURFACE_CONFIGURE {
+            let m = app.as_surface_configure(e) else return 1
+            let tab = app.Rect { x: m.box_left, y: 0, width: 30, height: m.strip }
+            let _c = app.window_controls(mut f.c, w, [tab])
+            // It hears of no other place.
+            let _i = app.surface_input(mut f.c, s, false, List[app.Rect]())
+            draw(mut f, p, s, mut file, m, 0)
+        }
+        if e.kind == app.POINTER_ENTER {
+            let m = app.as_pointer_enter(e) else return 1
+            x = m.x / 256
+            y = m.y / 256
+        }
+        if e.kind == app.POINTER_MOTION {
+            let m = app.as_pointer_motion(e) else return 1
+            x = m.x / 256
+            y = m.y / 256
+        }
+        if e.kind == app.POINTER_BUTTON {
+            let m = app.as_pointer_button(e) else return 1
+            let _t = app.window_title(mut f.c, w, if m.down then "pressed" else "let go at {x} {y}")
+        }
+        speak(mut f)
+    }
+}
+
 fn echo() -> int {
     var f = dial()
     let _ready = until(mut f, app.SEAT_KEYBOARD)
@@ -376,6 +432,7 @@ fn main() -> int {
     if what == "scale" then return scale()
     if what == "look" then return colours()
     if what == "told" && args.len > 1 then return theme(args[1])
+    if what == "tabs" && args.len == 3 then return tabs()
     if what == "commits" && args.len == 2 then return commits(args[1].to_int() else 0)
     if (what == "pattern" || what == "menu") && args.len == 3 then return pattern(what == "menu")
     let times = if args.len > 1 then (args[1].to_int() else 0) else 1
