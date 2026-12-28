@@ -16,6 +16,8 @@ use input
 pub const SIZE: int = 32
 
 // Flags.
+const EDGE: int = 1
+
 const GONE: int = 4
 
 const LOST: int = 8
@@ -27,7 +29,8 @@ const MOVED: int = 1
 
 const PLACED: int = 2
 
-const KEY: int = 3
+/// The kind of a key's record.
+pub const KEY: int = 3
 
 const KEYBOARD_PAGE: int = 7
 
@@ -40,11 +43,15 @@ struct Pointer {
 /// What must be remembered between records.
 pub struct Reader {
     pointers: List[Pointer],
+    /// The keyboards that are there.
+    keyboards: List[int],
+    /// The number of the last record of a key.
+    last: int,
 }
 
 /// A reader that has seen nothing.
 pub fn reader() -> Reader {
-    Reader { pointers: List[Pointer]() }
+    Reader { pointers: List[Pointer](), keyboards: List[int](), last: 0 }
 }
 
 // A little-endian number without sign.
@@ -58,17 +65,12 @@ fn signed(n: int, bits: int) -> int {
     if n >= 1 << bits - 1 then n - (1 << bits) else n
 }
 
-// What the pointer's buttons were; `buttons` is what they are from now on.
-fn exchange(mut r: Reader, device: int, buttons: int) -> int {
+// Where a pointer is in the list, or -1.
+fn place(r: Reader, device: int) -> int {
     for i in 0..r.pointers.len {
-        if r.pointers[i].device == device {
-            let before = r.pointers[i].buttons
-            r.pointers[i] = Pointer { device: device, buttons: buttons }
-            return before
-        }
+        if r.pointers[i].device == device then return i
     }
-    (mut r.pointers).push(Pointer { device: device, buttons: buttons })
-    0
+    -1
 }
 
 fn read_pointer(mut r: Reader, b: List[byte], at: int, mut to: List[input.Input]) {
@@ -76,7 +78,18 @@ fn read_pointer(mut r: Reader, b: List[byte], at: int, mut to: List[input.Input]
     let device = number(b, at + 12, 2)
     let flags = number(b, at + 15, 1)
     let here = flags & (NEW | GONE) == 0
-    if flags & NEW != 0 then (mut to).push(input.Input.PointerCame(device))
+    let buttons = number(b, at + 24, 2) & 31
+    var i = place(r, device)
+    if i < 0 {
+        if flags & GONE != 0 then return
+        // The device tells of a pointer when it is plugged in, and not of one
+        // that was there before. Its first record is its arrival then, and a
+        // button that is down and did not just change was down before.
+        (mut to).push(input.Input.PointerCame(device))
+        i = r.pointers.len
+        let was = if flags & EDGE != 0 then 0 else buttons
+        (mut r.pointers).push(Pointer { device: device, buttons: was })
+    }
     let x = signed(number(b, at + 16, 4), 32)
     let y = signed(number(b, at + 20, 4), 32)
     if here && b[at + 14] as int == PLACED {
@@ -84,29 +97,57 @@ fn read_pointer(mut r: Reader, b: List[byte], at: int, mut to: List[input.Input]
     } else if here && (x != 0 || y != 0) {
         (mut to).push(input.Input.Moved(time, device, x, y))
     }
-    let buttons = number(b, at + 24, 2) & 31
-    let before = exchange(mut r, device, buttons)
+    let before = r.pointers[i].buttons
+    r.pointers[i] = Pointer { device: device, buttons: buttons }
     for i in 0..5 {
         let bit = 1 << i
         if before & bit != buttons & bit then (mut to).push(input.Input.ButtonChanged(time, device, i, buttons & bit != 0))
     }
     let wheel = signed(number(b, at + 26, 2), 16)
     if here && wheel != 0 then (mut to).push(input.Input.Wheeled(time, device, wheel))
-    if flags & GONE != 0 then (mut to).push(input.Input.PointerLeft(time, device))
+    if flags & GONE != 0 {
+        (mut to).push(input.Input.PointerLeft(time, device))
+        r.pointers[i] = copy r.pointers[r.pointers.len - 1]
+        let _gone = (mut r.pointers).pop() else Pointer { device: 0, buttons: 0 }
+    }
 }
 
-fn read_key(b: List[byte], at: int, mut to: List[input.Input]) {
+/// The keyboard is not there any more. Whether it was.
+pub fn drop_keyboard(mut r: Reader, device: int) -> bool {
+    for i in 0..r.keyboards.len {
+        if r.keyboards[i] == device {
+            r.keyboards[i] = r.keyboards[r.keyboards.len - 1]
+            let _gone = (mut r.keyboards).pop() else 0
+            return true
+        }
+    }
+    false
+}
+
+fn read_key(mut r: Reader, b: List[byte], at: int, mut to: List[input.Input]) {
     let time = number(b, at, 8)
     let device = number(b, at + 12, 2)
     let flags = number(b, at + 15, 1)
-    if flags & LOST != 0 then (mut to).push(input.Input.KeysLost(device))
-    if flags & NEW != 0 then (mut to).push(input.Input.KeyboardCame(device))
+    r.last = number(b, at + 8, 4)
+    // A record that said that it came may be among the lost ones.
+    var known = false
+    for one in r.keyboards { if one == device { known = true } }
+    if !known && flags & GONE == 0 {
+        (mut r.keyboards).push(device)
+        (mut to).push(input.Input.KeyboardCame(device))
+    }
+    // They were lost to this reader, whichever keyboard they were from.
+    if flags & LOST != 0 {
+        for one in r.keyboards { (mut to).push(input.Input.KeysLost(one)) }
+    }
     if flags & (NEW | GONE) == 0 && number(b, at + 16, 2) == KEYBOARD_PAGE {
         (mut to).push(
             input.Input.KeyChanged(time, device, number(b, at + 18, 2), number(b, at + 20, 4) != 0),
         )
     }
-    if flags & GONE != 0 then (mut to).push(input.Input.KeyboardLeft(time, device))
+    if flags & GONE != 0 && drop_keyboard(mut r, device) {
+        (mut to).push(input.Input.KeyboardLeft(time, device))
+    }
 }
 
 /// The inputs in bytes, oldest first, added to `to`. `bad_record` when the
@@ -121,6 +162,10 @@ pub fn read(mut r: Reader, bytes: List[byte], mut to: List[input.Input]) -> () !
         if kind < MOVED || kind > KEY || bytes[at + 7] as int > 127 {
             return bad_record
         }
-        if kind == KEY then read_key(bytes, at, mut to) else read_pointer(mut r, bytes, at, mut to)
+        if kind == KEY {
+            read_key(mut r, bytes, at, mut to)
+        } else {
+            read_pointer(mut r, bytes, at, mut to)
+        }
     }
 }
