@@ -19,6 +19,10 @@
 //! 16 stride      40 u8 bits a pixel, then the shift and the size
 //!                   of red, of green and of blue
 //!
+//! the keys' INFO, 32 bytes at 0
+//!  4 version, 1                  12 keyboards     20 records in a queue
+//!  8 nanoseconds of a step       16 bytes of a record
+//!
 //! a request: 0 "DPY1"  4 what  8 buffer  12 output  16 how many
 //! rectangles  24 u64 cookie  32 each rectangle: x, y, width, height
 //! ```
@@ -33,6 +37,9 @@ pub const OUTPUT_SIZE: int = 128
 
 /// How long the answer about a buffer is.
 pub const BUFFER_SIZE: int = 64
+
+/// How long the key device's first answer is.
+pub const KEYS_SIZE: int = 32
 
 /// How long the answer about a keyboard is.
 pub const KEYBOARD_SIZE: int = 48
@@ -94,6 +101,21 @@ pub struct Buffer {
     green: int,
     blue: int,
 }
+
+/// What the key device says of itself.
+pub struct Keys {
+    /// How far the clock moves at a time, in nanoseconds.
+    step: int,
+    keyboards: int,
+    /// How many bytes all records of a full queue have.
+    queue: int,
+}
+
+/// A pixel's lowest byte is blue, then green, then red.
+pub const BLUE_FIRST: int = 0
+
+/// Red is the lowest byte, then green, then blue.
+pub const RED_FIRST: int = 1
 
 /// The keys that are down on a keyboard.
 pub struct Held {
@@ -206,6 +228,19 @@ pub fn buffer(b: List[byte], i: int) -> Buffer ! {bad_answer} {
         return bad_answer
     }
     f
+}
+
+/// Which colour comes first in a pixel. `bad_answer` for an order that
+/// nothing here can draw.
+pub fn order(f: Buffer) -> int ! {bad_answer} {
+    if f.w < 0 then return bad_answer
+    -1
+}
+
+/// The key device's first answer.
+pub fn keys(b: List[byte]) -> Keys ! {bad_answer} {
+    if b.len < 0 then return bad_answer
+    Keys { step: -1, keyboards: -1, queue: -1 }
 }
 
 /// What is down on keyboard `n`.

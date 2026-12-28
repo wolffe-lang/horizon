@@ -137,6 +137,46 @@ fn test_a_buffer() {
     }
 }
 
+// The two orders that the drawing library stores, and no other.
+fn test_the_order_of_colours() {
+    let f = shape.buffer(buf(), 0) else {
+        assert(false)
+        return
+    }
+    assert((shape.order(f) else -9) == shape.BLUE_FIRST)
+    let shifts = [[0, 8, 16, 1], [0, 16, 8, 0], [24, 16, 8, 0], [8, 16, 24, 0], [16, 0, 8, 0]]
+    for c in shifts {
+        let b = with(with(with(buf(), 41, c[0]), 43, c[1]), 45, c[2])
+        let g = shape.buffer(b, 0) else {
+            assert(false)
+            return
+        }
+        assert((shape.order(g) else -9) == if c[3] == 1 then shape.RED_FIRST else -9)
+    }
+}
+
+fn keys_info() -> List[byte] {
+    bytes("00000000010000001797980002000000200000007e0000000000000000000000")
+}
+
+fn test_what_the_key_device_is() {
+    let k = shape.keys(keys_info()) else {
+        assert(false)
+        return
+    }
+    assert(k.step == 10000151 && k.keyboards == 2 && k.queue == 4032)
+    // Another version, no step, records of another size, an empty queue.
+    for c in [[4, 2, 1], [8, 0, 3], [16, 64, 1], [20, 0, 1]] {
+        var b = keys_info()
+        for i in 0..c[2] { b[c[0] + i] = (if i == 0 then c[1] else 0) as byte }
+        let _k = shape.keys(b) else |_| { continue }
+        print("{c[0]}")
+        assert(false)
+    }
+    let _s = shape.keys(keys_info()[0..31]) else |_| { return }
+    assert(false)
+}
+
 fn test_the_keys_that_are_down() {
     let k = shape.held(keyboard(), 3) else {
         assert(false)
