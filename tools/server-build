@@ -2,32 +2,51 @@
 # server-build: compile the display server's programs.
 #   tools/server-build            the fast backend  -> target/native/
 #   tools/server-build --release  LLVM              -> target/release/
+#   tools/server-build --static   the same, linked whole, for PAX (Linux only) -> target/static/
 # Every build denies warnings.
 set -eu
 HORIZON_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export HORIZON_ROOT
 cd "$HORIZON_ROOT"
 . tools/lib-toolchain.sh
+fresh=
 case "${1:-}" in
 "") tier=native flag= ;;
 --release) tier=release flag=--release ;;
+--static)
+    # What was linked otherwise before must not be taken from the cache.
+    tier=static flag=--release fresh=--no-cache
+    [ "$(uname -s)" = Linux ] || {
+        echo "server-build: --static needs Linux: PAX runs static Linux programs" >&2
+        exit 2
+    }
+    # wolf links with the cc it finds first, so this one adds the flag.
+    real=$(command -v cc)
+    mkdir -p target/static/bin
+    printf '#!/bin/sh\nexec %s -static "$@"\n' "$real" >target/static/bin/cc
+    chmod 755 target/static/bin/cc
+    PATH=$HORIZON_ROOT/target/static/bin:$PATH
+    ;;
 *)
     echo "server-build: unknown option $1" >&2
     exit 2
     ;;
 esac
 mkdir -p "target/$tier"
-"$WOLF" build ${flag:+"$flag"} --deny-warnings server/headless.lu -o "target/$tier/horizon-headless"
+"$WOLF" build ${flag:+"$flag"} ${fresh:+"$fresh"} --deny-warnings server/headless.lu -o "target/$tier/horizon-headless"
 echo "server-build: target/$tier/horizon-headless"
+# The server for PAX's screen. Elsewhere it says that there is none.
+"$WOLF" build ${flag:+"$flag"} ${fresh:+"$fresh"} --deny-warnings server/horizon.lu -o "target/$tier/horizon"
+echo "server-build: target/$tier/horizon"
 # A client that the rows in real time use.
-"$WOLF" build ${flag:+"$flag"} --deny-warnings server/steady.lu -o "target/$tier/horizon-steady"
+"$WOLF" build ${flag:+"$flag"} ${fresh:+"$fresh"} --deny-warnings server/steady.lu -o "target/$tier/horizon-steady"
 echo "server-build: target/$tier/horizon-steady"
 # A small shell for the rows in real time.
-"$WOLF" build ${flag:+"$flag"} --deny-warnings server/bar.lu -o "target/$tier/horizon-bar"
+"$WOLF" build ${flag:+"$flag"} ${fresh:+"$fresh"} --deny-warnings server/bar.lu -o "target/$tier/horizon-bar"
 echo "server-build: target/$tier/horizon-bar"
 # The way to PAX's screen, to be tried with a file in its place.
-"$WOLF" build ${flag:+"$flag"} --deny-warnings server/trial.lu -o "target/$tier/horizon-trial"
+"$WOLF" build ${flag:+"$flag"} ${fresh:+"$fresh"} --deny-warnings server/trial.lu -o "target/$tier/horizon-trial"
 echo "server-build: target/$tier/horizon-trial"
 # The server's rules behind the tables in tests/cases/.
-"$WOLF" build ${flag:+"$flag"} --deny-warnings server/cases.lu -o "target/$tier/horizon-cases"
+"$WOLF" build ${flag:+"$flag"} ${fresh:+"$fresh"} --deny-warnings server/cases.lu -o "target/$tier/horizon-cases"
 echo "server-build: target/$tier/horizon-cases"
