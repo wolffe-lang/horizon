@@ -44,6 +44,9 @@ pub struct Wanted {
     scale_num: int,
     scale_den: int,
     state: int,
+    /// The radii of the corners that will be cut, in pixels.
+    round_top: int,
+    round_bottom: int,
 }
 
 // A request that was sent, and its serial; 0 for none.
@@ -101,7 +104,7 @@ pub fn nothing() -> Picture {
 }
 
 fn no_wish() -> Wanted {
-    Wanted { w: 0, h: 0, scale_num: 1, scale_den: 1, state: 0 }
+    Wanted { w: 0, h: 0, scale_num: 1, scale_den: 1, state: 0, round_top: 0, round_bottom: 0 }
 }
 
 /// A surface with nothing on it.
@@ -142,7 +145,9 @@ fn is_same(a: Wanted, b: Wanted) -> bool {
         a.h == b.h &&
         a.scale_num == b.scale_num &&
         a.scale_den == b.scale_den &&
-        a.state == b.state
+        a.state == b.state &&
+        a.round_top == b.round_top &&
+        a.round_bottom == b.round_bottom
 }
 
 // Areas are kept small: a client may send any number of rectangles.
@@ -248,17 +253,22 @@ pub fn want_frame(mut s: Surface) {
 }
 
 /// Ask for the last size once more, because something else changed that the
-/// picture depends on. Answers whether the surface was ever asked for one.
-pub fn again(mut s: Surface, mut o: effect.Out) -> bool {
+/// picture depends on, with corners of these radii. Answers whether the
+/// surface was ever asked for one.
+pub fn again(mut s: Surface, mut o: effect.Out, top: int, bottom: int) -> bool {
     if s.asked.serial > 0 {
         if !s.has_later { s.later = copy s.asked.wanted }
         s.has_later = true
+        s.later.round_top = top
+        s.later.round_bottom = bottom
         s.look = OWED
         return true
     }
     if s.accepted.serial == 0 then return false
     s.look = SENT
-    let same = copy s.accepted.wanted
+    var same = copy s.accepted.wanted
+    same.round_top = top
+    same.round_bottom = bottom
     ask(mut s, mut o, same)
     true
 }
@@ -356,6 +366,8 @@ pub fn ask(mut s: Surface, mut o: effect.Out, w: Wanted) {
             w.scale_num,
             w.scale_den,
             w.state,
+            w.round_top,
+            w.round_bottom,
         ),
     )
 }

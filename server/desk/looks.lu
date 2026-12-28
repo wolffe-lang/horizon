@@ -16,7 +16,7 @@ pub fn look_of(name: str) -> int {
 pub fn turn(mut d: Desk, mut o: effect.Out, now: int) {
     var awaited = false
     for i in 0..d.faces.len {
-        if !d.faces[i].used || !surface.again(mut d.faces[i].s, mut o) { continue }
+        if !d.faces[i].used || !ask_again(mut d, mut o, i) { continue }
         if !is_visible(d, i) || !is_seen(d, i) { continue }
         if !d.faces[i].held {
             d.faces[i].held = true
@@ -28,6 +28,38 @@ pub fn turn(mut d: Desk, mut o: effect.Out, now: int) {
     // A second change does not make the first one wait longer.
     if awaited && d.look_until < 0 { d.look_until = now + defaults.LOOK_WAIT }
     if d.look_until < 0 then put_on(mut d)
+}
+
+// Ask for the picture once more, with the corners that the theme will give
+// it.
+fn ask_again(mut d: Desk, mut o: effect.Out, at: int) -> bool {
+    let of = if d.faces[at].s.asked.serial > 0 {
+        copy d.faces[at].s.asked.wanted
+    } else {
+        copy d.faces[at].s.accepted.wanted
+    }
+    let bottom = told_round(d, at, of.w, of.h)
+    let top = if d.faces[at].popup != 0 then bottom else 0
+    surface.again(mut d.faces[at].s, mut o, top, bottom)
+}
+
+// The widest corner that the painter can do.
+const ROUNDEST: int = 128
+
+fn radius_of(d: Desk, points: int) -> int {
+    let exact = title.pixels(points, d.scale_num, d.scale_den)
+    if exact > ROUNDEST then ROUNDEST else exact
+}
+
+// The radius of the corners that are cut from a picture of this size, by the
+// theme that is chosen, though it may not be on the screen yet.
+fn told_round(d: Desk, at: int, w: int, h: int) -> int {
+    if d.faces[at].panel != 0 then return 0
+    if d.faces[at].popup != 0 then return bent(radius_of(d, d.dress.menu_round), zone.rect(0, 0, w, h))
+    let b = border_of(d)
+    let frame = zone.rect(0, 0, w + 2 * b, h + strip_height(d) + 2 * b)
+    let outer = bent(radius_of(d, d.dress.round), frame)
+    if outer > b then outer - b else 0
 }
 
 // The width of the border in pixels. One that is asked for is always seen,
@@ -59,7 +91,9 @@ pub fn is_painted_so(a: Paint, b: Paint) -> bool {
         a.quiet == b.quiet &&
         a.off == b.off &&
         a.close == b.close &&
-        a.close_edge == b.close_edge
+        a.close_edge == b.close_edge &&
+        a.strong == b.strong &&
+        a.faint == b.faint
 }
 
 // What the server draws itself follows the look and the theme. A window's
@@ -71,11 +105,16 @@ fn put_on(mut d: Desk) {
     // Both looks count: a window with a colour of its own may need the other.
     let same = is_painted_so(d.dress.light, d.worn.light) &&
         is_painted_so(d.dress.dark, d.worn.dark)
-    if same && border == d.border && strip == d.strip && is_painted_so(next, d.paint) then return
+    let round = radius_of(d, d.dress.round)
+    let menu_round = radius_of(d, d.dress.menu_round)
+    let bends = round != d.round || menu_round != d.menu_round
+    if !bends && same && border == d.border && strip == d.strip && is_painted_so(next, d.paint) then return
     d.worn = copy d.dress
     d.paint = next
     d.border = border
     d.strip = strip
+    d.round = round
+    d.menu_round = menu_round
     for i in 0..d.faces.len {
         if floating.find(d.layout, i + 1) >= 0 && surface.is_shown(d.faces[i].s) {
             let now = copy d.faces[i].s.now

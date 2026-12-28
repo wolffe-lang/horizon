@@ -27,8 +27,9 @@ pub enum Effect {
     Button(int, int, int, int, bool, int),
     /// client, time, y in 1/256 pixels, notches
     Wheel(int, int, int, int),
-    /// client, surface, serial, width, height, scale as a fraction, state
-    Configure(int, int, int, int, int, int, int, int),
+    /// client, surface, serial, width, height, scale as a fraction, state,
+    /// the radii of the upper and of the lower corners
+    Configure(int, int, int, int, int, int, int, int, int, int),
     /// client, surface, time, interval
     Frame(int, int, int, int),
     /// client, buffer

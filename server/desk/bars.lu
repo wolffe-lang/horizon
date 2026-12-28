@@ -221,6 +221,8 @@ fn tell_length(mut d: Desk, mut o: effect.Out, at: int, always: bool) {
         scale_num: d.scale_num,
         scale_den: d.scale_den,
         state: 0,
+        round_top: 0,
+        round_bottom: 0,
     }
     if always && d.faces[at].s.asked.serial == 0 {
         surface.ask(mut d.faces[at].s, mut o, wanted)
@@ -326,7 +328,7 @@ fn change_room(mut d: Desk, mut o: effect.Out, room: zone.Rect) {
     for i in 0..before.len {
         let to = copy d.layout.spots[i].frame
         if zone.same(before[i].frame, to) || !is_visible(d, before[i].window - 1) { continue }
-        harm(mut d, before[i].frame)
-        harm(mut d, to)
+        harm_around(mut d, before[i].frame)
+        harm_around(mut d, to)
     }
 }

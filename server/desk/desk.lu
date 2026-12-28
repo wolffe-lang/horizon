@@ -47,6 +47,10 @@ pub struct Paint {
     /// The button that closes a window, and its edge.
     close: int,
     close_edge: int,
+    /// How strong the shadow of the window with the keyboard and of a menu
+    /// is, and that of any other window, of 255; 0 is none.
+    strong: int,
+    faint: int,
 }
 
 /// What a theme says of the server's own drawing.
@@ -57,6 +61,9 @@ pub struct Dress {
     border: int,
     /// The height of the strip above each window, in points.
     strip: int,
+    /// The radius of a window's corners and of a menu's, in points.
+    round: int,
+    menu_round: int,
 }
 
 /// What the images on all of a client's surfaces may add up to: 256 MiB.
@@ -177,6 +184,8 @@ pub struct Desk {
     paint: Paint,
     border: int,
     strip: int,
+    round: int,
+    menu_round: int,
     /// The window whose button is held down, or -1, and which button.
     armed: int,
     armed_button: int,
@@ -241,8 +250,17 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         off: 0x808080,
         close: 0xFFFFFF,
         close_edge: 0xFFFFFF,
+        strong: 0,
+        faint: 0,
     }
-    let bare = Dress { light: copy plain, dark: copy plain, border: 2, strip: 0 }
+    let bare = Dress {
+        light: copy plain,
+        dark: copy plain,
+        border: 2,
+        strip: 0,
+        round: 0,
+        menu_round: 0,
+    }
     var d = Desk {
         faces: List[Face](),
         images: Map[int, int](),
@@ -259,6 +277,8 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         paint: plain,
         border: 2,
         strip: 0,
+        round: 0,
+        menu_round: 0,
         armed: -1,
         armed_button: title.NONE,
         screen: zone.rect(0, 0, w, h),
@@ -459,9 +479,14 @@ fn ask_size(mut d: Desk, mut o: effect.Out, at: int) {
     let active = if d.focused == at then ACTIVATED else 0
     let wish_w = d.faces[at].wish_w
     let wish_h = d.faces[at].wish_h
+    let w = if wish_w > 0 then wish_w else now.w
+    let h = if wish_h > 0 then wish_h else now.h
     let wanted = surface.Wanted {
-        w: if wish_w > 0 then wish_w else now.w,
-        h: if wish_h > 0 then wish_h else now.h,
+        w: w,
+        h: h,
+        // The strip has the upper corners.
+        round_top: 0,
+        round_bottom: told_round(d, at, w, h),
         scale_num: d.scale_num,
         scale_den: d.scale_den,
         state: FLOATING | active,

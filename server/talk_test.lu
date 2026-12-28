@@ -262,6 +262,27 @@ fn test_a_strip_of_ones_own_is_none_yet() {
     assert(m.width == 796 && m.height == 596)
 }
 
+// The corners that the server will cut are said with each size.
+fn test_corners_are_told() {
+    var t = start()
+    var round = copy t.desk.dress
+    round.round = 12
+    talk.change_theme(mut t, 0, round, "", 0)
+    var p = peer(mut t, ["core"])
+    let _hello = hear(mut t, mut p)
+    let d = app.root_desk(p.c)
+    let s = app.desk_make_surface(mut p.c, d)
+    let w = app.desk_make_window(mut p.c, d, s)
+    let _o = app.window_open(mut p.c, w)
+    push(mut t, mut p)
+    app.feed(mut p.c, talk.to_send(t, p.slot))
+    let m = app.as_surface_configure(app.next(mut p.c)) else {
+        assert(false)
+        return
+    }
+    assert(m.round_top == 0 && m.round_bottom == 10)
+}
+
 fn test_a_colour_comes_with_the_commit() {
     var t = start()
     var x = shown(mut t)

@@ -177,6 +177,8 @@ fn send_place(mut d: Desk, mut o: effect.Out, at: int) {
         scale_num: d.scale_num,
         scale_den: d.scale_den,
         state: surface.EXACT,
+        round_top: told_round(d, at, r.w, r.h),
+        round_bottom: told_round(d, at, r.w, r.h),
     }
     surface.ask(mut d.faces[at].s, mut o, wanted)
 }
@@ -217,7 +219,7 @@ pub fn end_popup(mut d: Desk, mut o: effect.Out, at: int) -> int {
 fn dismiss_all(mut d: Desk, mut o: effect.Out, these: List[int]) {
     if these.len == 0 then return
     for i in these {
-        if is_visible(d, i) then harm(mut d, content_of(d, i))
+        if is_visible(d, i) then harm_around(mut d, content_of(d, i))
     }
     for i in these { d.faces[i].dismissed = true }
     for i in these { lose_pointer(mut d, mut o, i) }

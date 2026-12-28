@@ -15,7 +15,15 @@ fn picture(slot: int, w: int, h: int) -> surface.Picture {
 }
 
 fn size(w: int, h: int, state: int) -> surface.Wanted {
-    surface.Wanted { w: w, h: h, scale_num: 1, scale_den: 1, state: state }
+    surface.Wanted {
+        w: w,
+        h: h,
+        scale_num: 1,
+        scale_den: 1,
+        state: state,
+        round_top: 0,
+        round_bottom: 0,
+    }
 }
 
 fn expect(mut o: effect.Out, want: str) {
@@ -343,4 +351,15 @@ fn test_much_damage_is_joined_and_never_lost() {
     assert(s.damage.rects.len <= 64 && !zone.is_clear(said))
     for r in s.damage.rects { zone.cut(mut said, r) }
     assert(zone.is_clear(said))
+}
+
+// Asked once more it has the corners that are said now, also when the last
+// question is still open.
+fn test_again_with_other_corners() {
+    var o = effect.out()
+    var s = surface.surface(1, 5)
+    surface.configure(mut s, mut o, size(100, 80, FLOATS))
+    let _t = effect.drain(mut o)
+    assert(surface.again(mut s, mut o, 0, 8) && effect.drain(mut o) == "")
+    assert(s.later.round_bottom == 8 && s.later.w == 100)
 }

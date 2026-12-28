@@ -56,6 +56,14 @@ struct Title {
     used: bool,
 }
 
+// The shadow of shapes with corners of this radius.
+struct Shade {
+    radius: int,
+    soft: int,
+    strength: int,
+    image: int,
+}
+
 // So many single colours are kept. A program may ask for any number.
 const COLOURS: int = 64
 
@@ -76,6 +84,7 @@ pub struct Screen {
     // The renderer's number for each cursor's shape, or 0.
     cursors: List[int],
     buttons: List[Button],
+    shades: List[Shade],
     titles: List[Title],
     // Room for round corners, and the letters.
     shapes: pigment.Shapes,
@@ -113,6 +122,7 @@ pub fn screen(w: int, h: int) -> Screen ! {no_memory} {
         plains: List[Plain](),
         cursors: List[int](),
         buttons: List[Button](),
+        shades: List[Shade](),
         titles: List[Title](),
         shapes: shapes,
         face: face,
@@ -126,6 +136,8 @@ pub fn screen(w: int, h: int) -> Screen ! {no_memory} {
             off: -1,
             close: -1,
             close_edge: -1,
+            strong: -1,
+            faint: -1,
         },
         fetched: 0,
     }
@@ -168,7 +180,8 @@ pub fn kept(mut s: Screen) -> int {
 
 /// Draw the frame: inside its damage, its layers over the desk's own colour.
 pub fn paint(mut s: Screen, f: desk.Frame) {
-    if !desk.is_painted_so(f.paint, s.paint) || s.plains.len + s.buttons.len > COLOURS {
+    if !desk.is_painted_so(f.paint, s.paint) ||
+        s.plains.len + s.buttons.len + s.shades.len > COLOURS {
         wash(mut s)
         s.paint = copy f.paint
     }
@@ -176,14 +189,38 @@ pub fn paint(mut s: Screen, f: desk.Frame) {
     var parts = List[pigment.Rect]()
     for r in f.damage.rects { (mut parts).push(rect(r)) }
     var layers = List[pigment.Layer]()
+    // The shape that what comes next is cut to.
+    let whole = pigment.round(pigment.rect(0, 0, 0, 0), 0)
+    var shape = copy whole
     for l in f.layers {
+        let before = layers.len
+        var cuts = true
         match l {
             desk.Layer.Plain(r, rgb) => add(mut layers, plain(mut s, rgb), r),
             desk.Layer.Picture(r, at, opaque) => {
                 add(mut layers, if at < s.pictures.len then s.pictures[at].image else 0, r)
-                let last = layers.len - 1
-                if last >= 0 {
-                    for o in opaque { (mut layers[last].opaque).push(rect(o)) }
+                if layers.len > before {
+                    for o in opaque { (mut layers[before].opaque).push(rect(o)) }
+                }
+            },
+            desk.Layer.Inside(r, radius) => {
+                shape = if zone.is_empty(r) then copy whole else pigment.round(rect(r), radius)
+            },
+            desk.Layer.Shadow(r, radius, down, soft, strength) => {
+                cuts = false
+                let last = layers.len
+                add(mut layers, shade(mut s, radius, soft, strength), zone.moved(r, 0, down))
+                // Nothing of it is under the shape itself, which may be seen
+                // through.
+                if layers.len > last { layers[last].hole = pigment.round(rect(r), radius) }
+            },
+            desk.Layer.Border(r, radius, inner, less, rgb) => {
+                cuts = false
+                let last = layers.len
+                add(mut layers, plain(mut s, rgb), r)
+                if layers.len > last {
+                    layers[last].round = pigment.round(rect(r), radius)
+                    layers[last].hole = pigment.round(rect(inner), less)
                 }
             },
             desk.Layer.Title(r, from, room, text, rgb) => {
@@ -198,6 +235,9 @@ pub fn paint(mut s: Screen, f: desk.Frame) {
                 add(mut layers, button(mut s, r.w, thick, rgb, edge), r)
             },
             desk.Layer.Cursor(r, shape) => add(mut layers, cursor(mut s, shape), r),
+        }
+        if cuts {
+            for n in before..layers.len { layers[n].round = copy shape }
         }
     }
     // Each layer's picture is there, or it would not be in the list.
@@ -218,6 +258,8 @@ fn wash(mut s: Screen) {
     (mut s.plains).reset()
     for b in s.buttons { pigment.drop_image(mut s.renderer, b.image) else |_| {} }
     (mut s.buttons).reset()
+    for k in s.shades { pigment.drop_image(mut s.renderer, k.image) else |_| {} }
+    (mut s.shades).reset()
     for i in 0..s.cursors.len {
         if s.cursors[i] > 0 { pigment.drop_image(mut s.renderer, s.cursors[i]) else |_| {} }
         s.cursors[i] = 0
@@ -289,6 +331,16 @@ fn drop_titles(mut s: Screen) {
             s.titles[i].image = 0
         }
     }
+}
+
+fn shade(mut s: Screen, radius: int, soft: int, strength: int) -> int {
+    for k in s.shades {
+        if k.radius == radius && k.soft == soft && k.strength == strength then return k.image
+    }
+    let black = pigment.rgba(0, 0, 0, strength)
+    let image = pigment.shadow(mut s.renderer, radius, soft, black) else |_| return 0
+    (mut s.shades).push(Shade { radius: radius, soft: soft, strength: strength, image: image })
+    image
 }
 
 fn button(mut s: Screen, side: int, thick: int, rgb: int, edge: int) -> int {
