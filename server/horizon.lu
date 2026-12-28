@@ -213,9 +213,11 @@ fn main() -> int {
         if !going then (mut wrongs).push("the screen was taken away")
     }
     var first: int = -1
+    var mine = start.started()
     if going {
         let got = start.launch(asked.program)
         first = got.slot
+        start.count(mut mine, first)
         if first < 0 {
             (mut wrongs).push(copy got.wrong)
             going = false
@@ -228,7 +230,10 @@ fn main() -> int {
             let came = conn.wait(mut d, ends | signal.child(), -1, mut others)
             if came & ends != 0 { going = false }
             if came == signal.child() {
-                for one in start.reap() { if one.slot == first { going = false } }
+                for one in start.reap() {
+                    start.forget(mut mine, one.slot)
+                    if one.slot == first { going = false }
+                }
             }
             var hands = false
             for key in others {
@@ -251,12 +256,14 @@ fn main() -> int {
                     going = false
                 }
             }
+            for what in start.part_with(mut d, mine) { say(what) }
             conn.send(mut d)
             dress.settle(mut closet)
             for what in talk.look(mut d.talk) { say(what) }
             for _ in 0..d.talk.chores.starts {
                 let more = start.launch(asked.program)
                 if more.wrong != "" { say(more.wrong) }
+                start.count(mut mine, more.slot)
             }
             d.talk.chores.starts = 0
         }

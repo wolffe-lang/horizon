@@ -3,10 +3,13 @@
 //! touches anything that belongs to the user: root would follow a link that
 //! the user put there.
 
+use conn
 use session
+use talk
 use std.env
 use std.fs
 use std.process
+use std.signal
 use store
 
 /// Let go of what the server was started with: every descriptor but the
@@ -147,4 +150,67 @@ pub fn reap() -> List[Ended] {
             (mut all).push(Ended { slot: one.child.slot, code: process.shell_code(one.status) })
         }
     }
+}
+
+/// The programs that this server has started and that have not ended yet.
+pub struct Started {
+    /// Their numbers, and -1 where a place is free again.
+    slots: List[int],
+}
+
+/// None yet.
+pub fn started() -> Started {
+    Started { slots: List[int]() }
+}
+
+/// One more was started. -1 is none.
+pub fn count(mut s: Started, slot: int) {
+    if slot < 0 then return
+    for i in 0..s.slots.len {
+        if s.slots[i] < 0 {
+            s.slots[i] = slot
+            return
+        }
+    }
+    (mut s.slots).push(slot)
+}
+
+/// This one has ended, and its number may be another's from now on.
+pub fn forget(mut s: Started, slot: int) {
+    for i in 0..s.slots.len { if s.slots[i] == slot { s.slots[i] = -1 } }
+}
+
+/// End the program with this process number and all of its group, if it is one
+/// of these. Nothing else is touched. Answers what went wrong, or "".
+pub fn end(s: Started, pid: int) -> str {
+    for slot in s.slots {
+        if slot < 0 { continue }
+        let child = process.Child { slot: slot }
+        let own = process.pid(child) else |_| -1
+        if own <= 0 || own != pid { continue }
+        let group = process.group_of(child) else |e| return "a program cannot be ended: {e}"
+        signal.send_group(group, signal.kill()) else |e| return "a program cannot be ended: {e}"
+        return ""
+    }
+    ""
+}
+
+/// The clients that the user has ended, in lines for the log. The process of
+/// one that does not answer ends as well, if this server has started it: it
+/// would not notice that its connection is gone. One that answers does, and
+/// ends by itself. Call it in every turn before `conn.send`, which hangs up.
+pub fn part_with(mut d: conn.Door, s: Started) -> List[str] {
+    var said = List[str]()
+    for e in d.talk.chores.ended {
+        let name = talk.name_of(d.talk, e.slot)
+        (mut said).push(
+            if e.marked then "{name} does not answer and is ended" else "{name} is ended",
+        )
+        if e.marked {
+            let wrong = end(s, conn.process_of(d, e.slot))
+            if wrong != "" then (mut said).push(wrong)
+        }
+    }
+    (mut d.talk.chores.ended).reset()
+    said
 }

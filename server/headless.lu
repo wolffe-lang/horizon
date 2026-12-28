@@ -31,6 +31,10 @@
 //! a real screen nobody gets panels before the service manager starts the
 //! shell, for there more depends on who it is.
 //!
+//! A program that the user ends loses its connection. If it does not answer,
+//! its process is ended as well, with all of its group, if this program has
+//! started it.
+//!
 //! With a session, it starts as the server for a real screen will: it
 //! becomes the user NAME for good if root started it, and DIR stands for
 //! /run/user, so that it listens at DIR/UID/horizon/display-1. The program
@@ -180,7 +184,7 @@ fn settle(name: str, etc: str) -> session.Session ! {refused} {
 
 fn usage() -> int {
     say(
-        "usage: horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--scenario FILE] [--session NAME [--accounts DIR]] DIR [-- PROGRAM ARGUMENT...]",
+        "usage: horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--scenario FILE] [--session NAME [--accounts DIR]] [--shell \"PROGRAM ARGUMENT...\"] DIR [-- PROGRAM ARGUMENT...]",
     )
     2
 }
@@ -299,6 +303,7 @@ fn main() -> int {
         return 1
     }
     var first: int = -1
+    var mine = start.started()
     if program.len > 0 {
         if is_session {
             let wrong = start.furnish(vars)
@@ -311,6 +316,7 @@ fn main() -> int {
             env.set("HORIZON_SOCKET", d.path) else |_| {}
         }
         first = launch(program)
+        start.count(mut mine, first)
         if first < 0 {
             conn.close(take d)
             return 1
@@ -333,6 +339,7 @@ fn main() -> int {
             if came & ends != 0 { going = false }
             if came == signal.child() {
                 for one in start.reap() {
+                    start.forget(mut mine, one.slot)
                     if one.slot == first {
                         script.exited = one.code
                         // A scenario may still want to see what is left.
@@ -375,11 +382,12 @@ fn main() -> int {
                     going = false
                 }
             }
+            for what in start.part_with(mut d, mine) { say(what) }
             conn.send(mut d)
             dress.settle(mut closet)
             for what in talk.look(mut d.talk) { say(what) }
             for _ in 0..d.talk.chores.starts {
-                if program.len > 0 { let _more = launch(program) }
+                if program.len > 0 { start.count(mut mine, launch(program)) }
             }
             d.talk.chores.starts = 0
         }

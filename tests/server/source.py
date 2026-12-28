@@ -22,6 +22,8 @@ WORLD = ("backend/", "conn/", "control/", "pixels/", "start/", "store/", "cases.
 COPIED = ("theme/", "timber/")
 # Whoever may call one of these can give a program panels. On a real screen nobody does before the service manager starts the shell.
 GRANTS = re.compile(r"\b(?:await_shell|grant_shell)\s*\(")
+# Whoever serves clients carries out in each turn whom the user has ended.
+SERVES, PARTS = re.compile(r"\bconn\.work\("), re.compile(r"\bstart\.part_with\(")
 MAY_GRANT = {"headless.lu", "talk/talk.lu"}
 # `os.users` only reads text that it is given.
 CORE_STD = {"math", "list", "map", "str", "option", "cmp", "os.users", "x.crypto.sha2"}
@@ -77,6 +79,8 @@ def faults(files):
             found.append(f"{path}: only pixels/ may use pigment")
         if path not in MAY_GRANT and not path.endswith("_test.lu") and GRANTS.search(body):
             found.append(f"{path}: only {', '.join(sorted(MAY_GRANT))} may give a program panels")
+        if "/" not in path and not path.endswith("_test.lu") and SERVES.search(body) and not PARTS.search(body):
+            found.append(f"{path}: it serves clients and never calls start.part_with")
         if any(u == "pigment.rows" or u.startswith("pigment.rows.") for u in uses):
             found.append(f"{path}: pigment.rows is private to pigment")
         if path.startswith(WORLD) or path.endswith("_test.lu"):
@@ -174,6 +178,8 @@ def self_test():
         ("steady.lu", "use backend.pax", "steady.lu must not reach backend.pax"),
         ("trial_test.lu", "use backend.pax", "trial_test.lu must not reach backend.pax"),
         ("horizon.lu", "use control", "must not reach control"),
+        ("horizon.lu", "fn f() { conn.work(mut d) }", "never calls start.part_with"),
+        ("headless.lu", "fn f() { conn.work(mut d) }", "never calls start.part_with"),
         ("horizon.lu", "fn f() { talk.await_shell(mut t, 1, 2) }", "may give a program panels"),
         ("conn/conn.lu", "fn f() { talk.grant_shell(mut d.talk, 0) }", "may give a program panels"),
         ("horizon.lu", "use backend.headless", "must not reach backend.headless"),

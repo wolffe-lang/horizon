@@ -1,0 +1,129 @@
+use std.env
+use std.fs
+use std.net
+use std.net.unix
+use std.process
+use std.time
+// The programs that a server has started, with real processes, and those that
+// the user has ended, with a client of this process on a real socket.
+use app
+use conn
+use start
+use talk
+
+const MS: int = 1000000
+
+fn base(name: str) -> str {
+    let tmp = env.get("TMPDIR") else "/tmp"
+    fs.join(tmp, "hz-{env.pid()}-{name}")
+}
+
+fn pid(slot: int) -> int {
+    process.pid(process.Child { slot: slot }) else |_| -1
+}
+
+// Those that ended by now, or within ten seconds.
+fn reaped() -> List[start.Ended] {
+    for _ in 0..1000 {
+        let all = start.reap()
+        if all.len > 0 then return all
+        time.sleep(time.millis(10))
+    }
+    List[start.Ended]()
+}
+
+// How much is in this file.
+fn length(file: str) -> int {
+    (fs.read_text(file) else |_| "").len
+}
+
+// end.own: only a program of its own, that one alone, and with it what it
+// started itself.
+fn test_which_programs_are_ended() {
+    let file = base("grandchild")
+    fs.remove(file) else |_| {}
+    var s = start.started()
+    // They end by themselves after a while, and hold nothing of ours open, so
+    // that a failure here leaves nothing behind.
+    let one = start.launch(["/bin/sh", "-c", "exec sleep 60 </dev/null >/dev/null 2>&1"])
+    // What this one started writes until it is ended.
+    let writes = "exec </dev/null >{file} 2>&1; (i=0; while [ $i -lt 1500 ]; do i=$((i + 1)); echo x; sleep 0.02; done) & wait"
+    let two = start.launch(["/bin/sh", "-c", writes])
+    assert(one.slot >= 0 && two.slot >= 0)
+    for _ in 0..1000 {
+        if length(file) > 0 { break }
+        time.sleep(time.millis(10))
+    }
+    assert(length(file) > 0)
+    // Not counted yet, so it is a stranger's.
+    start.count(mut s, one.slot)
+    assert(start.end(s, pid(two.slot)) == "")
+    time.sleep(time.millis(50))
+    assert(start.reap().len == 0)
+    start.count(mut s, two.slot)
+    assert(start.end(s, pid(two.slot)) == "")
+    let gone = reaped()
+    assert(gone.len == 1 && gone[0].slot == two.slot && gone[0].code == 137)
+    time.sleep(time.millis(100))
+    let written = length(file)
+    time.sleep(time.millis(500))
+    assert(length(file) == written)
+    start.forget(mut s, two.slot)
+    // Neither a number that nobody has nor this process.
+    assert(start.end(s, -1) == "" && start.end(s, env.pid()) == "")
+    assert(start.reap().len == 0)
+    assert(start.end(s, pid(one.slot)) == "" && reaped().len == 1)
+    fs.remove(file) else |_| {}
+}
+
+// end.places: the list does not grow with every program that comes and goes.
+fn test_the_places_are_used_again() {
+    var s = start.started()
+    start.count(mut s, -1)
+    assert(s.slots.len == 0)
+    for n in 0..50 {
+        start.count(mut s, n)
+        start.count(mut s, n + 100)
+        start.forget(mut s, n)
+        start.forget(mut s, n + 100)
+    }
+    assert(s.slots.len == 2 && s.slots[0] == -1 && s.slots[1] == -1)
+}
+
+// end.told: each is told of once, by its name. A process that the server has
+// not started is left alone: here it is the one that runs this row.
+fn test_whom_the_user_has_ended() {
+    let dir = base("ended")
+    fs.remove_dir_all(dir) else |_| {}
+    var key = List[byte]()
+    for i in 0..16 { (mut key).push(i as byte) }
+    let uid = env.euid() else -1
+    var d = conn.open(take talk.talk(1200, 900, 20 * MS), dir, uid, key, 1) else |_| {
+        assert(false)
+        return
+    }
+    var far = unix.connect(d.path) else |_| {
+        assert(false)
+        return
+    }
+    let c = app.open("far", ["core"])
+    net.write_bytes(mut far, app.output(c)) else |_| {}
+    for _ in 0..3 {
+        var others = List[int]()
+        let _came = conn.wait(mut d, 0, 0, mut others)
+        conn.work(mut d)
+        conn.send(mut d)
+    }
+    assert(conn.process_of(d, 0) == env.pid())
+    let s = start.started()
+    for marked in [true, false] {
+        (mut d.talk.chores.ended).push(talk.Ended { slot: 0, marked: marked })
+        let said = start.part_with(mut d, s)
+        assert(said.len == 1)
+        assert(said[0] == if marked then "far does not answer and is ended" else "far is ended")
+        assert(start.part_with(mut d, s).len == 0)
+    }
+    net.close(take far) else |_| {}
+    conn.close(take d)
+    fs.remove_dir_all(dir) else |_| {}
+}
