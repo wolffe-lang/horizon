@@ -625,6 +625,39 @@ def _():
     need(got == wanted, f"wanted\n{wanted}\ngot\n{got}")
 
 
+@row("wire.start_receipt")
+def _():
+    """Predict exact packets for the three receipt messages, independently of hzgen."""
+    with Written() as tree:
+        fixture = get(tree, "gen/fixtures/golden")
+        for group in ("commands", "launch"):
+            need(get(tree, f"protocol/{group}.hzn").startswith(f"group {group} version 0 granted "),
+                 f"{group} is not granted")
+        bundles = {name: groups for name, *groups in
+                   (line.split() for line in get(tree, "protocol/bundles").splitlines()
+                    if line and not line.startswith("#"))}
+        need([name for name, groups in bundles.items() if "launch" in groups] == ["manager"],
+             "only the manager's client file should hold launch")
+
+        def packet(name, mode, opcode, body):
+            match = re.search(rf"^golden {re.escape(name)} {mode}\nobject (\d+)\nsequence (\d+)\n"
+                              r"(?:arg [^\n]*\n)*hex ([^\n]+)$", fixture, re.M)
+            need(match, f"missing {name} {mode}")
+            obj, seq = map(int, match.groups()[:2])
+            got = b"".join(bytes.fromhex(word.split("*")[0]) *
+                           (int(word.split("*")[1]) if "*" in word else 1)
+                           for word in match[3].split())
+            body += bytes(-len(body) % 8)
+            expected = struct.pack("<IIII", 16 + len(body), obj, opcode, seq) + body
+            need(got == expected, f"{name} {mode}: wanted {expected.hex()}, got {got.hex()}")
+
+        packet("control.started", "smallest", 10, struct.pack("<II", 0, 0))
+        packet("control.started", "largest", 10, struct.pack("<II", 2**32 - 1, 4))
+        packet("launch.start_wanted", "smallest", 3, struct.pack("<QI", 0, 0))
+        packet("launch.start_finished", "largest", 3, struct.pack("<QI", 2**64 - 1, 4))
+    return "4 receipt packets; granted groups"
+
+
 @row("wire.clip")
 def _():
     """A copy and a paste in pieces, and a refusal that crosses with pieces that are on their way."""
