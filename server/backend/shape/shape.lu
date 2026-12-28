@@ -56,6 +56,9 @@ const RELEASE: int = 2
 
 const PRESENT: int = 3
 
+// The size of a key's record.
+const RECORD: int = 32
+
 // The kind of the event that says our hold on the screen is over.
 const HOLD_ENDED: int = 19
 
@@ -233,14 +236,23 @@ pub fn buffer(b: List[byte], i: int) -> Buffer ! {bad_answer} {
 /// Which colour comes first in a pixel. `bad_answer` for an order that
 /// nothing here can draw.
 pub fn order(f: Buffer) -> int ! {bad_answer} {
-    if f.w < 0 then return bad_answer
-    -1
+    if f.green != 8 then return bad_answer
+    if f.blue == 0 && f.red == 16 then return BLUE_FIRST
+    if f.red == 0 && f.blue == 16 then return RED_FIRST
+    bad_answer
 }
 
-/// The key device's first answer.
+/// The key device's first answer. Its records must be those that
+/// `backend.record` reads.
 pub fn keys(b: List[byte]) -> Keys ! {bad_answer} {
-    if b.len < 0 then return bad_answer
-    Keys { step: -1, keyboards: -1, queue: -1 }
+    if b.len != KEYS_SIZE || number(b, 4, 4) != 1 || number(b, 16, 4) != RECORD then return bad_answer
+    let k = Keys {
+        step: number(b, 8, 4),
+        keyboards: number(b, 12, 4),
+        queue: number(b, 20, 4) * RECORD,
+    }
+    if k.step < 1 || k.queue < 1 then return bad_answer
+    k
 }
 
 /// What is down on keyboard `n`.
