@@ -1,6 +1,6 @@
 group launch version 0 granted "Between the session manager and the server only."
 
 interface launch made by server root "The root of launch." {
-  request start_finished = 3 (serial: u64, result: commands.start_result) "Answers one start_wanted. A reply for an unknown or already answered serial does nothing."
+  request start_finished = 3 (serial: u32, result: commands.start_result) "Answers one start_wanted. A reply for an unknown or already answered serial does nothing."
   event start_wanted = 3 (serial: u64, unit: string max 128) "Start this catalogue unit for this session. The unit is not a path or an argument."
 }
