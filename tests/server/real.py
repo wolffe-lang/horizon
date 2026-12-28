@@ -292,7 +292,7 @@ def compare(scenes, there, more=""):
     for name, scene in scenes.items():
         with open(os.path.join(there, name)) as f:
             got = f.read()
-        if got != draw.text(draw.draw(f"screen 160 120 strip{more}\n{scene}")):
+        if got != draw.text(draw.draw(f"screen 160 120 strip round{more}\n{scene}")):
             bad.append(name)
     assert not bad, f"not as drawn: {', '.join(bad)}"
 
@@ -356,10 +356,11 @@ wait exit 4
         assert (code, out, last) == (0, "", ""), (code, out, last)
         with open(at("moved")) as f:
             rows = f.read().split("\n")[1:]
-        # The frame of 213 by 160 opened at 53, 40, and is at 73, 50 now: nothing of its border's colour is left of or above that.
+        # The frame of 213 by 160 opened at 53, 40, and is at 73, 50 now: nothing of its border's colour is beyond that on any side.
         whole = [[colour for run in row.split() for colour in [run.split("*")[-1]] * (int(run.split("*")[0]) if "*" in run else 1)] for row in rows if row]
         lit = [(x, y) for y, row in enumerate(whole) for x, colour in enumerate(row) if colour == "5294e2"]
-        assert min(lit) == (73, 50) and max(x for x, _ in lit) == 285 and max(y for _, y in lit) == 209, (min(lit), max(lit))
+        sides = [side(at[n] for at in lit) for n in (0, 1) for side in (min, max)]
+        assert sides == [73, 285, 50, 209], sides
 
 
 def menu():
