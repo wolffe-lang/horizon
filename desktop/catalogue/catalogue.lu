@@ -161,7 +161,7 @@ pub fn collect(sources: List[Source]) -> Catalogue {
     while at < candidates.len {
         var end = at + 1
         while end < candidates.len && candidates[end].app.unit == candidates[at].app.unit { end += 1 }
-        if end == at + 1 {
+        if end >= at + 1 {
             (mut apps).push(copy candidates[at].app)
         } else {
             for i in at..end {
