@@ -17,7 +17,26 @@ pub fn hands() -> Hands {
     Hands { reader: record.reader(), asked: List[int]() }
 }
 
-/// What was read from both devices in one turn.
+// When a record was made. Too large a time is refused when it is read.
+fn time(b: List[byte], at: int) -> int {
+    var n: int = 0
+    for i in 0..7 { n = n | b[at + i] as int << 8 * i }
+    n
+}
+
+// Whether these are whole records, and of keys or not.
+fn are(b: List[byte], keys: bool) -> bool {
+    if b.len % record.SIZE != 0 then return false
+    for i in 0..b.len / record.SIZE {
+        if (b[i * record.SIZE + 14] as int == record.KEY) != keys then return false
+    }
+    true
+}
+
+/// What was read from both devices in one turn, added to `to` in the order
+/// of time. At the same time a key comes first, so that Super counts for a
+/// press; each device keeps its own order. `most` is how many bytes a whole
+/// queue of keys has. `bad_record` as in `record.read`.
 pub fn hear(
     mut h: Hands,
     keys: List[byte],
@@ -25,18 +44,69 @@ pub fn hear(
     most: int,
     mut to: List[input.Input],
 ) -> () ! {bad_record} {
-    if keys.len + moves.len + most < 0 then return bad_record
+    if !are(keys, true) || !are(moves, false) then return bad_record
+    var both = List[byte]()
+    var k: int = 0
+    var m: int = 0
+    while k < keys.len || m < moves.len {
+        let is_key = m >= moves.len || k < keys.len && time(keys, k) <= time(moves, m)
+        for i in 0..record.SIZE { (mut both).push(if is_key then keys[k + i] else moves[m + i]) }
+        if is_key { k += record.SIZE } else { m += record.SIZE }
+    }
+    let from = to.len
+    record.read(mut h.reader, both, mut to)?
+    for i in from..to.len {
+        match copy to[i] {
+            input.Input.KeyboardCame(device) => ask(mut h, device),
+            input.Input.KeysLost(device) => ask(mut h, device),
+            input.Input.KeyboardLeft(_time, device) => { let _was = unask(mut h, device) },
+            _ => {},
+        }
+    }
+    // More may have come than fitted, and nothing says so before the next key.
+    if keys.len > 0 && keys.len >= most {
+        for i in 0..h.reader.keyboards.len {
+            let device = h.reader.keyboards[i]
+            ask(mut h, device)
+        }
+    }
 }
 
-/// A keyboard to ask, or -1.
+fn ask(mut h: Hands, device: int) {
+    for one in h.asked { if one == device then return }
+    (mut h.asked).push(device)
+}
+
+// The others stay in the order in which they are to be asked.
+fn unask(mut h: Hands, device: int) -> bool {
+    var left = List[int]()
+    for one in h.asked { if one != device then (mut left).push(one) }
+    let was = left.len < h.asked.len
+    (mut h.asked).reset()
+    for one in left { (mut h.asked).push(one) }
+    was
+}
+
+/// A keyboard that must say which keys are down, or -1.
 pub fn asks(h: Hands) -> int {
-    -1
+    if h.asked.len > 0 then h.asked[0] else -1
 }
 
-/// A keyboard's answer. Whether it can be used.
+/// What a keyboard said. Whether it can be used now: not while it knows of a
+/// record that was not read yet, or the press in that would be taken for one
+/// from before. Then read, and ask again; or, if there was nothing to read
+/// after it was asked, say that the device is `dry`: what it knows more was
+/// lost.
 pub fn answer(mut h: Hands, device: int, said: shape.Held, dry: bool) -> bool {
-    false
+    if !dry && said.sequence != h.reader.last then return false
+    let _was = unask(mut h, device)
+    true
 }
 
-/// There is no such keyboard any more.
-pub fn gone(mut h: Hands, time: int, device: int, mut to: List[input.Input]) {}
+/// The device says that there is no such keyboard: its last record was lost.
+pub fn gone(mut h: Hands, time: int, device: int, mut to: List[input.Input]) {
+    let _was = unask(mut h, device)
+    if record.drop_keyboard(mut h.reader, device) {
+        (mut to).push(input.Input.KeyboardLeft(time, device))
+    }
+}
