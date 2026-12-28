@@ -186,13 +186,14 @@ pub fn paint(mut s: Screen, f: desk.Frame) {
         s.paint = copy f.paint
     }
     for i in 0..s.titles.len { s.titles[i].used = false }
-    var parts = List[pigment.Rect]()
-    for r in f.damage.rects { (mut parts).push(rect(r)) }
     var layers = List[pigment.Layer]()
+    // For each of them the family of popups that it belongs to, or -1.
+    var families = List[int]()
     // The shape that what comes next is cut to.
     let whole = pigment.round(pigment.rect(0, 0, 0, 0), 0)
     var shape = copy whole
-    for l in f.layers {
+    for n in 0..f.layers.len {
+        let l = copy f.layers[n]
         let before = layers.len
         var cuts = true
         match l {
@@ -237,19 +238,55 @@ pub fn paint(mut s: Screen, f: desk.Frame) {
             desk.Layer.Cursor(r, shape) => add(mut layers, cursor(mut s, shape), r),
         }
         if cuts {
-            for n in before..layers.len { layers[n].round = copy shape }
+            for i in before..layers.len { layers[i].round = copy shape }
         }
+        // A frame that a row makes by itself may say nothing of them.
+        let family = if n < f.families.len then f.families[n] else -1
+        while families.len < layers.len { (mut families).push(family) }
+    }
+    // On a window's box all but its own popups is drawn. So what lies over the
+    // box from elsewhere, a shadow too, is as it is without them.
+    var parts = [Part { damage: copy f.damage, without: List[int]() }]
+    for b in f.boxes {
+        var next = List[Part]()
+        for p in parts {
+            var outside = copy p.damage
+            for r in b.part.rects { zone.cut(mut outside, r) }
+            var inside = copy p.damage
+            for r in outside.rects { zone.cut(mut inside, r) }
+            if !zone.is_clear(outside) {
+                (mut next).push(Part { damage: outside, without: copy p.without })
+            }
+            if zone.is_clear(inside) { continue }
+            var without = copy p.without
+            for family in b.without { (mut without).push(family) }
+            (mut next).push(Part { damage: inside, without: without })
+        }
+        parts = next
+    }
+    for p in parts { compose(mut s, f.paint.behind, layers, families, p) }
+    drop_titles(mut s)
+}
+
+// A part of the damage that is composed by itself, without the layers of
+// these families.
+struct Part {
+    damage: zone.Zone,
+    without: List[int],
+}
+
+fn compose(mut s: Screen, behind: int, layers: List[pigment.Layer], families: List[int], p: Part) {
+    var parts = List[pigment.Rect]()
+    for r in p.damage.rects { (mut parts).push(rect(r)) }
+    if parts.len == 0 then return
+    var some = List[pigment.Layer]()
+    for i in 0..layers.len {
+        var there = true
+        for family in p.without { if families[i] == family { there = false } }
+        if there { (mut some).push(copy layers[i]) }
     }
     // Each layer's picture is there, or it would not be in the list.
-    pigment.compose(
-        mut s.renderer,
-        mut s.frame,
-        colour(f.paint.behind),
-        layers,
-        parts,
-        1,
-    ) else |_| {}
-    drop_titles(mut s)
+    pigment.compose(mut s.renderer, mut s.frame, colour(behind), some, parts, 1) else |_| {}
 }
 
 // The theme is another one: what was made in its colours goes.

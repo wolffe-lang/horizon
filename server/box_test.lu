@@ -1,0 +1,265 @@
+// The server's box lies over all that stands on its own window: what is drawn
+// where, and whose a press is. A screen of 1200 by 900 in the built-in theme.
+use desk
+use dress
+use effect
+use input
+use layout.popup
+use pool
+use surface
+use zone
+
+const MS: int = 1000000
+
+struct World {
+    d: desk.Desk,
+    o: effect.Out,
+}
+
+fn world() -> World {
+    var o = effect.out()
+    var d = desk.desk(1200, 900, 20 * MS)
+    d.dress = dress.usual()
+    desk.turn(mut d, mut o, 0)
+    let _a = desk.hear(mut d, mut o, 0, input.Input.KeyboardCame(1))
+    let _b = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
+    let _t = effect.drain(mut o)
+    World { d: d, o: o }
+}
+
+// The client answers whatever it is asked with its one buffer.
+fn show(mut w: World, at: int) {
+    while w.d.faces[at].s.asked.serial > 0 {
+        assert(surface.accept(mut w.d.faces[at].s, w.d.faces[at].s.asked.serial) == 0)
+        let b = pool.find(w.d.book, w.d.faces[at].s.client, 40)
+        desk.attach(mut w.d, mut w.o, at, b)
+        assert(desk.commit(mut w.d, mut w.o, at) == 0)
+    }
+}
+
+fn supplies(mut w: World, client: int, width: int, height: int) {
+    let p = pool.ask(mut w.d.book, mut w.o, client, 30, width * height * 4, 0)
+    while pool.piece(w.d.book).pool >= 0 { pool.wrote(mut w.d.book, mut w.o, pool.piece(w.d.book)) }
+    pool.opened(mut w.d.book, mut w.o, p)
+    assert(pool.describe(mut w.d.book, p, 40, 0, width, height, width * 4, 0) >= 0)
+}
+
+// A new window that draws its strip, or one that does not, not open yet.
+fn fresh(mut w: World, client: int, own: bool) -> int {
+    let at = desk.make_surface(mut w.d, client, 5)
+    desk.make_window(mut w.d, at, 6)
+    if own then desk.own_strip(mut w.d, at)
+    at
+}
+
+// The same with a picture of this size, and its frame at 100, 100.
+fn window(mut w: World, client: int, own: bool, width: int, height: int) -> int {
+    supplies(mut w, client, width, height)
+    let at = fresh(mut w, client, own)
+    desk.open_window(mut w.d, mut w.o, at)
+    show(mut w, at)
+    let f = desk.frame_of(w.d, at)
+    w.d.layout.spots[w.d.layout.spots.len - 1].frame = zone.rect(100, 100, f.w, f.h)
+    rest(mut w)
+    at
+}
+
+fn rest(mut w: World) {
+    desk.settle(mut w.d, mut w.o)
+    let _f = desk.draw(mut w.d, mut w.o, 0)
+    zone.clear(mut w.d.damage)
+    let _t = effect.drain(mut w.o)
+}
+
+fn point(mut w: World, x: int, y: int) {
+    let _a = desk.hear(mut w.d, mut w.o, 0, input.Input.Moved(0, 2, x - w.d.x, y - w.d.y))
+    desk.settle(mut w.d, mut w.o)
+}
+
+fn button(mut w: World, which: int, down: bool) {
+    let _a = desk.hear(mut w.d, mut w.o, 0, input.Input.ButtonChanged(0, 2, which, down))
+    desk.settle(mut w.d, mut w.o)
+}
+
+fn ends(text: str, with: str) {
+    if !text.trim().ends_with(with) { print("{text}\nwants {with}") }
+    assert(text.trim().ends_with(with))
+}
+
+fn spell(r: zone.Rect) -> str {
+    "{r.x},{r.y} {r.w}x{r.h}"
+}
+
+fn expect(got: str, want: str) {
+    if got != want { print("got:\n{got}\nwant:\n{want}") }
+    assert(got == want)
+}
+
+// The kinds of messages about the pointer and the window's end that went out.
+fn told(mut w: World) -> str {
+    var text = ""
+    for l in effect.drain(mut w.o).lines() {
+        let kind = l.split(" ")[0]
+        if kind != "configure" && kind != "frame" && !kind.starts_with("keyboard") {
+            text += kind + " "
+        }
+    }
+    text.trim()
+}
+
+// A popup of this size on a face, this far from its corner.
+fn popup_on(
+    mut w: World,
+    on: int,
+    kind: int,
+    client: int,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+) -> int {
+    let n = w.d.faces.len
+    w.d.pressed_by = client
+    w.d.press = 1
+    let at = desk.make_surface(mut w.d, client, 100 + 2 * n)
+    let wish = popup.Wish {
+        anchor: zone.rect(0, 0, 0, 0),
+        side: popup.BELOW,
+        align: popup.START,
+        gap: 0,
+        w: width,
+        h: height,
+    }
+    assert(desk.make_popup(mut w.d, mut w.o, at, 101 + 2 * n, on, kind, wish, 1) == 0)
+    // It has a buffer of its own size.
+    let p = pool.ask(mut w.d.book, mut w.o, client, 1000 + 2 * n, width * height * 4, 0)
+    while pool.piece(w.d.book).pool >= 0 { pool.wrote(mut w.d.book, mut w.o, pool.piece(w.d.book)) }
+    pool.opened(mut w.d.book, mut w.o, p)
+    let b = pool.describe(mut w.d.book, p, 1001 + 2 * n, 0, width, height, width * 4, 0)
+    assert(b >= 0 && surface.accept(mut w.d.faces[at].s, w.d.faces[at].s.asked.serial) == 0)
+    desk.attach(mut w.d, mut w.o, at, b)
+    assert(desk.commit(mut w.d, mut w.o, at) == 0)
+    w.d.faces[at].place = zone.rect(x, y, width, height)
+    rest(mut w)
+    at
+}
+
+// The parts of boxes that a frame keeps free, by family: twice the window for
+// its hints, and one more for its menus.
+fn kept(mut w: World) -> str {
+    var text = ""
+    let f = desk.draw(mut w.d, mut w.o, 0)
+    assert(f.families.len == f.layers.len)
+    for b in f.boxes {
+        text += "{b.without[0]}:"
+        for r in b.part.rects { text += " {spell(r)}" }
+        text += "\n"
+    }
+    text
+}
+
+// Every kind of strip has it. A popup that stays away from the box, its
+// shadow too, changes nothing.
+fn test_a_popup_over_the_box() {
+    for own in [false, true] {
+        for kind in [desk.MENU, desk.HINT] {
+            var w = world()
+            let at = window(mut w, 1, own, 300, 200)
+            let low = if own then 40 else 0
+            assert(kept(mut w) == "")
+            let family = 2 * at + if kind == desk.MENU then 1 else 0
+            let far = popup_on(mut w, at, kind, 1, 140, low + 60, 80, 60)
+            assert(kept(mut w) == "")
+            w.d.faces[far].place = zone.rect(20, low - 20, 80, 60)
+            expect(kept(mut w), "{family}: 102,102 106x40\n")
+            // Eighteen pixels above it is its shadow, and not nineteen.
+            w.d.faces[far].place = zone.rect(20, low + 17, 80, 60)
+            expect(kept(mut w), "{family}: 102,102 106x40\n")
+            w.d.faces[far].place = zone.rect(20, low + 18, 80, 60)
+            assert(kept(mut w) == "")
+        }
+    }
+}
+
+// Only what is a popup of this window is left out there.
+fn test_whose_layers_are_left_out() {
+    var w = world()
+    let one = window(mut w, 1, false, 300, 200)
+    let two = window(mut w, 2, false, 300, 200)
+    let hint = popup_on(mut w, two, desk.HINT, 2, 0, -30, 80, 60)
+    let menu = popup_on(mut w, one, desk.MENU, 1, 0, -30, 80, 60)
+    let sub = popup_on(mut w, menu, desk.MENU, 1, 10, 10, 80, 60)
+    let f = desk.draw(mut w.d, mut w.o, 0)
+    for n in 0..f.layers.len {
+        let l = copy f.layers[n]
+        match l {
+            desk.Layer.Picture(_, at, _) => {
+                var want = -1
+                if at == hint { want = 2 * two }
+                if at == menu || at == sub { want = 2 * one + 1 }
+                if f.families[n] != want { print("{at} is of {f.families[n]}") }
+                assert(f.families[n] == want)
+            },
+            desk.Layer.Cursor(_, _) => { assert(f.families[n] == -1) },
+            _ => {},
+        }
+    }
+    // The first window lies under the second: nothing of its box is seen, and
+    // its menus are drawn everywhere. Of the second the hint is left out, also
+    // where the menus lie over it.
+    expect(kept(mut w), "{2 * two}: 102,102 106x40\n")
+}
+
+// A window in front, and a hint on that, take their part of the box.
+fn test_a_window_in_front() {
+    var w = world()
+    let one = window(mut w, 1, false, 300, 200)
+    let two = window(mut w, 2, false, 300, 200)
+    w.d.layout.spots[1].frame = zone.rect(150, 110, 304, 244)
+    let _hint = popup_on(mut w, two, desk.HINT, 2, -40, -42, 20, 200)
+    let _menu = popup_on(mut w, one, desk.MENU, 1, 0, -30, 200, 60)
+    var left = 0
+    for b in desk.draw(mut w.d, mut w.o, 0).boxes {
+        if b.without[0] == 2 * one + 1 { left = zone.total(b.part) }
+    }
+    // The window from 150, 110 on, 58 by 32; the hint 20 wide at 112, 110.
+    assert(left == 106 * 40 - 58 * 32 - 20 * 32)
+}
+
+// A press on the box closes the menu that lies over it, and does what the
+// button does; beside the box it is the menu's.
+fn test_a_press_on_the_box() {
+    for own in [false, true] {
+        var w = world()
+        let at = window(mut w, 1, own, 300, 200)
+        let low = if own then 40 else 0
+        let menu = popup_on(mut w, at, desk.MENU, 1, 0, low - 35, 200, 100)
+        point(mut w, 102 + 150, 122)
+        assert(w.d.over == menu)
+        let _t = effect.drain(mut w.o)
+        point(mut w, 102 + 105, 122)
+        expect(told(mut w), "pointer-leave")
+        point(mut w, 102 + 106, 122)
+        expect(told(mut w), "pointer-enter")
+        // Above the strip there is only the menu.
+        point(mut w, 102 + 20, 142 - 36)
+        point(mut w, 102 + 20, 122)
+        let _u = effect.drain(mut w.o)
+        button(mut w, 0, true)
+        expect(told(mut w), "dismissed release")
+        button(mut w, 0, false)
+        expect(told(mut w), "close-wanted")
+        assert(desk.frame_of(w.d, at).x == 100)
+    }
+}
+
+// Where another window covers the box, what is seen is the menu, and it gets
+// the press.
+fn test_a_box_that_is_covered() {
+    var w = world()
+    let one = window(mut w, 1, false, 300, 200)
+    let _two = window(mut w, 2, false, 300, 200)
+    let menu = popup_on(mut w, one, desk.MENU, 1, 0, -35, 200, 100)
+    point(mut w, 102 + 20, 122)
+    assert(w.d.over == menu)
+}
