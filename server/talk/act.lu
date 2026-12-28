@@ -686,7 +686,7 @@ fn tell(mut t: Talk, e: effect.Effect) {
                 )
             }
         },
-        effect.Effect.Configure(c, s, n, w, h, num, den, state) => {
+        effect.Effect.Configure(c, s, n, w, h, num, den, state, top, bottom) => {
             if listens(t, c) {
                 let _ = wire.send_surface_configure(
                     mut t.lines[c].wire,
@@ -698,9 +698,9 @@ fn tell(mut t: Talk, e: effect.Effect) {
                     den,
                     state,
                     t.lines[c].output,
-                    0,
-                    0,
-                    // It draws no strip yet.
+                    top,
+                    bottom,
+                    // The strip that the server draws is not the program's.
                     0,
                     0,
                     0,

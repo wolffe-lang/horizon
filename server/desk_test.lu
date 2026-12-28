@@ -1357,7 +1357,15 @@ fn test_the_images_of_a_client_have_a_limit() {
         desk.make_window(mut d, at, 60 + i)
         surface.configure(mut d.faces[
             at,
-        ].s, mut o, surface.Wanted { w: 0, h: 0, scale_num: 1, scale_den: 1, state: 4 })
+        ].s, mut o, surface.Wanted {
+            w: 0,
+            h: 0,
+            scale_num: 1,
+            scale_den: 1,
+            state: 4,
+            round_top: 0,
+            round_bottom: 0,
+        })
         assert(surface.accept(mut d.faces[at].s, o.serial) == 0)
         desk.attach(mut d, mut o, at, b)
         assert(desk.commit(mut d, mut o, at) == (if i < 4 then 0 else surface.TOO_MUCH))
@@ -1652,6 +1660,9 @@ fn picture(d: desk.Desk, f: desk.Frame) -> str {
                 for x in opaque { text += " hides {spell(x)}" }
                 text += "\n"
             },
+            desk.Layer.Inside(r, radius) => { text += "inside {spell(r)} {radius}\n" },
+            desk.Layer.Shadow(r, _, _, _, _) => { text += "shadow {spell(r)}\n" },
+            desk.Layer.Border(r, _, _, _, _) => { text += "border {spell(r)}\n" },
             desk.Layer.Title(r, _, _, _, _) => { text += "title {spell(r)}\n" },
             desk.Layer.Button(r, _, _, _) => { text += "button {spell(r)}\n" },
             desk.Layer.Cursor(r, shape) => {

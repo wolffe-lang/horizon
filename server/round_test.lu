@@ -1,0 +1,211 @@
+// Round corners and shadows: what programs are told of them, what is drawn
+// again, and that a shadow is nothing that can be pressed. A screen of 1200
+// by 900 in the built-in theme: a border of 2, a strip of 40, windows with a
+// radius of 10 and menus with one of 10.
+use desk
+use dress
+use effect
+use input
+use layout.popup
+use pool
+use surface
+use zone
+
+const MS: int = 1000000
+
+struct World {
+    d: desk.Desk,
+    o: effect.Out,
+}
+
+fn world() -> World {
+    var o = effect.out()
+    var d = desk.desk(1200, 900, 20 * MS)
+    d.dress = dress.usual()
+    desk.turn(mut d, mut o, 0)
+    let _a = desk.hear(mut d, mut o, 0, input.Input.KeyboardCame(1))
+    let _b = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
+    let _t = effect.drain(mut o)
+    World { d: d, o: o }
+}
+
+// The client answers whatever it is asked with its one buffer.
+fn show(mut w: World, at: int) {
+    while w.d.faces[at].s.asked.serial > 0 {
+        assert(surface.accept(mut w.d.faces[at].s, w.d.faces[at].s.asked.serial) == 0)
+        let b = pool.find(w.d.book, w.d.faces[at].s.client, 40)
+        desk.attach(mut w.d, mut w.o, at, b)
+        assert(desk.commit(mut w.d, mut w.o, at) == 0)
+    }
+}
+
+// A window with content of this size whose frame begins at x, y.
+fn window(mut w: World, client: int, width: int, height: int, x: int, y: int) -> int {
+    let p = pool.ask(mut w.d.book, mut w.o, client, 30, width * height * 4 + 4096, 0)
+    while pool.piece(w.d.book).pool >= 0 { pool.wrote(mut w.d.book, mut w.o, pool.piece(w.d.book)) }
+    pool.opened(mut w.d.book, mut w.o, p)
+    assert(pool.describe(mut w.d.book, p, 40, 0, width, height, width * 4, 0) >= 0)
+    let at = desk.make_surface(mut w.d, client, 5)
+    desk.make_window(mut w.d, at, 6)
+    desk.open_window(mut w.d, mut w.o, at)
+    show(mut w, at)
+    let f = desk.frame_of(w.d, at)
+    w.d.layout.spots[w.d.layout.spots.len - 1].frame = zone.rect(x, y, f.w, f.h)
+    rest(mut w)
+    at
+}
+
+fn rest(mut w: World) {
+    desk.settle(mut w.d, mut w.o)
+    let _f = desk.draw(mut w.d, mut w.o, 0)
+    zone.clear(mut w.d.damage)
+    let _t = effect.drain(mut w.o)
+}
+
+fn point(mut w: World, x: int, y: int) {
+    let _a = desk.hear(mut w.d, mut w.o, 0, input.Input.Moved(0, 2, x - w.d.x, y - w.d.y))
+    desk.settle(mut w.d, mut w.o)
+}
+
+fn button(mut w: World, down: bool) {
+    let _a = desk.hear(mut w.d, mut w.o, 0, input.Input.ButtonChanged(0, 2, 0, down))
+}
+
+fn ends(text: str, with: str) {
+    if !text.trim().ends_with(with) { print("{text}\nwants {with}") }
+    assert(text.trim().ends_with(with))
+}
+
+// The strip has a window's upper corners, and the lower ones are the
+// content's: the window's radius less the border.
+fn test_what_a_window_is_told() {
+    var w = world()
+    let at = desk.make_surface(mut w.d, 1, 5)
+    desk.make_window(mut w.d, at, 6)
+    desk.open_window(mut w.d, mut w.o, at)
+    ends(effect.drain(mut w.o), " 796x556 at 1/1 state=4 round=0/8")
+    // At a scale all of it is wider.
+    desk.set_screen(mut w.d, mut w.o, 1200, 900, 2, 1)
+    let wanted = copy w.d.faces[at].s.later
+    assert(wanted.round_top == 0 && wanted.round_bottom == 16)
+}
+
+// A menu is cut at all four, and one that is too small to its half.
+fn test_what_a_menu_is_told() {
+    for c in [[120, 60, 10], [120, 13, 6]] {
+        var w = world()
+        let at = window(mut w, 1, 300, 200, 100, 100)
+        w.d.pressed_by = 1
+        w.d.press = 1
+        let menu = desk.make_surface(mut w.d, 1, 12)
+        let wish = popup.Wish {
+            anchor: zone.rect(10, 50, 0, 0),
+            side: popup.BELOW,
+            align: popup.START,
+            gap: 0,
+            w: c[0],
+            h: c[1],
+        }
+        assert(desk.make_popup(mut w.d, mut w.o, menu, 13, at, desk.MENU, wish, 1) == 0)
+        let asked = copy w.d.faces[menu].s.asked.wanted
+        assert(asked.w == c[0] && asked.h == c[1])
+        assert(asked.round_top == c[2] && asked.round_bottom == c[2])
+    }
+}
+
+// Another theme: the question that comes with it has the corners that the
+// picture will be cut to, and not those that are on the screen still.
+fn test_another_theme_says_its_corners() {
+    var w = world()
+    let at = window(mut w, 1, 300, 200, 100, 100)
+    w.d.dress.round = 20
+    w.d.dress.border = 4
+    desk.turn(mut w.d, mut w.o, 0)
+    ends(effect.drain(mut w.o), " round=0/16")
+    assert(w.d.round == 10)
+    show(mut w, at)
+    desk.rest(mut w.d, mut w.o, 0)
+    assert(w.d.round == 20 && w.d.border == 4)
+    // The next question, for another reason, says the same.
+    desk.focus(mut w.d, mut w.o, -1)
+    ends(effect.drain(mut w.o), " round=0/16")
+}
+
+fn layers(mut w: World) -> str {
+    zone.add(mut w.d.damage, w.d.screen)
+    let f = desk.draw(mut w.d, mut w.o, 0)
+    var text = ""
+    for l in f.layers {
+        match l {
+            desk.Layer.Shadow(r, radius, down, soft, strength) => {
+                text += "shadow {r.x},{r.y} {r.w}x{r.h} {radius} {down} {soft} {strength}\n"
+            },
+            desk.Layer.Border(r, radius, inner, less, _) => {
+                text += "border {r.x},{r.y} {radius} {inner.x},{inner.y} {inner.w}x{inner.h} {less}\n"
+            },
+            desk.Layer.Inside(r, radius) => { text += "inside {r.w}x{r.h} {radius}\n" },
+            desk.Layer.Picture(_, _, _) => { text += "picture\n" },
+            _ => {},
+        }
+    }
+    text
+}
+
+fn test_the_layers_of_a_window() {
+    var w = world()
+    let at = window(mut w, 1, 300, 200, 100, 100)
+    let all = layers(mut w)
+    let want = "shadow 100,100 304x244 10 6 8 176\nborder 100,100 10 102,102 300x240 8\ninside 300x240 8\npicture\ninside 0x0 0\n"
+    if all != want { print(all) }
+    assert(all == want)
+    // Without the focus its shadow is less strong, and at 4/1 no softer than
+    // the painter can make it.
+    desk.focus(mut w.d, mut w.o, -1)
+    assert(layers(mut w).starts_with("shadow 100,100 304x244 10 6 8 112\n"))
+    desk.set_screen(mut w.d, mut w.o, 1200, 900, 4, 1)
+    let f = desk.frame_of(w.d, at)
+    assert(layers(mut w).starts_with("shadow {f.x},{f.y} {f.w}x{f.h} 40 24 16 112\n"))
+}
+
+// What a window hides or shows is drawn again with its shadow: 24 beyond the
+// frame at each side, and that 6 lower.
+fn test_a_shadow_is_drawn_again_with_its_window() {
+    var w = world()
+    let at = window(mut w, 1, 300, 200, 100, 100)
+    desk.hide(mut w.d, mut w.o, at, true)
+    let b = zone.bounds(w.d.damage)
+    assert(b.x == 76 && b.y == 82 && b.x + b.w == 428 && b.y + b.h == 374)
+    // Where there is none, nothing beyond the frame is.
+    rest(mut w)
+    w.d.dress.light.strong = 0
+    w.d.dress.light.faint = 0
+    w.d.dress.dark.strong = 0
+    w.d.dress.dark.faint = 0
+    desk.turn(mut w.d, mut w.o, 0)
+    show(mut w, at)
+    desk.rest(mut w.d, mut w.o, 0)
+    rest(mut w)
+    desk.hide(mut w.d, mut w.o, at, false)
+    let less = zone.bounds(w.d.damage)
+    assert(less.x == 100 && less.y == 100 && less.w == 304 && less.h == 244)
+    assert(!layers(mut w).contains("shadow"))
+}
+
+// A press in a window's shadow is one on what is under it.
+fn test_a_shadow_is_nothing_to_press() {
+    var w = world()
+    let one = window(mut w, 1, 300, 200, 100, 100)
+    let two = window(mut w, 2, 300, 200, 390, 200)
+    assert(w.d.focused == two)
+    // Ten pixels left of the second window's frame, on the first one.
+    point(mut w, 380, 260)
+    button(mut w, true)
+    button(mut w, false)
+    assert(w.d.focused == one)
+    // Below the first and left of the second there is nothing but shadow.
+    desk.focus(mut w.d, mut w.o, two)
+    point(mut w, 380, 350)
+    button(mut w, true)
+    button(mut w, false)
+    assert(w.d.focused == two)
+}

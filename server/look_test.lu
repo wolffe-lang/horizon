@@ -320,11 +320,20 @@ fn painted(n: int) -> desk.Paint {
         off: n + 6,
         close: n + 7,
         close_edge: n + 8,
+        strong: 0,
+        faint: 0,
     }
 }
 
 fn wear(mut d: desk.Desk, light: int, dark: int, border: int) {
-    d.dress = desk.Dress { light: painted(light), dark: painted(dark), border: border, strip: 0 }
+    d.dress = desk.Dress {
+        light: painted(light),
+        dark: painted(dark),
+        border: border,
+        strip: 0,
+        round: 0,
+        menu_round: 0,
+    }
 }
 
 // What the server draws itself changes in the frame that shows the new

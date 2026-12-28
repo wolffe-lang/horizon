@@ -29,6 +29,8 @@ fn painted(n: int) -> desk.Paint {
         off: n + 6,
         close: n + 7,
         close_edge: n + 8,
+        strong: 0,
+        faint: 0,
     }
 }
 
@@ -38,6 +40,8 @@ fn wear(mut d: desk.Desk, mut o: effect.Out, border: int, strip: int) {
         dark: painted(2000),
         border: border,
         strip: strip,
+        round: 0,
+        menu_round: 0,
     }
     desk.turn(mut d, mut o, 0)
 }
@@ -242,7 +246,7 @@ fn drawn(mut w: World) -> str {
                 text += "button {rgb} {edge} {thick} {spell(r)}\n"
             },
             desk.Layer.Picture(r, _, _) => { text += "picture {spell(r)}\n" },
-            desk.Layer.Cursor(_, _) => {},
+            _ => {},
         }
     }
     text

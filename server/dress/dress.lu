@@ -46,6 +46,7 @@ pub fn closet(dir: str) -> Closet {
 
 // What the server draws itself, in one of the two looks.
 fn paint(t: theme.Theme, dark: bool) -> desk.Paint {
+    let has_shadow = theme.measure(t, theme.WINDOW_SHADOW) != 0
     desk.Paint {
         behind: theme.colour(t, dark, theme.STRIP) & 0xFFFFFF,
         focused: theme.colour(t, dark, theme.RING) & 0xFFFFFF,
@@ -56,6 +57,9 @@ fn paint(t: theme.Theme, dark: bool) -> desk.Paint {
         off: theme.colour(t, dark, theme.OFF) & 0xFFFFFF,
         close: theme.colour(t, dark, theme.LABEL_1) & 0xFFFFFF,
         close_edge: theme.colour(t, dark, theme.CLOSE_EDGE) & 0xFFFFFF,
+        // On what is dark already black shows less.
+        strong: if !has_shadow then 0 else if dark then 0xB0 else 0x60,
+        faint: if !has_shadow then 0 else if dark then 0x70 else 0x38,
     }
 }
 
@@ -66,6 +70,8 @@ pub fn of(t: theme.Theme) -> desk.Dress {
         dark: paint(t, true),
         border: theme.measure(t, theme.WINDOW_BORDER),
         strip: theme.measure(t, theme.WINDOW_STRIP),
+        round: theme.measure(t, theme.WINDOW_ROUND),
+        menu_round: theme.measure(t, theme.MENU_ROUND),
     }
 }
 

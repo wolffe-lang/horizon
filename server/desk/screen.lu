@@ -59,10 +59,37 @@ fn harm(mut d: Desk, r: zone.Rect) {
 fn harm_window(mut d: Desk, at: int) {
     if !is_visible(d, at) then return
     let framed = d.faces[at].popup == 0 && d.faces[at].panel == 0
-    harm(mut d, if framed then frame_of(d, at) else content_of(d, at))
-    for i in standing_on(d, at) {
-        if is_visible(d, i) then harm(mut d, content_of(d, i))
+    if d.faces[at].panel != 0 {
+        // A panel has no shadow.
+        harm(mut d, content_of(d, at))
+    } else {
+        harm_around(mut d, if framed then frame_of(d, at) else content_of(d, at))
     }
+    for i in standing_on(d, at) {
+        if is_visible(d, i) then harm_around(mut d, content_of(d, i))
+    }
+}
+
+// All of a window or a menu, with the shadow under it.
+fn harm_around(mut d: Desk, r: zone.Rect) {
+    harm(mut d, r)
+    if d.paint.strong == 0 && d.paint.faint == 0 then return
+    let reach = 3 * softness(d)
+    let down = title.pixels(SHADOW_DOWN, d.scale_num, d.scale_den)
+    harm(mut d, zone.rect(r.x - reach, r.y - reach + down, r.w + 2 * reach, r.h + 2 * reach))
+}
+
+// How soft a shadow is at 1/1, the most that the painter can do, and how far
+// down it falls, in points.
+const SHADOW_SOFT: int = 8
+
+const SOFTEST: int = 16
+
+const SHADOW_DOWN: int = 6
+
+fn softness(d: Desk) -> int {
+    let n = title.pixels(SHADOW_SOFT, d.scale_num, d.scale_den)
+    if n > SOFTEST then SOFTEST else n
 }
 
 /// The end of a turn: whatever changed, the pointer is in the right window,
@@ -88,6 +115,15 @@ pub struct Read {
 
 /// One thing to put on the screen, all in the screen's pixels.
 pub enum Layer {
+    /// where, radius: what follows is cut to this shape, until the next of
+    /// these; empty is not cut
+    Inside(zone.Rect, int),
+    /// where the shape is, radius, how far down its shadow falls, how soft
+    /// it is, how strong
+    Shadow(zone.Rect, int, int, int, int),
+    /// outer shape and its radius, inner shape and its, colour: what lies
+    /// between the two
+    Border(zone.Rect, int, zone.Rect, int, int),
     /// strip, where the title may begin in it and how much room it has,
     /// text, colour
     Title(zone.Rect, int, int, str, int),
@@ -196,6 +232,17 @@ fn hidden_by(d: Desk, at: int) -> List[zone.Rect] {
     copy d.faces[at].s.opaque.rects
 }
 
+// The radius that a shape of this size can have.
+fn bent(radius: int, r: zone.Rect) -> int {
+    let half = (if r.w < r.h then r.w else r.h) / 2
+    if radius > half then half else radius
+}
+
+fn pile_shadow(d: Desk, mut all: List[Layer], r: zone.Rect, radius: int, strength: int) {
+    let down = title.pixels(SHADOW_DOWN, d.scale_num, d.scale_den)
+    (mut all).push(Layer.Shadow(copy r, radius, down, softness(d), strength))
+}
+
 // The strip of a window with its title and its buttons, and what a narrow
 // content leaves free under it.
 fn pile_strip(d: Desk, mut all: List[Layer], at: int) {
@@ -247,12 +294,33 @@ fn layers(d: Desk) -> List[Layer] {
     for at in stack(d) {
         let c = content_of(d, at)
         if d.faces[at].popup != 0 || d.faces[at].panel != 0 {
+            let is_round = d.faces[at].panel == 0 && d.menu_round > 0
+            if d.faces[at].panel == 0 && d.paint.strong > 0 {
+                pile_shadow(d, mut all, c, bent(d.menu_round, c), d.paint.strong)
+            }
+            if is_round { (mut all).push(Layer.Inside(copy c, bent(d.menu_round, c))) }
             (mut all).push(Layer.Picture(c, at, hidden_by(d, at)))
+            if is_round { (mut all).push(Layer.Inside(zone.rect(0, 0, 0, 0), 0)) }
             continue
         }
         let f = frame_of(d, at)
         let rgb = if at == d.focused then d.paint.focused else d.paint.other
         let b = d.border
+        let radius = bent(d.round, f)
+        let strength = if at == d.focused then d.paint.strong else d.paint.faint
+        if strength > 0 { pile_shadow(d, mut all, f, radius, strength) }
+        if radius > 0 {
+            let inner = zone.rect(f.x + b, f.y + b, f.w - 2 * b, f.h - 2 * b)
+            let less = if radius > b then radius - b else 0
+            if b > 0 {
+                (mut all).push(Layer.Border(copy f, radius, copy inner, less, rgb))
+            }
+            (mut all).push(Layer.Inside(inner, less))
+            if d.strip > 0 then pile_strip(d, mut all, at)
+            (mut all).push(Layer.Picture(c, at, hidden_by(d, at)))
+            (mut all).push(Layer.Inside(zone.rect(0, 0, 0, 0), 0))
+            continue
+        }
         for side in [
             zone.rect(f.x, f.y, f.w, b),
             zone.rect(f.x, f.y + f.h - b, f.w, b),
