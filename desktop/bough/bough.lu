@@ -16,8 +16,44 @@ pub struct Layout {
     pub keep: int,
 }
 
+const BAR_POINTS: int = 32
+const SEARCH_WIDE: int = 560
+const SEARCH_HIGH: int = 480
+const SEARCH_MARGIN: int = 48
+
+fn smaller(a: int, b: int) -> int {
+    if a < b then a else b
+}
+
+fn bigger(a: int, b: int) -> int {
+    if a > b then a else b
+}
+
+fn pixels(points: int, num: int, den: int) -> int {
+    bigger(1, (points * num + den / 2) / den)
+}
+
+fn fit(room: int, wanted: int, margin: int) -> int {
+    // Give up margin on a very small screen before giving up usable width or height.
+    smaller(wanted, room - smaller(margin, room / 4))
+}
+
 /// Lay out one primary output. Invalid inputs give empty rectangles and no reservation.
-pub fn layout(_width: int, _height: int, _num: int, _den: int) -> Layout {
-    let empty = Box { x: 0, y: 0, width: 0, height: 0 }
-    Layout { bar: copy empty, room: copy empty, search: empty, keep: 0 }
+/// The compositor's configure is still authoritative for a real surface.
+pub fn layout(width: int, height: int, num: int, den: int) -> Layout {
+    if width < 1 || width > 16384 || height < 1 || height > 16384 || num < 1 || num > 1024 || den < 1 || den > 1024 {
+        let empty = Box { x: 0, y: 0, width: 0, height: 0 }
+        return Layout { bar: copy empty, room: copy empty, search: empty, keep: 0 }
+    }
+    let keep = smaller(pixels(BAR_POINTS, num, den), height / 2)
+    let room_h = height - keep
+    let margin = pixels(SEARCH_MARGIN, num, den)
+    let search_w = fit(width, pixels(SEARCH_WIDE, num, den), margin)
+    let search_h = fit(room_h, pixels(SEARCH_HIGH, num, den), margin)
+    Layout {
+        bar: Box { x: 0, y: 0, width: if keep == 0 then 0 else width, height: keep },
+        room: Box { x: 0, y: keep, width: width, height: room_h },
+        search: Box { x: (width - search_w) / 2, y: keep + (room_h - search_h) / 2, width: search_w, height: search_h },
+        keep: keep,
+    }
 }
