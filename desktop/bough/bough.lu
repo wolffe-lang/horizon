@@ -1,5 +1,6 @@
 //! The shell's desired geometry, in output pixels, before the server configures it.
 
+/// A rectangle in output pixels.
 pub struct Box {
     pub x: int,
     pub y: int,
@@ -7,6 +8,7 @@ pub struct Box {
     pub height: int,
 }
 
+/// The primary bar, its remaining work area, and the requested search rectangle.
 pub struct Layout {
     pub bar: Box,
     pub room: Box,
@@ -14,6 +16,7 @@ pub struct Layout {
     pub keep: int,
 }
 
+/// Lay out one primary output. Invalid inputs give empty rectangles and no reservation.
 pub fn layout(_width: int, _height: int, _num: int, _den: int) -> Layout {
     let empty = Box { x: 0, y: 0, width: 0, height: 0 }
     Layout { bar: empty, room: empty, search: empty, keep: 0 }
