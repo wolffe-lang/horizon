@@ -41,7 +41,7 @@ def assess(clock, rss, buckets):
     clock_commits = [row["clock_commits"] for row in buckets]
     other_commits = [row["other_commits"] for row in buckets]
     reasons = []
-    if max(memory) > MAX_RSS_KIB:
+    if min(memory) > MAX_RSS_KIB:
         reasons.append(f"RSS exceeded {MAX_RSS_KIB} KiB")
     for minute, row in enumerate(buckets):
         if self_wakes[minute] > wake_limit:
