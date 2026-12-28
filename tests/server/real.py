@@ -156,10 +156,11 @@ def scale():
             done = subprocess.run([SERVER, *args, there, "--", STEADY, *program], env={"PATH": os.environ["PATH"], "HOME": there},
                                   stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30)
         return done.returncode, done.stdout
-    # A window's frame is 853 by 533, and its border of two points is 2, 4 or 3 pixels wide on each side; at most an eighth of 800.
+    # A window's frame is 853 by 533. Its border of two points is 2, 4 or 3 pixels wide on each side, at most an eighth of 800, and
+    # its strip of 40 points is 40, 80 or 60 high, at most a third of 800. The buttons ask for no more than two thirds of 1280.
     told = "screen 1280x800 at {0}, window {1} at {0}\n"
-    assert start(program=["scale"]) == (0, told.format("1/1", "849x529"))
-    for much, size in (("2/1", "845x525"), ("3/2", "847x527"), ("1024/1", "653x333")):
+    assert start(program=["scale"]) == (0, told.format("1/1", "849x489"))
+    for much, size in (("2/1", "845x445"), ("3/2", "847x467"), ("1024/1", "853x67")):
         got = start("--scale", much, program=["scale"])
         assert got == (0, told.format(much, size)), got
     # Before the size of the screen or after it.
@@ -167,17 +168,13 @@ def scale():
         assert start(*args, program=["scale"])[1].startswith("screen 300x200 at 5/4, "), args
     for wrong in ("2", "0/1", "1/0", "1025/1", "1/1025", "-2/1", "2/1/1", "two/1", "/", ""):
         assert start("--scale", wrong, program=["scale"]) == (2, ""), wrong
-    # A program that draws the size it is asked for: at 2/1 only the border is another one, as a theme with one of four has it.
+    # A program that draws the size it is asked for, at both scales: only what is the server's own is larger. At 2/1 the strip would be
+    # 80 high and is a third of 120, and of the buttons the third has no room.
     with tempfile.TemporaryDirectory(prefix="hz-") as there:
-        seen, wide = [], os.path.join(there, "wide.conf")
-        with open(wide, "w") as f:
-            f.write("[window]\nborder = 4\n")
-        for n, more in enumerate((["--scale", "1/1"], ["--scale", "2/1"], ["--theme", wide])):
-            at = os.path.join(there, str(n))
-            assert play("", STEADY, "pattern", "glass", "3", screen="160x120", more=more, text=f"wait windows 1\nsave {at}\n") == (0, "", ""), more
-            with open(at) as f:
-                seen.append(f.read())
-        assert seen[1] == seen[2] and seen[0] != seen[1]
+        for much, more, window in (("1/1", "", "27 62 106 36"), ("2/1", " scale 2 1", "27 64 106 32")):
+            at = os.path.join(there, "screen")
+            assert play("", STEADY, "pattern", "glass", "3", screen="160x120", more=["--scale", much], text=f"wait windows 1\nscreen 5 110\nsave {at}\n") == (0, "", ""), much
+            compare({"screen": f"window {window} glass 3 focused\ncursor arrow 5 110\n"}, there, more)
 
 
 def look():
@@ -251,8 +248,8 @@ save {at("light")}
         assert seen("still") == dark and seen("pipe") == dark
         light = seen("light")
         assert "99aabb" in light and "112233" not in light and "e0e0e0" in light and "202020" not in light
-        # Its border is five pixels: the top one, and the window's own rows below it.
-        assert sum("445566" in row and "202020" not in row for row in dark.split("\n")) == 10
+        # Its border is five pixels, above and below, and between them at the sides of a strip of 40 that has nothing of the program.
+        assert sum("445566" in row and "202020" not in row for row in dark.split("\n")) == 50
         code, out, last = play("", STEADY, "look", screen="300x200", more=["--theme", at("none")], text=f"wait windows 1\nsave {at('usual')}\n")
         assert (code, last) == (0, f"horizon-headless: theme: {at('none')}: there is no such file"), last
         assert "181825" in seen("usual")
@@ -286,7 +283,7 @@ def deep():
         assert os.listdir(there) == [], "something is left behind"
 
 
-def compare(scenes, there):
+def compare(scenes, there, more=""):
     """Every saved screen against what draw.py draws of the scene with its name."""
     spec = importlib.util.spec_from_file_location("draw", os.path.join(ROOT, "tests", "server", "draw.py"))
     draw = importlib.util.module_from_spec(spec)
@@ -295,7 +292,7 @@ def compare(scenes, there):
     for name, scene in scenes.items():
         with open(os.path.join(there, name)) as f:
             got = f.read()
-        if got != draw.text(draw.draw("screen 160 120\n" + scene)):
+        if got != draw.text(draw.draw(f"screen 160 120 strip{more}\n{scene}")):
             bad.append(name)
     assert not bad, f"not as drawn: {', '.join(bad)}"
 
@@ -327,16 +324,42 @@ screen 30 100
 save {at("covered")}
 """)
         assert (code, out, last) == (0, "", ""), (code, out, last)
-        # Two thirds of the screen, in its middle: a frame of 106 by 80 at 27, 20.
+        # In the middle of the screen a frame of two thirds of its height, and of 110, which its buttons need, for 106 is less. The
+        # strip is 40 high and has no room for a title. In the smaller size the content is narrower than its buttons.
         scenes = {
-            "opened": "window 29 22 102 76 glass 3 focused\ncursor arrow 100 90\n",
-            "held": "window 29 22 102 76 glass 3 focused\ncursor move 100 90\n",
-            "dragged": "window 64 -18 102 76 glass 3 focused\ncursor move 135 50\n",
-            "dropped": "window 64 -18 102 76 glass 3 focused\ncursor arrow 135 50\n",
-            "resized": "window 64 -18 50 40 glass 3 focused\ncursor arrow 135 50\n",
-            "covered": "window 64 -18 50 40 glass 3\nwindow 29 22 102 76 glass 3 focused\ncursor arrow 30 100\n",
+            "opened": "window 27 62 106 36 glass 3 focused\ncursor arrow 100 90\n",
+            "held": "window 27 62 106 36 glass 3 focused\ncursor move 100 90\n",
+            "dragged": "window 62 22 106 36 glass 3 focused\ncursor move 135 50\n",
+            "dropped": "window 62 22 106 36 glass 3 focused\ncursor arrow 135 50\n",
+            "resized": "window 62 22 50 40 glass 3 focused\ncursor arrow 135 50\n",
+            "covered": "window 62 22 50 40 glass 3\nwindow 27 62 106 36 glass 3 focused\ncursor arrow 30 100\n",
         }
         compare(scenes, there)
+
+
+def strip():
+    """A real window is moved by its strip and closed by its button; the program is told of neither press."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+        code, out, last = play("", STEADY, "echo", screen="320x240", text=f"""
+wait windows 1
+screen 250 60
+press left
+move 20 10
+release left
+save {at("moved")}
+screen 85 72
+click left
+wait exit 4
+""")
+        assert (code, out, last) == (0, "", ""), (code, out, last)
+        with open(at("moved")) as f:
+            rows = f.read().split("\n")[1:]
+        # The frame of 213 by 160 opened at 53, 40, and is at 73, 50 now: nothing of its border's colour is left of or above that.
+        whole = [[colour for run in row.split() for colour in [run.split("*")[-1]] * (int(run.split("*")[0]) if "*" in run else 1)] for row in rows if row]
+        lit = [(x, y) for y, row in enumerate(whole) for x, colour in enumerate(row) if colour == "5294e2"]
+        assert min(lit) == (73, 50) and max(x for x, _ in lit) == 285 and max(y for _, y in lit) == 209, (min(lit), max(lit))
 
 
 def menu():
@@ -364,6 +387,7 @@ move 10 -5
 release left
 up super
 save {at("dragged")}
+screen 50 70
 press left
 release left
 wait title open
@@ -376,11 +400,11 @@ wait windows 1
 save {at("closed")}
 """)
         assert (code, out, last) == (0, "", ""), (code, out, last)
-        window = "window 39 17 102 76 glass 3 focused\n"
+        window = "window 37 57 106 36 glass 3 focused\n"
         compare({
-            "open": "window 29 22 102 76 glass 3 focused\npopup menu 1 61 58 50 30 glass 4\ncursor arrow 90 80\n",
+            "open": "window 27 62 106 36 glass 3 focused\npopup menu 1 63 18 50 30 glass 4\ncursor arrow 90 80\n",
             "dragged": window + "cursor arrow 50 35\n",
-            "again": window + "popup menu 1 11 18 50 30 glass 4\ncursor arrow 50 35\n",
+            "again": window + "popup menu 1 13 13 50 30 glass 4\ncursor arrow 50 70\n",
             "closed": window + "cursor arrow 5 110\n",
         }, there)
 
@@ -430,8 +454,8 @@ save {at("given-up")}
 """)
         assert (code, out) == (0, ""), (code, out, last)
         assert last == "horizon-headless: the shell ended 4 times in a minute and is not started again", last
-        # Two thirds of the room under the strip of 14: a frame of 106 by 70 at 27, 32.
-        window = "window 29 34 102 66 glass 3 focused\n"
+        # In the room under the bar's 14: a frame of 110 by 70 at 25, 32, with a strip of 40.
+        window = "window 27 74 106 26 glass 3 focused\n"
         panels = "panel background 0 0 160 120 tiles 5\npanel above 0 0 160 12 tiles 6\n"
         whole = panels + window + "cursor arrow 5 110\n"
         compare({"opened": whole, "again-2": whole, "again-3": whole, "again-4": whole,
@@ -465,7 +489,7 @@ save {at("again")}
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.menu", menu), ("real.shell", shell),
+        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.strip", strip), ("real.menu", menu), ("real.shell", shell),
         ("real.hung", hung)]
 
 

@@ -42,7 +42,6 @@ use conn
 use control
 use desk
 use dress
-use effect
 use input
 use keeper
 use pixels
@@ -303,9 +302,7 @@ fn main() -> int {
         say(if wrong != "" then wrong else "{e}")
         return 1
     }
-    // Nobody is there yet to be told of a change.
-    var nobody = effect.out()
-    desk.set_screen(mut d.talk.desk, mut nobody, width, height, scale[0], scale[1])
+    conn.set_screen(mut d, width, height, scale[0], scale[1])
     d.talk.desk.scheme = look
     talk.change_theme(mut d.talk, 0, dress.usual(), "", 0)
     var closet = dress.closet(fs.join(dir, "theme"))

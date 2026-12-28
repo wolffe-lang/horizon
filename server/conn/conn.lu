@@ -3,6 +3,7 @@
 //! bounded amount for each, so that nobody can hold up the others.
 
 use desk
+use effect
 use pace
 use pixels
 use pool
@@ -317,6 +318,14 @@ fn chores(mut d: Door) {
     }
     (mut d.talk.chores.unname).reset()
     (mut d.talk.chores.drop).reset()
+}
+
+/// The screen has this size and scale from the start.
+pub fn set_screen(mut d: Door, w: int, h: int, num: int, den: int) {
+    // Nobody is there yet to be told.
+    var nobody = effect.out()
+    desk.set_screen(mut d.talk.desk, mut nobody, w, h, num, den)
+    pixels.rescale(mut d.screen, num, den)
 }
 
 /// Whether a frame should be drawn now.
