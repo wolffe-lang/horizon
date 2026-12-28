@@ -1,0 +1,20 @@
+//! The shell's desired geometry, in output pixels, before the server configures it.
+
+pub struct Box {
+    pub x: int,
+    pub y: int,
+    pub width: int,
+    pub height: int,
+}
+
+pub struct Layout {
+    pub bar: Box,
+    pub room: Box,
+    pub search: Box,
+    pub keep: int,
+}
+
+pub fn layout(_width: int, _height: int, _num: int, _den: int) -> Layout {
+    let empty = Box { x: 0, y: 0, width: 0, height: 0 }
+    Layout { bar: empty, room: empty, search: empty, keep: 0 }
+}
