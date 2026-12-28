@@ -1,0 +1,50 @@
+use catalogue
+
+fn item(file: str, text: str) -> catalogue.Source {
+    catalogue.Source { file: file, text: text }
+}
+
+fn app(unit: str, name: str) -> str {
+    "aurora-app 1\nunit = {unit}\nname = {name}\n"
+}
+
+fn test_package_entries_have_a_deterministic_default_order() {
+    let c = catalogue.collect([
+        item("z.aurora-app", app("zeta", "A map")),
+        item("g.aurora-app", app("glade", "Files")),
+        item("a.aurora-app", app("alpha", "A map")),
+        item("h.aurora-app", app("hollow", "Terminal") + "keywords = shell, terminal\nicon = terminal\n"),
+        item("ignored.txt", app("hidden", "Not a descriptor")),
+    ])
+    assert(c.diagnostics.len == 0)
+    assert(c.apps.len == 4)
+    assert(c.apps[0].unit == "hollow" && c.apps[1].unit == "glade")
+    assert(c.apps[2].unit == "alpha" && c.apps[3].unit == "zeta")
+    assert(c.apps[0].keywords == "shell, terminal" && c.apps[0].icon == "terminal")
+}
+
+fn test_all_duplicate_units_and_invalid_descriptors_are_reported() {
+    let c = catalogue.collect([
+        item("first.aurora-app", app("duplicate", "First")),
+        item("second.aurora-app", app("duplicate", "Second")),
+        item("exec.aurora-app", app("shell", "Execution") + "exec = /bin/sh\n"),
+        item("path.aurora-app", app("../hollow", "Bad unit")),
+        item("icon.aurora-app", app("image", "Bad icon") + "icon = ../image\n"),
+        item("key.aurora-app", app("key", "Repeated name") + "name = Again\n"),
+        item("version.aurora-app", "aurora-app 2\nunit = version\nname = Unsupported\n"),
+        item("clean.aurora-app", "# Header follows\r\naurora-app 1\r\nunit = clean\r\nname = Café\r\n"),
+    ])
+    assert(c.apps.len == 1 && c.apps[0].name == "Café")
+    assert(c.diagnostics.len == 7)
+    assert(c.diagnostics[0].file == "exec.aurora-app")
+    assert(c.diagnostics[1].file == "first.aurora-app" && c.diagnostics[1].why == "duplicate unit")
+    assert(c.diagnostics[5].file == "second.aurora-app" && c.diagnostics[5].why == "duplicate unit")
+}
+
+fn test_a_catalogue_has_no_entry_count_limit() {
+    var files = List[catalogue.Source]()
+    for n in 0..1025 { (mut files).push(item("app{n}.aurora-app", app("app{n}", "Application {n}"))) }
+    let c = catalogue.collect(files)
+    assert(c.apps.len == 1025)
+    assert(c.diagnostics.len == 0)
+}
