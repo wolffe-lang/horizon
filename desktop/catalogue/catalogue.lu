@@ -1,4 +1,12 @@
 //! Display metadata for applications; never an executable table.
+//!
+//! A package snapshot supplies ordinary `.aurora-app` files. A file starts
+//! with `aurora-app 1`, then one `key = value` per line. Blank lines and whole
+//! lines starting with `#` are ignored. `unit` and `name` are required;
+//! `keywords` and `icon` are optional. No key takes a command or a path.
+
+use std.cmp
+use std.sort
 
 /// A named descriptor from a package snapshot.
 pub struct Source {
@@ -26,7 +34,143 @@ pub struct Catalogue {
     pub diagnostics: List[Diagnostic],
 }
 
+struct Parsed {
+    app: App,
+    why: str,
+}
+
+struct Candidate {
+    file: str,
+    app: App,
+}
+
+fn blank() -> App {
+    App { unit: "", name: "", keywords: "", icon: "" }
+}
+
+fn refused(why: str) -> Parsed {
+    Parsed { app: blank(), why: why }
+}
+
+fn token(text: str) -> bool {
+    // Unit labels must fit the existing wire field. An icon is also a name, not a path.
+    if text.len == 0 || text.len > 128 then return false
+    var first = true
+    for b in text.bytes() {
+        let n = b as int
+        let alnum = (n >= 97 && n <= 122) || (n >= 48 && n <= 57)
+        if !alnum && (first || (n != 45 && n != 46 && n != 95)) then return false
+        first = false
+    }
+    true
+}
+
+fn printable(text: str) -> bool {
+    if text == "" then return false
+    for b in text.bytes() {
+        let n = b as int
+        if n < 32 || n == 127 then return false
+    }
+    true
+}
+
+fn parse(text: str) -> Parsed {
+    var seen_header = false
+    var app = blank()
+    for raw in text.split("\n") {
+        let line = raw.trim()
+        if line == "" || line.starts_with("#") then continue
+        if !seen_header {
+            if line != "aurora-app 1" then return refused("expected aurora-app 1")
+            seen_header = true
+            continue
+        }
+        let cut = line.find("=") else -1
+        if cut < 0 then return refused("expected key = value")
+        let key = line[0..cut].trim()
+        let value = line[cut + 1..].trim()
+        if key == "unit" {
+            if app.unit != "" || !token(value) then return refused("invalid or repeated unit")
+            app.unit = copy value
+        } else if key == "name" {
+            if app.name != "" || !printable(value) then return refused("invalid or repeated name")
+            app.name = copy value
+        } else if key == "keywords" {
+            if app.keywords != "" || !printable(value) then return refused("invalid or repeated keywords")
+            app.keywords = copy value
+        } else if key == "icon" {
+            if app.icon != "" || !token(value) then return refused("invalid or repeated icon")
+            app.icon = copy value
+        } else {
+            return refused("unknown descriptor key")
+        }
+    }
+    if !seen_header then return refused("expected aurora-app 1")
+    if app.unit == "" || app.name == "" then return refused("unit and name are required")
+    Parsed { app: app, why: "" }
+}
+
+fn order(a: str, b: str) -> cmp.Ordering {
+    if a < b then return cmp.Ordering.Less
+    if b < a then return cmp.Ordering.Greater
+    cmp.Ordering.Equal
+}
+
+fn by_unit(a: Candidate, b: Candidate) -> cmp.Ordering {
+    if a.app.unit != b.app.unit then return order(a.app.unit, b.app.unit)
+    order(a.file, b.file)
+}
+
+fn priority(unit: str) -> int {
+    if unit == "hollow" then return 0
+    if unit == "glade" then return 1
+    2
+}
+
+fn by_name(a: App, b: App) -> cmp.Ordering {
+    let left = priority(a.unit)
+    let right = priority(b.unit)
+    if left < right then return cmp.Ordering.Less
+    if right < left then return cmp.Ordering.Greater
+    if a.name != b.name then return order(a.name, b.name)
+    order(a.unit, b.unit)
+}
+
+fn by_file(a: Diagnostic, b: Diagnostic) -> cmp.Ordering {
+    if a.file != b.file then return order(a.file, b.file)
+    order(a.why, b.why)
+}
+
 /// Collect and order descriptors; malformed files and duplicate units are not offered.
-pub fn collect(_sources: List[Source]) -> Catalogue {
-    Catalogue { apps: List[App](), diagnostics: List[Diagnostic]() }
+/// Does not read a directory, choose a package root, or start anything.
+pub fn collect(sources: List[Source]) -> Catalogue {
+    var candidates = List[Candidate]()
+    var diagnostics = List[Diagnostic]()
+    for source in sources {
+        if !source.file.ends_with(".aurora-app") then continue
+        let item = parse(source.text)
+        if item.why == "" {
+            (mut candidates).push(Candidate { file: copy source.file, app: copy item.app })
+        } else {
+            (mut diagnostics).push(Diagnostic { file: copy source.file, why: copy item.why })
+        }
+    }
+    sort.sort_by(mut candidates, by_unit)
+    var apps = List[App]()
+    var at: int = 0
+    while at < candidates.len {
+        var end = at + 1
+        while end < candidates.len && candidates[end].app.unit == candidates[at].app.unit { end += 1 }
+        if end == at + 1 {
+            (mut apps).push(copy candidates[at].app)
+        } else {
+            for i in at..end {
+                (mut diagnostics).push(Diagnostic { file: copy candidates[i].file, why: "duplicate unit" })
+            }
+        }
+        at = end
+    }
+    sort.sort_by(mut apps, by_name)
+    sort.sort_by(mut diagnostics, by_file)
+    Catalogue { apps: apps, diagnostics: diagnostics }
 }
