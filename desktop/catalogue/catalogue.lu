@@ -1,0 +1,27 @@
+//! Display metadata for applications; never an executable table.
+
+pub struct Source {
+    pub file: str,
+    pub text: str,
+}
+
+pub struct App {
+    pub unit: str,
+    pub name: str,
+    pub keywords: str,
+    pub icon: str,
+}
+
+pub struct Diagnostic {
+    pub file: str,
+    pub why: str,
+}
+
+pub struct Catalogue {
+    pub apps: List[App],
+    pub diagnostics: List[Diagnostic],
+}
+
+pub fn collect(_sources: List[Source]) -> Catalogue {
+    Catalogue { apps: List[App](), diagnostics: List[Diagnostic]() }
+}
