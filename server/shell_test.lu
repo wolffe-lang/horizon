@@ -566,31 +566,31 @@ fn test_the_shell_is_asked_when_it_was_given_something() {
     let _m = talk.feel(mut t, MS, input.Input.Moved(MS, 2, 3, 3))
     let _w = talk.feel(mut t, MS, input.Input.Wheeled(MS, 2, 1))
     talk.settle(mut t, MS)
-    assert(t.watch.token == 0 && t.watch.due < 0)
+    assert(t.lines[p.slot].watch.token == 0 && t.lines[p.slot].watch.due < 0)
     key(mut t, 2 * MS, 4, true)
-    assert(t.watch.token == 1 && t.watch.due > 0)
-    let due = t.watch.due
+    assert(t.lines[p.slot].watch.token == 1 && t.lines[p.slot].watch.due > 0)
+    let due = t.lines[p.slot].watch.due
     // Another press while it is asked waits for the answer.
     button(mut t, 3 * MS, 600, 450, 0, true)
-    assert(t.watch.token == 1 && t.watch.due == due)
+    assert(t.lines[p.slot].watch.token == 1 && t.lines[p.slot].watch.due == due)
     let _v = listen(mut t, mut p)
     let _x = hear(mut t, mut p)
-    assert(t.watch.token == 2 && t.watch.due >= 0)
+    assert(t.lines[p.slot].watch.token == 2 && t.lines[p.slot].watch.due >= 0)
     let _y = hear(mut t, mut p)
     let _z = hear(mut t, mut p)
-    assert(t.watch.token == 2 && t.watch.due < 0)
+    assert(t.lines[p.slot].watch.token == 2 && t.lines[p.slot].watch.due < 0)
     // Neither a repeat nor what goes up is a reason.
     talk.settle(mut t, 1000 * MS)
     assert(listen(mut t, mut p).starts_with("keyboard.key "))
     key(mut t, 1001 * MS, 4, false)
     button(mut t, 1001 * MS, 600, 450, 0, false)
-    assert(t.watch.token == 2 && t.watch.due < 0)
+    assert(t.lines[p.slot].watch.token == 2 && t.lines[p.slot].watch.due < 0)
     // An answer with another number is none.
     key(mut t, 1002 * MS, 5, true)
     let _a = listen(mut t, mut p)
-    t.watch.token += 1
+    t.lines[p.slot].watch.token += 1
     let _b = hear(mut t, mut p)
-    assert(t.watch.due >= 0)
+    assert(t.lines[p.slot].watch.due >= 0)
 }
 
 // shell.hung: a panel over everything gives the pointer and the keyboard
@@ -615,9 +615,9 @@ fn test_a_shell_that_hangs() {
     button(mut t, 0, under.x + 150, under.y + 100, 0, true)
     button(mut t, 0, under.x + 150, under.y + 100, 0, false)
     assert(t.desk.keys.client == p.slot && t.desk.faces[t.desk.over].s.client == p.slot)
-    talk.judge(mut t, 3000 * MS)
+    talk.judge(mut t, p.slot, 3000 * MS)
     assert(!talk.is_over(t, p.slot) && !t.chores.hung)
-    talk.judge(mut t, 3010 * MS)
+    talk.judge(mut t, p.slot, 3010 * MS)
     assert(talk.is_over(t, p.slot) && t.chores.hung)
     talk.part(mut t, p.slot)
     talk.settle(mut t, 4000 * MS)
@@ -626,7 +626,7 @@ fn test_a_shell_that_hangs() {
     assert(desk.remains(t.desk).len == 1)
     // The next one is not blamed for it.
     let next = joins(mut t, true)
-    talk.judge(mut t, 9000 * MS)
+    talk.judge(mut t, next.slot, 9000 * MS)
     assert(!talk.is_over(t, next.slot))
 }
 
@@ -644,15 +644,15 @@ fn test_a_part_that_never_draws() {
         let q = search(mut p, true)
         answers(mut p, p.wanted, q.p)
         let _u = hear(mut t, mut p)
-        assert(t.desk.keys.client == p.slot && t.watch.due < 0)
+        assert(t.desk.keys.client == p.slot && t.lines[p.slot].watch.due < 0)
         if closes {
             chord(mut t, 1000 * MS, 20)
         } else {
             key(mut t, 1000 * MS, 4, true)
         }
-        talk.judge(mut t, 1000 * MS + 3000 * MS)
+        talk.judge(mut t, p.slot, 1000 * MS + 3000 * MS)
         assert(!talk.is_over(t, p.slot) && t.desk.keys.client == p.slot)
-        talk.judge(mut t, 1000 * MS + 3010 * MS)
+        talk.judge(mut t, p.slot, 1000 * MS + 3010 * MS)
         assert(talk.is_over(t, p.slot))
         talk.part(mut t, p.slot)
         assert(t.desk.keys.client == w.slot)
@@ -673,7 +673,7 @@ fn test_a_part_that_is_not_open_yet() {
     let _u = hear(mut t, mut p)
     assert(t.desk.keys.client == p.slot)
     chord(mut t, 1 * MS, 20)
-    assert(talk.look(mut t).len == 0 && t.watch.token == 0)
+    assert(talk.look(mut t).len == 0 && t.lines[p.slot].watch.token == 0)
     let _o = shell.panel_open(mut p.c, q.p)
     let _v = hear(mut t, mut p)
     assert(!talk.is_over(t, p.slot) && t.desk.keys.client == p.slot)
@@ -735,10 +735,10 @@ fn test_a_shell_that_does_not_say() {
     let _w = listen(mut t, mut w)
     talk.settle(mut t, 250 * MS)
     same(listen(mut t, mut w), "")
-    assert(t.watch.token == 0)
+    assert(t.lines[p.slot].watch.token == 0)
     talk.settle(mut t, 260 * MS)
     same(listen(mut t, mut w), "keyboard.modifiers keyboard.key keyboard.text ")
-    assert(t.watch.token == 1 && t.watch.due >= 0)
+    assert(t.lines[p.slot].watch.token == 1 && t.lines[p.slot].watch.due >= 0)
     // Now it answers, and it is too late.
     let _u = listen(mut t, mut p)
     answers(mut p, p.wanted, q.p)
@@ -803,7 +803,7 @@ fn test_what_ends_the_wait() {
         let told = listen(mut t, mut w)
         let all = told.contains("keyboard.key keyboard.text ")
         if !all { print("{how}: {told}") }
-        assert(all && t.watch.token == 0)
+        assert(all && t.lines[p.slot].watch.token == 0)
         if how < 2 {
             answers(mut p, p.wanted, q.p)
             let _v = hear(mut t, mut p)

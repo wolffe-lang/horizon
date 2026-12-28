@@ -41,6 +41,8 @@ pub const REQUESTS: int = 256
 struct Plug {
     open: bool,
     fd: int,
+    /// The process that made the connection, or -1.
+    pid: int,
     key: int,
     writing: bool,
     more: bool,
@@ -161,7 +163,7 @@ pub fn patience(d: Door, now: int) -> int {
         d.talk.desk.follow.due,
         d.talk.desk.kept_until,
         d.talk.desk.look_until,
-        d.talk.watch.due,
+        talk.next_due(d.talk),
     ] {
         if due >= 0 && (at < 0 || due < at) { at = due }
     }
@@ -227,6 +229,7 @@ fn accept(mut d: Door) {
         (mut d.plugs).push(Plug {
             open: false,
             fd: -1,
+            pid: -1,
             key: -1,
             writing: false,
             more: false,
@@ -236,6 +239,7 @@ fn accept(mut d: Door) {
     d.plugs[slot] = Plug {
         open: true,
         fd: s.fd,
+        pid: who.pid,
         key: key,
         writing: false,
         more: false,
@@ -262,6 +266,13 @@ fn read(mut d: Door, slot: int) {
     d.plugs[slot].more = true
 }
 
+/// The process that made this client's connection, or -1. It may have ended
+/// since, and its number be another's: only who still waits for a child of
+/// this number knows whose it is.
+pub fn process_of(d: Door, slot: int) -> int {
+    d.plugs[slot].pid
+}
+
 /// The client in this slot goes, with everything it had.
 pub fn hang_up(mut d: Door, slot: int) {
     if !d.plugs[slot].open then return
@@ -281,8 +292,10 @@ pub fn work(mut d: Door) {
         }
     }
     if d.plugs.len > 0 { d.first = (d.first + 1) % d.plugs.len }
-    let bar = d.talk.shell
-    if bar >= 0 && !d.plugs[bar].more { talk.judge(mut d.talk, time.monotonic_ns()) }
+    let now = time.monotonic_ns()
+    for slot in 0..d.plugs.len {
+        if d.plugs[slot].open && !d.plugs[slot].more { talk.judge(mut d.talk, slot, now) }
+    }
     blank(mut d)
     talk.settle(mut d.talk, time.monotonic_ns())
     chores(mut d)

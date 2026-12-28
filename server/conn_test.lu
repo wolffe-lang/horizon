@@ -743,9 +743,9 @@ fn test_what_arrived_is_read_before_the_shell_is_judged() {
     var f = dial(d)
     rest(mut d, mut f)
     talk.grant_shell(mut d.talk, 0)
-    d.talk.watch.given = true
+    d.talk.lines[0].watch.given = true
     turn(mut d)
-    assert(d.talk.watch.token == 1)
+    assert(d.talk.lines[0].watch.token == 1)
     // Should nothing else happen, the server wakes when the time is over.
     let ms = conn.patience(d, time.monotonic_ns())
     if ms <= 1000 || ms > 3020 { print("{ms} ms") }
@@ -753,14 +753,40 @@ fn test_what_arrived_is_read_before_the_shell_is_judged() {
     // It reads the question, and its answer is on its way.
     listen(mut f)
     speak(mut f)
-    d.talk.watch.due = 1
+    d.talk.lines[0].watch.due = 1
     turn(mut d)
-    assert(d.talk.shell == 0 && !d.talk.chores.hung && d.talk.watch.due < 0)
-    d.talk.watch.given = true
+    assert(d.talk.shell == 0 && !d.talk.chores.hung && d.talk.lines[0].watch.due < 0)
+    d.talk.lines[0].watch.given = true
     turn(mut d)
-    d.talk.watch.due = 1
+    d.talk.lines[0].watch.due = 1
     turn(mut d)
     assert(d.talk.shell < 0 && d.talk.chores.hung)
+    stop(take d, name)
+}
+
+// Any other program is marked and stays, and nothing wakes the server for it
+// any more. What it says later is still heard.
+fn test_a_program_that_does_not_answer_stays() {
+    let name = "marked"
+    var d = start(name) else |_| {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    rest(mut d, mut f)
+    d.talk.lines[0].watch.given = true
+    turn(mut d)
+    assert(d.talk.lines[0].watch.token == 1)
+    d.talk.lines[0].watch.due = 1
+    turn(mut d)
+    assert(desk.is_marked(d.talk.desk, 0) && d.plugs[0].open)
+    assert(conn.patience(d, time.monotonic_ns()) == -1)
+    // Its process is this one.
+    assert(conn.process_of(d, 0) == env.pid())
+    listen(mut f)
+    speak(mut f)
+    turn(mut d)
+    assert(!desk.is_marked(d.talk.desk, 0) && d.plugs[0].open)
     stop(take d, name)
 }
 

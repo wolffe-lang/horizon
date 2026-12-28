@@ -101,7 +101,14 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.LinkAdmit(m) => {
             if !admit(mut t, slot, m.ticket_high, m.ticket_low) then return wrong(m.object, BAD_TICKET)
         },
-        wire.Request.LinkHello(_m) => greet(mut t, slot),
+        wire.Request.LinkHello(m) => {
+            for b in m.name.bytes() {
+                // It goes into a log: no line or control character of theirs.
+                let plain = b as int >= 32 && b as int < 127
+                (mut t.lines[slot].name).push(if plain then b else 63 as byte)
+            }
+            greet(mut t, slot)
+        },
         wire.Request.DeskMakeSurface(m) => {
             if t.lines[slot].surfaces >= SURFACES then return wrong(m.object, OVER_LIMIT)
             t.lines[slot].surfaces += 1
@@ -744,8 +751,12 @@ fn tell(mut t: Talk, e: effect.Effect) {
             if listens(t, c) { let _ = wire.send_buffer_release(mut t.lines[c].wire, b) }
         },
         effect.Effect.CloseWanted(c, w) => {
-            if listens(t, c) { let _ = wire.send_window_close_wanted(mut t.lines[c].wire, w) }
+            if listens(t, c) {
+                gave(mut t, c)
+                let _ = wire.send_window_close_wanted(mut t.lines[c].wire, w)
+            }
         },
+        effect.Effect.EndClient(c) => end(mut t, c),
         effect.Effect.Fault(c, object, code) => {
             if listens(t, c) then wire.fault(mut t.lines[c].wire, object, code, sentence(code))
         },

@@ -37,6 +37,8 @@ pub enum Effect {
     Release(int, int),
     /// client, window
     CloseWanted(int, int),
+    /// client: the user ends it, with all that it has
+    EndClient(int),
     /// client, panel
     PanelCloseWanted(int, int),
     /// client, popup, x, y from its parent's corner, side

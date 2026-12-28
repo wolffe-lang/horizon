@@ -34,13 +34,17 @@ pub const KEY_HOLD: int = 250000000
 /// at something else.
 pub const PRESS_ENDS_SHOW: bool = true
 
-/// So long, in nanoseconds, the shell may take to say that it is alive.
+/// So long, in nanoseconds, a client may take to say that it is alive.
 pub const PONG_WAIT: int = 3000000000
 
 /// So long, in nanoseconds, a change between light and dark waits for the
 /// programs that can be seen, so that all change in one frame. A window is
 /// painted anew in that time, and to the user it is still at once.
 pub const LOOK_WAIT: int = 100000000
+
+/// Whether the process of a program that the user ends is ended with its
+/// connection, if the server has started it. To be decided.
+pub const ENDS_PROGRAMS: bool = false
 
 /// The clock may move in steps of 10 ms (wolffe-lang/pax#299), so a time
 /// that is read from it may seem to have passed up to one step early. Each
