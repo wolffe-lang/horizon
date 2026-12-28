@@ -22,6 +22,7 @@ pub fn say(e: Effect) -> str {
         Effect.Dismissed(c, p) => "dismissed {c}/{p}",
         Effect.Release(c, b) => "release {c}/{b}",
         Effect.CloseWanted(c, w) => "close-wanted {c}/{w}",
+        Effect.EndClient(c) => "end-client {c}",
         Effect.PanelCloseWanted(c, p) => "panel-close-wanted {c}/{p}",
         Effect.Fault(c, o, code) => "fault {c}/{o} {code}",
         Effect.PoolReady(c, p, i) => "pool-ready {c}/{p} {i}",

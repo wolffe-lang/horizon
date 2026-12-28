@@ -181,8 +181,14 @@ fn part(mut devices: List[int], device: int) {
     for x in kept { (mut devices).push(x) }
 }
 
-/// Ask a window's client to close it.
-pub fn close(d: Desk, mut o: effect.Out, at: int) {
+/// The user closes a window: its client is asked to; or it is ended with all
+/// that it has, if it does not answer or the user will not have it asked.
+pub fn close(d: Desk, mut o: effect.Out, at: int, outright: bool) {
+    let client = d.faces[at].s.client
+    if title.may_end(is_marked(d, client), outright) {
+        effect.push(mut o, effect.Effect.EndClient(client))
+        return
+    }
     effect.push(mut o, effect.Effect.CloseWanted(d.faces[at].s.client, d.faces[at].window))
 }
 
@@ -216,7 +222,8 @@ fn act(mut d: Desk, mut o: effect.Out, action: int) {
                 effect.Effect.PanelCloseWanted(d.faces[panel].s.client, d.faces[panel].panel),
             )
         } else if d.focused >= 0 {
-            close(d, mut o, d.focused)
+            // The chord has Super in it, and that does not count here.
+            close(d, mut o, d.focused, false)
         }
     }
     let window = d.layout.dragged
@@ -391,13 +398,11 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
         let at = hit(d, menus, d.x, d.y)
         let menu = if at >= 0 && d.faces[at].popup != 0 then at else -1
         // The strip is the server's: a button of its own, or what it is moved by.
-        let mine = if first && button == LEFT && !is_dragging_chord(d) {
-            on_strip(d, at)
-        } else {
-            CONTENT
-        }
+        // With Super a window is moved from anywhere but its close button.
+        let chord = is_dragging_chord(d)
+        let mine = if first && button == LEFT then on_strip(d, at) else CONTENT
         let grip = mine == title.NONE
-        let drags = first && button == LEFT && (is_dragging_chord(d) || grip)
+        let drags = first && button == LEFT && (chord && mine != title.CLOSE || grip)
         if menus.len > 0 && (menu < 0 || drags) {
             close_chain(mut d, mut o)
             if menu < 0 && mine < 0 && !grip && (!drags || !defaults.DRAG_BESIDE_MENUS) {
@@ -441,8 +446,9 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
                     if defaults.BUTTONS_AT_RELEASE {
                         d.armed = at
                         d.armed_button = mine
+                        d.armed_super = chord
                     } else {
-                        push_button(d, mut o, at, mine)
+                        push_button(d, mut o, at, mine, chord)
                     }
                 }
             }
@@ -461,7 +467,7 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
             let at = d.armed
             d.armed = -1
             if hit(d, chain(d), d.x, d.y) == at && on_strip(d, at) == d.armed_button {
-                push_button(d, mut o, at, d.armed_button)
+                push_button(d, mut o, at, d.armed_button, d.armed_super)
             }
         }
         if d.layout.dragged > 0 {
@@ -500,8 +506,7 @@ fn part_at(d: Desk, at: int, x: int, y: int) -> int {
     let named = zone.has(c, x, y) && surface.names(d.faces[at].s, d.areas, x - c.x, y - c.y)
     let box = title.box_width(s.h, d.scale_num, d.scale_den)
     let top = title.Strip { w: s.w, h: s.h, left: box, right: 0, own: d.faces[at].own }
-    // Nobody is marked as not answering yet.
-    title.meets(top, false, named, x - s.x, y - s.y)
+    title.meets(top, is_marked(d, d.faces[at].s.client), named, x - s.x, y - s.y)
 }
 
 // Which of the server's buttons of this window the pointer is on, NONE for
@@ -520,8 +525,8 @@ fn on_strip(d: Desk, at: int) -> int {
 }
 
 // Two of the three do nothing yet: nothing can be put away or grow.
-fn push_button(d: Desk, mut o: effect.Out, at: int, which: int) {
-    if which == title.CLOSE then close(d, mut o, at)
+fn push_button(d: Desk, mut o: effect.Out, at: int, which: int, super: bool) {
+    if which == title.CLOSE then close(d, mut o, at, super)
 }
 
 // The drag is over; the window stays where the layout has it.

@@ -17,6 +17,7 @@ pub fn turn(mut d: Desk, mut o: effect.Out, now: int) {
     var awaited = false
     for i in 0..d.faces.len {
         if !d.faces[i].used || !ask_again(mut d, mut o, i) { continue }
+        if is_marked(d, d.faces[i].s.client) { continue }
         if !is_visible(d, i) || !is_seen(d, i) { continue }
         if !d.faces[i].held {
             d.faces[i].held = true
@@ -165,7 +166,8 @@ fn end_look(mut d: Desk, now: int) {
     if d.look_until < 0 then return
     if now < d.look_until {
         for i in 0..d.faces.len {
-            if is_held(d, i) && surface.owes(d.faces[i].s) then return
+            let waits = is_held(d, i) && surface.owes(d.faces[i].s)
+            if waits && !is_marked(d, d.faces[i].s.client) then return
         }
     }
     let_all_go(mut d)

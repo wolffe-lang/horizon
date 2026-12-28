@@ -1,0 +1,400 @@
+// Programs that do not answer: who is asked and when, what a mark does, and
+// how the user ends a program. Whole conversations on a screen of 1200 by 900
+// in the built-in theme, each window with a strip of its own and a control
+// from 110 to 169 in it.
+use app
+use desk
+use dress
+use input
+use pool
+use talk
+use zone
+
+const MS: int = 1000000
+
+const SUPER: int = 227
+
+struct Peer {
+    c: app.Client,
+    slot: int,
+    pool: app.PoolId,
+    s: app.SurfaceId,
+    w: app.WindowId,
+    serial: u64,
+}
+
+fn start() -> talk.Talk {
+    var t = talk.talk(1200, 900, 20 * MS)
+    for i in 0..8 { talk.name_path(mut t, "/mem/{i}") }
+    talk.change_theme(mut t, 0, dress.usual(), "", 0)
+    let _a = talk.feel(mut t, 0, input.Input.KeyboardCame(1))
+    let _b = talk.feel(mut t, 0, input.Input.PointerCame(2))
+    t
+}
+
+// What the client was sent of the pointer and the end of a window, a word for
+// each. It answers with the next `hear`.
+fn listen(mut t: talk.Talk, mut p: Peer) -> str {
+    let down = talk.to_send(t, p.slot)
+    talk.sent(mut t, p.slot, down.len)
+    app.feed(mut p.c, down)
+    var text = ""
+    loop {
+        let e = app.next(mut p.c)
+        if e.kind == app.NOTHING || e.kind == app.BROKEN { break }
+        let name = app.name_of(e.kind)
+        if name.starts_with("pointer.") || name.starts_with("window.") { text += name + " " }
+        if e.kind == app.SURFACE_CONFIGURE {
+            let m = app.as_surface_configure(e) else { continue }
+            p.serial = m.serial
+        }
+    }
+    text
+}
+
+fn hear(mut t: talk.Talk, mut p: Peer) -> str {
+    let up = app.output(p.c)
+    app.taken(mut p.c, up.len)
+    talk.hear(mut t, p.slot, up)
+    while talk.serve(mut t, p.slot, 7) {}
+    while pool.piece(t.desk.book).pool >= 0 { talk.wrote(mut t, pool.piece(t.desk.book)) }
+    listen(mut t, mut p)
+}
+
+fn joins(mut t: talk.Talk) -> Peer {
+    joins_as(mut t, "peer")
+}
+
+fn joins_as(mut t: talk.Talk, name: str) -> Peer {
+    var p = Peer {
+        c: app.open(name, ["core"]),
+        slot: talk.join(mut t),
+        pool: app.PoolId { id: 0 },
+        s: app.SurfaceId { id: 0 },
+        w: app.WindowId { id: 0 },
+        serial: 0,
+    }
+    let _hello = hear(mut t, mut p)
+    let d = app.root_desk(p.c)
+    p.pool = app.desk_make_pool(mut p.c, d, 300 * 200 * 4)
+    let _t = hear(mut t, mut p)
+    let _o = app.pool_opened(mut p.c, p.pool)
+    p
+}
+
+// One more window, with its frame at x, y. Answers its face.
+fn window(mut t: talk.Talk, mut p: Peer, x: int, y: int) -> int {
+    let d = app.root_desk(p.c)
+    p.s = app.desk_make_surface(mut p.c, d)
+    p.w = app.desk_make_window(mut p.c, d, p.s)
+    let _a = app.window_own_strip(mut p.c, p.w)
+    let _b = app.window_controls(mut p.c, p.w, [app.Rect { x: 110, y: 0, width: 60, height: 40 }])
+    let _o = app.window_open(mut p.c, p.w)
+    let _t = hear(mut t, mut p)
+    paints(mut t, mut p)
+    let at = desk.find(t.desk, p.slot, p.s.id)
+    let f = desk.frame_of(t.desk, at)
+    t.desk.layout.spots[t.desk.layout.spots.len - 1].frame = zone.rect(x, y, f.w, f.h)
+    talk.settle(mut t, 0)
+    let _d = talk.draw(mut t, 0)
+    let _u = listen(mut t, mut p)
+    at
+}
+
+// It answers the last size that it was asked for.
+fn paints(mut t: talk.Talk, mut p: Peer) {
+    let b = app.pool_make_buffer(mut p.c, p.pool, 0, 300, 200, 1200, 0)
+    let _x = app.surface_accept(mut p.c, p.s, p.serial)
+    let _y = app.surface_attach(mut p.c, p.s, b)
+    let _z = app.surface_commit(mut p.c, p.s)
+    let _e = app.buffer_end(mut p.c, b)
+    let _t = hear(mut t, mut p)
+}
+
+fn point(mut t: talk.Talk, now: int, x: int, y: int) {
+    let _m = talk.feel(mut t, now, input.Input.Moved(now, 2, x - t.desk.x, y - t.desk.y))
+    talk.settle(mut t, now)
+}
+
+fn button(mut t: talk.Talk, now: int, down: bool) {
+    let _b = talk.feel(mut t, now, input.Input.ButtonChanged(now, 2, 0, down))
+    talk.settle(mut t, now)
+}
+
+fn click(mut t: talk.Talk, now: int, x: int, y: int) {
+    point(mut t, now, x, y)
+    button(mut t, now, true)
+    button(mut t, now, false)
+}
+
+fn key(mut t: talk.Talk, now: int, code: int, down: bool) {
+    let _k = talk.feel(mut t, now, input.Input.KeyChanged(now, 1, code, down))
+    talk.settle(mut t, now)
+}
+
+fn asked(t: talk.Talk, p: Peer) -> int {
+    t.lines[p.slot].watch.token
+}
+
+fn is_marked(t: talk.Talk, p: Peer) -> bool {
+    desk.is_marked(t.desk, p.slot)
+}
+
+// It is asked now and does not answer in time.
+fn hangs(mut t: talk.Talk, p: Peer) {
+    t.lines[p.slot].watch.given = true
+    talk.settle(mut t, 0)
+    talk.judge(mut t, p.slot, 3010 * MS)
+    assert(is_marked(t, p))
+}
+
+// watch.asks: a press of a key or a button and the wish to close ask, once,
+// and only who got them. Nothing else does.
+fn test_who_is_asked() {
+    var t = start()
+    var a = joins(mut t)
+    var b = joins(mut t)
+    let _w = window(mut t, mut a, 100, 100)
+    let _x = window(mut t, mut b, 600, 100)
+    point(mut t, 1 * MS, 750, 250)
+    point(mut t, 1 * MS, 760, 250)
+    let _y = talk.feel(mut t, 1 * MS, input.Input.Wheeled(1 * MS, 2, 1))
+    let _d = talk.draw(mut t, 20 * MS)
+    talk.settle(mut t, 20 * MS)
+    assert(asked(t, a) == 0 && asked(t, b) == 0 && talk.next_due(t) == -1)
+    button(mut t, 30 * MS, true)
+    assert(asked(t, a) == 0 && asked(t, b) == 1)
+    assert(talk.next_due(t) == 30 * MS + 3010 * MS)
+    // While that is open nothing more is asked, but remembered.
+    button(mut t, 40 * MS, false)
+    key(mut t, 50 * MS, 4, true)
+    key(mut t, 60 * MS, 4, false)
+    assert(asked(t, b) == 1)
+    let _t = listen(mut t, mut b)
+    let _u = hear(mut t, mut b)
+    assert(talk.next_due(t) == -1)
+    talk.settle(mut t, 70 * MS)
+    assert(asked(t, b) == 2)
+    let _v = listen(mut t, mut b)
+    let _z = hear(mut t, mut b)
+    talk.settle(mut t, 80 * MS)
+    assert(asked(t, b) == 2 && talk.next_due(t) == -1)
+    // The wish to close is a reason as well.
+    talk.close(mut t, desk.find(t.desk, b.slot, b.s.id))
+    talk.settle(mut t, 90 * MS)
+    assert(asked(t, b) == 3 && asked(t, a) == 0)
+}
+
+// watch.each: each has its own time, and only who is late is marked.
+fn test_each_has_its_own_time() {
+    var t = start()
+    var a = joins(mut t)
+    var b = joins(mut t)
+    var c = joins(mut t)
+    let _w = window(mut t, mut a, 100, 100)
+    let _x = window(mut t, mut b, 450, 100)
+    let _y = window(mut t, mut c, 800, 100)
+    click(mut t, 0, 250, 250)
+    click(mut t, 1000 * MS, 600, 250)
+    click(mut t, 2000 * MS, 950, 250)
+    let _t = listen(mut t, mut c)
+    let _u = hear(mut t, mut c)
+    assert(talk.next_due(t) == 3010 * MS)
+    for slot in 0..3 { talk.judge(mut t, slot, 3009 * MS) }
+    assert(!is_marked(t, a) && !is_marked(t, b) && !is_marked(t, c))
+    for slot in 0..3 { talk.judge(mut t, slot, 3010 * MS) }
+    assert(is_marked(t, a) && !is_marked(t, b) && !is_marked(t, c))
+    assert(talk.next_due(t) == 4010 * MS && !talk.is_over(t, a.slot))
+    for slot in 0..3 { talk.judge(mut t, slot, 9000 * MS) }
+    assert(is_marked(t, b) && !is_marked(t, c) && talk.next_due(t) == -1)
+    // Whoever comes next in that place is not blamed for it.
+    talk.part(mut t, a.slot)
+    let next = joins(mut t)
+    assert(next.slot == a.slot && !is_marked(t, next) && asked(t, next) == 0)
+}
+
+// watch.back: a late answer counts, if it has the number that was asked with.
+// Until then it is asked nothing more, and nothing wakes the server.
+fn test_a_late_answer() {
+    for right in [true, false] {
+        var t = start()
+        var p = joins(mut t)
+        let _w = window(mut t, mut p, 100, 100)
+        click(mut t, 0, 250, 250)
+        talk.judge(mut t, p.slot, 3010 * MS)
+        for n in 0..5 { click(mut t, (4000 + n) * MS, 250, 250) }
+        assert(is_marked(t, p) && asked(t, p) == 1 && talk.next_due(t) == -1)
+        let _t = listen(mut t, mut p)
+        if !right { t.lines[p.slot].watch.token = 9 }
+        let _u = hear(mut t, mut p)
+        assert(is_marked(t, p) != right)
+        // Then the presses that it was given meanwhile ask again.
+        talk.settle(mut t, 5000 * MS)
+        assert(asked(t, p) == if right then 2 else 9)
+    }
+}
+
+// hung.controls: void with the mark, back with the answer. What began before
+// is still the program's.
+fn test_its_controls_are_void() {
+    var t = start()
+    var p = joins(mut t)
+    let at = window(mut t, mut p, 100, 100)
+    point(mut t, 0, 240, 120)
+    assert(t.desk.over == at)
+    button(mut t, 0, true)
+    talk.judge(mut t, p.slot, 3010 * MS)
+    assert(is_marked(t, p))
+    point(mut t, 3100 * MS, 260, 125)
+    button(mut t, 3100 * MS, false)
+    assert(desk.frame_of(t.desk, at).x == 100 && t.desk.over == -1)
+    // Now the same press moves the window.
+    point(mut t, 3200 * MS, 240, 120)
+    button(mut t, 3200 * MS, true)
+    point(mut t, 3200 * MS, 250, 140)
+    button(mut t, 3200 * MS, false)
+    assert(desk.frame_of(t.desk, at).x == 110 && desk.frame_of(t.desk, at).y == 120)
+    let told = listen(mut t, mut p)
+    if told != "pointer.enter pointer.button pointer.motion pointer.button pointer.leave " {
+        print(told)
+    }
+    assert(told == "pointer.enter pointer.button pointer.motion pointer.button pointer.leave ")
+    let _u = hear(mut t, mut p)
+    assert(!is_marked(t, p))
+    point(mut t, 3300 * MS, 250, 141)
+    assert(t.desk.over == at)
+}
+
+// hung.look: nobody waits for one that does not answer; and a change that
+// waits for it alone goes on when the mark comes.
+fn test_a_change_of_the_look() {
+    for before in [true, false] {
+        var t = start()
+        var p = joins(mut t)
+        let _w = window(mut t, mut p, 100, 100)
+        if before then hangs(mut t, p)
+        talk.change_look(mut t, 5000 * MS, desk.LIGHT)
+        if before {
+            assert(t.desk.look_until == -1)
+        } else {
+            assert(t.desk.look_until > 0)
+            talk.settle(mut t, 5010 * MS)
+            assert(t.desk.look_until > 0)
+            hangs(mut t, p)
+            talk.settle(mut t, 5020 * MS)
+            assert(t.desk.look_until == -1)
+        }
+        assert(t.desk.paint.behind == t.desk.dress.light.behind)
+    }
+}
+
+// hung.close: its button ends it with all its windows, and nobody else.
+fn test_the_close_button_of_one_that_hangs() {
+    var t = start()
+    var a = joins(mut t)
+    var b = joins(mut t)
+    let one = window(mut t, mut a, 100, 100)
+    let two = window(mut t, mut a, 100, 500)
+    let other = window(mut t, mut b, 600, 100)
+    hangs(mut t, a)
+    let _t = listen(mut t, mut a)
+    point(mut t, 4000 * MS, 122, 122)
+    button(mut t, 4000 * MS, true)
+    assert(t.chores.ended.len == 0)
+    button(mut t, 4000 * MS, false)
+    assert(t.chores.ended.len == 1 && t.chores.ended[0].slot == a.slot && t.chores.ended[0].marked)
+    assert(talk.is_over(t, a.slot) && !talk.is_over(t, b.slot) && talk.name_of(t, a.slot) == "peer")
+    assert(!listen(mut t, mut a).contains("close_wanted"))
+    talk.part(mut t, a.slot)
+    assert(!t.desk.faces[one].used && !t.desk.faces[two].used && desk.is_visible(t.desk, other))
+}
+
+// end.name: what a program calls itself cannot write a line of its own into
+// the log, and the next in its place does not inherit it.
+fn test_a_name_in_the_log() {
+    var t = start()
+    let a = joins_as(mut t, "a\nb\tc ~")
+    assert(talk.name_of(t, a.slot) == "a?b?c ~")
+    talk.part(mut t, a.slot)
+    let b = joins_as(mut t, "b")
+    assert(b.slot == a.slot && talk.name_of(t, b.slot) == "b")
+}
+
+// close.asks: as long as it answers it is asked, each time.
+fn test_one_that_answers_is_asked() {
+    var t = start()
+    var p = joins(mut t)
+    let at = window(mut t, mut p, 100, 100)
+    for n in 1..4 {
+        click(mut t, n * 1000 * MS, 122, 122)
+        assert(listen(mut t, mut p).contains("window.close_wanted "))
+        let _t = hear(mut t, mut p)
+        talk.judge(mut t, p.slot, n * 1000 * MS + 900 * MS)
+    }
+    assert(t.chores.ended.len == 0 && !talk.is_over(t, p.slot) && desk.is_visible(t.desk, at))
+}
+
+// close.super: Super and the close button end it without a question. Slid
+// off, nothing happens; and anywhere else Super still moves the window.
+fn test_super_and_the_close_button() {
+    for early in [true, false] {
+        var t = start()
+        var p = joins(mut t)
+        let at = window(mut t, mut p, 100, 100)
+        for x in [42, 62, 90, 140, 250] {
+            let was = desk.frame_of(t.desk, at).x
+            key(mut t, 0, SUPER, true)
+            point(mut t, 0, was + x, 122)
+            button(mut t, 0, true)
+            point(mut t, 0, was + x + 1, 122)
+            button(mut t, 0, false)
+            key(mut t, 0, SUPER, false)
+            if desk.frame_of(t.desk, at).x != was + 1 { print("from {x}") }
+            assert(desk.frame_of(t.desk, at).x == was + 1)
+        }
+        let x = desk.frame_of(t.desk, at).x + 22
+        key(mut t, 0, SUPER, true)
+        point(mut t, 0, x, 122)
+        button(mut t, 0, true)
+        point(mut t, 0, x + 20, 122)
+        button(mut t, 0, false)
+        assert(t.chores.ended.len == 0 && desk.frame_of(t.desk, at).x == x - 22)
+        point(mut t, 0, x, 122)
+        button(mut t, 0, true)
+        // Super counts at the press.
+        if early { key(mut t, 0, SUPER, false) }
+        button(mut t, 0, false)
+        assert(t.chores.ended.len == 1 && !t.chores.ended[0].marked && talk.is_over(t, p.slot))
+        assert(!listen(mut t, mut p).contains("close_wanted"))
+    }
+}
+
+// Pressed without Super it asks, whatever is held at the release.
+fn test_super_that_comes_late() {
+    var t = start()
+    var p = joins(mut t)
+    let _w = window(mut t, mut p, 100, 100)
+    point(mut t, 0, 122, 122)
+    button(mut t, 0, true)
+    key(mut t, 0, SUPER, true)
+    button(mut t, 0, false)
+    assert(t.chores.ended.len == 0 && listen(mut t, mut p).contains("window.close_wanted "))
+}
+
+// close.chord: the chord does what the button does, and the Super in it does
+// not count.
+fn test_the_chord_that_closes() {
+    for stuck in [false, true] {
+        var t = start()
+        var p = joins(mut t)
+        let _w = window(mut t, mut p, 100, 100)
+        if stuck then hangs(mut t, p)
+        let _t = listen(mut t, mut p)
+        key(mut t, 4000 * MS, SUPER, true)
+        key(mut t, 4000 * MS, 20, true)
+        key(mut t, 4000 * MS, 20, false)
+        key(mut t, 4000 * MS, SUPER, false)
+        assert(t.chores.ended.len == if stuck then 1 else 0)
+        assert(listen(mut t, mut p).contains("window.close_wanted ") != stuck)
+    }
+}

@@ -40,6 +40,9 @@ const BEYOND: int = 4
 
 const BUTTONS: int = 66
 
+// The sign for a program that does not answer: its width and height.
+const SIGN: int = 11
+
 // Between a title and what stands beside it.
 const GAP: int = 8
 
@@ -68,6 +71,35 @@ pub fn button_edge(num: int, den: int) -> int {
 /// and a free piece as wide as the strip is high.
 pub fn box_width(strip: int, num: int, den: int) -> int {
     if strip == 0 then 0 else pixels(BUTTONS, num, den) + strip
+}
+
+/// The sign for a program that does not answer, an hourglass, row by row. A
+/// `#` is a point in the colour of the title.
+pub fn sign() -> List[str] {
+    [
+        "###########",
+        ".#.......#.",
+        ".#.......#.",
+        "..#.###.#..",
+        "...#.#.#...",
+        "....#.#....",
+        "...#...#...",
+        "..#..#..#..",
+        ".#..###..#.",
+        ".#.#####.#.",
+        "###########",
+    ]
+}
+
+/// How wide and high the sign is.
+pub fn sign_side(num: int, den: int) -> int {
+    pixels(SIGN, num, den)
+}
+
+/// Where the left side of the sign is: in the middle of the free piece of
+/// the box.
+pub fn sign_left(strip: int, num: int, den: int) -> int {
+    pixels(BUTTONS, num, den) + (strip - sign_side(num, den)) / 2
 }
 
 /// The button that a press at x means, over the strip's whole height, or

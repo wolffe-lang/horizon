@@ -169,6 +169,8 @@ pub struct Desk {
     images: Map[int, int],
     /// How many rectangles of input and controls each client has.
     sent: Map[int, int],
+    /// Which clients do not answer.
+    marked: Map[int, bool],
     areas: areas.Areas,
     book: pool.Book,
     keys: keys.Keys,
@@ -191,6 +193,8 @@ pub struct Desk {
     /// The window whose button is held down, or -1, and which button.
     armed: int,
     armed_button: int,
+    /// It was pressed with Super.
+    armed_super: bool,
     screen: zone.Rect,
     scale_num: int,
     scale_den: int,
@@ -267,6 +271,7 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         faces: List[Face](),
         images: Map[int, int](),
         sent: Map[int, int](),
+        marked: Map[int, bool](),
         areas: areas.areas(),
         book: pool.book(),
         keys: k,
@@ -283,6 +288,7 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         menu_round: 0,
         armed: -1,
         armed_button: title.NONE,
+        armed_super: false,
         screen: zone.rect(0, 0, w, h),
         scale_num: 1,
         scale_den: 1,
@@ -575,6 +581,24 @@ fn images_of(d: Desk, client: int) -> int {
     d.images[client] else 0
 }
 
+/// This client does not answer, or does again. While it does not, its strips
+/// have no controls and carry a sign, no change of the look waits for it, and
+/// the user can end it.
+pub fn mark(mut d: Desk, client: int, marked: bool) {
+    if is_marked(d, client) == marked then return
+    d.marked[client] = marked
+    for i in 0..d.faces.len {
+        if !d.faces[i].used || d.faces[i].s.client != client { continue }
+        if d.faces[i].popup != 0 || d.faces[i].panel != 0 || !is_visible(d, i) { continue }
+        harm(mut d, box_of(d, i))
+    }
+}
+
+/// Whether this client does not answer.
+pub fn is_marked(d: Desk, client: int) -> bool {
+    d.marked[client] else false
+}
+
 /// Everything the client collected takes effect together.
 pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
     let first = !surface.is_shown(d.faces[at].s)
@@ -729,6 +753,7 @@ pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
     }
     d.images[client] = 0
     d.sent[client] = 0
+    d.marked[client] = false
     pool.client_gone(mut d.book, mut o, client)
     if d.keys.client == client then keys.focus(mut d.keys, mut quiet, -1, 0)
     if d.focused >= 0 && !d.faces[d.focused].used {

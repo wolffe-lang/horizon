@@ -34,7 +34,7 @@ pub const KEY_HOLD: int = 250000000
 /// at something else.
 pub const PRESS_ENDS_SHOW: bool = true
 
-/// So long, in nanoseconds, the shell may take to say that it is alive.
+/// So long, in nanoseconds, a client may take to say that it is alive.
 pub const PONG_WAIT: int = 3000000000
 
 /// So long, in nanoseconds, a change between light and dark waits for the

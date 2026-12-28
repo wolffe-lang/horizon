@@ -1,56 +1,104 @@
 use defaults
+use desk
 use wire
 
 // The protocol's `press` of a key that went down.
 const PRESSED: int = 1
 
-/// Whether the shell still answers. It is asked only after it was given
+/// Whether a client still answers. It is asked only after it was given
 /// something to answer, so one that is at rest is left alone.
 pub struct Watch {
     /// It was given something since it was asked last.
     given: bool,
     /// The number it was asked with last.
     token: int,
-    /// When it has taken too long, or -1 while nothing is asked.
+    /// When it has taken too long, or -1 while no time runs.
     due: int,
+    /// It has taken too long, and the question is still open.
+    marked: bool,
+}
+
+/// A client that the user has ended, and whether it was marked.
+pub struct Ended {
+    slot: int,
+    marked: bool,
 }
 
 fn watch() -> Watch {
-    Watch { given: false, token: 0, due: -1 }
+    Watch { given: false, token: 0, due: -1, marked: false }
 }
 
-// There is another shell, or none: nothing is awaited.
-fn stop_watching(mut t: Talk) {
-    t.watch.given = false
-    t.watch.due = -1
+// Nothing is awaited of this client.
+fn stop_watching(mut t: Talk, slot: int) {
+    t.lines[slot].watch.given = false
+    t.lines[slot].watch.due = -1
 }
 
 // This client was given a press or a question.
 fn gave(mut t: Talk, slot: int) {
-    if slot >= 0 && slot == t.shell { t.watch.given = true }
+    if slot >= 0 { t.lines[slot].watch.given = true }
 }
 
-// Ask the shell whether it is alive, if there is a reason. One question at a
-// time: what it is given meanwhile asks again after the answer.
+// Ask whoever there is a reason to ask whether it is alive. One question at a
+// time: what a client is given meanwhile asks again after the answer.
 fn ask(mut t: Talk, now: int) {
-    if !t.watch.given || t.watch.due >= 0 || t.shell < 0 || is_over(t, t.shell) then return
-    t.watch.given = false
-    t.watch.token += 1
-    t.watch.due = now + defaults.PONG_WAIT + defaults.STEP
-    let _ = wire.send_link_ping(mut t.lines[t.shell].wire, 1, t.watch.token as u64)
+    for i in 0..t.lines.len {
+        let w = copy t.lines[i].watch
+        if !t.lines[i].used || !w.given || w.due >= 0 || w.marked || is_over(t, i) { continue }
+        t.lines[i].watch.given = false
+        t.lines[i].watch.token += 1
+        t.lines[i].watch.due = now + defaults.PONG_WAIT + defaults.STEP
+        let _ = wire.send_link_ping(mut t.lines[i].wire, 1, t.lines[i].watch.token as u64)
+    }
 }
 
 // The client says that it is alive. Only the number it was asked with
-// counts.
+// counts, however late it comes.
 fn answered(mut t: Talk, slot: int, token: u64) {
-    if slot == t.shell && token == t.watch.token as u64 { t.watch.due = -1 }
+    if token != t.lines[slot].watch.token as u64 then return
+    t.lines[slot].watch.due = -1
+    if t.lines[slot].watch.marked { mark(mut t, slot, false) }
 }
 
-/// Put the shell out if it has not answered in time. Call it when all that
-/// it sent has been read, for the answer may be in that.
-pub fn judge(mut t: Talk, now: int) {
-    if t.shell < 0 || t.watch.due < 0 || now < t.watch.due then return
-    stop_watching(mut t)
-    t.lines[t.shell].leaves = true
+fn mark(mut t: Talk, slot: int, marked: bool) {
+    t.lines[slot].watch.marked = marked
+    desk.mark(mut t.desk, slot, marked)
+}
+
+/// See whether this client has answered in time. If not, the shell is put
+/// out, and any other is marked: the user decides. Call it when all that the
+/// client sent has been read, for the answer may be in that.
+pub fn judge(mut t: Talk, slot: int, now: int) {
+    let due = t.lines[slot].watch.due
+    if !t.lines[slot].used || due < 0 || now < due || is_over(t, slot) then return
+    t.lines[slot].watch.due = -1
+    if slot != t.shell {
+        mark(mut t, slot, true)
+        return
+    }
+    stop_watching(mut t, slot)
+    t.lines[slot].leaves = true
     t.chores.hung = true
+}
+
+/// When the first of those who are asked has taken too long, or -1.
+pub fn next_due(t: Talk) -> int {
+    var first: int = -1
+    for l in t.lines {
+        if l.used && l.watch.due >= 0 && (first < 0 || l.watch.due < first) { first = l.watch.due }
+    }
+    first
+}
+
+// The user ends this client.
+fn end(mut t: Talk, slot: int) {
+    if !t.lines[slot].used || t.lines[slot].leaves then return
+    t.lines[slot].leaves = true
+    (mut t.chores.ended).push(Ended { slot: slot, marked: t.lines[slot].watch.marked })
+}
+
+/// The name that a client gave when it came, for the log: one line of visible
+/// characters, with `?` for every byte that is none.
+pub fn name_of(t: Talk, slot: int) -> str {
+    str_from_utf8(t.lines[slot].name) else ""
 }

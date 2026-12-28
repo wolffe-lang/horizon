@@ -375,6 +375,7 @@ fn pile_strip(d: Desk, mut all: List[Layer], at: int) {
         (mut all).push(Layer.Title(copy s, from, room, text, rgb))
     }
     pile_buttons(d, mut all, s, ink, active)
+    pile_sign(d, mut all, at, if active then ink.body else ink.quiet)
 }
 
 // A window that has the strip in its own picture: that picture, the colour
@@ -389,7 +390,9 @@ fn pile_own(d: Desk, mut all: List[Layer], at: int) {
     if c.h < h { (mut all).push(Layer.Plain(zone.rect(c.x, c.y + c.h, w, h - c.h), ground)) }
     (mut all).push(Layer.Picture(c, at, hidden_by(d, at)))
     (mut all).push(Layer.Plain(box_of(d, at), ground))
-    pile_buttons(d, mut all, strip_of(d, at), ink, at == d.focused)
+    let active = at == d.focused
+    pile_buttons(d, mut all, strip_of(d, at), ink, active)
+    pile_sign(d, mut all, at, if active then ink.body else ink.quiet)
 }
 
 fn pile_buttons(d: Desk, mut all: List[Layer], s: zone.Rect, ink: Paint, active: bool) {
@@ -410,6 +413,40 @@ fn pile_buttons(d: Desk, mut all: List[Layer], s: zone.Rect, ink: Paint, active:
                 title.button_edge(num, den),
             ),
         )
+    }
+}
+
+// The sign beside the buttons, if this window's program does not answer.
+// Each edge of a point is rounded by itself, so no two of them leave a gap.
+fn pile_sign(d: Desk, mut all: List[Layer], at: int, rgb: int) {
+    if !is_marked(d, d.faces[at].s.client) then return
+    let s = strip_of(d, at)
+    let num = d.scale_num
+    let den = d.scale_den
+    let side = title.sign_side(num, den)
+    let left = title.sign_left(s.h, num, den)
+    if left + side > s.w || side > s.h then return
+    let top = s.y + (s.h - side) / 2
+    var y = 0
+    for line in title.sign() {
+        let down = title.pixels(y, num, den)
+        let high = title.pixels(y + 1, num, den) - down
+        let marks = line.bytes()
+        var x = 0
+        while x < marks.len {
+            if marks[x] as int != 35 {
+                x += 1
+                continue
+            }
+            let begin = title.pixels(x, num, den)
+            while x < marks.len && marks[x] as int == 35 { x += 1 }
+            let wide = title.pixels(x, num, den) - begin
+            if wide > 0 && high > 0 {
+                let part = zone.rect(s.x + left + begin, top + down, wide, high)
+                (mut all).push(Layer.Plain(part, rgb))
+            }
+        }
+        y += 1
     }
 }
 

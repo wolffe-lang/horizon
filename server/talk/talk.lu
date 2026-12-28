@@ -36,6 +36,9 @@ pub struct Line {
     used: bool,
     /// It is told its last words, and nothing more is heard from it.
     leaves: bool,
+    watch: Watch,
+    /// What it calls itself, in storage that is used again.
+    name: List[byte],
     wire: wire.Server,
     /// Where each of its objects is: a pool or buffer in the book, a surface
     /// or the surface of a window on the desk.
@@ -55,6 +58,8 @@ pub struct Chores {
     starts: int,
     /// The shell does not answer, and its program is to be ended.
     hung: bool,
+    /// Whom the user has ended. Their connections are still there.
+    ended: List[Ended],
     /// Mistakes of the server's that `look` will tell of.
     mistakes: List[str],
 }
@@ -66,7 +71,6 @@ pub struct Talk {
     lines: List[Line],
     /// The connection that may have panels, or -1.
     shell: int,
-    watch: Watch,
     /// How many shells there were.
     shells: int,
     /// The ticket that the next shell's connection will show, if one is
@@ -91,7 +95,6 @@ pub fn talk(w: int, h: int, interval: int) -> Talk {
         clip: clip.clip(),
         lines: List[Line](),
         shell: -1,
-        watch: watch(),
         shells: 0,
         awaited: false,
         ticket_high: 0,
@@ -105,6 +108,7 @@ pub fn talk(w: int, h: int, interval: int) -> Talk {
             drop: List[int](),
             starts: 0,
             hung: false,
+            ended: List[Ended](),
             mistakes: List[str](),
         },
     }
@@ -132,6 +136,8 @@ pub fn join(mut t: Talk) -> int {
             forget_all(mut t.lines[i].slots)
             t.lines[i].used = true
             t.lines[i].leaves = false
+            t.lines[i].watch = watch()
+            (mut t.lines[i].name).reset()
             t.lines[i].surfaces = 0
             t.lines[i].seat = 0
             t.lines[i].pointer = 0
@@ -144,6 +150,8 @@ pub fn join(mut t: Talk) -> int {
     let line = Line {
         used: true,
         leaves: false,
+        watch: watch(),
+        name: List[byte](),
         wire: wire.open(room(), ["core", "shell", "clipboard"], []),
         slots: Map[int, int](),
         surfaces: 0,
@@ -162,7 +170,6 @@ pub fn part(mut t: Talk, slot: int) {
     t.lines[slot].used = false
     if t.shell == slot {
         t.shell = -1
-        stop_watching(mut t)
         desk.lose_shell(mut t.desk)
     }
     clip.client_gone(mut t.clip, slot)
@@ -267,7 +274,7 @@ pub fn grant_shell(mut t: Talk, slot: int) {
     let old = t.shell
     t.shell = slot
     t.shells += 1
-    stop_watching(mut t)
+    stop_watching(mut t, slot)
     desk.lose_shell(mut t.desk)
     wire.permit(mut t.lines[slot].wire, "shell")
     if old >= 0 {
@@ -382,7 +389,7 @@ pub fn resize(mut t: Talk, at: int, w: int, h: int) {
 /// Ask a window to close.
 pub fn close(mut t: Talk, at: int) {
     var o = begin(t)
-    desk.close(t.desk, mut o, at)
+    desk.close(t.desk, mut o, at, false)
     carry(mut t, o)
 }
 
