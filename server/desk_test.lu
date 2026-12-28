@@ -1652,6 +1652,8 @@ fn picture(d: desk.Desk, f: desk.Frame) -> str {
                 for x in opaque { text += " hides {spell(x)}" }
                 text += "\n"
             },
+            desk.Layer.Title(r, _, _, _, _) => { text += "title {spell(r)}\n" },
+            desk.Layer.Button(r, _, _, _) => { text += "button {spell(r)}\n" },
             desk.Layer.Cursor(r, shape) => {
                 text += "cursor {shape} {spell(r)}\n"
             },

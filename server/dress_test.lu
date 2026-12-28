@@ -34,9 +34,9 @@ fn gone(dir: str) {
 fn test_the_roles() {
     let d = dress.of(
         theme.read(
-            "[dark]\nstrip = #010101\nring = #020202\nline = #030303\ntext = #040404\nsheet = #050505\n" +
+            "[dark]\nstrip = #010101\nring = #020202\nline = #030303\ntext = #040404\nsheet = #050505\nquiet = #0b0b0b\noff = #0c0c0c\nlabel1 = #0d0d0d\nclose_edge = #0e0e0e\n" +
                 "[light]\nstrip = #060606\nring = #070707\nline = #080808\ntext = #090909\nsheet = #0a0a0a\n" +
-                "[window]\nborder = 7\n",
+                "[window]\nborder = 7\nstrip = 41\n",
         ).theme,
     )
     let one = 0x010101
@@ -44,8 +44,12 @@ fn test_the_roles() {
     assert(d.dark.body == 4 * one && d.dark.edge == 5 * one)
     assert(d.light.behind == 6 * one && d.light.focused == 7 * one && d.light.other == 8 * one)
     assert(d.light.body == 9 * one && d.light.edge == 10 * one && d.border == 7)
+    assert(d.dark.quiet == 11 * one && d.dark.off == 12 * one)
+    assert(d.dark.close == 13 * one && d.dark.close_edge == 14 * one && d.strip == 41)
     let u = dress.usual()
-    assert(u.dark.behind == 0x181825 && u.light.behind == 0xE6E9EF && u.border == 2)
+    assert(
+        u.dark.behind == 0x181825 && u.light.behind == 0xE6E9EF && u.border == 2 && u.strip == 40,
+    )
 }
 
 // The path that programs are told is a copy's. It has every byte of the

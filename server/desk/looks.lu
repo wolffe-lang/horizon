@@ -1,6 +1,7 @@
 use defaults
 use effect
 use layout.floating
+use layout.title
 use surface
 use zone
 
@@ -34,10 +35,18 @@ pub fn turn(mut d: Desk, mut o: effect.Out, now: int) {
 fn border_of(d: Desk) -> int {
     let points = d.dress.border
     if points == 0 then return 0
-    let exact = (2 * points * d.scale_num + d.scale_den) / (2 * d.scale_den)
+    let exact = title.pixels(points, d.scale_num, d.scale_den)
     let side = if d.screen.w < d.screen.h then d.screen.w else d.screen.h
     let most = if side / 8 > 2 then side / 8 else 2
     if exact < 1 then 1 else if exact > most then most else exact
+}
+
+// The height of the strip in pixels: no more than a third of the screen's
+// shorter side, or nothing would be left for the windows.
+fn strip_height(d: Desk) -> int {
+    let exact = title.pixels(d.dress.strip, d.scale_num, d.scale_den)
+    let side = if d.screen.w < d.screen.h then d.screen.w else d.screen.h
+    if exact > side / 3 then side / 3 else exact
 }
 
 /// Whether two sets of colours are the same.
@@ -46,7 +55,11 @@ pub fn is_painted_so(a: Paint, b: Paint) -> bool {
         a.focused == b.focused &&
         a.other == b.other &&
         a.body == b.body &&
-        a.edge == b.edge
+        a.edge == b.edge &&
+        a.quiet == b.quiet &&
+        a.off == b.off &&
+        a.close == b.close &&
+        a.close_edge == b.close_edge
 }
 
 // What the server draws itself follows the look and the theme. A window's
@@ -54,13 +67,19 @@ pub fn is_painted_so(a: Paint, b: Paint) -> bool {
 fn put_on(mut d: Desk) {
     let next = if d.scheme == LIGHT then copy d.dress.light else copy d.dress.dark
     let border = border_of(d)
-    if border == d.border && is_painted_so(next, d.paint) then return
+    let strip = strip_height(d)
+    // Both looks count: a window with a colour of its own may need the other.
+    let same = is_painted_so(d.dress.light, d.worn.light) &&
+        is_painted_so(d.dress.dark, d.worn.dark)
+    if same && border == d.border && strip == d.strip && is_painted_so(next, d.paint) then return
+    d.worn = copy d.dress
     d.paint = next
     d.border = border
+    d.strip = strip
     for i in 0..d.faces.len {
         if floating.find(d.layout, i + 1) >= 0 && surface.is_shown(d.faces[i].s) {
             let now = copy d.faces[i].s.now
-            floating.reframe(mut d.layout, i + 1, now.w + 2 * border, now.h + 2 * border)
+            floating.reframe(mut d.layout, i + 1, frame_w(d, now.w), frame_h(d, now.h))
         }
     }
     zone.clear(mut d.damage)

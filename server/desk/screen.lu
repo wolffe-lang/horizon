@@ -1,5 +1,6 @@
 use effect
 use layout.floating
+use layout.title
 use pace
 use surface
 use zone
@@ -18,7 +19,34 @@ pub fn content_of(d: Desk, at: int) -> zone.Rect {
         return zone.moved(d.faces[at].place, under.x, under.y)
     }
     let f = frame_of(d, at)
-    zone.rect(f.x + d.border, f.y + d.border, f.w - 2 * d.border, f.h - 2 * d.border)
+    let x = f.x + d.border
+    let y = f.y + d.border + d.strip
+    let now = copy d.faces[at].s.now
+    if surface.is_shown(d.faces[at].s) then return zone.rect(x, y, now.w, now.h)
+    // What it may have. The frame can be wider than its limits let it be.
+    let most = d.faces[at].limits[2]
+    let room = f.w - 2 * d.border
+    zone.rect(x, y, if most > 0 && most < room then most else room, f.h - 2 * d.border - d.strip)
+}
+
+/// The strip above a window's content.
+pub fn strip_of(d: Desk, at: int) -> zone.Rect {
+    let f = frame_of(d, at)
+    zone.rect(f.x + d.border, f.y + d.border, f.w - 2 * d.border, d.strip)
+}
+
+// The frame around a content of this width. No window is narrower than its
+// buttons need; but at a scale at which they need more than two thirds of
+// the screen, they are cut.
+fn frame_w(d: Desk, w: int) -> int {
+    let box = title.box_width(d.strip, d.scale_num, d.scale_den)
+    let most = d.screen.w * 2 / 3
+    let least = if box < most then box else most
+    (if w < least then least else w) + 2 * d.border
+}
+
+fn frame_h(d: Desk, h: int) -> int {
+    h + d.strip + 2 * d.border
 }
 
 fn harm(mut d: Desk, r: zone.Rect) {
@@ -60,6 +88,11 @@ pub struct Read {
 
 /// One thing to put on the screen, all in the screen's pixels.
 pub enum Layer {
+    /// strip, where the title may begin in it and how much room it has,
+    /// text, colour
+    Title(zone.Rect, int, int, str, int),
+    /// where, colour, colour of its edge, thickness of that: a round button
+    Button(zone.Rect, int, int, int),
     /// where, colour: this colour alone
     Plain(zone.Rect, int),
     /// where, face, and the parts that its client says hide what is
@@ -112,7 +145,11 @@ pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> Frame {
     }
     let drawn = copy d.damage
     zone.clear(mut d.damage)
-    Frame { damage: drawn, paint: copy d.paint, layers: layers(d) }
+    Frame {
+        damage: drawn,
+        paint: copy d.paint,
+        layers: layers(d),
+    }
 }
 
 /// Every face that can be seen, from the back to the front: the panels under
@@ -159,6 +196,52 @@ fn hidden_by(d: Desk, at: int) -> List[zone.Rect] {
     copy d.faces[at].s.opaque.rects
 }
 
+// The strip of a window with its title and its buttons, and what a narrow
+// content leaves free under it.
+fn pile_strip(d: Desk, mut all: List[Layer], at: int) {
+    let own = d.faces[at].rgb
+    // On a colour of the program's own the look goes by that colour.
+    let ink = if own == NO_COLOUR {
+        copy d.paint
+    } else if title.is_light(own) {
+        copy d.worn.light
+    } else {
+        copy d.worn.dark
+    }
+    let ground = if own == NO_COLOUR then d.paint.behind else own
+    let active = at == d.focused
+    let s = strip_of(d, at)
+    (mut all).push(Layer.Plain(copy s, ground))
+    let c = content_of(d, at)
+    if c.w < s.w {
+        (mut all).push(Layer.Plain(zone.rect(c.x + c.w, c.y, s.w - c.w, c.h), ground))
+    }
+    let num = d.scale_num
+    let den = d.scale_den
+    let (from, room) = title.title_room(s.w, title.box_width(s.h, num, den), num, den)
+    let text = str_from_utf8(d.faces[at].title) else ""
+    if text != "" && room > 0 {
+        let rgb = if active then ink.body else ink.quiet
+        (mut all).push(Layer.Title(copy s, from, room, text, rgb))
+    }
+    let side = title.button_side(num, den)
+    for which in title.CLOSE..title.GROW + 1 {
+        let left = title.button_left(which, num, den)
+        // A button that has no room is not there.
+        if left + side > s.w || side > s.h { break }
+        let works = active && which == title.CLOSE
+        let place = zone.rect(s.x + left, s.y + (s.h - side) / 2, side, side)
+        (mut all).push(
+            Layer.Button(
+                place,
+                if works then ink.close else ink.off,
+                if works then ink.close_edge else ink.off,
+                title.button_edge(num, den),
+            ),
+        )
+    }
+}
+
 fn layers(d: Desk) -> List[Layer] {
     var all = List[Layer]()
     for at in stack(d) {
@@ -169,14 +252,16 @@ fn layers(d: Desk) -> List[Layer] {
         }
         let f = frame_of(d, at)
         let rgb = if at == d.focused then d.paint.focused else d.paint.other
+        let b = d.border
         for side in [
-            zone.rect(f.x, f.y, f.w, d.border),
-            zone.rect(f.x, c.y + c.h, f.w, d.border),
-            zone.rect(f.x, c.y, d.border, c.h),
-            zone.rect(c.x + c.w, c.y, d.border, c.h),
+            zone.rect(f.x, f.y, f.w, b),
+            zone.rect(f.x, f.y + f.h - b, f.w, b),
+            zone.rect(f.x, f.y + b, b, f.h - 2 * b),
+            zone.rect(f.x + f.w - b, f.y + b, b, f.h - 2 * b),
         ] {
             (mut all).push(Layer.Plain(side, rgb))
         }
+        if d.strip > 0 then pile_strip(d, mut all, at)
         (mut all).push(Layer.Picture(c, at, hidden_by(d, at)))
     }
     if d.pointers.len > 0 && d.shape != HIDDEN {

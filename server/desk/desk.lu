@@ -13,6 +13,7 @@ use effect
 use keymap
 use keys
 use layout.floating
+use layout.title
 use layout.follow
 use pace
 use pool
@@ -35,9 +36,17 @@ pub struct Paint {
     /// The border of the window with the keyboard, and of any other.
     focused: int,
     other: int,
-    /// The cursors, and the edge around them.
+    /// The cursors and the title of that window, and the edge around the
+    /// cursors.
     body: int,
     edge: int,
+    /// Any other title.
+    quiet: int,
+    /// A button that does nothing now.
+    off: int,
+    /// The button that closes a window, and its edge.
+    close: int,
+    close_edge: int,
 }
 
 /// What a theme says of the server's own drawing.
@@ -46,6 +55,8 @@ pub struct Dress {
     dark: Paint,
     /// The width of the border around each window, in points.
     border: int,
+    /// The height of the strip above each window, in points.
+    strip: int,
 }
 
 /// What the images on all of a client's surfaces may add up to: 256 MiB.
@@ -159,10 +170,16 @@ pub struct Desk {
     scheme: int,
     look_until: int,
     /// The theme, and what of it is on the screen: that changes together
-    /// with the programs' pictures. The border is in pixels here.
+    /// with the programs' pictures. The border and the strip are in pixels
+    /// here.
     dress: Dress,
+    worn: Dress,
     paint: Paint,
     border: int,
+    strip: int,
+    /// The window whose button is held down, or -1, and which button.
+    armed: int,
+    armed_button: int,
     screen: zone.Rect,
     scale_num: int,
     scale_den: int,
@@ -213,14 +230,19 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
     keys.bind(mut k, keymap.SUPER, 'q' as int, CLOSE)
     keys.bind(mut k, keymap.SUPER, ' ' as int, SHOW_SEARCH)
     keys.bind(mut k, keymap.SUPER, 'm' as int, SHOW_MENUS)
-    // Black and white, until it is given a theme.
+    // Black and white and without strips, until it is given a theme.
     let plain = Paint {
         behind: 0,
         focused: 0xFFFFFF,
         other: 0x808080,
         body: 0xFFFFFF,
         edge: 0,
+        quiet: 0x808080,
+        off: 0x808080,
+        close: 0xFFFFFF,
+        close_edge: 0xFFFFFF,
     }
+    let bare = Dress { light: copy plain, dark: copy plain, border: 2, strip: 0 }
     var d = Desk {
         faces: List[Face](),
         images: Map[int, int](),
@@ -232,9 +254,13 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         pace: pace.pace(interval),
         scheme: DARK,
         look_until: -1,
-        dress: Dress { light: copy plain, dark: copy plain, border: 2 },
+        dress: copy bare,
+        worn: bare,
         paint: plain,
         border: 2,
+        strip: 0,
+        armed: -1,
+        armed_button: title.NONE,
         screen: zone.rect(0, 0, w, h),
         scale_num: 1,
         scale_den: 1,
@@ -394,7 +420,7 @@ pub fn limit(mut d: Desk, at: int, low_w: int, low_h: int, high_w: int, high_h: 
 
 /// The colour of a window's strip, and of what its content does not cover.
 /// Before the window is open it counts at once, afterwards with the next
-/// commit. Nothing is drawn in it yet, so nothing needs drawing again.
+/// commit.
 pub fn background(mut d: Desk, at: int, rgb: int) {
     d.faces[at].next_rgb = rgb
     if !d.faces[at].opened { d.faces[at].rgb = rgb }
@@ -404,6 +430,7 @@ pub fn background(mut d: Desk, at: int, rgb: int) {
 pub fn entitle(mut d: Desk, at: int, text: str) {
     (mut d.faces[at].title).reset()
     for b in text.bytes() { (mut d.faces[at].title).push(b) }
+    if is_visible(d, at) then harm(mut d, strip_of(d, at))
 }
 
 /// Which application the window is of, as its client says.
@@ -415,11 +442,12 @@ pub fn identify(mut d: Desk, at: int, id: str) {
 /// The window's properties are set: give it a place and a size.
 pub fn open_window(mut d: Desk, mut o: effect.Out, at: int) {
     d.faces[at].opened = true
-    let m = 2 * d.border
     let l = copy d.faces[at].limits
-    let high_w = if l[2] > 0 then l[2] + m else 0
-    let high_h = if l[3] > 0 then l[3] + m else 0
-    floating.step(mut d.layout, floating.Event.Opened(at + 1, l[0] + m, l[1] + m, high_w, high_h))
+    let high_w = if l[2] > 0 then frame_w(d, l[2]) else 0
+    let high_h = if l[3] > 0 then frame_h(d, l[3]) else 0
+    let low_w = frame_w(d, l[0])
+    let low_h = frame_h(d, l[1])
+    floating.step(mut d.layout, floating.Event.Opened(at + 1, low_w, low_h, high_w, high_h))
     ask_size(mut d, mut o, at)
 }
 
@@ -427,13 +455,13 @@ pub fn open_window(mut d: Desk, mut o: effect.Out, at: int) {
 fn ask_size(mut d: Desk, mut o: effect.Out, at: int) {
     let spot = floating.find(d.layout, at + 1)
     if spot < 0 then return
-    let frame = copy d.layout.spots[spot].frame
+    let now = copy content_of(d, at)
     let active = if d.focused == at then ACTIVATED else 0
     let wish_w = d.faces[at].wish_w
     let wish_h = d.faces[at].wish_h
     let wanted = surface.Wanted {
-        w: if wish_w > 0 then wish_w else frame.w - 2 * d.border,
-        h: if wish_h > 0 then wish_h else frame.h - 2 * d.border,
+        w: if wish_w > 0 then wish_w else now.w,
+        h: if wish_h > 0 then wish_h else now.h,
         scale_num: d.scale_num,
         scale_den: d.scale_den,
         state: FLOATING | active,
@@ -548,7 +576,13 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
         for i in 0..4 { d.faces[at].limits[i] = d.faces[at].next_limits[i] }
         d.faces[at].has_limits = false
     }
-    d.faces[at].rgb = d.faces[at].next_rgb
+    if d.faces[at].rgb != d.faces[at].next_rgb {
+        d.faces[at].rgb = d.faces[at].next_rgb
+        // The strip, and what the content leaves free beside it.
+        if !first {
+            harm_window(mut d, at)
+        }
+    }
     // An old picture does not fit into a new frame.
     if d.faces[at].held && (next.w != old.w || next.h != old.h) {
         let_all_go(mut d)
@@ -557,7 +591,7 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
         if !first then harm_window(mut d, at)
         floating.step(
             mut d.layout,
-            floating.Event.Sized(at + 1, next.w + 2 * d.border, next.h + 2 * d.border),
+            floating.Event.Sized(at + 1, frame_w(d, next.w), frame_h(d, next.h)),
         )
         harm_window(mut d, at)
         if first then focus(mut d, mut o, at)

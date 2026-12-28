@@ -5,6 +5,7 @@ use keymap
 use keys
 use layout.floating
 use layout.follow
+use layout.title
 use surface
 use zone
 
@@ -382,10 +383,17 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
         let menus = chain(d)
         let at = hit(d, menus, d.x, d.y)
         let menu = if at >= 0 && d.faces[at].popup != 0 then at else -1
-        let drags = first && button == LEFT && is_dragging_chord(d)
+        // The strip is the server's: a button of its own, or what it is moved by.
+        let mine = if first && button == LEFT && !is_dragging_chord(d) {
+            on_strip(d, at)
+        } else {
+            CONTENT
+        }
+        let grip = mine == title.NONE
+        let drags = first && button == LEFT && (is_dragging_chord(d) || grip)
         if menus.len > 0 && (menu < 0 || drags) {
             close_chain(mut d, mut o)
-            if menu < 0 && (!drags || !defaults.DRAG_BESIDE_MENUS) {
+            if menu < 0 && mine < 0 && !grip && (!drags || !defaults.DRAG_BESIDE_MENUS) {
                 // Nobody gets it, nor what follows until all buttons are up.
                 leave(mut d, mut o)
                 d.grabbed = -1
@@ -421,6 +429,15 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
                     return
                 }
                 floating.step(mut d.layout, floating.Event.Raised(at + 1))
+                if mine >= 0 {
+                    leave(mut d, mut o)
+                    if defaults.BUTTONS_AT_RELEASE {
+                        d.armed = at
+                        d.armed_button = mine
+                    } else {
+                        push_button(d, mut o, at, mine)
+                    }
+                }
             }
             d.grabbed = d.over
         }
@@ -433,6 +450,13 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
             }
         }
         if !already || is_pressed(d, button) then return
+        if d.armed >= 0 && button == LEFT {
+            let at = d.armed
+            d.armed = -1
+            if hit(d, chain(d), d.x, d.y) == at && on_strip(d, at) == d.armed_button {
+                push_button(d, mut o, at, d.armed_button)
+            }
+        }
         if d.layout.dragged > 0 {
             if button == LEFT then stop_drag(mut d)
             return
@@ -456,6 +480,27 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
     if d.pressed.len == 0 { d.grabbed = -1 }
 }
 
+// Not on a strip. Its buttons are 0 and more, and NONE is the rest of it.
+const CONTENT: int = -2
+
+// Which of the server's buttons of this window the pointer is on, NONE for
+// the rest of its strip, or CONTENT.
+fn on_strip(d: Desk, at: int) -> int {
+    if at < 0 || d.faces[at].popup != 0 || d.faces[at].panel != 0 then return CONTENT
+    let s = strip_of(d, at)
+    if !zone.has(s, d.x, d.y) then return CONTENT
+    let which = title.button_at(d.x - s.x, d.scale_num, d.scale_den)
+    // One that has no room is not drawn, and is not there.
+    let side = title.button_side(d.scale_num, d.scale_den)
+    let last = title.button_left(which, d.scale_num, d.scale_den) + side
+    if which != title.NONE && (last > s.w || side > s.h) then title.NONE else which
+}
+
+// Two of the three do nothing yet: nothing can be put away or grow.
+fn push_button(d: Desk, mut o: effect.Out, at: int, which: int) {
+    if which == title.CLOSE then close(d, mut o, at)
+}
+
 // The drag is over; the window stays where the layout has it.
 fn stop_drag(mut d: Desk) {
     floating.step(mut d.layout, floating.Event.DragEnded)
@@ -466,6 +511,7 @@ fn stop_drag(mut d: Desk) {
 // A window is going: the pointer cannot stay in it.
 fn lose_pointer(mut d: Desk, mut o: effect.Out, at: int) {
     if d.grabbed == at { d.grabbed = -1 }
+    if d.armed == at { d.armed = -1 }
     if d.over == at then leave(mut d, mut o)
     follow.gone(mut d.follow, at + 1)
 }

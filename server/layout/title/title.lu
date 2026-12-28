@@ -16,6 +16,95 @@ pub const BOX: int = 2
 /// What the program put into its strip.
 pub const CONTROL: int = 3
 
+/// None of the server's buttons.
+pub const NONE: int = -1
+
+/// The button that closes the window, the first from its side.
+pub const CLOSE: int = 0
+
+/// The one that puts it away.
+pub const AWAY: int = 1
+
+/// The one that lets it grow, the last.
+pub const GROW: int = 2
+
+// The measures in points: a button's width, from the window's side to the
+// first, from the beginning of one to that of the next, how far beyond a
+// button a press still counts, and what the box has beside the strip's
+// height.
+const SIDE: int = 12
+
+const FIRST: int = 14
+
+const NEXT: int = 20
+
+const BEYOND: int = 4
+
+const BUTTONS: int = 66
+
+// Between a title and what stands beside it.
+const GAP: int = 8
+
+/// A length in points as pixels, to the nearest, halves up.
+pub fn pixels(points: int, num: int, den: int) -> int {
+    (2 * points * num + den) / (2 * den)
+}
+
+/// Where the left side of a button is. Each place is rounded by itself.
+pub fn button_left(which: int, num: int, den: int) -> int {
+    pixels(FIRST + which * NEXT, num, den)
+}
+
+/// How wide and high a button is.
+pub fn button_side(num: int, den: int) -> int {
+    pixels(SIDE, num, den)
+}
+
+/// The edge inside a button; it can always be seen.
+pub fn button_edge(num: int, den: int) -> int {
+    let n = pixels(1, num, den)
+    if n < 1 then 1 else n
+}
+
+/// How wide the box is on a strip that is so many pixels high: the buttons,
+/// and a free piece as wide as the strip is high.
+pub fn box_width(strip: int, num: int, den: int) -> int {
+    if strip == 0 then 0 else pixels(BUTTONS, num, den) + strip
+}
+
+/// The button that a press at x means, over the strip's whole height, or
+/// NONE.
+pub fn button_at(x: int, num: int, den: int) -> int {
+    for which in CLOSE..GROW + 1 {
+        let from = FIRST + which * NEXT - BEYOND
+        let to = from + SIDE + 2 * BEYOND
+        if x >= pixels(from, num, den) && x < pixels(to, num, den) then return which
+    }
+    NONE
+}
+
+/// The part of a strip `w` wide in which a title may stand: where it begins,
+/// and how wide it is. The box is at the left.
+pub fn title_room(w: int, box: int, num: int, den: int) -> (int, int) {
+    let gap = pixels(GAP, num, den)
+    let from = box + gap
+    let room = w - gap - from
+    (from, if room > 0 then room else 0)
+}
+
+/// Where a title `long` pixels wide begins that fits into its room: in the
+/// middle of the window, or as near to that as the room lets it.
+pub fn title_left(w: int, from: int, room: int, long: int) -> int {
+    let middle = (w - long) / 2
+    let last = from + room - long
+    if middle < from then from else if middle > last then last else middle
+}
+
+/// Whether a colour is light: what stands on it is dark then.
+pub fn is_light(rgb: int) -> bool {
+    299 * (rgb >> 16 & 255) + 587 * (rgb >> 8 & 255) + 114 * (rgb & 255) >= 128000
+}
+
 /// The top of one window.
 pub struct Strip {
     w: int,

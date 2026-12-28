@@ -52,6 +52,10 @@ fn paint(t: theme.Theme, dark: bool) -> desk.Paint {
         other: theme.colour(t, dark, theme.LINE) & 0xFFFFFF,
         body: theme.colour(t, dark, theme.TEXT) & 0xFFFFFF,
         edge: theme.colour(t, dark, theme.SHEET) & 0xFFFFFF,
+        quiet: theme.colour(t, dark, theme.QUIET) & 0xFFFFFF,
+        off: theme.colour(t, dark, theme.OFF) & 0xFFFFFF,
+        close: theme.colour(t, dark, theme.LABEL_1) & 0xFFFFFF,
+        close_edge: theme.colour(t, dark, theme.CLOSE_EDGE) & 0xFFFFFF,
     }
 }
 
@@ -61,6 +65,7 @@ pub fn of(t: theme.Theme) -> desk.Dress {
         light: paint(t, false),
         dark: paint(t, true),
         border: theme.measure(t, theme.WINDOW_BORDER),
+        strip: theme.measure(t, theme.WINDOW_STRIP),
     }
 }
 

@@ -310,11 +310,21 @@ fn test_nobody_to_wait_for() {
 }
 
 fn painted(n: int) -> desk.Paint {
-    desk.Paint { behind: n, focused: n + 1, other: n + 2, body: n + 3, edge: n + 4 }
+    desk.Paint {
+        behind: n,
+        focused: n + 1,
+        other: n + 2,
+        body: n + 3,
+        edge: n + 4,
+        quiet: n + 5,
+        off: n + 6,
+        close: n + 7,
+        close_edge: n + 8,
+    }
 }
 
 fn wear(mut d: desk.Desk, light: int, dark: int, border: int) {
-    d.dress = desk.Dress { light: painted(light), dark: painted(dark), border: border }
+    d.dress = desk.Dress { light: painted(light), dark: painted(dark), border: border, strip: 0 }
 }
 
 // What the server draws itself changes in the frame that shows the new

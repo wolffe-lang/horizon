@@ -22,6 +22,10 @@ pub const DRAG_BESIDE_MENUS: bool = true
 /// are never made smaller.
 pub const WINDOWS_GIVE_WAY: bool = true
 
+/// A button of a window's strip does its work when it is let go and the
+/// pointer is still on it, and not when it goes down.
+pub const BUTTONS_AT_RELEASE: bool = true
+
 /// So long, in nanoseconds, the keys are kept while the shell has not said
 /// which panel they are for.
 pub const KEY_HOLD: int = 250000000
