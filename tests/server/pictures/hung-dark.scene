@@ -1,0 +1,4 @@
+# The programs of both windows do not answer: an hourglass beside the buttons, in the colour of each title.
+screen 320 220 strip round
+window 12 52 200 90 tiles 3 hung title waits
+window 60 90 240 110 tiles 5 focused hung title Notes

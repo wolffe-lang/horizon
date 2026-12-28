@@ -159,6 +159,7 @@ fn window(mut d: desk.Desk, mut o: effect.Out, mut s: pixels.Screen, w: List[str
         i += 1
     }
     answer(mut d, mut o, at, b)
+    if says(w, "hung") { desk.mark(mut d, client, true) }
     // The newest window is the last one. Its frame moves so far that the
     // content is where it is wanted.
     let top = d.layout.spots.len - 1
@@ -418,7 +419,57 @@ fn test_the_pictures() {
         if play(n) > 0 { bad += 1 }
     }
     if bad > 0 { print("{bad} of {names.len} pictures are wrong") }
-    assert(bad == 0 && names.len == 47)
+    assert(bad == 0 && names.len == 52)
+}
+
+// The sign comes and goes with the mark: only in the boxes of that client,
+// and what is painted then is what painting all of it anew would show.
+fn test_the_sign_comes_and_goes() {
+    var d = desk.desk(320, 200, 20 * MS)
+    var o = effect.out()
+    d.dress = dress.usual()
+    desk.turn(mut d, mut o, 0)
+    desk.set_screen(mut d, mut o, 320, 200, 1, 1)
+    var s = pixels.screen(320, 200) else {
+        assert(false)
+        return
+    }
+    window(mut d, mut o, mut s, ["window", "12", "52", "140", "100", "tiles", "3"], 1)
+    window(mut d, mut o, mut s, ["window", "170", "52", "140", "100", "tiles", "4", "own"], 2)
+    zone.add(mut d.damage, d.screen)
+    frame(mut d, mut o, mut s, 0)
+    var answers = List[int]()
+    shot(s, 320, 200, mut answers)
+    var now = 0
+    for client in [1, 2] {
+        // Inside the border, the first pixels are the strip's.
+        let f = desk.frame_of(d, d.layout.spots[client - 1].window - 1)
+        let box = zone.rect(f.x + 2, f.y + 2, 106, 40)
+        assert(zone.is_clear(d.damage))
+        desk.mark(mut d, client, true)
+        for y in 0..200 {
+            for x in 0..320 { assert(zone.holds(d.damage, x, y) == zone.has(box, x, y)) }
+        }
+        now += 100 * MS
+        frame(mut d, mut o, mut s, now)
+        var marked = List[int]()
+        shot(s, 320, 200, mut marked)
+        var points = 0
+        for i in 0..marked.len { if marked[i] != answers[i] { points += 1 } }
+        assert(points == 53)
+        // Said again it is no news.
+        desk.mark(mut d, client, true)
+        assert(zone.is_clear(d.damage))
+        zone.add(mut d.damage, d.screen)
+        now += 100 * MS
+        frame(mut d, mut o, mut s, now)
+        for i in 0..marked.len { assert(pixels.pixel(s, i % 320, i / 320) == marked[i]) }
+        desk.mark(mut d, client, false)
+        now += 100 * MS
+        frame(mut d, mut o, mut s, now)
+        for i in 0..answers.len { assert(pixels.pixel(s, i % 320, i / 320) == answers[i]) }
+    }
+    pixels.end(take s)
 }
 
 // A shell dies, and its memory with it. Its wallpaper is still what it was,

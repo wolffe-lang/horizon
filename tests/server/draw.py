@@ -14,9 +14,10 @@ of its own window is drawn, nor their shadow. Values are blended as they are sto
     screen W H [light] [strip] [round] [scale N D]
                                         first line; dark, if it does not say light; windows have a strip only if it says so, and
                                         windows and popups have round corners and a shadow only if it says that
-    window X Y W H PATTERN SEED [focused] [opaque X Y W H] [own] [colour RRGGBB] [title WORDS]
+    window X Y W H PATTERN SEED [focused] [opaque X Y W H] [own] [hung] [colour RRGGBB] [title WORDS]
                                         X Y W H is the content; the strip stands above it and the border around both. With `own` the
                                         strip is the upper part of the content, and only the buttons' box is drawn over that
+                                        With `hung` its program does not answer, and an hourglass stands beside the buttons
     popup KIND ON X Y W H PATTERN SEED  a menu or a hint, without a border, on the ON-th window or popup of the scene, counted
                                         from 1; X Y is from the corner of that one's content
     panel LAYER X Y W H PATTERN SEED    a panel, without a border, where it stands on the screen
@@ -69,6 +70,8 @@ LOOKS = {look: Look(BUILT_IN, look) for look in ("dark", "light")}
 FONT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "server", "pigment", "font", "spleen-8x16.bdf")
 # In points: a button, the side to the first, one to the next, the box without the strip's height, beside a title.
 SIDE, FIRST, NEXT, BUTTONS, GAP = 12, 14, 20, 66, 8
+# An hourglass, one bit for a point: it stands in the middle of what the box has beside the buttons if the program does not answer.
+HUNG = (0x7FF, 0x202, 0x202, 0x174, 0x0A8, 0x050, 0x088, 0x124, 0x272, 0x2FA, 0x7FF)
 
 
 def glyphs():
@@ -197,7 +200,7 @@ def is_light(rgb):
     return 299 * (rgb >> 16 & 255) + 587 * (rgb >> 8 & 255) + 114 * (rgb & 255) >= 128000
 
 
-def strip(put, left, top, wide, high, scale, look, own, focused, title):
+def strip(put, left, top, wide, high, scale, look, own, focused, title, hung=False):
     """The strip with its corner at left, top. Titles here are of signs that take one cell each."""
     ground, ink = look.desk, look
     if own is not None:
@@ -228,6 +231,15 @@ def strip(put, left, top, wide, high, scale, look, own, focused, title):
         for y, row in enumerate(button(side, thick, ink.close if works else ink.off, ink.close_edge if works else ink.off)):
             for x, pixel in enumerate(row):
                 put(left + points(FIRST + which * NEXT, scale) + x, top + (high - side) // 2 + y, pixel)
+    size = points(len(HUNG), scale)
+    begin = points(BUTTONS, scale) + (high - size) // 2
+    if hung and begin + size <= wide and size <= high:
+        # Which point of the sign a pixel is in: the last one that begins at it or before it.
+        point = [max(n for n in range(len(HUNG)) if points(n, scale) <= i) for i in range(size)]
+        for y in range(size):
+            for x in range(size):
+                if HUNG[point[y]] >> 10 - point[x] & 1:
+                    put(left + begin + x, top + (high - size) // 2 + y, 0xFF000000 | (ink.text if focused else ink.quiet))
 
 
 def nearest(n):
@@ -340,6 +352,7 @@ def draw(scene):
             if rest[:1] == ["opaque"]:
                 solid, rest = [int(n) for n in rest[1:5]], rest[5:]
             has_own, rest = rest[:1] == ["own"], rest[rest[:1] == ["own"]:]
+            hung, rest = rest[:1] == ["hung"], rest[rest[:1] == ["hung"]:]
             own, title = None, ""
             if rest[:1] == ["colour"]:
                 own, rest = int(rest[1], 16), rest[2:]
@@ -374,7 +387,7 @@ def draw(scene):
                 shadow(put, inside, scale, look.strength[0])
             draw_on = cut(inside)
             if above:
-                strip(draw_on, left, top - high, wide, high, scale, look, own, colour == look.focused, title)
+                strip(draw_on, left, top - high, wide, high, scale, look, own, colour == look.focused, title, hung)
             for y in range(-border - above, full + border):
                 for x in range(-border, wide + border):
                     if 0 <= x < wide and -above <= y < 0:
@@ -393,7 +406,7 @@ def draw(scene):
                     draw_on(left + x, top + y, argb)
             if has_own and high:
                 # The box is laid over the picture: its ground, and the buttons on it.
-                strip(draw_on, left, top, min(points(BUTTONS, scale) + high, wide), high, scale, look, own, colour == look.focused, "")
+                strip(draw_on, left, top, min(points(BUTTONS, scale) + high, wide), high, scale, look, own, colour == look.focused, "", hung)
         elif words[0] == "cursor":
             dx, dy, art = cursors()[words[1]]
             for y, line in enumerate(art):

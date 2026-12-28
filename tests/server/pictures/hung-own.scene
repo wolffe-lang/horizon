@@ -1,0 +1,4 @@
+# On strips that the programs draw, in colours of their own: the sign is in the box, so nothing in the picture hides it.
+screen 320 200 strip round
+window 12 12 200 120 tiles 3 own hung colour f0e0c0
+window 60 60 240 110 tiles 5 focused own hung colour 203040

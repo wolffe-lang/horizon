@@ -1,0 +1,3 @@
+# At 3/2 the sign is 17 wide, and its points are one or two pixels.
+screen 400 260 strip round scale 3 2
+window 30 80 330 150 tiles 3 focused hung title Notes
