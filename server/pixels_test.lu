@@ -238,6 +238,16 @@ fn hex(text: str) -> int {
     n
 }
 
+// Square corners and no shadows.
+fn flatten(mut d: desk.Dress) {
+    d.round = 0
+    d.menu_round = 0
+    d.light.strong = 0
+    d.light.faint = 0
+    d.dark.strong = 0
+    d.dark.faint = 0
+}
+
 fn says(words: List[str], word: str) -> bool {
     for w in words { if w == word then return true }
     false
@@ -258,6 +268,7 @@ fn play(name: str) -> int {
     d.dress = dress.usual()
     // Most scenes have windows without a strip, and are as they were.
     if !says(lines[0], "strip") { d.dress.strip = 0 }
+    if !says(lines[0], "round") { flatten(mut d.dress) }
     if says(lines[0], "light") { d.scheme = desk.LIGHT }
     let scaled = says(lines[0], "scale")
     let num = if scaled then number(lines[0][lines[0].len - 2]) else 1
@@ -396,7 +407,7 @@ fn test_the_pictures() {
         if play(n) > 0 { bad += 1 }
     }
     if bad > 0 { print("{bad} of {names.len} pictures are wrong") }
-    assert(bad == 0 && names.len == 30)
+    assert(bad == 0 && names.len == 36)
 }
 
 // A shell dies, and its memory with it. Its wallpaper is still what it was,
@@ -542,8 +553,24 @@ fn shot(s: pixels.Screen, w: int, h: int, mut all: List[int]) {
 // is what it would be if all of it were painted anew. A place that somebody
 // forgot to mark as damaged shows here, wherever it is.
 fn test_every_frame_is_as_if_painted_anew() {
+    story(false)
+}
+
+// The same with round corners and shadows, which reach beyond their windows.
+fn test_every_round_frame_is_as_if_painted_anew() {
+    story(true)
+}
+
+fn story(round: bool) {
     var d = desk.desk(80, 60, 20 * MS)
     var o = effect.out()
+    if round {
+        d.dress = dress.usual()
+        // The windows stand where they stand without a strip.
+        d.dress.strip = 0
+        desk.turn(mut d, mut o, 0)
+        assert(d.round == 10 && d.paint.strong > 0)
+    }
     var s = pixels.screen(80, 60) else {
         assert(false)
         return
@@ -795,6 +822,8 @@ fn test_another_theme_has_another_cursor() {
             off: 0,
             close: 0,
             close_edge: 0,
+            strong: 0,
+            faint: 0,
         }
         let half = desk.CURSOR / 2
         let layers = [

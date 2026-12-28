@@ -1,0 +1,3 @@
+# At 2/1 every radius is twice as many pixels, and the shadow twice as soft.
+screen 640 400 light strip round scale 2 1
+window 60 130 420 200 tiles 3 focused title twice
