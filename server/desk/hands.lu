@@ -260,9 +260,13 @@ fn hit(d: Desk, menus: List[int], x: int, y: int) -> int {
     let bars = shown_panels(d)
     let menu = menu_at(d, menus, x, y)
     let first = is_chain_over_all(d, menus)
+    // A window's own box lies over its menus.
+    let under = if menu >= 0 then root_of(d, menu) else -1
+    let boxed = under >= 0 && zone.holds(seen_box(d, under), x, y)
     if first && menu >= 0 then return menu
     let over = panel_at(d, bars, OVERLAY, x, y)
     if over >= 0 then return over
+    if boxed then return under
     if menu >= 0 then return menu
     let above = panel_at(d, bars, ABOVE, x, y)
     if above >= 0 then return above

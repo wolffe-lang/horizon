@@ -33,6 +33,17 @@ fn leaves(w: int, h: int, seed: int) -> List[desk.Layer] {
     all
 }
 
+// No layer belongs to a window, so none is a part of its popups.
+fn frame(w: int, h: int, seed: int, damage: zone.Zone, ink: desk.Paint) -> desk.Frame {
+    desk.Frame {
+        damage: copy damage,
+        paint: copy ink,
+        layers: leaves(w, h, seed),
+        families: List[int](),
+        boxes: List[desk.Box](),
+    }
+}
+
 // Said at once, for whoever waits for it.
 fn tell(what: str) {
     var out = fs.stdout()
@@ -60,14 +71,12 @@ fn main() -> int {
     ink.behind = 0x405060
     var all = zone.empty()
     zone.add(mut all, zone.rect(0, 0, w, h))
-    let first = desk.Frame { damage: copy all, paint: copy ink, layers: leaves(w, h, 0) }
-    pixels.paint(mut s, first)
+    pixels.paint(mut s, frame(w, h, 0, all, ink))
     // The second picture is whole in memory, and only parts of it are shown.
     if !pax.show(mut d, mut to, s, all) {
         return wrong("not shown")
     }
-    let next = desk.Frame { damage: copy all, paint: copy ink, layers: leaves(w, h, 1) }
-    pixels.paint(mut s, next)
+    pixels.paint(mut s, frame(w, h, 1, all, ink))
     var parts = zone.empty()
     zone.add(mut parts, zone.rect(5, 7, 31, 11))
     zone.add(mut parts, zone.rect(w - 9, h - 6, 40, 40))

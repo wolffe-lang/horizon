@@ -29,14 +29,24 @@ fn test_the_damaged_parts_are_painted() {
         damage: area([copy all]),
         paint: copy ink,
         layers: List[desk.Layer](),
+        families: List[int](),
+        boxes: List[desk.Box](),
     })
     let some = area([zone.rect(3, 4, 10, 20), zone.rect(70, 50, 100, 100)])
     let leaf = [desk.Layer.Plain(all, 0x204060)]
-    pixels.paint(mut s, desk.Frame { damage: copy some, paint: copy ink, layers: leaf })
+    pixels.paint(mut s, desk.Frame {
+        damage: copy some,
+        paint: copy ink,
+        layers: leaf,
+        families: List[int](),
+        boxes: List[desk.Box](),
+    })
     pixels.paint(mut s, desk.Frame {
         damage: zone.empty(),
         paint: copy ink,
         layers: List[desk.Layer](),
+        families: List[int](),
+        boxes: List[desk.Box](),
     })
     for y in 0..60 {
         for x in 0..80 {
@@ -408,7 +418,7 @@ fn test_the_pictures() {
         if play(n) > 0 { bad += 1 }
     }
     if bad > 0 { print("{bad} of {names.len} pictures are wrong") }
-    assert(bad == 0 && names.len == 42)
+    assert(bad == 0 && names.len == 47)
 }
 
 // A shell dies, and its memory with it. Its wallpaper is still what it was,
@@ -782,6 +792,8 @@ fn story(round: bool, strips: bool) {
             damage: area([zone.rect(0, 0, 80, 60)]),
             paint: copy f.paint,
             layers: copy f.layers,
+            families: copy f.families,
+            boxes: copy f.boxes,
         })
         for i in 0..before.len {
             if pixels.pixel(s, i % 80, i / 80) != before[i] {
@@ -844,6 +856,8 @@ fn test_another_theme_has_another_cursor() {
             damage: area([copy all]),
             paint: copy ink,
             layers: layers,
+            families: List[int](),
+            boxes: List[desk.Box](),
         })
         assert(pixels.pixel(s, 0, 0) == 1000 + n && pixels.pixel(s, 39, 39) == n)
         // The arrow's tip is its edge, and there is body inside.
@@ -880,6 +894,8 @@ fn test_titles_and_colours_do_not_pile_up() {
             damage: area([copy all]),
             paint: copy ink,
             layers: layers,
+            families: List[int](),
+            boxes: List[desk.Box](),
         })
         assert(pixels.pixel(s, 199, 59) == n + 1 && pixels.pixel(s, 15, 25) == n * 7 + 1)
         var inked = 0
@@ -909,6 +925,8 @@ fn test_a_title_in_another_room() {
             damage: area([copy all]),
             paint: dress.usual().dark,
             layers: layers,
+            families: List[int](),
+            boxes: List[desk.Box](),
         })
         var last = 0
         for x in 0..200 {

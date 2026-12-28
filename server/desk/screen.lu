@@ -76,10 +76,15 @@ fn harm_window(mut d: Desk, at: int) {
 // All of a window or a menu, with the shadow under it.
 fn harm_around(mut d: Desk, r: zone.Rect) {
     harm(mut d, r)
-    if d.paint.strong == 0 && d.paint.faint == 0 then return
+    harm(mut d, shaded_by(d, r))
+}
+
+// All that the shadow of a window or menu can reach, or nothing.
+fn shaded_by(d: Desk, r: zone.Rect) -> zone.Rect {
+    if d.paint.strong == 0 && d.paint.faint == 0 then return zone.rect(0, 0, 0, 0)
     let reach = 3 * softness(d)
     let down = title.pixels(SHADOW_DOWN, d.scale_num, d.scale_den)
-    harm(mut d, zone.rect(r.x - reach, r.y - reach + down, r.w + 2 * reach, r.h + 2 * reach))
+    zone.rect(r.x - reach, r.y - reach + down, r.w + 2 * reach, r.h + 2 * reach)
 }
 
 // How soft a shadow is at 1/1, the most that the painter can do, and how far
@@ -147,6 +152,19 @@ pub struct Frame {
     damage: zone.Zone,
     paint: Paint,
     layers: List[Layer],
+    /// For each layer the family of popups that it is a part of, or -1. A
+    /// window has two: what lies directly on it, and its menus with what is
+    /// on them.
+    families: List[int],
+    /// Where some of them are not drawn.
+    boxes: List[Box],
+}
+
+/// A part of a window's box, and the families that are not drawn there. Two
+/// of these may share pixels: then neither one's families are.
+pub struct Box {
+    part: zone.Zone,
+    without: List[int],
 }
 
 /// What must be read before the next `draw`. It changes nothing, so a
@@ -184,10 +202,13 @@ pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> Frame {
     }
     let drawn = copy d.damage
     zone.clear(mut d.damage)
+    let (all, families) = layers(d)
     Frame {
         damage: drawn,
         paint: copy d.paint,
-        layers: layers(d),
+        layers: all,
+        families: families,
+        boxes: boxes(d),
     }
 }
 
@@ -246,6 +267,80 @@ fn pile_shadow(d: Desk, mut all: List[Layer], r: zone.Rect, radius: int, strengt
     (mut all).push(Layer.Shadow(copy r, radius, down, softness(d), strength))
 }
 
+// The box of the server in a window's strip.
+fn box_of(d: Desk, at: int) -> zone.Rect {
+    let s = strip_of(d, at)
+    let w = title.box_width(s.h, d.scale_num, d.scale_den)
+    zone.rect(s.x, s.y, if w < s.w then w else s.w, s.h)
+}
+
+// The window that a popup stands on in the end, -1 for a panel, or the
+// window itself.
+fn root_of(d: Desk, at: int) -> int {
+    var on = at
+    while on >= 0 && d.faces[on].popup != 0 { on = d.faces[on].parent }
+    if on < 0 || d.faces[on].panel != 0 then -1 else on
+}
+
+// Which family a popup belongs to, or -1 if it stands on a panel.
+fn family_of(d: Desk, at: int) -> int {
+    let window = root_of(d, at)
+    if window < 0 then return -1
+    var on = at
+    while d.faces[on].popup != 0 {
+        if d.faces[on].kind == MENU then return 2 * window + 1
+        on = d.faces[on].parent
+    }
+    2 * window
+}
+
+// Where a window's box can be seen when all that lies under the menus is
+// drawn. The window's own hints are under its box.
+fn seen_box(d: Desk, window: int) -> zone.Zone {
+    var left = zone.empty()
+    zone.add(mut left, zone.overlap(box_of(d, window), d.screen))
+    var above = false
+    for i in stack(d) {
+        if d.faces[i].popup != 0 && d.faces[i].kind == MENU { break }
+        if above && root_of(d, i) != window {
+            let plain = d.faces[i].popup == 0 && d.faces[i].panel == 0
+            zone.cut(mut left, if plain then frame_of(d, i) else content_of(d, i))
+        }
+        if i == window { above = true }
+    }
+    left
+}
+
+// The boxes that a popup of their window reaches, itself or its shadow. Its
+// hints are nowhere drawn there, also where the box is only seen through
+// something else; its menus only where nothing is between.
+fn boxes(d: Desk) -> List[Box] {
+    var all = List[Box]()
+    if d.strip == 0 then return all
+    var known = List[int]()
+    for i in popups(d) {
+        let family = family_of(d, i)
+        if family < 0 || !is_visible(d, i) || is_in(known, family) { continue }
+        let c = content_of(d, i)
+        let box = zone.overlap(box_of(d, family / 2), d.screen)
+        if zone.is_empty(zone.overlap(zone.around(c, shaded_by(d, c)), box)) { continue }
+        (mut known).push(family)
+        var part = zone.empty()
+        if family % 2 == 0 {
+            zone.add(mut part, box)
+        } else {
+            zone.add_all(mut part, seen_box(d, family / 2))
+        }
+        if !zone.is_clear(part) { (mut all).push(Box { part: part, without: [family] }) }
+    }
+    all
+}
+
+fn is_in(all: List[int], n: int) -> bool {
+    for one in all { if one == n then return true }
+    false
+}
+
 // The colour of a window's strip, and those of what stands on it.
 fn inks(d: Desk, at: int) -> (int, Paint) {
     let own = d.faces[at].rgb
@@ -293,11 +388,8 @@ fn pile_own(d: Desk, mut all: List[Layer], at: int) {
     if c.w < w { (mut all).push(Layer.Plain(zone.rect(c.x + c.w, c.y, w - c.w, h), ground)) }
     if c.h < h { (mut all).push(Layer.Plain(zone.rect(c.x, c.y + c.h, w, h - c.h), ground)) }
     (mut all).push(Layer.Picture(c, at, hidden_by(d, at)))
-    let s = strip_of(d, at)
-    let box = title.box_width(s.h, d.scale_num, d.scale_den)
-    let mine = zone.rect(s.x, s.y, if box < s.w then box else s.w, s.h)
-    (mut all).push(Layer.Plain(mine, ground))
-    pile_buttons(d, mut all, s, ink, at == d.focused)
+    (mut all).push(Layer.Plain(box_of(d, at), ground))
+    pile_buttons(d, mut all, strip_of(d, at), ink, at == d.focused)
 }
 
 fn pile_buttons(d: Desk, mut all: List[Layer], s: zone.Rect, ink: Paint, active: bool) {
@@ -331,49 +423,58 @@ fn pile_inside(d: Desk, mut all: List[Layer], at: int) {
     (mut all).push(Layer.Picture(content_of(d, at), at, hidden_by(d, at)))
 }
 
-fn layers(d: Desk) -> List[Layer] {
+// What is drawn, and for each layer the family that it belongs to.
+fn layers(d: Desk) -> (List[Layer], List[int]) {
     var all = List[Layer]()
+    var families = List[int]()
     for at in stack(d) {
-        let c = content_of(d, at)
-        if d.faces[at].popup != 0 || d.faces[at].panel != 0 {
-            let is_round = d.faces[at].panel == 0 && d.menu_round > 0
-            if d.faces[at].panel == 0 && d.paint.strong > 0 {
-                pile_shadow(d, mut all, c, bent(d.menu_round, c), d.paint.strong)
-            }
-            if is_round { (mut all).push(Layer.Inside(copy c, bent(d.menu_round, c))) }
-            (mut all).push(Layer.Picture(c, at, hidden_by(d, at)))
-            if is_round { (mut all).push(Layer.Inside(zone.rect(0, 0, 0, 0), 0)) }
-            continue
-        }
-        let f = frame_of(d, at)
-        let rgb = if at == d.focused then d.paint.focused else d.paint.other
-        let b = d.border
-        let radius = bent(d.round, f)
-        let strength = if at == d.focused then d.paint.strong else d.paint.faint
-        if strength > 0 { pile_shadow(d, mut all, f, radius, strength) }
-        if radius > 0 {
-            let inner = zone.rect(f.x + b, f.y + b, f.w - 2 * b, f.h - 2 * b)
-            let less = if radius > b then radius - b else 0
-            if b > 0 {
-                (mut all).push(Layer.Border(copy f, radius, copy inner, less, rgb))
-            }
-            (mut all).push(Layer.Inside(inner, less))
-            pile_inside(d, mut all, at)
-            (mut all).push(Layer.Inside(zone.rect(0, 0, 0, 0), 0))
-            continue
-        }
-        for side in [
-            zone.rect(f.x, f.y, f.w, b),
-            zone.rect(f.x, f.y + f.h - b, f.w, b),
-            zone.rect(f.x, f.y + b, b, f.h - 2 * b),
-            zone.rect(f.x + f.w - b, f.y + b, b, f.h - 2 * b),
-        ] {
-            (mut all).push(Layer.Plain(side, rgb))
-        }
-        pile_inside(d, mut all, at)
+        pile_face(d, mut all, at)
+        let family = if d.faces[at].popup != 0 then family_of(d, at) else -1
+        while families.len < all.len { (mut families).push(family) }
     }
     if d.pointers.len > 0 && d.shape != HIDDEN {
         (mut all).push(Layer.Cursor(cursor_at(d), d.shape))
+        (mut families).push(-1)
     }
-    all
+    (all, families)
+}
+
+fn pile_face(d: Desk, mut all: List[Layer], at: int) {
+    let c = content_of(d, at)
+    if d.faces[at].popup != 0 || d.faces[at].panel != 0 {
+        let is_round = d.faces[at].panel == 0 && d.menu_round > 0
+        if d.faces[at].panel == 0 && d.paint.strong > 0 {
+            pile_shadow(d, mut all, c, bent(d.menu_round, c), d.paint.strong)
+        }
+        if is_round { (mut all).push(Layer.Inside(copy c, bent(d.menu_round, c))) }
+        (mut all).push(Layer.Picture(c, at, hidden_by(d, at)))
+        if is_round { (mut all).push(Layer.Inside(zone.rect(0, 0, 0, 0), 0)) }
+        return
+    }
+    let f = frame_of(d, at)
+    let rgb = if at == d.focused then d.paint.focused else d.paint.other
+    let b = d.border
+    let radius = bent(d.round, f)
+    let strength = if at == d.focused then d.paint.strong else d.paint.faint
+    if strength > 0 { pile_shadow(d, mut all, f, radius, strength) }
+    if radius > 0 {
+        let inner = zone.rect(f.x + b, f.y + b, f.w - 2 * b, f.h - 2 * b)
+        let less = if radius > b then radius - b else 0
+        if b > 0 {
+            (mut all).push(Layer.Border(copy f, radius, copy inner, less, rgb))
+        }
+        (mut all).push(Layer.Inside(inner, less))
+        pile_inside(d, mut all, at)
+        (mut all).push(Layer.Inside(zone.rect(0, 0, 0, 0), 0))
+        return
+    }
+    for side in [
+        zone.rect(f.x, f.y, f.w, b),
+        zone.rect(f.x, f.y + f.h - b, f.w, b),
+        zone.rect(f.x, f.y + b, b, f.h - 2 * b),
+        zone.rect(f.x + f.w - b, f.y + b, b, f.h - 2 * b),
+    ] {
+        (mut all).push(Layer.Plain(side, rgb))
+    }
+    pile_inside(d, mut all, at)
 }
