@@ -35,6 +35,14 @@ enum outcome "What became of a run." {
   not_permitted = 5 "The unit may not start programs. Nothing was changed."
 }
 
+enum start_result "What became of a program start." {
+  started = 0 "The process was started. No window is promised."
+  gone = 1 "This unit is no longer offered."
+  unavailable = 2 "There is no manager to answer, or no answer came. The result is not known."
+  refused = 3 "The unit is not allowed to start from here."
+  failed = 4 "The process could not be started."
+}
+
 enum cause "Who brought a change about." {
   user = 0 "Keys, pointer, or a binding of the user."
   you = 1 "A run of this connection."
@@ -89,6 +97,7 @@ interface control made by server root "The root of commands." {
   event workspace = 7 (number: u32 range 1..10, output: string max 64, shown: bool, mode: mode, layout: string max 32, windows: u32, cause: cause) "A workspace as it is now."
   event output = 8 (name: string max 64, place: area, scale_num: u32 range 1..1024, scale_den: u32 range 1..1024) "A monitor as it is now."
   event output_gone = 9 (name: string max 64) "It was removed."
+  event started = 10 (tag: u32, result: start_result) "Answers an accepted start once, after ran, with the same tag."
 }
 
 interface steps made by client text "A list of commands. Each request adds one." {
@@ -117,7 +126,7 @@ interface steps made by client text "A list of commands. Each request adds one."
   request scratchpad = 22 (name: string max 32) "Shows or hides this scratchpad over the workspace."
   request send_to_scratchpad = 23 (name: string max 32) "Moves the window into it."
   request keys = 24 (mode: string max 32) "Switches to another set of bindings. Empty is the usual one."
-  request start = 25 (unit: string max 128) "Starts this unit, through alpha. Needs permission."
+  request start = 25 (unit: string max 128) "Starts this catalogue unit through alpha. Needs permission and a run of this step alone with a nonzero tag. A successful ran means accepted, not started; started gives the result."
   request reload = 26 () "Asks alpha to start changed scripts again."
   request show = 28 (name: string max 32) "Asks the shell to open or close this part of itself."
   request end_session = 27 () "Closes the desktop."
