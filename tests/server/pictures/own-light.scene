@@ -1,0 +1,4 @@
+# The same in light, and beside a window that says nothing.
+screen 320 200 light strip round
+window 12 52 200 90 tiles 3 title plain
+window 60 70 240 110 tiles 5 focused own

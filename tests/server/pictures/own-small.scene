@@ -1,0 +1,5 @@
+# Pictures that are narrower than the box, lower than the strip, and both: the rest has the strip's colour.
+screen 320 240 strip
+window 12 12 50 80 tiles 3 own
+window 150 20 150 10 tiles 4 own colour 406080
+window 150 120 60 20 tiles 5 focused own colour 806040

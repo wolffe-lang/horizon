@@ -126,6 +126,7 @@ fn window(mut d: desk.Desk, mut o: effect.Out, mut s: pixels.Screen, w: List[str
     let b = filled(mut d, mut s, client, 40, w[5], number(w[6]), width, height)
     let at = desk.make_surface(mut d, client, 5)
     desk.make_window(mut d, at, 6)
+    if says(w, "own") then desk.own_strip(mut d, at)
     desk.open_window(mut d, mut o, at)
     for i in 7..w.len {
         if w[i] == "opaque" {
@@ -407,7 +408,7 @@ fn test_the_pictures() {
         if play(n) > 0 { bad += 1 }
     }
     if bad > 0 { print("{bad} of {names.len} pictures are wrong") }
-    assert(bad == 0 && names.len == 36)
+    assert(bad == 0 && names.len == 42)
 }
 
 // A shell dies, and its memory with it. Its wallpaper is still what it was,
@@ -553,21 +554,27 @@ fn shot(s: pixels.Screen, w: int, h: int, mut all: List[int]) {
 // is what it would be if all of it were painted anew. A place that somebody
 // forgot to mark as damaged shows here, wherever it is.
 fn test_every_frame_is_as_if_painted_anew() {
-    story(false)
+    story(false, false)
 }
 
 // The same with round corners and shadows, which reach beyond their windows.
 fn test_every_round_frame_is_as_if_painted_anew() {
-    story(true)
+    story(true, false)
 }
 
-fn story(round: bool) {
+// And with strips, the second window's its own: smaller than its box at
+// times.
+fn test_every_frame_with_strips_is_as_if_painted_anew() {
+    story(true, true)
+}
+
+fn story(round: bool, strips: bool) {
     var d = desk.desk(80, 60, 20 * MS)
     var o = effect.out()
     if round {
         d.dress = dress.usual()
-        // The windows stand where they stand without a strip.
-        d.dress.strip = 0
+        // The windows stand where they stand without a strip, or have a low one.
+        d.dress.strip = if strips then 14 else 0
         desk.turn(mut d, mut o, 0)
         assert(d.round == 10 && d.paint.strong > 0)
     }
@@ -578,7 +585,8 @@ fn story(round: bool) {
     let _k = desk.hear(mut d, mut o, 0, input.Input.KeyboardCame(1))
     let _p = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
     window(mut d, mut o, mut s, ["window", "5", "5", "40", "30", "tiles", "1"], 1)
-    window(mut d, mut o, mut s, ["window", "30", "20", "40", "30", "glass", "2"], 2)
+    let two = if strips then "own" else "plain"
+    window(mut d, mut o, mut s, ["window", "30", "20", "40", "30", "glass", "2", two], 2)
     window(mut d, mut o, mut s, ["window", "20", "30", "15", "25", "wild", "6"], 3)
     // Each client has two pictures for its popups.
     var small = List[int]()
@@ -611,7 +619,9 @@ fn story(round: bool) {
     var closed = 0
     var died = 0
     var exchanged = 0
-    for turn in 0..2000 {
+    // Windows with a strip are wider here than high and hide each other: it
+    // takes longer until enough of them were raised.
+    for turn in 0..if strips then 10000 else 2000 {
         now += 20 * MS
         let what = next(mut seed, 22)
         let at = next(mut seed, 3)

@@ -1,0 +1,4 @@
+# The program draws the strip: its picture reaches the window's top, and only the box is the server's. A title is not drawn.
+screen 320 200 strip round
+window 12 12 200 120 tiles 3 own title nobody
+window 60 60 240 110 tiles 5 focused own title nobody

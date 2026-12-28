@@ -1,0 +1,3 @@
+# At 3/2 the box is 159 wide in a strip of 60.
+screen 400 260 strip round scale 3 2
+window 30 40 330 170 tiles 3 focused own
