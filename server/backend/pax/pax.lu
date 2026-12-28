@@ -50,7 +50,7 @@ pub fn open(path: str) -> Display ! ScreenErrors {
 
 fn look(mut f: fs.File, number: int) -> Display ! ScreenErrors {
     // A read after a wait that was for nothing must answer, and not stop us.
-    if number > 0 then return refused
+    fs.set_nonblock(mut f, true) else |_| return refused
     let all = shape.display(ask(mut f, 0, shape.INFO_SIZE)) else |_| return odd
     if all.state != 0 then return busy
     let out = shape.output(ask(mut f, shape.output_at(0), shape.OUTPUT_SIZE), 0) else |_| return odd
