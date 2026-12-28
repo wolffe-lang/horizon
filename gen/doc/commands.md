@@ -120,6 +120,15 @@ It was removed.
 |---|---|
 | `name` | string of at most 64 bytes |
 
+#### Event 10: `started`
+
+Answers an accepted start once, after ran, with the same tag.
+
+| Argument | Type |
+|---|---|
+| `tag` | u32 |
+| `result` | start_result |
+
 ## Interface `steps`
 
 A list of commands. Each request adds one.
@@ -305,7 +314,7 @@ Switches to another set of bindings. Empty is the usual one.
 
 #### Request 25: `start`
 
-Starts this unit, through alpha. Needs permission.
+Starts this catalogue unit through alpha. Needs permission and a run of this step alone with a nonzero tag. A successful ran means accepted, not started; started gives the result.
 
 | Argument | Type |
 |---|---|
@@ -409,6 +418,18 @@ What became of a run.
 | 3 | `superseded` | A newer script of this unit has taken over. Nothing was changed. |
 | 4 | `too_many` | Scripts are giving commands too fast. Nothing was changed. |
 | 5 | `not_permitted` | The unit may not start programs. Nothing was changed. |
+
+## Enum `start_result`
+
+What became of a program start.
+
+| Value | Name | Meaning |
+|---|---|---|
+| 0 | `started` | The process was started. No window is promised. |
+| 1 | `gone` | This unit is no longer offered. |
+| 2 | `unavailable` | There is no manager to answer, or no answer came. The result is not known. |
+| 3 | `refused` | The unit is not allowed to start from here. |
+| 4 | `failed` | The process could not be started. |
 
 ## Enum `cause`
 

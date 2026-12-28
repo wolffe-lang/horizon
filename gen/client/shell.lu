@@ -368,176 +368,179 @@ pub const CONTROL_OUTPUT: int = 82
 /// The event control.output_gone.
 pub const CONTROL_OUTPUT_GONE: int = 83
 
+/// The event control.started.
+pub const CONTROL_STARTED: int = 84
+
 /// The interface steps: A list of commands. Each request adds one.
 pub const STEPS: int = 13
 
 /// The request steps.end.
-pub const STEPS_END: int = 84
+pub const STEPS_END: int = 85
 
 /// The request steps.on.
-pub const STEPS_ON: int = 85
+pub const STEPS_ON: int = 86
 
 /// The request steps.focus.
-pub const STEPS_FOCUS: int = 86
+pub const STEPS_FOCUS: int = 87
 
 /// The request steps.focus_window.
-pub const STEPS_FOCUS_WINDOW: int = 87
+pub const STEPS_FOCUS_WINDOW: int = 88
 
 /// The request steps.focus_last.
-pub const STEPS_FOCUS_LAST: int = 88
+pub const STEPS_FOCUS_LAST: int = 89
 
 /// The request steps.move.
-pub const STEPS_MOVE: int = 89
+pub const STEPS_MOVE: int = 90
 
 /// The request steps.swap.
-pub const STEPS_SWAP: int = 90
+pub const STEPS_SWAP: int = 91
 
 /// The request steps.resize.
-pub const STEPS_RESIZE: int = 91
+pub const STEPS_RESIZE: int = 92
 
 /// The request steps.equalise.
-pub const STEPS_EQUALISE: int = 92
+pub const STEPS_EQUALISE: int = 93
 
 /// The request steps.split_next.
-pub const STEPS_SPLIT_NEXT: int = 93
+pub const STEPS_SPLIT_NEXT: int = 94
 
 /// The request steps.flip_split.
-pub const STEPS_FLIP_SPLIT: int = 94
+pub const STEPS_FLIP_SPLIT: int = 95
 
 /// The request steps.promote.
-pub const STEPS_PROMOTE: int = 95
+pub const STEPS_PROMOTE: int = 96
 
 /// The request steps.stack.
-pub const STEPS_STACK: int = 96
+pub const STEPS_STACK: int = 97
 
 /// The request steps.float.
-pub const STEPS_FLOAT: int = 97
+pub const STEPS_FLOAT: int = 98
 
 /// The request steps.fullscreen.
-pub const STEPS_FULLSCREEN: int = 98
+pub const STEPS_FULLSCREEN: int = 99
 
 /// The request steps.close.
-pub const STEPS_CLOSE: int = 99
+pub const STEPS_CLOSE: int = 100
 
 /// The request steps.workspace.
-pub const STEPS_WORKSPACE: int = 100
+pub const STEPS_WORKSPACE: int = 101
 
 /// The request steps.workspace_near.
-pub const STEPS_WORKSPACE_NEAR: int = 101
+pub const STEPS_WORKSPACE_NEAR: int = 102
 
 /// The request steps.send_to.
-pub const STEPS_SEND_TO: int = 102
+pub const STEPS_SEND_TO: int = 103
 
 /// The request steps.workspace_to.
-pub const STEPS_WORKSPACE_TO: int = 103
+pub const STEPS_WORKSPACE_TO: int = 104
 
 /// The request steps.mode.
-pub const STEPS_MODE: int = 104
+pub const STEPS_MODE: int = 105
 
 /// The request steps.layout.
-pub const STEPS_LAYOUT: int = 105
+pub const STEPS_LAYOUT: int = 106
 
 /// The request steps.scratchpad.
-pub const STEPS_SCRATCHPAD: int = 106
+pub const STEPS_SCRATCHPAD: int = 107
 
 /// The request steps.send_to_scratchpad.
-pub const STEPS_SEND_TO_SCRATCHPAD: int = 107
+pub const STEPS_SEND_TO_SCRATCHPAD: int = 108
 
 /// The request steps.keys.
-pub const STEPS_KEYS: int = 108
+pub const STEPS_KEYS: int = 109
 
 /// The request steps.start.
-pub const STEPS_START: int = 109
+pub const STEPS_START: int = 110
 
 /// The request steps.reload.
-pub const STEPS_RELOAD: int = 110
+pub const STEPS_RELOAD: int = 111
 
 /// The request steps.show.
-pub const STEPS_SHOW: int = 111
+pub const STEPS_SHOW: int = 112
 
 /// The request steps.end_session.
-pub const STEPS_END_SESSION: int = 112
+pub const STEPS_END_SESSION: int = 113
 
 /// The interface shell: The root of shell.
 pub const SHELL: int = 14
 
 /// The request shell.make_panel.
-pub const SHELL_MAKE_PANEL: int = 113
+pub const SHELL_MAKE_PANEL: int = 114
 
 /// The request shell.shown.
-pub const SHELL_SHOWN: int = 114
+pub const SHELL_SHOWN: int = 115
 
 /// The request shell.menu_taken.
-pub const SHELL_MENU_TAKEN: int = 115
+pub const SHELL_MENU_TAKEN: int = 116
 
 /// The request shell.opening.
-pub const SHELL_OPENING: int = 116
+pub const SHELL_OPENING: int = 117
 
 /// The request shell.choose.
-pub const SHELL_CHOOSE: int = 117
+pub const SHELL_CHOOSE: int = 118
 
 /// The request shell.notice_act.
-pub const SHELL_NOTICE_ACT: int = 118
+pub const SHELL_NOTICE_ACT: int = 119
 
 /// The request shell.notice_close.
-pub const SHELL_NOTICE_CLOSE: int = 119
+pub const SHELL_NOTICE_CLOSE: int = 120
 
 /// The request shell.answer.
-pub const SHELL_ANSWER: int = 120
+pub const SHELL_ANSWER: int = 121
 
 /// The request shell.end_program.
-pub const SHELL_END_PROGRAM: int = 121
+pub const SHELL_END_PROGRAM: int = 122
 
 /// The event shell.show_wanted.
-pub const SHELL_SHOW_WANTED: int = 122
+pub const SHELL_SHOW_WANTED: int = 123
 
 /// The event shell.menu.
-pub const SHELL_MENU: int = 123
+pub const SHELL_MENU: int = 124
 
 /// The event shell.menu_items.
-pub const SHELL_MENU_ITEMS: int = 124
+pub const SHELL_MENU_ITEMS: int = 125
 
 /// The event shell.menu_removed.
-pub const SHELL_MENU_REMOVED: int = 125
+pub const SHELL_MENU_REMOVED: int = 126
 
 /// The event shell.menu_ready.
-pub const SHELL_MENU_READY: int = 126
+pub const SHELL_MENU_READY: int = 127
 
 /// The event shell.notice.
-pub const SHELL_NOTICE: int = 127
+pub const SHELL_NOTICE: int = 128
 
 /// The event shell.notice_gone.
-pub const SHELL_NOTICE_GONE: int = 128
+pub const SHELL_NOTICE_GONE: int = 129
 
 /// The event shell.approval_wanted.
-pub const SHELL_APPROVAL_WANTED: int = 129
+pub const SHELL_APPROVAL_WANTED: int = 130
 
 /// The event shell.approval_over.
-pub const SHELL_APPROVAL_OVER: int = 130
+pub const SHELL_APPROVAL_OVER: int = 131
 
 /// The event shell.replaced.
-pub const SHELL_REPLACED: int = 131
+pub const SHELL_REPLACED: int = 132
 
 /// The interface panel: A surface that is part of the desktop and not a window.
 pub const PANEL: int = 15
 
 /// The request panel.end.
-pub const PANEL_END: int = 132
+pub const PANEL_END: int = 133
 
 /// The request panel.place.
-pub const PANEL_PLACE: int = 133
+pub const PANEL_PLACE: int = 134
 
 /// The request panel.keyboard.
-pub const PANEL_KEYBOARD: int = 134
+pub const PANEL_KEYBOARD: int = 135
 
 /// The request panel.open.
-pub const PANEL_OPEN: int = 135
+pub const PANEL_OPEN: int = 136
 
 /// The event panel.close_wanted.
-pub const PANEL_CLOSE_WANTED: int = 136
+pub const PANEL_CLOSE_WANTED: int = 137
 
 /// The event panel.closed.
-pub const PANEL_CLOSED: int = 137
+pub const PANEL_CLOSED: int = 138
 
 /// A state of panel.
 pub const PANEL_STATE_FRESH: int = 0
@@ -796,6 +799,21 @@ pub const OUTCOME_TOO_MANY: int = 4
 
 /// The unit may not start programs. Nothing was changed.
 pub const OUTCOME_NOT_PERMITTED: int = 5
+
+/// The process was started. No window is promised.
+pub const START_RESULT_STARTED: int = 0
+
+/// This unit is no longer offered.
+pub const START_RESULT_GONE: int = 1
+
+/// There is no manager to answer, or no answer came. The result is not known.
+pub const START_RESULT_UNAVAILABLE: int = 2
+
+/// The unit is not allowed to start from here.
+pub const START_RESULT_REFUSED: int = 3
+
+/// The process could not be started.
+pub const START_RESULT_FAILED: int = 4
 
 /// Keys, pointer, or a binding of the user.
 pub const CAUSE_USER: int = 0
@@ -1458,6 +1476,14 @@ pub struct ControlOutputGone {
     name: str,
 }
 
+/// Answers an accepted start once, after ran, with the same tag.
+pub struct ControlStarted {
+    /// The id of the control it is for.
+    object: int,
+    tag: int,
+    result: int,
+}
+
 /// A list of commands. Each request adds one. An id of 0 is none.
 pub struct StepsId {
     id: int,
@@ -1585,7 +1611,7 @@ fn known_group(name: str) -> Known {
         "commands" => Known {
             interface: 12,
             version: 0,
-            digest: 11308795440432613381,
+            digest: 7547976980609059859,
             granted: true,
         },
         "shell" => Known {
@@ -1668,18 +1694,19 @@ fn event_kind(interface: int, number: int) -> int {
         786439 => 81,
         786440 => 82,
         786441 => 83,
-        917505 => 122,
-        917506 => 123,
-        917507 => 124,
-        917508 => 125,
-        917509 => 126,
-        917510 => 127,
-        917511 => 128,
-        917512 => 129,
-        917513 => 130,
-        917514 => 131,
-        983041 => 136,
-        983042 => 137,
+        786442 => 84,
+        917505 => 123,
+        917506 => 124,
+        917507 => 125,
+        917508 => 126,
+        917509 => 127,
+        917510 => 128,
+        917511 => 129,
+        917512 => 130,
+        917513 => 131,
+        917514 => 132,
+        983041 => 137,
+        983042 => 138,
         _ => 0,
     }
 }
@@ -2112,6 +2139,24 @@ fn pull_enum_outcome(mut c: Cursor) -> int {
 
 fn put_enum_outcome(mut w: Writer, n: int) {
     if !is_outcome(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_start_result(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 | 4 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_start_result(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_start_result(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_start_result(mut w: Writer, n: int) {
+    if !is_start_result(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -3096,6 +3141,14 @@ fn read_control_output_gone(mut c: Cursor, object: int) -> ControlOutputGone {
     }
 }
 
+fn read_control_started(mut c: Cursor, object: int) -> ControlStarted {
+    ControlStarted {
+        object: object,
+        tag: pull_u32(mut c, 0, 4294967295),
+        result: pull_enum_start_result(mut c),
+    }
+}
+
 fn write_steps_end(mut w: Writer, object: int) -> bool {
     begin(mut w, object, 0)
     end_message(mut w, object, STEPS_END)
@@ -3491,9 +3544,9 @@ fn check_event(kind: int, mut c: Cursor) -> bool {
             let _ = read_keyboard_leave(mut c, 0)
             true
         },
-        131 => true,
-        136 => true,
+        132 => true,
         137 => true,
+        138 => true,
         _ => false,
     }
 }
@@ -3546,18 +3599,19 @@ fn event_name(kind: int) -> str {
         81 => "control.workspace",
         82 => "control.output",
         83 => "control.output_gone",
-        122 => "shell.show_wanted",
-        123 => "shell.menu",
-        124 => "shell.menu_items",
-        125 => "shell.menu_removed",
-        126 => "shell.menu_ready",
-        127 => "shell.notice",
-        128 => "shell.notice_gone",
-        129 => "shell.approval_wanted",
-        130 => "shell.approval_over",
-        131 => "shell.replaced",
-        136 => "panel.close_wanted",
-        137 => "panel.closed",
+        84 => "control.started",
+        123 => "shell.show_wanted",
+        124 => "shell.menu",
+        125 => "shell.menu_items",
+        126 => "shell.menu_removed",
+        127 => "shell.menu_ready",
+        128 => "shell.notice",
+        129 => "shell.notice_gone",
+        130 => "shell.approval_wanted",
+        131 => "shell.approval_over",
+        132 => "shell.replaced",
+        137 => "panel.close_wanted",
+        138 => "panel.closed",
         _ => "nothing",
     }
 }
@@ -3603,48 +3657,48 @@ fn own_name(kind: int) -> str {
         72 => "control.make_steps",
         73 => "control.watch",
         74 => "control.run",
-        84 => "steps.end",
-        85 => "steps.on",
-        86 => "steps.focus",
-        87 => "steps.focus_window",
-        88 => "steps.focus_last",
-        89 => "steps.move",
-        90 => "steps.swap",
-        91 => "steps.resize",
-        92 => "steps.equalise",
-        93 => "steps.split_next",
-        94 => "steps.flip_split",
-        95 => "steps.promote",
-        96 => "steps.stack",
-        97 => "steps.float",
-        98 => "steps.fullscreen",
-        99 => "steps.close",
-        100 => "steps.workspace",
-        101 => "steps.workspace_near",
-        102 => "steps.send_to",
-        103 => "steps.workspace_to",
-        104 => "steps.mode",
-        105 => "steps.layout",
-        106 => "steps.scratchpad",
-        107 => "steps.send_to_scratchpad",
-        108 => "steps.keys",
-        109 => "steps.start",
-        110 => "steps.reload",
-        111 => "steps.show",
-        112 => "steps.end_session",
-        113 => "shell.make_panel",
-        114 => "shell.shown",
-        115 => "shell.menu_taken",
-        116 => "shell.opening",
-        117 => "shell.choose",
-        118 => "shell.notice_act",
-        119 => "shell.notice_close",
-        120 => "shell.answer",
-        121 => "shell.end_program",
-        132 => "panel.end",
-        133 => "panel.place",
-        134 => "panel.keyboard",
-        135 => "panel.open",
+        85 => "steps.end",
+        86 => "steps.on",
+        87 => "steps.focus",
+        88 => "steps.focus_window",
+        89 => "steps.focus_last",
+        90 => "steps.move",
+        91 => "steps.swap",
+        92 => "steps.resize",
+        93 => "steps.equalise",
+        94 => "steps.split_next",
+        95 => "steps.flip_split",
+        96 => "steps.promote",
+        97 => "steps.stack",
+        98 => "steps.float",
+        99 => "steps.fullscreen",
+        100 => "steps.close",
+        101 => "steps.workspace",
+        102 => "steps.workspace_near",
+        103 => "steps.send_to",
+        104 => "steps.workspace_to",
+        105 => "steps.mode",
+        106 => "steps.layout",
+        107 => "steps.scratchpad",
+        108 => "steps.send_to_scratchpad",
+        109 => "steps.keys",
+        110 => "steps.start",
+        111 => "steps.reload",
+        112 => "steps.show",
+        113 => "steps.end_session",
+        114 => "shell.make_panel",
+        115 => "shell.shown",
+        116 => "shell.menu_taken",
+        117 => "shell.opening",
+        118 => "shell.choose",
+        119 => "shell.notice_act",
+        120 => "shell.notice_close",
+        121 => "shell.answer",
+        122 => "shell.end_program",
+        133 => "panel.end",
+        134 => "panel.place",
+        135 => "panel.keyboard",
+        136 => "panel.open",
         _ => "nothing",
     }
 }
@@ -4313,6 +4367,16 @@ pub fn as_control_output_gone(e: Event) -> ControlOutputGone ! {other} {
     m
 }
 
+/// Answers an accepted start once, after ran, with the same tag.
+pub fn as_control_started(e: Event) -> ControlStarted ! {other} {
+    if e.kind != CONTROL_STARTED then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_control_started(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
 /// Whoever was given the steps keeps a copy. The answer is false if nothing was sent.
 pub fn steps_end(mut c: Client, steps_: StepsId) -> bool {
     if !may_ask(c, steps_.id, STEPS, 0) then return false
@@ -4464,7 +4528,7 @@ pub fn steps_keys(mut c: Client, steps_: StepsId, mode: str) -> bool {
     write_steps_keys(mut c.out, steps_.id, mode)
 }
 
-/// Starts this unit, through alpha. Needs permission. The answer is false if nothing was sent.
+/// Starts this catalogue unit through alpha. Needs permission and a run of this step alone with a nonzero tag. A successful ran means accepted, not started; started gives the result. The answer is false if nothing was sent.
 pub fn steps_start(mut c: Client, steps_: StepsId, unit: str) -> bool {
     if !may_ask(c, steps_.id, STEPS, 0) then return false
     write_steps_start(mut c.out, steps_.id, unit)
