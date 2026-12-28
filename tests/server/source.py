@@ -11,11 +11,12 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SERVER = os.path.join(ROOT, "server")
-# Only the program for PAX may come near the device calls: they do not build elsewhere.
+# Only the program for PAX may come near the device calls, and one program that tries them with a file in the device's place.
+DEVICE = ("horizon.lu", "trial.lu")
 UNSAFE = {"backend/pax/device.lu"}
 # The directories that meet the world. Every other one is part of the core.
 WORLD = ("backend/", "conn/", "control/", "pixels/", "start/", "store/", "cases.lu", "headless.lu", "horizon.lu",
-         "steady.lu", "bar.lu", "far/", "dress/", "theme/")
+         "steady.lu", "bar.lu", "trial.lu", "far/", "dress/", "theme/")
 # The toolkit's reading of a theme, copied; it reads a colour with pigment.
 COPIED = "theme/"
 # Whoever may call one of these can give a program panels. On a real screen nobody does before the service manager starts the shell.
@@ -90,7 +91,8 @@ def faults(files):
     for path in sorted(files):
         if path == "horizon.lu":
             found += reached(files, path, ("control/", "backend/headless/"))
-        elif path == "headless.lu" or path.endswith("_test.lu"):
+        # Every other program, and every file with rows.
+        if path not in DEVICE and "/" not in path:
             found += reached(files, path, ("backend/pax/",))
     return found
 
@@ -149,6 +151,8 @@ def self_test():
         "headless.lu": "use control\nuse std.fs\nfn main() {}\n",
         "control/control.lu": "pub fn g() {}\n",
         "pixels/pixels.lu": "use pigment\npub fn p() {}\n",
+        "trial.lu": "use backend.pax\nfn main() {}\n",
+        "steady.lu": "fn main() {}\n",
     }
     assert faults(good) == [], faults(good)
     plants = [
@@ -163,6 +167,8 @@ def self_test():
         ("scene/scene.lu", "use pixels", "may not use pixels"),
         ("headless.lu", "use backend.pax", "must not reach backend.pax"),
         ("backend/backend.lu", "use backend.pax", "scene_test.lu must not reach backend.pax, which backend/backend.lu uses"),
+        ("steady.lu", "use backend.pax", "steady.lu must not reach backend.pax"),
+        ("trial_test.lu", "use backend.pax", "trial_test.lu must not reach backend.pax"),
         ("horizon.lu", "use control", "must not reach control"),
         ("horizon.lu", "fn f() { talk.await_shell(mut t, 1, 2) }", "may give a program panels"),
         ("conn/conn.lu", "fn f() { talk.grant_shell(mut d.talk, 0) }", "may give a program panels"),
