@@ -9,8 +9,9 @@ part in either. The rules are few: the desk's colour, then each window from the 
 its pixels) and directly over it its hints, then the menus, each with its hints, then the cursor. Panels are under and over the
 windows by their layer, in the order background, below, windows, above, menus, overlay, and hints are over them too. Values are blended as they are stored, and x/255 is rounded to the nearest whole number.
 
-    screen W H [light] [strip] [scale N D]
-                                        first line; dark, if it does not say light; windows have a strip only if it says so
+    screen W H [light] [strip] [round] [scale N D]
+                                        first line; dark, if it does not say light; windows have a strip only if it says so, and
+                                        windows and popups have round corners and a shadow only if it says that
     window X Y W H PATTERN SEED [focused] [opaque X Y W H] [colour RRGGBB] [title WORDS]
                                         X Y W H is the content; the strip stands above it and the border around both
     popup KIND ON X Y W H PATTERN SEED  a menu or a hint, without a border, on the ON-th window or popup of the scene, counted
@@ -20,6 +21,7 @@ windows by their layer, in the order background, below, windows, above, menus, o
 
 A `.px` file is `px W H`, then a line for each row: colours as RRGGBB, `N*RRGGBB` for N alike.
 """
+import functools
 import math
 import os
 import sys
@@ -27,6 +29,11 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 PICTURES = os.path.join(HERE, "pictures")
 THEME = os.path.join(os.path.dirname(os.path.dirname(HERE)), "server", "theme", "default.theme")
+
+
+# A shadow: how soft at 1/1 and at most, how far down in points, and how strong with the focus and without, of 255.
+SOFT, SOFTEST, DOWN = 8, 16, 6
+STRENGTH = {"light": (0x60, 0x38), "dark": (0xB0, 0x70)}
 
 
 class Look:
@@ -47,6 +54,8 @@ class Look:
         self.text, self.quiet, self.off = rgb("text"), rgb("quiet"), rgb("off")
         self.close, self.close_edge = rgb("label1"), rgb("close_edge")
         self.border, self.strip = int(of["window.border"]), int(of["window.strip"])
+        self.round, self.menu_round = int(of["window.round"]), int(of["window.menu_round"])
+        self.strength = STRENGTH[look]
 
 
 with open(THEME, encoding="utf-8") as opened:
@@ -76,21 +85,68 @@ def glyphs():
     return found
 
 
-def disc(side):
-    """How much of each pixel a circle covers that fills a square of this side, 0 to 255: counted by 256 by 256 samples a pixel,
-    at odd multiples of 1/512. The radius is a whole number of pixels, so an odd side has one straight pixel."""
-    r = side // 2
-    quarter = [[0] * r for _ in range(r)]
+@functools.lru_cache(maxsize=None)
+def quarter(r):
+    """How much of each pixel of a corner's square a circle of radius r covers, 0 to 255, the top left corner: counted by 256 by
+    256 samples a pixel, at odd multiples of 1/512."""
+    rows = []
     for y in range(r):
+        row = []
         for x in range(r):
+            n = 0
             for i in range(256):
-                # In 1/512 pixel from the arc's centre: the samples of one line are inside up to some distance.
+                # In 1/512 pixel from the arc's centre: the samples of one line are inside from some distance inward.
                 down = 512 * (r - y) - (2 * i + 1)
                 reach = math.isqrt((512 * r) ** 2 - down * down)
-                quarter[y][x] += sum(1 for j in range(256) if 512 * (r - x) - (2 * j + 1) <= reach)
-            quarter[y][x] = (2 * 255 * quarter[y][x] + 65536) // 131072
-    at = lambda v: v if v < r else side - 1 - v if v >= side - r else None
-    return [[255 if at(x) is None or at(y) is None else quarter[at(y)][at(x)] for x in range(side)] for y in range(side)]
+                # Those with 512 (r - x) - (2 j + 1) <= reach, for j from 0 to 255.
+                n += 256 - min(256, max(0, -((reach + 1 - 512 * (r - x)) // 2)))
+            row.append((2 * 255 * n + 65536) // 131072)
+        rows.append(row)
+    return rows
+
+
+class Shape:
+    """A rectangle with round corners. The radius is at most half of either side."""
+
+    def __init__(self, x, y, w, h, radius):
+        self.x, self.y, self.w, self.h, self.r = x, y, w, h, max(0, min(radius, w // 2, h // 2))
+
+    def at(self, x, y):
+        """How much of this pixel it covers, 0 to 255."""
+        x, y = x - self.x, y - self.y
+        if not (0 <= x < self.w and 0 <= y < self.h):
+            return 0
+        u, v = min(x, self.w - 1 - x), min(y, self.h - 1 - y)
+        return quarter(self.r)[v][u] if u < self.r and v < self.r else 255
+
+
+def disc(side):
+    """A circle that fills a square of this side. Its radius is a whole number, so an odd side has one straight pixel."""
+    whole = Shape(0, 0, side, side, side // 2)
+    return [[whole.at(x, y) for x in range(side)] for y in range(side)]
+
+
+def blurred(shape, soft):
+    """The shadow of a shape, as {(x, y): coverage}: a box of 2 soft + 1 ones, three times across and three times down, on whole
+    numbers, and rounded once at the end."""
+    box, reach = 2 * soft + 1, 3 * soft
+    wide, high = shape.w + 2 * reach, shape.h + 2 * reach
+
+    def thrice(line):
+        for _ in range(3):
+            total, out = 0, []
+            for i in range(len(line) + 2 * soft):
+                total += line[i] if i < len(line) else 0
+                total -= line[i - box] if i >= box else 0
+                out.append(total)
+            line = out
+        return line
+
+    rows = [thrice([shape.at(shape.x + x, shape.y + y) for x in range(shape.w)]) for y in range(shape.h)]
+    columns = [thrice([row[x] for row in rows]) for x in range(wide)]
+    whole = box ** 6
+    return {(shape.x - reach + x, shape.y - reach + y): (2 * columns[x][y] + whole) // (2 * whole)
+            for x in range(wide) for y in range(high)}
 
 
 def scaled(rgb, m):
@@ -114,6 +170,19 @@ def button(side, thick, rgb, edge):
             row.append(pixel)
         rows.append(row)
     return rows
+
+
+def shadow(put, shape, scale, strength):
+    """The shadow under a shape: black, lower than it, and not drawn where the shape itself is whole."""
+    fallen = Shape(shape.x, shape.y + points(DOWN, scale), shape.w, shape.h, shape.r)
+    for (x, y), m in blurred(fallen, min(points(SOFT, scale), SOFTEST)).items():
+        if m and shape.at(x, y) < 255:
+            put(x, y, nearest(strength * m) << 24)
+
+
+def through(argb, m):
+    """A pixel through a coverage."""
+    return sum(nearest((argb >> shift & 255) * m) << shift for shift in (24, 16, 8, 0))
 
 
 def points(n, scale):
@@ -235,6 +304,7 @@ def draw(scene):
     more = lines[0][3:] if lines and lines[0][0] == "screen" else ["no screen"]
     look, more = (LOOKS["light"], more[1:]) if more[:1] == ["light"] else (LOOKS["dark"], more)
     has_strips, more = more[:1] == ["strip"], more[more[:1] == ["strip"]:]
+    is_round, more = more[:1] == ["round"], more[more[:1] == ["round"]:]
     scale, more = ((int(more[1]), int(more[2])), more[3:]) if more[:1] == ["scale"] else ((1, 1), more)
     if more:
         raise SystemExit("draw: a scene begins with its screen")
@@ -244,6 +314,10 @@ def draw(scene):
     def put(x, y, argb):
         if 0 <= x < width and 0 <= y < height:
             rows[y][x] = over(argb, rows[y][x])
+
+    def cut(shape):
+        """`put` through the corners of a shape, or as it is."""
+        return put if shape is None else lambda x, y, argb: put(x, y, through(argb, shape.at(x, y)))
 
     for words in in_order(lines[1:]) + [words for words in lines[1:] if words[0] not in ("window", "popup", "panel")]:
         if words[0] in ("window", "popup", "panel"):
@@ -264,14 +338,31 @@ def draw(scene):
                 raise SystemExit(f"draw: what is {rest}?")
             # A window is as wide as its buttons need, up to two thirds of the screen, and what the content leaves free has the strip's colour.
             wide = max(w, min(points(BUTTONS, scale) + high, width * 2 // 3)) if high else w
+            inside = None
+            if is_round and words[0] == "window":
+                radius = points(look.round, scale)
+                whole = Shape(left - border, top - high - border, wide + 2 * border, high + h + 2 * border, radius)
+                inside = Shape(left, top - high, wide, high + h, whole.r - border)
+                shadow(put, whole, scale, look.strength[0 if colour == look.focused else 1])
+                # The border is what lies between the two shapes; where the inner one is only partly there, what comes later covers it.
+                for y in range(whole.y, whole.y + whole.h):
+                    for x in range(whole.x, whole.x + whole.w):
+                        if inside.at(x, y) < 255:
+                            put(x, y, through(0xFF000000 | colour, whole.at(x, y)))
+            elif is_round and words[0] == "popup":
+                inside = Shape(left, top, w, h, points(look.menu_round, scale))
+                shadow(put, inside, scale, look.strength[0])
+            draw_on = cut(inside)
             if high:
-                strip(put, left, top - high, wide, high, scale, look, own, colour == look.focused, title)
+                strip(draw_on, left, top - high, wide, high, scale, look, own, colour == look.focused, title)
             for y in range(-border - high, h + border):
                 for x in range(-border, wide + border):
                     if 0 <= x < wide and -high <= y < 0:
                         continue
+                    if is_round and not (0 <= x < wide and 0 <= y < h):
+                        continue
                     if w <= x < wide and 0 <= y < h:
-                        put(left + x, top + y, 0xFF000000 | (look.desk if own is None else own))
+                        draw_on(left + x, top + y, 0xFF000000 | (look.desk if own is None else own))
                         continue
                     if 0 <= x < w and 0 <= y < h:
                         argb = pattern(words[5], seed, x, y)
@@ -279,7 +370,7 @@ def draw(scene):
                             argb |= 0xFF000000
                     else:
                         argb = 0xFF000000 | colour
-                    put(left + x, top + y, argb)
+                    draw_on(left + x, top + y, argb)
         elif words[0] == "cursor":
             dx, dy, art = cursors()[words[1]]
             for y, line in enumerate(art):
@@ -324,7 +415,8 @@ def self_test():
     # The theme's file, by its own words.
     small = Look("# x = 1\n[dark]\nstrip = #010203\nring = #040506\nline = #070809\nsheet = #0a0b0c\ntext = #0d0e0f\n"
                  "quiet = #101112\noff = #131415\nlabel1 = #161718\nclose_edge = #191a1b\n"
-                 "[light]\nstrip = #ffffff\n[window]\nborder = 3\nstrip = 30\n", "dark")
+                 "[light]\nstrip = #ffffff\n[window]\nborder = 3\nstrip = 30\nround = 9\nmenu_round = 8\n", "dark")
+    assert (small.round, small.menu_round) == (9, 8)
     assert (small.quiet, small.off, small.close, small.close_edge, small.strip) == (0x101112, 0x131415, 0x161718, 0x191A1B, 30)
     assert (small.desk, small.focused, small.other, small.border) == (0x010203, 0x040506, 0x070809, 3)
     assert small.ink == {"#": 0xFF0A0B0C, "o": 0xFF0D0E0F}
@@ -333,6 +425,15 @@ def self_test():
     assert draw("screen 1 1 light\n") == [[0xE6E9EF]]
     # Three pixels across have a radius of 1, so the middle row and column are straight.
     assert disc(3)[1] == [255] * 3 and disc(2)[0][0] == disc(2)[1][1] and abs(disc(2)[0][0] - 255 * math.pi / 4) < 1
+    # Against the same count done sample by sample.
+    slow = sum((512 * 5 - 2 * i - 1) ** 2 + (512 * 3 - 2 * j - 1) ** 2 <= (512 * 5) ** 2 for i in range(256) for j in range(256))
+    assert quarter(5)[0][2] == (2 * 255 * slow + 65536) // 131072 and quarter(5)[2][0] == quarter(5)[0][2]
+    # A shadow of one whole pixel is the box three times over: 1 3 6 7 6 3 1 of 27 in each direction at a softness of 1.
+    dot = blurred(Shape(0, 0, 1, 1, 0), 1)
+    assert [dot[x, 0] for x in range(-3, 4)] == [(2 * 255 * k * 7 + 729) // 1458 for k in (1, 3, 6, 7, 6, 3, 1)] and len(dot) == 49
+    # Far inside a large shape it is whole, and at a straight edge half.
+    large = blurred(Shape(0, 0, 60, 60, 0), 4)
+    assert large[30, 30] == 255 and large[0, 30] + large[-1, 30] == 255 and large[-12, 30] == 0 < large[-6, 30]
     twelve = disc(12)
     assert abs(sum(map(sum, twelve)) / 255 - math.pi * 36) < 0.1 and twelve == twelve[::-1] == [row[::-1] for row in twelve]
     assert twelve == [list(row) for row in zip(*twelve)] and twelve[0][0] == 0 and twelve[5][1:11] == [255] * 10

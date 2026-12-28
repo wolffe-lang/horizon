@@ -1,0 +1,5 @@
+# Contents that are narrower than their buttons, and a menu too small for its corners.
+screen 240 200 strip round
+window 20 60 50 30 tiles 3
+window 110 120 50 6 tiles 4 focused
+popup menu 2 60 10 13 40 tiles 5
