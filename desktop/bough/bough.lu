@@ -19,5 +19,5 @@ pub struct Layout {
 /// Lay out one primary output. Invalid inputs give empty rectangles and no reservation.
 pub fn layout(_width: int, _height: int, _num: int, _den: int) -> Layout {
     let empty = Box { x: 0, y: 0, width: 0, height: 0 }
-    Layout { bar: empty, room: empty, search: empty, keep: 0 }
+    Layout { bar: copy empty, room: copy empty, search: empty, keep: 0 }
 }
