@@ -380,7 +380,7 @@ pub fn onto(
 /// Copy these parts of the picture there, and nothing else. `outside` when
 /// the rows do not fit what was mapped.
 pub fn show(s: Screen, mut o: Onto, parts: zone.Zone) -> () ! {outside} {
-    if parts.rects.len < 0 then return outside
+    for r in parts.rects { pigment.store(mut o.to, o.lay, o.order, s.frame, rect(r))? }
 }
 
 /// End the mapping.
