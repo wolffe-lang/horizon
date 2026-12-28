@@ -25,13 +25,19 @@ fn test_the_damaged_parts_are_painted() {
     }
     let all = zone.rect(0, 0, 80, 60)
     let ink = dress.usual().dark
-    pixels.paint(mut s, desk.
-        Frame { damage: area([copy all]), paint: copy ink, layers: List[desk.Layer]() })
+    pixels.paint(mut s, desk.Frame {
+        damage: area([copy all]),
+        paint: copy ink,
+        layers: List[desk.Layer](),
+    })
     let some = area([zone.rect(3, 4, 10, 20), zone.rect(70, 50, 100, 100)])
     let leaf = [desk.Layer.Plain(all, 0x204060)]
     pixels.paint(mut s, desk.Frame { damage: copy some, paint: copy ink, layers: leaf })
-    pixels.paint(mut s, desk.
-        Frame { damage: zone.empty(), paint: copy ink, layers: List[desk.Layer]() })
+    pixels.paint(mut s, desk.Frame {
+        damage: zone.empty(),
+        paint: copy ink,
+        layers: List[desk.Layer](),
+    })
     for y in 0..60 {
         for x in 0..80 {
             let want = if zone.holds(some, x, y) then 0x204060 else ink.behind
@@ -130,10 +136,24 @@ fn window(mut d: desk.Desk, mut o: effect.Out, mut s: pixels.Screen, w: List[str
             )
         }
     }
+    var i = 7
+    while i < w.len {
+        if w[i] == "colour" { desk.background(mut d, at, hex(w[i + 1])) }
+        if w[i] == "title" {
+            var text = copy w[i + 1]
+            for word in w[i + 2..] { text += " " + word }
+            desk.entitle(mut d, at, text)
+            break
+        }
+        i += 1
+    }
     answer(mut d, mut o, at, b)
-    // The newest window is the last one.
+    // The newest window is the last one. Its frame moves so far that the
+    // content is where it is wanted.
     let top = d.layout.spots.len - 1
-    d.layout.spots[top].frame = zone.rect(number(w[1]) - 2, number(w[2]) - 2, width + 4, height + 4)
+    let c = desk.content_of(d, at)
+    let f = desk.frame_of(d, at)
+    d.layout.spots[top].frame = zone.moved(f, number(w[1]) - c.x, number(w[2]) - c.y)
 }
 
 // Ask for a popup on a face; a menu as if its client had got a press.
@@ -218,6 +238,11 @@ fn hex(text: str) -> int {
     n
 }
 
+fn says(words: List[str], word: str) -> bool {
+    for w in words { if w == word then return true }
+    false
+}
+
 // Set the scene up, draw one frame, and compare.
 fn play(name: str) -> int {
     let text = fs.read_text("tests/server/pictures/{name}.scene") else ""
@@ -231,12 +256,19 @@ fn play(name: str) -> int {
     var d = desk.desk(w, h, 20 * MS)
     var o = effect.out()
     d.dress = dress.usual()
-    if lines[0].len > 3 && lines[0][3] == "light" { d.scheme = desk.LIGHT }
+    // Most scenes have windows without a strip, and are as they were.
+    if !says(lines[0], "strip") { d.dress.strip = 0 }
+    if says(lines[0], "light") { d.scheme = desk.LIGHT }
+    let scaled = says(lines[0], "scale")
+    let num = if scaled then number(lines[0][lines[0].len - 2]) else 1
+    let den = if scaled then number(lines[0][lines[0].len - 1]) else 1
     desk.turn(mut d, mut o, 0)
+    desk.set_screen(mut d, mut o, w, h, num, den)
     var s = pixels.screen(w, h) else {
         assert(false)
         return 1
     }
+    pixels.rescale(mut s, num, den)
     var cursors = List[desk.Layer]()
     var clients = 0
     var focused = -1
@@ -364,7 +396,7 @@ fn test_the_pictures() {
         if play(n) > 0 { bad += 1 }
     }
     if bad > 0 { print("{bad} of {names.len} pictures are wrong") }
-    assert(bad == 0 && names.len == 23)
+    assert(bad == 0 && names.len == 30)
 }
 
 // A shell dies, and its memory with it. Its wallpaper is still what it was,
@@ -759,14 +791,21 @@ fn test_another_theme_has_another_cursor() {
             other: 2000 + n,
             body: 3000 + n,
             edge: 4000 + n,
+            quiet: 0,
+            off: 0,
+            close: 0,
+            close_edge: 0,
         }
         let half = desk.CURSOR / 2
         let layers = [
             desk.Layer.Plain(zone.rect(0, 0, 4, 4), ink.focused),
             desk.Layer.Cursor(zone.rect(20 - half, 20 - half, desk.CURSOR, desk.CURSOR), 1),
         ]
-        pixels.paint(mut s, desk.
-            Frame { damage: area([copy all]), paint: copy ink, layers: layers })
+        pixels.paint(mut s, desk.Frame {
+            damage: area([copy all]),
+            paint: copy ink,
+            layers: layers,
+        })
         assert(pixels.pixel(s, 0, 0) == 1000 + n && pixels.pixel(s, 39, 39) == n)
         // The arrow's tip is its edge, and there is body inside.
         assert(pixels.pixel(s, 20, 20) == 4000 + n)
@@ -780,5 +819,66 @@ fn test_another_theme_has_another_cursor() {
         // One colour and one cursor, however many themes there were.
         assert(pixels.kept(mut s) == 2)
     }
+    pixels.end(take s)
+}
+
+// A program may have any number of titles and colours, one after another:
+// what is kept of them stays small, and each is drawn rightly.
+fn test_titles_and_colours_do_not_pile_up() {
+    var s = pixels.screen(200, 60) else {
+        assert(false)
+        return
+    }
+    let all = zone.rect(0, 0, 200, 60)
+    let ink = dress.usual().dark
+    for n in 0..300 {
+        let layers = [
+            desk.Layer.Plain(copy all, n + 1),
+            desk.Layer.Title(zone.rect(0, 10, 200, 40), 100, 90, "title {n}", 0xFFFFFF),
+            desk.Layer.Button(zone.rect(10, 20, 12, 12), n * 7 + 1, n * 7 + 2, 1),
+        ]
+        pixels.paint(mut s, desk.Frame {
+            damage: area([copy all]),
+            paint: copy ink,
+            layers: layers,
+        })
+        assert(pixels.pixel(s, 199, 59) == n + 1 && pixels.pixel(s, 15, 25) == n * 7 + 1)
+        var inked = 0
+        for y in 0..60 {
+            for x in 0..200 { if pixels.pixel(s, x, y) == 0xFFFFFF { inked += 1 } }
+        }
+        assert(inked > 40)
+        assert(pixels.kept(mut s) <= 70)
+    }
+    pixels.end(take s)
+}
+
+// The same words in another room are cut elsewhere, and with room for fewer
+// than four signs there is nothing.
+fn test_a_title_in_another_room() {
+    var s = pixels.screen(200, 60) else {
+        assert(false)
+        return
+    }
+    let all = zone.rect(0, 0, 200, 60)
+    var lengths = List[int]()
+    for room in [90, 40, 32, 31, 90] {
+        let layers = [
+            desk.Layer.Title(zone.rect(0, 10, 200, 40), 100, room, "abcdefghij", 0xFFFFFF),
+        ]
+        pixels.paint(mut s, desk.Frame {
+            damage: area([copy all]),
+            paint: dress.usual().dark,
+            layers: layers,
+        })
+        var last = 0
+        for x in 0..200 {
+            for y in 0..60 { if pixels.pixel(s, x, y) == 0xFFFFFF { last = x } }
+        }
+        (mut lengths).push(last)
+    }
+    assert(lengths[0] >= 170 && lengths[0] < 190 && lengths[4] == lengths[0])
+    assert(lengths[1] >= 130 && lengths[1] < 140)
+    assert(lengths[2] >= 122 && lengths[2] < 132 && lengths[3] == 0)
     pixels.end(take s)
 }

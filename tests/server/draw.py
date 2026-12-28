@@ -9,9 +9,10 @@ part in either. The rules are few: the desk's colour, then each window from the 
 its pixels) and directly over it its hints, then the menus, each with its hints, then the cursor. Panels are under and over the
 windows by their layer, in the order background, below, windows, above, menus, overlay, and hints are over them too. Values are blended as they are stored, and x/255 is rounded to the nearest whole number.
 
-    screen W H [light]                  first line; dark, if it does not say light
-    window X Y W H PATTERN SEED [focused] [opaque X Y W H]
-                                        X Y W H is the content; the border stands around it
+    screen W H [light] [strip] [scale N D]
+                                        first line; dark, if it does not say light; windows have a strip only if it says so
+    window X Y W H PATTERN SEED [focused] [opaque X Y W H] [colour RRGGBB] [title WORDS]
+                                        X Y W H is the content; the strip stands above it and the border around both
     popup KIND ON X Y W H PATTERN SEED  a menu or a hint, without a border, on the ON-th window or popup of the scene, counted
                                         from 1; X Y is from the corner of that one's content
     panel LAYER X Y W H PATTERN SEED    a panel, without a border, where it stands on the screen
@@ -19,6 +20,7 @@ windows by their layer, in the order background, below, windows, above, menus, o
 
 A `.px` file is `px W H`, then a line for each row: colours as RRGGBB, `N*RRGGBB` for N alike.
 """
+import math
 import os
 import sys
 
@@ -42,12 +44,118 @@ class Look:
         self.desk, self.focused, self.other = rgb("strip"), rgb("ring"), rgb("line")
         # A cursor is drawn in the colour of text, with an edge in that of the sheet under it.
         self.ink = {"#": 0xFF000000 | rgb("sheet"), "o": 0xFF000000 | rgb("text")}
-        self.border = int(of["window.border"])
+        self.text, self.quiet, self.off = rgb("text"), rgb("quiet"), rgb("off")
+        self.close, self.close_edge = rgb("label1"), rgb("close_edge")
+        self.border, self.strip = int(of["window.border"]), int(of["window.strip"])
 
 
 with open(THEME, encoding="utf-8") as opened:
     BUILT_IN = opened.read()
 LOOKS = {look: Look(BUILT_IN, look) for look in ("dark", "light")}
+
+
+FONT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "server", "pigment", "font", "spleen-8x16.bdf")
+# In points: a button, the side to the first, one to the next, the box without the strip's height, beside a title.
+SIDE, FIRST, NEXT, BUTTONS, GAP = 12, 14, 20, 66, 8
+
+
+def glyphs():
+    """{code point: 16 bytes, a row each, the leftmost pixel highest}"""
+    found, code, rows = {}, None, None
+    with open(FONT, encoding="ascii") as f:
+        for line in f:
+            word = line.split()
+            if word[:1] == ["ENCODING"]:
+                code = int(word[1])
+            elif word[:1] == ["BITMAP"]:
+                rows = []
+            elif word[:1] == ["ENDCHAR"]:
+                found[code], rows = rows, None
+            elif rows is not None:
+                rows.append(int(word[0], 16))
+    return found
+
+
+def disc(side):
+    """How much of each pixel a circle covers that fills a square of this side, 0 to 255: counted by 256 by 256 samples a pixel,
+    at odd multiples of 1/512. The radius is a whole number of pixels, so an odd side has one straight pixel."""
+    r = side // 2
+    quarter = [[0] * r for _ in range(r)]
+    for y in range(r):
+        for x in range(r):
+            for i in range(256):
+                # In 1/512 pixel from the arc's centre: the samples of one line are inside up to some distance.
+                down = 512 * (r - y) - (2 * i + 1)
+                reach = math.isqrt((512 * r) ** 2 - down * down)
+                quarter[y][x] += sum(1 for j in range(256) if 512 * (r - x) - (2 * j + 1) <= reach)
+            quarter[y][x] = (2 * 255 * quarter[y][x] + 65536) // 131072
+    at = lambda v: v if v < r else side - 1 - v if v >= side - r else None
+    return [[255 if at(x) is None or at(y) is None else quarter[at(y)][at(x)] for x in range(side)] for y in range(side)]
+
+
+def scaled(rgb, m):
+    """An opaque colour through a coverage, as 0xAARRGGBB multiplied by its alpha."""
+    return m << 24 | nearest((rgb >> 16 & 255) * m) << 16 | nearest((rgb >> 8 & 255) * m) << 8 | nearest((rgb & 255) * m)
+
+
+def button(side, thick, rgb, edge):
+    """A round button as rows of 0xAARRGGBB: the colour, and its edge over it, inside the same circle."""
+    whole, inner = disc(side), disc(side - 2 * thick) if side > 2 * thick else []
+    rows = []
+    for y in range(side):
+        row = []
+        for x in range(side):
+            pixel = scaled(rgb, whole[y][x])
+            if edge != rgb:
+                u, v = x - thick, y - thick
+                less = inner[v][u] if 0 <= u < len(inner) and 0 <= v < len(inner) else 0
+                top, keep = scaled(edge, whole[y][x] - less), 255 - (whole[y][x] - less)
+                pixel = sum((top >> s & 255) + nearest((pixel >> s & 255) * keep) << s for s in (24, 16, 8, 0))
+            row.append(pixel)
+        rows.append(row)
+    return rows
+
+
+def points(n, scale):
+    """A length in points as pixels, to the nearest, halves up."""
+    return (2 * n * scale[0] + scale[1]) // (2 * scale[1])
+
+
+def is_light(rgb):
+    return 299 * (rgb >> 16 & 255) + 587 * (rgb >> 8 & 255) + 114 * (rgb & 255) >= 128000
+
+
+def strip(put, left, top, wide, high, scale, look, own, focused, title):
+    """The strip with its corner at left, top. Titles here are of signs that take one cell each."""
+    ground, ink = look.desk, look
+    if own is not None:
+        ground, ink = own, LOOKS["light" if is_light(own) else "dark"]
+    for y in range(high):
+        for x in range(wide):
+            put(left + x, top + y, 0xFF000000 | ground)
+    step = max(1, points(1, scale))
+    begin, gap = points(BUTTONS, scale) + high + points(GAP, scale), points(GAP, scale)
+    signs = (wide - gap - begin) // (8 * step)
+    if title and signs >= 4:
+        if len(title) > signs:
+            title = title[:signs - 1] + "\u2026"
+        long = 8 * step * len(title)
+        at = min(max((wide - long) // 2, begin), wide - gap - long)
+        font, rgb = glyphs(), ink.text if focused else ink.quiet
+        for i, sign in enumerate(title):
+            for y in range(16 * step):
+                for x in range(8 * step):
+                    if font[ord(sign)][y // step] >> 7 - x // step & 1:
+                        put(left + at + i * 8 * step + x, top + (high - 16 * step) // 2 + y, 0xFF000000 | rgb)
+    side, thick = points(SIDE, scale), max(1, points(1, scale))
+    for which in range(3):
+        # A button that has no room is not there.
+        if points(FIRST + which * NEXT, scale) + side > wide or side > high:
+            break
+        works = focused and which == 0
+        for y, row in enumerate(button(side, thick, ink.close if works else ink.off, ink.close_edge if works else ink.off)):
+            for x, pixel in enumerate(row):
+                put(left + points(FIRST + which * NEXT, scale) + x, top + (high - side) // 2 + y, pixel)
 
 
 def nearest(n):
@@ -124,9 +232,12 @@ def in_order(lines):
 def draw(scene):
     """The rows of the picture, as lists of 0xRRGGBB."""
     lines = [line.split() for line in scene.split("\n") if line.strip() and not line.startswith("#")]
-    if not lines or lines[0][0] != "screen" or lines[0][3:] not in ([], ["light"]):
+    more = lines[0][3:] if lines and lines[0][0] == "screen" else ["no screen"]
+    look, more = (LOOKS["light"], more[1:]) if more[:1] == ["light"] else (LOOKS["dark"], more)
+    has_strips, more = more[:1] == ["strip"], more[more[:1] == ["strip"]:]
+    scale, more = ((int(more[1]), int(more[2])), more[3:]) if more[:1] == ["scale"] else ((1, 1), more)
+    if more:
         raise SystemExit("draw: a scene begins with its screen")
-    look = LOOKS[(lines[0][3:] or ["dark"])[0]]
     width, height = int(lines[0][1]), int(lines[0][2])
     rows = [[look.desk] * width for _ in range(height)]
 
@@ -136,17 +247,32 @@ def draw(scene):
 
     for words in in_order(lines[1:]) + [words for words in lines[1:] if words[0] not in ("window", "popup", "panel")]:
         if words[0] in ("window", "popup", "panel"):
-            border = look.border if words[0] == "window" else 0
+            border = max(1, points(look.border, scale)) if words[0] == "window" else 0
+            high = min(points(look.strip, scale), min(width, height) // 3) if words[0] == "window" and has_strips else 0
             left, top, w, h, seed = *map(int, words[1:5]), int(words[6])
             rest, colour, solid = words[7:], look.other, None
             if rest[:1] == ["focused"]:
                 rest, colour = rest[1:], look.focused
             if rest[:1] == ["opaque"]:
                 solid, rest = [int(n) for n in rest[1:5]], rest[5:]
+            own, title = None, ""
+            if rest[:1] == ["colour"]:
+                own, rest = int(rest[1], 16), rest[2:]
+            if rest[:1] == ["title"]:
+                title, rest = " ".join(rest[1:]), []
             if rest:
                 raise SystemExit(f"draw: what is {rest}?")
-            for y in range(-border, h + border):
-                for x in range(-border, w + border):
+            # A window is as wide as its buttons need, up to two thirds of the screen, and what the content leaves free has the strip's colour.
+            wide = max(w, min(points(BUTTONS, scale) + high, width * 2 // 3)) if high else w
+            if high:
+                strip(put, left, top - high, wide, high, scale, look, own, colour == look.focused, title)
+            for y in range(-border - high, h + border):
+                for x in range(-border, wide + border):
+                    if 0 <= x < wide and -high <= y < 0:
+                        continue
+                    if w <= x < wide and 0 <= y < h:
+                        put(left + x, top + y, 0xFF000000 | (look.desk if own is None else own))
+                        continue
                     if 0 <= x < w and 0 <= y < h:
                         argb = pattern(words[5], seed, x, y)
                         if solid and solid[0] <= x < solid[0] + solid[2] and solid[1] <= y < solid[1] + solid[3]:
@@ -197,12 +323,32 @@ def self_test():
     assert over(0x10000090, 0xFFFFFF) == 0xEFF07F
     # The theme's file, by its own words.
     small = Look("# x = 1\n[dark]\nstrip = #010203\nring = #040506\nline = #070809\nsheet = #0a0b0c\ntext = #0d0e0f\n"
-                 "[light]\nstrip = #ffffff\n[window]\nborder = 3\n", "dark")
+                 "quiet = #101112\noff = #131415\nlabel1 = #161718\nclose_edge = #191a1b\n"
+                 "[light]\nstrip = #ffffff\n[window]\nborder = 3\nstrip = 30\n", "dark")
+    assert (small.quiet, small.off, small.close, small.close_edge, small.strip) == (0x101112, 0x131415, 0x161718, 0x191A1B, 30)
     assert (small.desk, small.focused, small.other, small.border) == (0x010203, 0x040506, 0x070809, 3)
     assert small.ink == {"#": 0xFF0A0B0C, "o": 0xFF0D0E0F}
     DESK, FOCUSED, OTHER, INK = LOOKS["dark"].desk, LOOKS["dark"].focused, LOOKS["dark"].other, LOOKS["dark"].ink
     assert (DESK, FOCUSED, OTHER, LOOKS["dark"].border) == (0x181825, 0x5294E2, 0x313244, 2)
     assert draw("screen 1 1 light\n") == [[0xE6E9EF]]
+    # Three pixels across have a radius of 1, so the middle row and column are straight.
+    assert disc(3)[1] == [255] * 3 and disc(2)[0][0] == disc(2)[1][1] and abs(disc(2)[0][0] - 255 * math.pi / 4) < 1
+    twelve = disc(12)
+    assert abs(sum(map(sum, twelve)) / 255 - math.pi * 36) < 0.1 and twelve == twelve[::-1] == [row[::-1] for row in twelve]
+    assert twelve == [list(row) for row in zip(*twelve)] and twelve[0][0] == 0 and twelve[5][1:11] == [255] * 10
+    assert [points(n, (5, 4)) for n in (14, 34, 54, 12)] == [18, 43, 68, 15] and points(66, (5, 4)) + 50 == 133
+    assert not is_light(0x7F7F7F) and is_light(0x808080)
+    assert button(12, 1, 0x000000, 0xFFFFFF)[5][5] == 0xFF000000 and button(12, 12, 0x000000, 0xFFFFFF)[5][5] == 0xFFFFFFFF
+    dash = glyphs()[ord("-")]
+    assert len(dash) == 16 and sum(1 for row in dash if row) in (1, 2)
+    top = draw("screen 200 120 strip\nwindow 2 42 196 60 tiles 0 focused title abcd\n")
+    assert top[0] == [FOCUSED] * 200 and top[2][2:198] == [DESK] * 196 and top[41][2:198] == [DESK] * 196
+    # The first button is 14 from the side of the strip and 14 from its top, and 12 across.
+    assert top[21][15] == DESK and top[21][16] != DESK and top[21][27] != DESK and top[21][28] == DESK
+    assert top[15][22] == DESK and top[16][22] != DESK and top[27][22] != DESK and top[28][22] == DESK
+    # The title of 32 would begin at 82 of 196, which is the box's: it begins at 114.
+    inked = [x for x in range(200) if any(row[x] == LOOKS["dark"].text for row in top[2:42])]
+    assert 2 + 114 <= inked[0] < 2 + 122 and inked[-1] < 2 + 146
     tiny = draw("screen 7 6\nwindow 2 2 2 1 tiles 0 focused\n")
     assert tiny[0] == [FOCUSED] * 6 + [DESK] and tiny[5] == [DESK] * 7
     assert tiny[2] == [FOCUSED] * 2 + [0x000000, 0x030007] + [FOCUSED] * 2 + [DESK]

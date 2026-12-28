@@ -2,8 +2,10 @@
 //! decided, with pigment, and nobody else here uses that.
 
 use desk
+use layout.title
 use pigment
 use pool
+use timber.letters
 use zone
 
 /// All pixels were read.
@@ -32,6 +34,34 @@ struct Picture {
     format: int,
 }
 
+// A round button, drawn once for each pair of colours and size.
+struct Button {
+    side: int,
+    thick: int,
+    rgb: int,
+    edge: int,
+    image: int,
+}
+
+// A title as it stands on the screen: what was asked for, and the picture,
+// or 0 for a slot that is free.
+struct Title {
+    text: List[byte],
+    room: int,
+    rgb: int,
+    image: int,
+    w: int,
+    h: int,
+    /// Whether the frame that is being drawn has it.
+    used: bool,
+}
+
+// So many single colours are kept. A program may ask for any number.
+const COLOURS: int = 64
+
+// The largest radius of a button, in pixels: that of a scale of 10.
+const ROUNDEST: int = 64
+
 /// The screen's picture, the renderer that makes it, a copy of what each
 /// surface shows, and the clients' pools, open to be read and never mapped:
 /// a client may cut its file short at any time.
@@ -45,6 +75,11 @@ pub struct Screen {
     plains: List[Plain],
     // The renderer's number for each cursor's shape, or 0.
     cursors: List[int],
+    buttons: List[Button],
+    titles: List[Title],
+    // Room for round corners, and the letters.
+    shapes: pigment.Shapes,
+    face: letters.Face,
     // The colours of the last frame.
     paint: desk.Paint,
     /// How many pixels were read from clients.
@@ -58,6 +93,17 @@ pub fn screen(w: int, h: int) -> Screen ! {no_memory} {
         pigment.end_bitmap(take frame)
         return no_memory
     }
+    let shapes = pigment.shapes(ROUNDEST) else |_| {
+        pigment.end_renderer(take renderer)
+        pigment.end_bitmap(take frame)
+        return no_memory
+    }
+    let face = letters.face(1, 1) else |_| {
+        pigment.end_shapes(take shapes)
+        pigment.end_renderer(take renderer)
+        pigment.end_bitmap(take frame)
+        return no_memory
+    }
     Screen {
         frame: frame,
         renderer: renderer,
@@ -66,9 +112,31 @@ pub fn screen(w: int, h: int) -> Screen ! {no_memory} {
         owners: List[int](),
         plains: List[Plain](),
         cursors: List[int](),
-        paint: desk.Paint { behind: -1, focused: -1, other: -1, body: -1, edge: -1 },
+        buttons: List[Button](),
+        titles: List[Title](),
+        shapes: shapes,
+        face: face,
+        paint: desk.Paint {
+            behind: -1,
+            focused: -1,
+            other: -1,
+            body: -1,
+            edge: -1,
+            quiet: -1,
+            off: -1,
+            close: -1,
+            close_edge: -1,
+        },
         fetched: 0,
     }
+}
+
+/// The letters at another scale. Without the memory for that they stay as
+/// large as they were.
+pub fn rescale(mut s: Screen, num: int, den: int) {
+    letters.rescale(mut s.face, num, den) else |_| {}
+    // Every title is made anew.
+    for i in 0..s.titles.len { s.titles[i].room = -1 }
 }
 
 /// Give everything back.
@@ -78,6 +146,8 @@ pub fn end(take s: Screen) {
         let f = (mut files).pop() else { break }
         pigment.end_shared(take f)
     }
+    letters.end(take s.face)
+    pigment.end_shapes(take s.shapes)
     pigment.end_renderer(take s.renderer)
     pigment.end_bitmap(take s.frame)
 }
@@ -98,10 +168,11 @@ pub fn kept(mut s: Screen) -> int {
 
 /// Draw the frame: inside its damage, its layers over the desk's own colour.
 pub fn paint(mut s: Screen, f: desk.Frame) {
-    if !desk.is_painted_so(f.paint, s.paint) {
+    if !desk.is_painted_so(f.paint, s.paint) || s.plains.len + s.buttons.len > COLOURS {
         wash(mut s)
         s.paint = copy f.paint
     }
+    for i in 0..s.titles.len { s.titles[i].used = false }
     var parts = List[pigment.Rect]()
     for r in f.damage.rects { (mut parts).push(rect(r)) }
     var layers = List[pigment.Layer]()
@@ -115,6 +186,17 @@ pub fn paint(mut s: Screen, f: desk.Frame) {
                     for o in opaque { (mut layers[last].opaque).push(rect(o)) }
                 }
             },
+            desk.Layer.Title(r, from, room, text, rgb) => {
+                let i = titled(mut s, text, room, rgb)
+                if i >= 0 {
+                    let t = copy s.titles[i]
+                    let x = r.x + title.title_left(r.w, from, room, t.w)
+                    add(mut layers, t.image, zone.rect(x, r.y + (r.h - t.h) / 2, t.w, t.h))
+                }
+            },
+            desk.Layer.Button(r, rgb, edge, thick) => {
+                add(mut layers, button(mut s, r.w, thick, rgb, edge), r)
+            },
             desk.Layer.Cursor(r, shape) => add(mut layers, cursor(mut s, shape), r),
         }
     }
@@ -127,16 +209,100 @@ pub fn paint(mut s: Screen, f: desk.Frame) {
         parts,
         1,
     ) else |_| {}
+    drop_titles(mut s)
 }
 
 // The theme is another one: what was made in its colours goes.
 fn wash(mut s: Screen) {
     for p in s.plains { pigment.drop_image(mut s.renderer, p.image) else |_| {} }
     (mut s.plains).reset()
+    for b in s.buttons { pigment.drop_image(mut s.renderer, b.image) else |_| {} }
+    (mut s.buttons).reset()
     for i in 0..s.cursors.len {
         if s.cursors[i] > 0 { pigment.drop_image(mut s.renderer, s.cursors[i]) else |_| {} }
         s.cursors[i] = 0
     }
+}
+
+// The picture of this title in this room, made if it is not there yet. The
+// answer is its slot, or -1 for nothing to show.
+fn titled(mut s: Screen, text: str, room: int, rgb: int) -> int {
+    let b = text.bytes()
+    var free: int = -1
+    for i in 0..s.titles.len {
+        if s.titles[i].image == 0 {
+            free = i
+        } else if s.titles[i].room == room &&
+            s.titles[i].rgb == rgb &&
+            is_same(s.titles[i].text, b) {
+            s.titles[i].used = true
+            return i
+        }
+    }
+    let shown = letters.fit(s.face, text, 0, room, false)
+    let w = letters.width(s.face, shown, 0)
+    let h = letters.height(s.face, 0)
+    // Room for fewer than four signs says nothing.
+    if w == 0 || room < 4 * letters.width(s.face, "n", 0) {
+        return -1
+    }
+    var p = pigment.bitmap(w, h, pigment.BGRA) else return -1
+    let ink = shown.bytes()
+    letters.draw(mut p, pigment.area(p), 0, 0, ink, 0, ink.len, mut s.face, colour(rgb))
+    let image = pigment.add_image(mut s.renderer, take p)
+    if free < 0 {
+        free = s.titles.len
+        let empty = Title {
+            text: List[byte](),
+            room: 0,
+            rgb: 0,
+            image: 0,
+            w: 0,
+            h: 0,
+            used: false,
+        }
+        (mut s.titles).push(copy empty)
+    }
+    // Text in storage that is used again: a title may change for days.
+    (mut s.titles[free].text).reset()
+    for x in b { (mut s.titles[free].text).push(x) }
+    s.titles[free].room = room
+    s.titles[free].rgb = rgb
+    s.titles[free].image = image
+    s.titles[free].w = w
+    s.titles[free].h = h
+    s.titles[free].used = true
+    free
+}
+
+fn is_same(a: List[byte], b: List[byte]) -> bool {
+    if a.len != b.len then return false
+    for i in 0..a.len { if a[i] != b[i] then return false }
+    true
+}
+
+// Titles that are on no window any more go; their slots stay.
+fn drop_titles(mut s: Screen) {
+    for i in 0..s.titles.len {
+        if s.titles[i].image > 0 && !s.titles[i].used {
+            pigment.drop_image(mut s.renderer, s.titles[i].image) else |_| {}
+            s.titles[i].image = 0
+        }
+    }
+}
+
+fn button(mut s: Screen, side: int, thick: int, rgb: int, edge: int) -> int {
+    for b in s.buttons {
+        if b.side == side && b.thick == thick && b.rgb == rgb && b.edge == edge then return b.image
+    }
+    var p = pigment.bitmap(side, side, pigment.BGRA) else return 0
+    let round = pigment.round(pigment.rect(0, 0, side, side), side / 2)
+    let a = pigment.area(p)
+    pigment.fill_round(mut p, a, mut s.shapes, round, colour(rgb))
+    if edge != rgb { pigment.outline_round(mut p, a, mut s.shapes, round, thick, colour(edge)) }
+    let image = pigment.add_image(mut s.renderer, take p)
+    (mut s.buttons).push(Button { side: side, thick: thick, rgb: rgb, edge: edge, image: image })
+    image
 }
 
 // All of the picture with this number at r; 0 is none.

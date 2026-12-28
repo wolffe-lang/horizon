@@ -1,0 +1,5 @@
+# The same in light: the button has an edge that is darker.
+screen 320 200 light strip
+window 12 52 180 90 tiles 3 title behind the other
+window 90 90 220 80 glass 5 focused title notes.txt
+cursor arrow 100 60

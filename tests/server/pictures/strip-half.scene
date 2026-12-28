@@ -1,0 +1,3 @@
+# At 3/2 each place is rounded by itself, and the letters are twice as large.
+screen 480 300 strip scale 3 2
+window 30 90 360 150 tiles 3 focused title one and a half

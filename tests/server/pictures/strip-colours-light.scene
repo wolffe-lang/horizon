@@ -1,0 +1,4 @@
+# A dark colour in light, and one just above the middle.
+screen 320 200 light strip
+window 12 52 180 60 tiles 3 colour 101820 title night
+window 100 130 200 60 tiles 4 focused colour 808080 title grey

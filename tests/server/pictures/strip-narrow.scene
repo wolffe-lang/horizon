@@ -1,0 +1,4 @@
+# A content that is narrower than the buttons, and one with room for hardly a title.
+screen 240 200 strip
+window 10 50 50 30 tiles 3
+window 60 140 160 40 tiles 4 focused title four signs

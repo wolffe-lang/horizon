@@ -1,0 +1,5 @@
+# A window with the focus and a title, and one behind it.
+screen 320 200 strip
+window 12 52 180 90 tiles 3 title behind the other
+window 90 90 220 80 glass 5 focused title notes.txt
+cursor arrow 100 60

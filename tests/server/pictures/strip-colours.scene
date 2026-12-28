@@ -1,0 +1,4 @@
+# Colours of the programs' own in dark: a light one, and one just below the middle.
+screen 320 200 strip
+window 12 52 180 60 tiles 3 colour f0e0c0 title sand
+window 100 130 200 60 tiles 4 focused colour 7f7f7f title a title that is much too long for it
