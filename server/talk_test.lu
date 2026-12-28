@@ -236,10 +236,13 @@ fn test_a_change_of_the_theme() {
     expect(hear(mut t, mut y), "desk.look 0 0 2\n")
 }
 
-// A program may say that it draws its strip, and where its controls are. The
-// server draws no strip yet and says so: none of the window's height is one.
-fn test_a_strip_of_ones_own_is_none_yet() {
+// A program that draws its strip is told how high it is and where the box of
+// the server lies, and its picture is larger by the strip.
+fn test_a_strip_of_ones_own() {
     var t = start()
+    var tall = copy t.desk.dress
+    tall.strip = 40
+    talk.change_theme(mut t, 0, tall, "", 0)
     var p = peer(mut t, ["core"])
     let _hello = hear(mut t, mut p)
     let d = app.root_desk(p.c)
@@ -249,17 +252,31 @@ fn test_a_strip_of_ones_own_is_none_yet() {
     let _b = app.window_controls(mut p.c, w, [app.Rect { x: 10, y: 0, width: 50, height: 40 }])
     let _o = app.window_open(mut p.c, w)
     push(mut t, mut p)
-    app.feed(mut p.c, talk.to_send(t, p.slot))
+    let down = talk.to_send(t, p.slot)
+    talk.sent(mut t, p.slot, down.len)
+    app.feed(mut p.c, down)
     let m = app.as_surface_configure(app.next(mut p.c)) else {
         assert(false)
         return
     }
-    if m.strip != 0 || m.box_left != 0 || m.box_right != 0 {
+    if m.strip != 40 || m.box_left != 106 || m.box_right != 0 {
         print("{m.strip} {m.box_left} {m.box_right}")
     }
-    assert(m.strip == 0 && m.box_left == 0 && m.box_right == 0)
-    // And the picture has the size of the content, as before.
+    assert(m.strip == 40 && m.box_left == 106 && m.box_right == 0)
     assert(m.width == 796 && m.height == 596)
+    // Its controls count like the pieces of input: one too many, and it goes.
+    var many = List[app.Rect]()
+    for _ in 0..64 { (mut many).push(app.Rect { x: 0, y: 0, width: 1, height: 1 }) }
+    for _ in 0..1023 {
+        let _c = app.window_controls(mut p.c, w, many)
+        push(mut t, mut p)
+    }
+    // The first one is among them.
+    assert(desk.areas_of(t.desk, p.slot) == 65473)
+    let _x = app.window_controls(mut p.c, w, many)
+    let told = hear(mut t, mut p)
+    if !told.starts_with("link.fault ") || !told.ends_with(" 9\n") { print(told) }
+    assert(told.starts_with("link.fault ") && told.ends_with(" 9\n"))
 }
 
 // The corners that the server will cut are said with each size.

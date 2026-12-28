@@ -236,6 +236,19 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             let at = find(t, slot, m.object)
             if at >= 0 then desk.background(mut t.desk, at, m.rgb)
         },
+        wire.Request.WindowOwnStrip(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 then desk.own_strip(mut t.desk, at)
+        },
+        wire.Request.WindowControls(m) => {
+            let at = find(t, slot, m.object)
+            if at >= 0 {
+                var some = List[zone.Rect]()
+                for one in m.rects { (mut some).push(rect(one)) }
+                let code = desk.controls(mut t.desk, at, some)
+                if code != 0 then return wrong(m.object, code)
+            }
+        },
         wire.Request.WindowOpen(m) => {
             let at = find(t, slot, m.object)
             if at >= 0 then desk.open_window(mut t.desk, mut o, at)
@@ -328,8 +341,6 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.PasteEnd(m) => clip.end_paste(mut t.clip, slot, m.object),
         // Accepted, and nothing done about them yet.
         wire.Request.WindowParent(_m) => {},
-        wire.Request.WindowOwnStrip(_m) => {},
-        wire.Request.WindowControls(_m) => {},
         wire.Request.WindowAskState(_m) => {},
         wire.Request.WindowAskAttention(_m) => {},
         // Answered already, or nothing to answer.
@@ -686,7 +697,7 @@ fn tell(mut t: Talk, e: effect.Effect) {
                 )
             }
         },
-        effect.Effect.Configure(c, s, n, w, h, num, den, state, top, bottom) => {
+        effect.Effect.Configure(c, s, n, w, h, num, den, state, top, bottom, strip, box) => {
             if listens(t, c) {
                 let _ = wire.send_surface_configure(
                     mut t.lines[c].wire,
@@ -700,9 +711,9 @@ fn tell(mut t: Talk, e: effect.Effect) {
                     t.lines[c].output,
                     top,
                     bottom,
-                    // The strip that the server draws is not the program's.
-                    0,
-                    0,
+                    strip,
+                    box,
+                    // The box is at the left.
                     0,
                 )
             }

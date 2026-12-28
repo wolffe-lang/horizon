@@ -145,6 +145,8 @@ pub struct Face {
     /// the one that comes with the next commit; or NO_COLOUR.
     rgb: int,
     next_rgb: int,
+    /// The strip is part of its picture, and counted in its size.
+    own: bool,
     /// While a change of the look is awaited, its old picture stays, and this
     /// is what that one hides.
     held: bool,
@@ -165,7 +167,7 @@ struct Pressed {
 pub struct Desk {
     faces: List[Face],
     images: Map[int, int],
-    /// How many rectangles of input each client has.
+    /// How many rectangles of input and controls each client has.
     sent: Map[int, int],
     areas: areas.Areas,
     book: pool.Book,
@@ -374,6 +376,7 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
             has_limits: false,
             rgb: NO_COLOUR,
             next_rgb: NO_COLOUR,
+            own: false,
             held: false,
             held_opaque: zone.empty(),
             title: List[byte](),
@@ -407,6 +410,7 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
     d.faces[at].has_limits = false
     d.faces[at].rgb = NO_COLOUR
     d.faces[at].next_rgb = NO_COLOUR
+    d.faces[at].own = false
     d.faces[at].held = false
     (mut d.faces[at].title).reset()
     (mut d.faces[at].app).reset()
@@ -446,11 +450,28 @@ pub fn background(mut d: Desk, at: int, rgb: int) {
     if !d.faces[at].opened { d.faces[at].rgb = rgb }
 }
 
+/// The program draws the window's strip. Only before the window is open.
+pub fn own_strip(mut d: Desk, at: int) {
+    d.faces[at].own = true
+}
+
+/// Where the strip is the program's from the next commit on, or more of it.
+/// Answers a fault code, or 0.
+pub fn controls(mut d: Desk, at: int, some: List[zone.Rect]) -> int {
+    let client = d.faces[at].s.client
+    let all = areas_of(d, client) + some.len
+    if all > AREAS then return OVER_LIMIT
+    d.sent[client] = all
+    surface.steer(mut d.faces[at].s)
+    for r in some { surface.control(mut d.faces[at].s, mut d.areas, r) }
+    0
+}
+
 /// The window's title.
 pub fn entitle(mut d: Desk, at: int, text: str) {
     (mut d.faces[at].title).reset()
     for b in text.bytes() { (mut d.faces[at].title).push(b) }
-    if is_visible(d, at) then harm(mut d, strip_of(d, at))
+    if is_visible(d, at) && !d.faces[at].own then harm(mut d, strip_of(d, at))
 }
 
 /// Which application the window is of, as its client says.
@@ -464,9 +485,9 @@ pub fn open_window(mut d: Desk, mut o: effect.Out, at: int) {
     d.faces[at].opened = true
     let l = copy d.faces[at].limits
     let high_w = if l[2] > 0 then frame_w(d, l[2]) else 0
-    let high_h = if l[3] > 0 then frame_h(d, l[3]) else 0
+    let high_h = if l[3] > 0 then frame_h(d, at, l[3]) else 0
     let low_w = frame_w(d, l[0])
-    let low_h = frame_h(d, l[1])
+    let low_h = frame_h(d, at, l[1])
     floating.step(mut d.layout, floating.Event.Opened(at + 1, low_w, low_h, high_w, high_h))
     ask_size(mut d, mut o, at)
 }
@@ -484,12 +505,13 @@ fn ask_size(mut d: Desk, mut o: effect.Out, at: int) {
     let wanted = surface.Wanted {
         w: w,
         h: h,
-        // The strip has the upper corners.
-        round_top: 0,
+        round_top: told_top(d, at, w, h),
         round_bottom: told_round(d, at, w, h),
         scale_num: d.scale_num,
         scale_den: d.scale_den,
         state: FLOATING | active,
+        strip: told_strip(d, at),
+        box: told_box(d, at),
     }
     surface.configure(mut d.faces[at].s, mut o, wanted)
 }
@@ -543,7 +565,7 @@ pub fn feel(mut d: Desk, at: int, everywhere: bool, some: List[zone.Rect]) -> in
     0
 }
 
-/// The rectangles of input that a client has, those not yet committed and
+/// The rectangles of input and controls that a client has, those not yet committed and
 /// those in force.
 pub fn areas_of(d: Desk, client: int) -> int {
     d.sent[client] else 0
@@ -570,12 +592,12 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
     if d.faces[at].panel != 0 && shows && !has_length(d, at, next.w, next.h) then return surface.BAD_SIZE
     let claimed = copy d.faces[at].s.opaque
     var gone = List[int]()
-    let had = d.faces[at].s.sent + d.faces[at].s.next_sent
+    let had = surface.pieces(d.faces[at].s)
     let fault = surface.commit(mut d.faces[at].s, mut o, mut gone)
     let_go(mut d, mut o, gone)
     if fault != 0 then return fault
     surface.tidy(mut d.faces[at].s, mut d.areas)
-    let freed = had - d.faces[at].s.sent - d.faces[at].s.next_sent
+    let freed = had - surface.pieces(d.faces[at].s)
     if freed > 0 { d.sent[client] = areas_of(d, client) - freed }
     d.images[client] = images_of(d, client) + grows
     if has_picture { d.faces[at].pictures += 1 }
@@ -616,7 +638,7 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
         if !first then harm_window(mut d, at)
         floating.step(
             mut d.layout,
-            floating.Event.Sized(at + 1, frame_w(d, next.w), frame_h(d, next.h)),
+            floating.Event.Sized(at + 1, frame_w(d, next.w), frame_h(d, at, next.h)),
         )
         harm_window(mut d, at)
         if first then focus(mut d, mut o, at)
@@ -665,8 +687,8 @@ pub fn end_surface(mut d: Desk, at: int) {
         if d.faces[i].parent == at { d.faces[i].parent = -1 }
     }
     let client = d.faces[at].s.client
+    let freed = surface.pieces(d.faces[at].s)
     surface.forget(mut d.faces[at].s, mut d.areas)
-    let freed = d.faces[at].s.sent + d.faces[at].s.next_sent
     if freed > 0 { d.sent[client] = areas_of(d, client) - freed }
     d.faces[at].used = false
 }

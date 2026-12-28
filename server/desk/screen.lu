@@ -20,16 +20,17 @@ pub fn content_of(d: Desk, at: int) -> zone.Rect {
     }
     let f = frame_of(d, at)
     let x = f.x + d.border
-    let y = f.y + d.border + d.strip
+    let above = if d.faces[at].own then 0 else d.strip
+    let y = f.y + d.border + above
     let now = copy d.faces[at].s.now
     if surface.is_shown(d.faces[at].s) then return zone.rect(x, y, now.w, now.h)
     // What it may have. The frame can be wider than its limits let it be.
     let most = d.faces[at].limits[2]
     let room = f.w - 2 * d.border
-    zone.rect(x, y, if most > 0 && most < room then most else room, f.h - 2 * d.border - d.strip)
+    zone.rect(x, y, if most > 0 && most < room then most else room, f.h - 2 * d.border - above)
 }
 
-/// The strip above a window's content.
+/// The strip of a window: above its content, or the upper part of it.
 pub fn strip_of(d: Desk, at: int) -> zone.Rect {
     let f = frame_of(d, at)
     zone.rect(f.x + d.border, f.y + d.border, f.w - 2 * d.border, d.strip)
@@ -45,8 +46,10 @@ fn frame_w(d: Desk, w: int) -> int {
     (if w < least then least else w) + 2 * d.border
 }
 
-fn frame_h(d: Desk, h: int) -> int {
-    h + d.strip + 2 * d.border
+// And none is lower than its strip.
+fn frame_h(d: Desk, at: int, h: int) -> int {
+    let high = if !d.faces[at].own then h + d.strip else if h < d.strip then d.strip else h
+    high + 2 * d.border
 }
 
 fn harm(mut d: Desk, r: zone.Rect) {
@@ -243,9 +246,8 @@ fn pile_shadow(d: Desk, mut all: List[Layer], r: zone.Rect, radius: int, strengt
     (mut all).push(Layer.Shadow(copy r, radius, down, softness(d), strength))
 }
 
-// The strip of a window with its title and its buttons, and what a narrow
-// content leaves free under it.
-fn pile_strip(d: Desk, mut all: List[Layer], at: int) {
+// The colour of a window's strip, and those of what stands on it.
+fn inks(d: Desk, at: int) -> (int, Paint) {
     let own = d.faces[at].rgb
     // On a colour of the program's own the look goes by that colour.
     let ink = if own == NO_COLOUR {
@@ -255,7 +257,13 @@ fn pile_strip(d: Desk, mut all: List[Layer], at: int) {
     } else {
         copy d.worn.dark
     }
-    let ground = if own == NO_COLOUR then d.paint.behind else own
+    (if own == NO_COLOUR then d.paint.behind else own, ink)
+}
+
+// The strip of a window with its title and its buttons, and what a narrow
+// content leaves free under it.
+fn pile_strip(d: Desk, mut all: List[Layer], at: int) {
+    let (ground, ink) = inks(d, at)
     let active = at == d.focused
     let s = strip_of(d, at)
     (mut all).push(Layer.Plain(copy s, ground))
@@ -271,6 +279,30 @@ fn pile_strip(d: Desk, mut all: List[Layer], at: int) {
         let rgb = if active then ink.body else ink.quiet
         (mut all).push(Layer.Title(copy s, from, room, text, rgb))
     }
+    pile_buttons(d, mut all, s, ink, active)
+}
+
+// A window that has the strip in its own picture: that picture, the colour
+// where it does not reach, and over both the server's box.
+fn pile_own(d: Desk, mut all: List[Layer], at: int) {
+    let (ground, ink) = inks(d, at)
+    let f = frame_of(d, at)
+    let c = content_of(d, at)
+    let w = f.w - 2 * d.border
+    let h = f.h - 2 * d.border
+    if c.w < w { (mut all).push(Layer.Plain(zone.rect(c.x + c.w, c.y, w - c.w, h), ground)) }
+    if c.h < h { (mut all).push(Layer.Plain(zone.rect(c.x, c.y + c.h, w, h - c.h), ground)) }
+    (mut all).push(Layer.Picture(c, at, hidden_by(d, at)))
+    let s = strip_of(d, at)
+    let box = title.box_width(s.h, d.scale_num, d.scale_den)
+    let mine = zone.rect(s.x, s.y, if box < s.w then box else s.w, s.h)
+    (mut all).push(Layer.Plain(mine, ground))
+    pile_buttons(d, mut all, s, ink, at == d.focused)
+}
+
+fn pile_buttons(d: Desk, mut all: List[Layer], s: zone.Rect, ink: Paint, active: bool) {
+    let num = d.scale_num
+    let den = d.scale_den
     let side = title.button_side(num, den)
     for which in title.CLOSE..title.GROW + 1 {
         let left = title.button_left(which, num, den)
@@ -287,6 +319,16 @@ fn pile_strip(d: Desk, mut all: List[Layer], at: int) {
             ),
         )
     }
+}
+
+// What is inside a window's border.
+fn pile_inside(d: Desk, mut all: List[Layer], at: int) {
+    if d.strip > 0 && d.faces[at].own {
+        pile_own(d, mut all, at)
+        return
+    }
+    if d.strip > 0 then pile_strip(d, mut all, at)
+    (mut all).push(Layer.Picture(content_of(d, at), at, hidden_by(d, at)))
 }
 
 fn layers(d: Desk) -> List[Layer] {
@@ -316,8 +358,7 @@ fn layers(d: Desk) -> List[Layer] {
                 (mut all).push(Layer.Border(copy f, radius, copy inner, less, rgb))
             }
             (mut all).push(Layer.Inside(inner, less))
-            if d.strip > 0 then pile_strip(d, mut all, at)
-            (mut all).push(Layer.Picture(c, at, hidden_by(d, at)))
+            pile_inside(d, mut all, at)
             (mut all).push(Layer.Inside(zone.rect(0, 0, 0, 0), 0))
             continue
         }
@@ -329,8 +370,7 @@ fn layers(d: Desk) -> List[Layer] {
         ] {
             (mut all).push(Layer.Plain(side, rgb))
         }
-        if d.strip > 0 then pile_strip(d, mut all, at)
-        (mut all).push(Layer.Picture(c, at, hidden_by(d, at)))
+        pile_inside(d, mut all, at)
     }
     if d.pointers.len > 0 && d.shape != HIDDEN {
         (mut all).push(Layer.Cursor(cursor_at(d), d.shape))

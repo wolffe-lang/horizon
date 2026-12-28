@@ -47,6 +47,10 @@ pub struct Wanted {
     /// The radii of the corners that will be cut, in pixels.
     round_top: int,
     round_bottom: int,
+    /// The height of the strip in the picture, and how much of its left end
+    /// is the server's; both 0 if the program draws none.
+    strip: int,
+    box: int,
 }
 
 // A request that was sent, and its serial; 0 for none.
@@ -82,6 +86,12 @@ pub struct Surface {
     input: areas.Chain,
     // The last one, until `tidy` gives it back.
     done: areas.Chain,
+    // Where the strip is the program's: for the next content, for this one,
+    // and the last. All that was sent is kept.
+    next_controls: areas.Chain,
+    controls: areas.Chain,
+    done_controls: areas.Chain,
+    has_controls: bool,
     everywhere: bool,
     wants: bool,
     // The picture last read into the server's image, and whether `now` is a
@@ -104,7 +114,17 @@ pub fn nothing() -> Picture {
 }
 
 fn no_wish() -> Wanted {
-    Wanted { w: 0, h: 0, scale_num: 1, scale_den: 1, state: 0, round_top: 0, round_bottom: 0 }
+    Wanted {
+        w: 0,
+        h: 0,
+        scale_num: 1,
+        scale_den: 1,
+        state: 0,
+        round_top: 0,
+        round_bottom: 0,
+        strip: 0,
+        box: 0,
+    }
 }
 
 /// A surface with nothing on it.
@@ -128,6 +148,10 @@ pub fn surface(client: int, object: int) -> Surface {
         sent: 0,
         input: areas.none(),
         done: areas.none(),
+        next_controls: areas.none(),
+        controls: areas.none(),
+        done_controls: areas.none(),
+        has_controls: false,
         everywhere: true,
         wants: false,
         read: nothing(),
@@ -147,7 +171,9 @@ fn is_same(a: Wanted, b: Wanted) -> bool {
         a.scale_den == b.scale_den &&
         a.state == b.state &&
         a.round_top == b.round_top &&
-        a.round_bottom == b.round_bottom
+        a.round_bottom == b.round_bottom &&
+        a.strip == b.strip &&
+        a.box == b.box
 }
 
 // Areas are kept small: a client may send any number of rectangles.
@@ -180,6 +206,10 @@ pub fn renew(mut s: Surface, client: int, object: int) {
     zone.clear(mut s.opaque)
     s.input = areas.none()
     s.done = areas.none()
+    s.next_controls = areas.none()
+    s.controls = areas.none()
+    s.done_controls = areas.none()
+    s.has_controls = false
     s.next_sent = 0
     s.sent = 0
     s.everywhere = true
@@ -240,6 +270,27 @@ pub fn feel(mut s: Surface, mut a: areas.Areas, r: zone.Rect) {
     if !zone.is_empty(kept) then areas.push(mut a, mut s.next_input, kept)
 }
 
+/// The next commit changes where the strip is the program's; `control` adds
+/// to that.
+pub fn steer(mut s: Surface) {
+    s.has_controls = true
+}
+
+/// One more place in the strip that is the program's.
+pub fn control(mut s: Surface, mut a: areas.Areas, r: zone.Rect) {
+    areas.push(mut a, mut s.next_controls, zone.overlap(r, most()))
+}
+
+/// How many rectangles of input and of controls the client has here.
+pub fn pieces(s: Surface) -> int {
+    s.sent + s.next_sent + s.controls.count + s.next_controls.count
+}
+
+/// Whether this place is in one of the controls in force.
+pub fn names(s: Surface, a: areas.Areas, x: int, y: int) -> bool {
+    areas.holds(a, s.controls, x, y)
+}
+
 /// The next content answers this configure. Answers a fault code, or 0.
 pub fn accept(mut s: Surface, serial: int) -> int {
     if s.asked.serial == 0 || serial != s.asked.serial then return BAD_SERIAL
@@ -253,14 +304,23 @@ pub fn want_frame(mut s: Surface) {
 }
 
 /// Ask for the last size once more, because something else changed that the
-/// picture depends on, with corners of these radii. Answers whether the
-/// surface was ever asked for one.
-pub fn again(mut s: Surface, mut o: effect.Out, top: int, bottom: int) -> bool {
+/// picture depends on, with corners of these radii and this strip and box.
+/// Answers whether the surface was ever asked for one.
+pub fn again(
+    mut s: Surface,
+    mut o: effect.Out,
+    top: int,
+    bottom: int,
+    strip: int,
+    box: int,
+) -> bool {
     if s.asked.serial > 0 {
         if !s.has_later { s.later = copy s.asked.wanted }
         s.has_later = true
         s.later.round_top = top
         s.later.round_bottom = bottom
+        s.later.strip = strip
+        s.later.box = box
         s.look = OWED
         return true
     }
@@ -269,6 +329,8 @@ pub fn again(mut s: Surface, mut o: effect.Out, top: int, bottom: int) -> bool {
     var same = copy s.accepted.wanted
     same.round_top = top
     same.round_bottom = bottom
+    same.strip = strip
+    same.box = box
     ask(mut s, mut o, same)
     true
 }
@@ -315,6 +377,12 @@ pub fn commit(mut s: Surface, mut o: effect.Out, mut gone: List[int]) -> int {
         s.next_sent = 0
         s.everywhere = s.next_everywhere
         s.has_input = false
+    }
+    if s.has_controls {
+        s.done_controls = copy s.controls
+        s.controls = copy s.next_controls
+        s.next_controls = areas.none()
+        s.has_controls = false
     }
     if s.next_wants { s.wants = true }
     s.next_wants = false
@@ -368,6 +436,8 @@ pub fn ask(mut s: Surface, mut o: effect.Out, w: Wanted) {
             w.state,
             w.round_top,
             w.round_bottom,
+            w.strip,
+            w.box,
         ),
     )
 }
@@ -397,14 +467,19 @@ pub fn feels(s: Surface, a: areas.Areas, x: int, y: int) -> bool {
     s.everywhere || areas.holds(a, s.input, x, y)
 }
 
-/// Give back the input that a commit replaced. Everywhere needs no pieces.
+/// Give back the input and the controls that a commit replaced. Everywhere
+/// needs no pieces.
 pub fn tidy(mut s: Surface, mut a: areas.Areas) {
+    areas.drop(mut a, mut s.done_controls)
     areas.drop(mut a, mut s.done)
     if s.everywhere then areas.drop(mut a, mut s.input)
 }
 
-/// The surface ends: give back all of its input.
+/// The surface ends: give back all of its input and controls.
 pub fn forget(mut s: Surface, mut a: areas.Areas) {
+    areas.drop(mut a, mut s.done_controls)
+    areas.drop(mut a, mut s.controls)
+    areas.drop(mut a, mut s.next_controls)
     areas.drop(mut a, mut s.done)
     areas.drop(mut a, mut s.input)
     areas.drop(mut a, mut s.next_input)

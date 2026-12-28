@@ -1363,6 +1363,8 @@ fn test_the_images_of_a_client_have_a_limit() {
             state: 4,
             round_top: 0,
             round_bottom: 0,
+            strip: 0,
+            box: 0,
         })
         assert(surface.accept(mut d.faces[at].s, o.serial) == 0)
         desk.attach(mut d, mut o, at, b)
