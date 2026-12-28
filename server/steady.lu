@@ -15,6 +15,10 @@
 //!                     with a control of 30 pixels beside the server's box;
 //!                     the title says `pressed`, and `let go at X Y` in the
 //!                     window; a wish to close it ends it with 4
+//! steady stuck KIND SEED FILE   the same, but at the first press it writes the
+//!                     number of its process into FILE and does nothing more
+//! steady stubborn KIND SEED   the same, and it does not close: the title
+//!                     says `asked N`
 //! steady commits N     one client that commits N times: another picture, one
 //!                     cell of it new, and where it can be hit and hides
 //! steady scale         says what it is told of the screen and of its window,
@@ -35,6 +39,7 @@ use std.env
 use std.fs
 use std.net
 use std.net.unix
+use std.time
 
 struct Far {
     c: app.Client,
@@ -48,6 +53,7 @@ fn dial() -> Far {
 
 fn speak(mut f: Far) {
     let up = app.output(f.c)
+    if up.len == 0 then return
     net.write_bytes(mut f.s, up) else |_| {}
     app.taken(mut f.c, up.len)
 }
@@ -59,6 +65,7 @@ fn until(mut f: Far, kind: int) -> app.Event {
         let e = app.next(mut f.c)
         if e.kind == kind || e.kind == app.BROKEN then return e
         if e.kind != app.NOTHING { continue }
+        speak(mut f)
         let bytes = net.read_bytes(mut f.s, 65536) else |_| return app.Event {
             kind: app.BROKEN,
             object: 0,
@@ -325,7 +332,7 @@ fn pattern(menus: bool) -> int {
 }
 
 // A window whose strip is its own, with one control in it.
-fn tabs() -> int {
+fn tabs(how: str) -> int {
     var f = dial()
     let _ready = until(mut f, app.SEAT_KEYBOARD)
     let d = app.root_desk(f.c)
@@ -338,12 +345,17 @@ fn tabs() -> int {
     let _s = app.window_own_strip(mut f.c, w)
     let _o = app.window_open(mut f.c, w)
     speak(mut f)
+    var times: int = 0
     var x: int = 0
     var y: int = 0
     loop {
         let e = until_any(mut f)
         if e.kind == app.BROKEN || e.kind == app.LINK_GOODBYE || e.kind == app.LINK_FAULT then return 0
-        if e.kind == app.WINDOW_CLOSE_WANTED then return 4
+        if e.kind == app.WINDOW_CLOSE_WANTED {
+            if how != "stubborn" then return 4
+            times += 1
+            let _t = app.window_title(mut f.c, w, "asked {times}")
+        }
         if e.kind == app.SURFACE_CONFIGURE {
             let m = app.as_surface_configure(e) else return 1
             let tab = app.Rect { x: m.box_left, y: 0, width: 30, height: m.strip }
@@ -364,6 +376,10 @@ fn tabs() -> int {
         }
         if e.kind == app.POINTER_BUTTON {
             let m = app.as_pointer_button(e) else return 1
+            if how == "stuck" {
+                fs.write_text(env.args()[3], "{env.pid()}") else |_| {}
+                loop { time.sleep(time.seconds(1)) }
+            }
             let _t = app.window_title(mut f.c, w, if m.down then "pressed" else "let go at {x} {y}")
         }
         speak(mut f)
@@ -418,6 +434,8 @@ fn until_any(mut f: Far) -> app.Event {
     loop {
         let e = app.next(mut f.c)
         if e.kind != app.NOTHING then return e
+        // Whether it is alive was answered on the way, and that must go out.
+        speak(mut f)
         let bytes = net.read_bytes(mut f.s, 65536) else |_| {
             return app.Event { kind: app.BROKEN, object: 0, bytes: List[byte]() }
         }
@@ -432,7 +450,9 @@ fn main() -> int {
     if what == "scale" then return scale()
     if what == "look" then return colours()
     if what == "told" && args.len > 1 then return theme(args[1])
-    if what == "tabs" && args.len == 3 then return tabs()
+    if what == "tabs" && args.len == 3 then return tabs(what)
+    if what == "stubborn" && args.len == 3 then return tabs(what)
+    if what == "stuck" && args.len == 4 then return tabs(what)
     if what == "commits" && args.len == 2 then return commits(args[1].to_int() else 0)
     if (what == "pattern" || what == "menu") && args.len == 3 then return pattern(what == "menu")
     let times = if args.len > 1 then (args[1].to_int() else 0) else 1

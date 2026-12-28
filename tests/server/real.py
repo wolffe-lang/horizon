@@ -3,6 +3,7 @@ that it ends when it should. Run by tools/server-test after a build.
 
     real.py [--release]
 """
+import contextlib
 import importlib.util
 import os
 import re
@@ -142,11 +143,16 @@ def play(name, *program, text=None, screen="1280x800", shell=None, more=()):
             path = os.path.join(there, "scenario")
             with open(path, "w") as f:
                 f.write(text)
-        done = subprocess.run([SERVER, "--scenario", path, "--screen", screen, *more, *(["--shell", shell] if shell else []), there, *(["--", *program] if program else [])],
-                              env={"PATH": os.environ["PATH"], "HOME": there}, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        # Into files and not pipes: a program that outlives the server would keep a pipe open.
+        with open(os.path.join(there, "said"), "w+") as said, open(os.path.join(there, "told"), "w+") as told_:
+            code = subprocess.run([SERVER, "--scenario", path, "--screen", screen, *more, *(["--shell", shell] if shell else []), there, *(["--", *program] if program else [])],
+                                  env={"PATH": os.environ["PATH"], "HOME": there}, stdin=subprocess.DEVNULL, stdout=said, stderr=told_, timeout=60).returncode
+            for f in (said, told_):
+                f.seek(0)
+            out, err = said.read(), told_.read()
         assert not os.path.exists(os.path.join(there, "display-1")), "the socket is left behind"
-    told = [l for l in done.stderr.splitlines() if "woke" not in l]
-    return done.returncode, done.stdout, told[-1] if told else ""
+    told = [l for l in err.splitlines() if "woke" not in l]
+    return code, out, told[-1] if told else ""
 
 
 def scale():
@@ -395,6 +401,86 @@ wait exit 4
         }, there, screen="240 160")
 
 
+def command_of(pid):
+    """What the process of this number runs, or nothing if there is none: a number may be another's by now."""
+    if os.path.exists("/proc/self/cmdline"):
+        with contextlib.suppress(OSError):
+            with open(f"/proc/{pid}/cmdline", "rb") as f:
+                return f.read().decode(errors="replace")
+        return ""
+    return subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True).stdout
+
+
+def stuck_with(ends):
+    """A real program that stops at a press. After three seconds its own control moves the window, and its button ends it. Gives
+    what the server said last and whether the process is still there; it is ended in any case."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+        gone = "wait exit 137" if ends == "yes" else "pause 300"
+        try:
+            code, out, last = play("", STEADY, "stuck", "tiles", "3", at("pid"), screen="240x160", more=["--end-programs", ends], text=f"""
+wait windows 1
+screen 160 45
+press left
+release left
+pause 3300
+press left
+move -20 5
+release left
+save {at("moved")}
+screen 42 54
+click left
+wait windows 0
+{gone}
+""")
+        finally:
+            stays = False
+            if os.path.exists(at("pid")):
+                with open(at("pid")) as f:
+                    pid = int(f.read())
+                stays = "horizon-steady" in command_of(pid)
+                if stays:
+                    os.kill(pid, signal.SIGKILL)
+        assert (code, out) == (0, ""), (code, out, last)
+        compare({"moved": "window 22 34 156 102 tiles 3 focused own\ncursor arrow 140 50\n"}, there, screen="240 160")
+        return last, stays
+
+
+def stuck():
+    """Its connection and its windows go, and its process is left alone."""
+    got = stuck_with("no")
+    assert got == ("horizon-headless: steady does not answer and is ended", True), got
+
+
+def stuck_ends():
+    """PENDING: the process goes with them, if the server has started it. Which of the two is right is to be decided; the server
+    does this only when it is told to."""
+    got = stuck_with("yes")
+    assert got == ("horizon-headless: steady does not answer and is ended", False), got
+
+
+def stubborn():
+    """A real program that answers but will not close: the plain press only asks, and Super and a press end it at once."""
+    begun = time.monotonic()
+    code, out, last = play("", STEADY, "stubborn", "tiles", "3", screen="240x160", text="""
+wait windows 1
+screen 62 49
+click left
+wait title asked 1
+click left
+wait title asked 2
+wait windows 1
+down super
+click left
+up super
+wait windows 0
+wait exit 0
+""")
+    assert (code, out, last) == (0, "", "horizon-headless: steady is ended"), (code, out, last)
+    assert time.monotonic() - begun < 3
+
+
 def menu():
     """A program's menu: a press opens it under the pointer, over the window's edge; a press on it is the program's; Super and the
     left button on the window close it and drag that; and a press beside it closes it and does nothing else."""
@@ -412,7 +498,7 @@ screen 100 90
 press left
 release left
 wait title chosen
-screen 40 40
+screen 100 40
 down super
 press left
 wait title gone
@@ -436,7 +522,7 @@ save {at("closed")}
         window = "window 37 57 106 36 glass 3 focused\n"
         compare({
             "open": "window 27 62 106 36 glass 3 focused\npopup menu 1 63 18 50 30 glass 4\ncursor arrow 90 80\n",
-            "dragged": window + "cursor arrow 50 35\n",
+            "dragged": window + "cursor arrow 110 35\n",
             "again": window + "popup menu 1 13 13 50 30 glass 4\ncursor arrow 50 70\n",
             "closed": window + "cursor arrow 5 110\n",
         }, there)
@@ -522,7 +608,7 @@ save {at("again")}
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.strip", strip), ("real.own", own), ("real.menu", menu), ("real.shell", shell),
+        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.strip", strip), ("real.own", own), ("real.stuck", stuck), ("real.stuck_ends_pending", stuck_ends), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
         ("real.hung", hung)]
 
 

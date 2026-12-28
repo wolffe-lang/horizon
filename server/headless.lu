@@ -5,7 +5,7 @@
 //! draws into memory, on a screen of 1280x800 or of the size given.
 //!
 //! ```text
-//! horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--scenario FILE] [--session NAME [--accounts DIR]] [--shell "PROGRAM ARGUMENT..."] DIR [-- PROGRAM ARGUMENT...]
+//! horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--scenario FILE] [--session NAME [--accounts DIR]] [--shell "PROGRAM ARGUMENT..."] [--end-programs yes|no] DIR [-- PROGRAM ARGUMENT...]
 //! ```
 //!
 //! With a scale, every program is told that a length in points is N/D as many
@@ -31,6 +31,9 @@
 //! a real screen nobody gets panels before the service manager starts the
 //! shell, for there more depends on who it is.
 //!
+//! A program that the user ends loses its connection. With `--end-programs
+//! yes` its process is ended as well, if this program has started it.
+//!
 //! With a session, it starts as the server for a real screen will: it
 //! becomes the user NAME for good if root started it, and DIR stands for
 //! /run/user, so that it listens at DIR/UID/horizon/display-1. The program
@@ -40,6 +43,7 @@
 use app
 use conn
 use control
+use defaults
 use desk
 use dress
 use input
@@ -111,6 +115,18 @@ fn launch_shell(mut d: conn.Door, argv: List[str]) -> int {
     net.close(take line) else |_| {}
     if why != "" { say("cannot start {argv[0]}: {why}") }
     child
+}
+
+// The user has ended the client that this process made: end the process too,
+// with all of its group, if it is this child. One that hangs would not notice
+// that its connection is gone. Nothing else is touched: another process may
+// have that number by now.
+fn end_program(slot: int, pid: int) {
+    let child = process.Child { slot: slot }
+    let own = process.pid(child) else |_| -1
+    if own <= 0 || own != pid then return
+    let group = process.group_of(child) else |_| return
+    signal.send_group(group, signal.kill()) else |e| { say("the program cannot be ended: {e}") }
 }
 
 // A program that ended, and how, as a shell says it.
@@ -200,7 +216,7 @@ fn settle(name: str, etc: str) -> session.Session ! {refused} {
 
 fn usage() -> int {
     say(
-        "usage: horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--scenario FILE] [--session NAME [--accounts DIR]] DIR [-- PROGRAM ARGUMENT...]",
+        "usage: horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--scenario FILE] [--session NAME [--accounts DIR]] [--shell \"PROGRAM ARGUMENT...\"] [--end-programs yes|no] DIR [-- PROGRAM ARGUMENT...]",
     )
     2
 }
@@ -218,6 +234,7 @@ fn main() -> int {
     var clothes = ""
     var is_session = false
     var shell = List[str]()
+    var ends_programs = defaults.ENDS_PROGRAMS
     while args.len > 1 && args[0].starts_with("--") && args[0] != "--" {
         let value = copy args[1]
         match copy args[0] {
@@ -231,6 +248,10 @@ fn main() -> int {
             },
             "--accounts" => { accounts = value },
             "--shell" => { shell = value.split(" ") },
+            "--end-programs" => {
+                if value != "yes" && value != "no" then return usage()
+                ends_programs = value == "yes"
+            },
             "--screen" => {
                 let sides = value.split("x")
                 if sides.len != 2 then return usage()
@@ -395,6 +416,12 @@ fn main() -> int {
                     going = false
                 }
             }
+            for e in d.talk.chores.ended {
+                let name = talk.name_of(d.talk, e.slot)
+                say(if e.marked then "{name} does not answer and is ended" else "{name} is ended")
+                if ends_programs { end_program(first, conn.process_of(d, e.slot)) }
+            }
+            (mut d.talk.chores.ended).reset()
             conn.send(mut d)
             dress.settle(mut closet)
             for what in talk.look(mut d.talk) { say(what) }
