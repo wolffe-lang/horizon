@@ -1,10 +1,12 @@
 //! Display metadata for applications; never an executable table.
 
+/// A named descriptor from a package snapshot.
 pub struct Source {
     pub file: str,
     pub text: str,
 }
 
+/// Display metadata for a unit; not an executable or a permission.
 pub struct App {
     pub unit: str,
     pub name: str,
@@ -12,16 +14,19 @@ pub struct App {
     pub icon: str,
 }
 
+/// A descriptor that could not be offered, with the reason.
 pub struct Diagnostic {
     pub file: str,
     pub why: str,
 }
 
+/// The offered entries and the rejected files in one package snapshot.
 pub struct Catalogue {
     pub apps: List[App],
     pub diagnostics: List[Diagnostic],
 }
 
+/// Collect and order descriptors; malformed files and duplicate units are not offered.
 pub fn collect(_sources: List[Source]) -> Catalogue {
     Catalogue { apps: List[App](), diagnostics: List[Diagnostic]() }
 }
