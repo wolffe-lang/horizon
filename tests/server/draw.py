@@ -12,8 +12,9 @@ windows by their layer, in the order background, below, windows, above, menus, o
     screen W H [light] [strip] [round] [scale N D]
                                         first line; dark, if it does not say light; windows have a strip only if it says so, and
                                         windows and popups have round corners and a shadow only if it says that
-    window X Y W H PATTERN SEED [focused] [opaque X Y W H] [colour RRGGBB] [title WORDS]
-                                        X Y W H is the content; the strip stands above it and the border around both
+    window X Y W H PATTERN SEED [focused] [opaque X Y W H] [own] [colour RRGGBB] [title WORDS]
+                                        X Y W H is the content; the strip stands above it and the border around both. With `own` the
+                                        strip is the upper part of the content, and only the buttons' box is drawn over that
     popup KIND ON X Y W H PATTERN SEED  a menu or a hint, without a border, on the ON-th window or popup of the scene, counted
                                         from 1; X Y is from the corner of that one's content
     panel LAYER X Y W H PATTERN SEED    a panel, without a border, where it stands on the screen
@@ -329,6 +330,7 @@ def draw(scene):
                 rest, colour = rest[1:], look.focused
             if rest[:1] == ["opaque"]:
                 solid, rest = [int(n) for n in rest[1:5]], rest[5:]
+            has_own, rest = rest[:1] == ["own"], rest[rest[:1] == ["own"]:]
             own, title = None, ""
             if rest[:1] == ["colour"]:
                 own, rest = int(rest[1], 16), rest[2:]
@@ -338,11 +340,13 @@ def draw(scene):
                 raise SystemExit(f"draw: what is {rest}?")
             # A window is as wide as its buttons need, up to two thirds of the screen, and what the content leaves free has the strip's colour.
             wide = max(w, min(points(BUTTONS, scale) + high, width * 2 // 3)) if high else w
+            # What stands above the content, and how high the window is from there: no lower than a strip of its own.
+            above, full = (0, max(h, high)) if has_own and high else (high, h)
             inside = None
             if is_round and words[0] == "window":
                 radius = points(look.round, scale)
-                whole = Shape(left - border, top - high - border, wide + 2 * border, high + h + 2 * border, radius)
-                inside = Shape(left, top - high, wide, high + h, whole.r - border)
+                whole = Shape(left - border, top - above - border, wide + 2 * border, above + full + 2 * border, radius)
+                inside = Shape(left, top - above, wide, above + full, whole.r - border)
                 shadow(put, whole, scale, look.strength[0 if colour == look.focused else 1])
                 # The border is what lies between the two shapes; where the inner one is only partly there, what comes later covers it.
                 for y in range(whole.y, whole.y + whole.h):
@@ -353,15 +357,15 @@ def draw(scene):
                 inside = Shape(left, top, w, h, points(look.menu_round, scale))
                 shadow(put, inside, scale, look.strength[0])
             draw_on = cut(inside)
-            if high:
+            if above:
                 strip(draw_on, left, top - high, wide, high, scale, look, own, colour == look.focused, title)
-            for y in range(-border - high, h + border):
+            for y in range(-border - above, full + border):
                 for x in range(-border, wide + border):
-                    if 0 <= x < wide and -high <= y < 0:
+                    if 0 <= x < wide and -above <= y < 0:
                         continue
-                    if is_round and not (0 <= x < wide and 0 <= y < h):
+                    if is_round and not (0 <= x < wide and 0 <= y < full):
                         continue
-                    if w <= x < wide and 0 <= y < h:
+                    if 0 <= x < wide and 0 <= y < full and (x >= w or y >= h):
                         draw_on(left + x, top + y, 0xFF000000 | (look.desk if own is None else own))
                         continue
                     if 0 <= x < w and 0 <= y < h:
@@ -371,6 +375,9 @@ def draw(scene):
                     else:
                         argb = 0xFF000000 | colour
                     draw_on(left + x, top + y, argb)
+            if has_own and high:
+                # The box is laid over the picture: its ground, and the buttons on it.
+                strip(draw_on, left, top, min(points(BUTTONS, scale) + high, wide), high, scale, look, own, colour == look.focused, "")
         elif words[0] == "cursor":
             dx, dy, art = cursors()[words[1]]
             for y, line in enumerate(art):

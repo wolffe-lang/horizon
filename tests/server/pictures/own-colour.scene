@@ -1,0 +1,4 @@
+# On a colour of the program's own the box has that colour, and its buttons the light or the dark set by its brightness.
+screen 320 200 strip round
+window 12 12 200 120 tiles 3 own colour f0e0c0
+window 60 60 240 110 tiles 5 focused own colour 203040
