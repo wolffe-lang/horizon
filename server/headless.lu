@@ -66,11 +66,9 @@ fn say(text: str) {
 
 // Start a program in a session of its own. Answers its number, or -1.
 fn launch(argv: List[str]) -> int {
-    let child = process.start_session(process.from_argv(argv), 0) else |e| {
-        say("cannot start {argv[0]}: {e}")
-        return -1
-    }
-    child.slot
+    let got = start.launch(argv)
+    if got.wrong != "" { say(got.wrong) }
+    got.slot
 }
 
 // Eight bytes as a number.
@@ -111,24 +109,6 @@ fn launch_shell(mut d: conn.Door, argv: List[str]) -> int {
     net.close(take line) else |_| {}
     if why != "" { say("cannot start {argv[0]}: {why}") }
     child
-}
-
-// A program that ended, and how, as a shell says it.
-struct Ended {
-    slot: int,
-    code: int,
-}
-
-// Every program that ended since the last look.
-fn reap() -> List[Ended] {
-    var all = List[Ended]()
-    loop {
-        let one = process.poll() else |_| return all
-        if !one.changed then return all
-        if process.is_exited(one.status) || process.is_signalled(one.status) {
-            (mut all).push(Ended { slot: one.child.slot, code: process.shell_code(one.status) })
-        }
-    }
 }
 
 // The theme is this one now, if there is another one, and why not if it
@@ -352,7 +332,7 @@ fn main() -> int {
             let came = conn.wait(mut d, ends | signal.child(), most, mut others)
             if came & ends != 0 { going = false }
             if came == signal.child() {
-                for one in reap() {
+                for one in start.reap() {
                     if one.slot == first {
                         script.exited = one.code
                         // A scenario may still want to see what is left.
