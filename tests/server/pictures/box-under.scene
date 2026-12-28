@@ -1,0 +1,5 @@
+# A hint over the box of a window that lies under one that can be seen through: also there the box is over the hint.
+screen 320 200 strip round
+window 20 60 200 100 tiles 3
+popup hint 1 10 -30 80 60 tiles 5
+window 50 50 200 80 glass 7 focused title in front

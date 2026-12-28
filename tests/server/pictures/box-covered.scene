@@ -1,0 +1,5 @@
+# Where a window in front covers the box, the menu is over that; and where only its shadow falls, that is seen on the box.
+screen 320 220 strip round
+window 20 60 200 130 tiles 3
+window 90 30 200 60 glass 7 focused title in front
+popup menu 1 10 -30 150 70 tiles 5

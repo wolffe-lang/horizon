@@ -1,0 +1,4 @@
+# A menu over the buttons of its window: they stay on top, and its shadow does not fall on them either.
+screen 320 200 strip round
+window 30 60 240 110 tiles 3 focused title notes.txt
+popup menu 1 -20 -34 90 60 tiles 5

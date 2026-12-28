@@ -7,7 +7,9 @@
 Each `pictures/NAME.scene` says what stands where; `NAME.px` is the picture. Neither the server nor its graphics library has a
 part in either. The rules are few: the desk's colour, then each window from the back to the front (a border of two pixels, then
 its pixels) and directly over it its hints, then the menus, each with its hints, then the cursor. Panels are under and over the
-windows by their layer, in the order background, below, windows, above, menus, overlay, and hints are over them too. Values are blended as they are stored, and x/255 is rounded to the nearest whole number.
+windows by their layer, in the order background, below, windows, above, menus, overlay, and hints are over them too. One thing is
+over all that stands on its window: the box with the buttons, at the left of a strip. Where it can be seen, neither a hint nor a menu
+of its own window is drawn, nor their shadow. Values are blended as they are stored, and x/255 is rounded to the nearest whole number.
 
     screen W H [light] [strip] [round] [scale N D]
                                         first line; dark, if it does not say light; windows have a strip only if it says so, and
@@ -270,11 +272,13 @@ def cursors():
 
 
 def in_order(lines):
-    """The windows and popups from the back to the front, with X and Y from the corner of the screen."""
-    faces = []
+    """The windows and popups from the back to the front, with X and Y from the corner of the screen, each after the number of the
+    window that it is or stands on; None for a panel and what stands on one."""
+    faces, roots = [], []
     for words in lines:
         if words[0] == "window":
             faces.append(["window", None, words])
+            roots.append(len(roots))
         elif words[0] == "popup":
             kind, on = words[1], int(words[2]) - 1
             if kind not in ("menu", "hint") or not 0 <= on < len(faces):
@@ -282,13 +286,15 @@ def in_order(lines):
             under = faces[on][2]
             place = [str(int(words[3]) + int(under[1])), str(int(words[4]) + int(under[2]))]
             faces.append([kind, on, ["popup", *place, *words[5:]]])
+            roots.append(roots[on])
         elif words[0] == "panel":
             if words[1] not in ("background", "below", "above", "overlay"):
                 raise SystemExit(f"draw: what is {words}?")
             faces.append([words[1], None, ["panel", *words[2:]]])
+            roots.append(None)
 
     def with_hints(i):
-        found = [faces[i][2]]
+        found = [(roots[i], faces[i][2])]
         for j, (kind, on, _) in enumerate(faces):
             if kind == "hint" and on == i:
                 found += with_hints(j)
@@ -311,16 +317,19 @@ def draw(scene):
         raise SystemExit("draw: a scene begins with its screen")
     width, height = int(lines[0][1]), int(lines[0][2])
     rows = [[look.desk] * width for _ in range(height)]
+    # Where the box of which window is in front of all but popups, and the window whose popup is being drawn.
+    boxes, popup_of = {}, None
 
     def put(x, y, argb):
-        if 0 <= x < width and 0 <= y < height:
+        if 0 <= x < width and 0 <= y < height and (popup_of is None or boxes.get((x, y)) != popup_of):
             rows[y][x] = over(argb, rows[y][x])
 
     def cut(shape):
         """`put` through the corners of a shape, or as it is."""
         return put if shape is None else lambda x, y, argb: put(x, y, through(argb, shape.at(x, y)))
 
-    for words in in_order(lines[1:]) + [words for words in lines[1:] if words[0] not in ("window", "popup", "panel")]:
+    for root, words in in_order(lines[1:]) + [(None, words) for words in lines[1:] if words[0] not in ("window", "popup", "panel")]:
+        popup_of = root if words[0] == "popup" else None
         if words[0] in ("window", "popup", "panel"):
             border = max(1, points(look.border, scale)) if words[0] == "window" else 0
             high = min(points(look.strip, scale), min(width, height) // 3) if words[0] == "window" and has_strips else 0
@@ -342,6 +351,13 @@ def draw(scene):
             wide = max(w, min(points(BUTTONS, scale) + high, width * 2 // 3)) if high else w
             # What stands above the content, and how high the window is from there: no lower than a strip of its own.
             above, full = (0, max(h, high)) if has_own and high else (high, h)
+            for y in range(top - above - border, top + full + border):
+                for x in range(left - border, left + wide + border):
+                    if popup_of is None or boxes.get((x, y)) != root:
+                        boxes.pop((x, y), None)
+            for y in range(high):
+                for x in range(min(points(BUTTONS, scale) + high, wide)):
+                    boxes[left + x, top - above + y] = root
             inside = None
             if is_round and words[0] == "window":
                 radius = points(look.round, scale)
