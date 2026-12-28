@@ -12,12 +12,13 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SERVER = os.path.join(ROOT, "server")
 # Only the program for PAX may come near the device calls: they do not build elsewhere.
-UNSAFE = {"backend/pax/device.lu"}
+# The toolkit's copied table of widths has one setting for the whole process, which wolf calls unsafe; nothing here sets it.
+UNSAFE = {"backend/pax/device.lu", "timber/unicode/width.lu"}
 # The directories that meet the world. Every other one is part of the core.
 WORLD = ("backend/", "conn/", "control/", "pixels/", "start/", "store/", "cases.lu", "headless.lu", "horizon.lu",
-         "steady.lu", "bar.lu", "far/", "dress/", "theme/")
-# The toolkit's reading of a theme, copied; it reads a colour with pigment.
-COPIED = "theme/"
+         "steady.lu", "bar.lu", "far/", "dress/", "theme/", "timber/")
+# The toolkit's reading of a theme and its letters, copied; both use pigment.
+COPIED = ("theme/", "timber/")
 # Whoever may call one of these can give a program panels. On a real screen nobody does before the service manager starts the shell.
 GRANTS = re.compile(r"\b(?:await_shell|grant_shell)\s*\(")
 MAY_GRANT = {"headless.lu", "talk/talk.lu"}
@@ -71,7 +72,7 @@ def faults(files):
         uses = USE.findall(body)
         if path not in UNSAFE and re.search(r"\bunsafe\b|\bextern\b|\bimport\s+c\b", body):
             found.append(f"{path}: unsafe code belongs in {', '.join(sorted(UNSAFE))}")
-        if not path.startswith(("pixels/", COPIED)) and any(u.split(".")[0] == "pigment" for u in uses):
+        if not path.startswith(("pixels/", *COPIED)) and any(u.split(".")[0] == "pigment" for u in uses):
             found.append(f"{path}: only pixels/ may use pigment")
         if path not in MAY_GRANT and not path.endswith("_test.lu") and GRANTS.search(body):
             found.append(f"{path}: only {', '.join(sorted(MAY_GRANT))} may give a program panels")
@@ -82,7 +83,7 @@ def faults(files):
         for u in uses:
             if u.startswith("std.") and u[4:] not in CORE_STD:
                 found.append(f"{path}: the core may not use {u}")
-            if u.split(".")[0] in ("backend", "conn", "control", "pixels", "start", "store", "dress", "theme"):
+            if u.split(".")[0] in ("backend", "conn", "control", "pixels", "start", "store", "dress", "theme", "timber"):
                 found.append(f"{path}: the core may not use {u}")
         call = REACH.search(body)
         if call:
@@ -95,14 +96,14 @@ def faults(files):
     return found
 
 
-def copied(pin, files):
-    """pin: the text of server/theme/PIN; files: {name: bytes} beside it -> [fault]"""
+def copied(where, pin, files):
+    """pin: the text of server/WHERE/PIN; files: {name: bytes} beside it and below -> [fault]"""
     want = dict(reversed(line.split("  ")) for line in pin.split("\n") if re.fullmatch(r"[0-9a-f]{64}  \S+", line))
-    found = [f"theme/{name}: it is not in the PIN" for name in sorted(set(files) - set(want))]
-    found += [f"theme/{name}: the PIN has it, and it is not there" for name in sorted(set(want) - set(files))]
-    found += [f"theme/{name}: it is not the toolkit's file" for name in sorted(set(want) & set(files))
+    found = [f"{where}/{name}: it is not in the PIN" for name in sorted(set(files) - set(want))]
+    found += [f"{where}/{name}: the PIN has it, and it is not there" for name in sorted(set(want) - set(files))]
+    found += [f"{where}/{name}: it is not the toolkit's file" for name in sorted(set(want) & set(files))
               if hashlib.sha256(files[name]).hexdigest() != want[name]]
-    return found if want else found + ["theme/PIN: it names no file"]
+    return found if want else found + [f"{where}/PIN: it names no file"]
 
 
 def parted(parts, every):
@@ -120,12 +121,15 @@ def parts():
     return told, [f"server/{name}" for name in os.listdir(SERVER) if name.endswith("_test.lu")]
 
 
-def theme():
-    here, files = os.path.join(SERVER, "theme"), {}
-    for name in os.listdir(here):
-        with open(os.path.join(here, name), "rb") as f:
-            files[name] = f.read()
-    return files.pop("PIN").decode("ascii"), files
+def copy(where):
+    here, files = os.path.join(SERVER, where), {}
+    for base, inside, names in os.walk(here):
+        # What the compiler keeps beside its sources is nobody's file.
+        inside[:] = [n for n in inside if n != ".lu-cache"]
+        for name in names:
+            with open(os.path.join(base, name), "rb") as f:
+                files[os.path.relpath(os.path.join(base, name), here)] = f.read()
+    return where, files.pop("PIN").decode("ascii"), files
 
 
 def tree():
@@ -174,8 +178,8 @@ def self_test():
     for path, text, want in plants:
         found = faults({**good, path: text + "\n"})
         assert any(want in f for f in found), (path, text, found)
-    pin, there = theme()
-    assert copied(pin, there) == [], copied(pin, there)
+    _, pin, there = copy("theme")
+    assert copied("theme", pin, there) == [], copied("theme", pin, there)
     names = there["names.lu"]
     spoiled = [
         ({**there, "names.lu": names[:-1] + bytes([names[-1] ^ 1])}, "not the toolkit's file"),
@@ -183,9 +187,9 @@ def self_test():
         ({n: b for n, b in there.items() if n != "names.lu"}, "not there"),
     ]
     for files, want in spoiled:
-        found = copied(pin, files)
+        found = copied("theme", pin, files)
         assert len(found) == 1 and want in found[0], (want, found)
-    assert copied("", {}) == ["theme/PIN: it names no file"]
+    assert copied("theme", "", {}) == ["theme/PIN: it names no file"]
     split = [
         ({"talk": ["a"], "rest": []}, "b: it is in no part"),
         ({"talk": ["a"], "rest": ["a", "b"]}, "a: it is in two parts"),
@@ -202,7 +206,7 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--self-test"]:
         self_test()
         sys.exit(0)
-    bad = faults(tree()) + copied(*theme()) + parted(*parts())
+    bad = faults(tree()) + copied(*copy("theme")) + copied(*copy("timber")) + parted(*parts())
     for line in bad:
         print(f"FAIL source {line}")
     if bad:

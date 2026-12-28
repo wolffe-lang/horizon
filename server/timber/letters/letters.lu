@@ -1,0 +1,305 @@
+//! letters: the only way to text. It says how wide a text is, cuts it to fit, breaks it into lines and draws it.
+//!
+//! Until there are fonts with outlines, everything is drawn with the console's font of 8 by 16 pixels, enlarged by whole
+//! steps. Every size of text looks the same then. What this module gives will stay as it is; what is in it will not.
+
+use pigment
+use timber.unicode
+
+const DOTS: str = "…"
+
+// The characters of ASCII that are seen, each with a place of its own on the sheet.
+const PLAIN: int = 96
+
+// Places for all others; the one filled longest ago is used again. A window with more signs than this is drawn no less
+// rightly, only more slowly.
+const OTHERS: int = 32
+
+/// Letters ready to draw with. End it when done.
+pub struct Face {
+    font: pigment.Font,
+    // One pixel of the font is this many on the screen.
+    step: int,
+    // All letters drawn so far, side by side, as coverage. It is made at the start, so that drawing takes no memory.
+    sheet: pigment.Mask,
+    // The code point at each place, or -1.
+    holds: List[int],
+    next: int,
+}
+
+/// The font at a scale of num / den pixels to a point.
+pub fn face(num: int, den: int) -> Face ! {no_memory} {
+    let nearest = (2 * num + den) / (2 * den)
+    let step = if nearest < 1 then 1 else nearest
+    let font = pigment.console_font()?
+    let places = PLAIN + OTHERS
+    let sheet = pigment.mask(places * pigment.CELL_W * step, pigment.CELL_H * step) else |_| {
+        pigment.end_font(take font)
+        return no_memory
+    }
+    var holds = List[int]()
+    for _ in 0..places { (mut holds).push(-1) }
+    Face { font: font, step: step, sheet: sheet, holds: holds, next: 0 }
+}
+
+/// The same font at another scale. Nothing changes if there is no memory for it.
+pub fn rescale(mut f: Face, num: int, den: int) -> () ! {no_memory} {
+    let nearest = (2 * num + den) / (2 * den)
+    let step = if nearest < 1 then 1 else nearest
+    if step == f.step then return
+    let wide = (PLAIN + OTHERS) * pigment.CELL_W * step
+    let sheet = pigment.mask(wide, pigment.CELL_H * step) else |_| { return no_memory }
+    pigment.end_mask(take f.sheet)
+    f.sheet = sheet
+    f.step = step
+    for i in 0..f.holds.len { f.holds[i] = -1 }
+}
+
+/// Give its memory back.
+pub fn end(take f: Face) {
+    pigment.end_mask(take f.sheet)
+    pigment.end_font(take f.font)
+}
+
+/// How high a line is, in pixels, for text of this size in pixels.
+pub fn height(f: Face, _size: int) -> int {
+    pigment.CELL_H * f.step
+}
+
+fn cell(f: Face) -> int {
+    pigment.CELL_W * f.step
+}
+
+// One sign as it is read, which may be several code points: where it ends, the cells it takes, and its first code point.
+struct Cluster {
+    end: int,
+    cells: int,
+    first: int,
+}
+
+// The code point that begins at `at`, and its bytes. A str holds nothing but whole ones.
+fn code_at(b: List[byte], at: int) -> (int, int) {
+    let c = b[at] as int
+    if c < 128 then return (c, 1)
+    let two = b[at + 1] as int & 63
+    if c < 224 then return ((c & 31) << 6 | two, 2)
+    let three = b[at + 2] as int & 63
+    if c < 240 then return ((c & 15) << 12 | two << 6 | three, 3)
+    ((c & 7) << 18 | two << 12 | three << 6 | b[at + 3] as int & 63, 4)
+}
+
+fn cluster(b: List[byte], at: int, to: int) -> Cluster {
+    var state = unicode.gb_init()
+    var wide = unicode.cluster_width_init()
+    var end = at
+    var first: int = 0
+    while end < to {
+        let (cp, n) = code_at(b, end)
+        let starts = unicode.gb_boundary(mut state, cp)
+        if starts && end > at { break }
+        if end == at { first = cp }
+        unicode.cluster_width_push(mut wide, cp)
+        end += n
+    }
+    let cells = unicode.cluster_width_finish(wide)
+    // A tab has no width of its own in the table; it is shown as a control character like the others.
+    Cluster { end: end, cells: if first == 9 then 2 else cells, first: first }
+}
+
+// How many cells some of the bytes take. A mark alone, which has no cell of its own, counts as none.
+fn cells(b: List[byte], from: int, to: int) -> int {
+    var n: int = 0
+    var at = from
+    while at < to {
+        let c = cluster(b, at, to)
+        n += c.cells
+        at = c.end
+    }
+    n
+}
+
+/// How wide a text of this size is, in pixels.
+pub fn width(f: Face, s: str, _size: int) -> int {
+    let b = s.bytes()
+    cells(b, 0, b.len) * cell(f)
+}
+
+/// How wide the widest line of a text is that is broken only where it says so.
+pub fn widest(f: Face, s: str, size: int) -> int {
+    var most: int = 0
+    for part in s.split("\n") {
+        let n = width(f, part, size)
+        if n > most { most = n }
+    }
+    most
+}
+
+/// The text as it fits into `room` pixels: whole, or with dots for what was cut out, at the end or in the middle. If not
+/// even the dots fit, nothing.
+pub fn fit(f: Face, s: str, _size: int, room: int, in_middle: bool) -> str {
+    let b = s.bytes()
+    let have = if room < 0 then 0 else room / cell(f)
+    if cells(b, 0, b.len) <= have then return copy s
+    if have < 1 then return ""
+    // Where each cluster begins, and how many cells stand before it.
+    var starts = List[int]()
+    var before = List[int]()
+    var at: int = 0
+    var sum: int = 0
+    while at < b.len {
+        let c = cluster(b, at, b.len)
+        (mut starts).push(at)
+        (mut before).push(sum)
+        sum += c.cells
+        at = c.end
+    }
+    (mut starts).push(b.len)
+    (mut before).push(sum)
+    let spare = have - 1
+    var tail = starts.len - 1
+    if in_middle { while tail > 0 && sum - before[tail - 1] <= spare / 2 { tail -= 1 } }
+    let rest = spare - (sum - before[tail])
+    var head: int = 0
+    while head < tail && before[head + 1] <= rest { head += 1 }
+    s[0..starts[head]] + DOTS + s[starts[tail]..]
+}
+
+/// The lines of a text in `room` pixels, each without the spaces it was broken at. A word that is too long for a line is
+/// broken inside.
+pub fn lines(f: Face, s: str, _size: int, room: int) -> List[str] {
+    let have = if room < cell(f) then 1 else room / cell(f)
+    var out = List[str]()
+    for part in s.split("\n") {
+        let b = part.bytes()
+        var from: int = 0
+        // The end of the last word that fitted, and where the next begins.
+        var good: int = -1
+        var onward: int = 0
+        var at: int = 0
+        var used: int = 0
+        while at < b.len {
+            let c = cluster(b, at, b.len)
+            if b[at] as int == 32 {
+                if good < 0 || b[at - 1] as int != 32 { good = at }
+                onward = at + 1
+                used += 1
+                at += 1
+                continue
+            }
+            if used + c.cells > have && at > from {
+                let cut = if good > from then good else at
+                let next = if good > from then onward else at
+                (mut out).push(part[from..cut])
+                from = next
+                used = cells(b, from, at)
+                good = -1
+                if used + c.cells > have && at > from { continue }
+            }
+            used += c.cells
+            at = c.end
+        }
+        (mut out).push(part[from..].trim_end())
+    }
+    out
+}
+
+// The place of a letter on the sheet, where it is drawn now if it is not there, or -1 if there is no such letter.
+fn place_of(mut f: Face, cp: int) -> int {
+    if cp >= 32 && cp < 32 + PLAIN {
+        if f.holds[cp - 32] != cp && !put(mut f, cp - 32, cp) then return -1
+        return cp - 32
+    }
+    for n in PLAIN..PLAIN + OTHERS { if f.holds[n] == cp then return n }
+    if !put(mut f, PLAIN + f.next, cp) then return -1
+    let at = PLAIN + f.next
+    f.next = (f.next + 1) % OTHERS
+    at
+}
+
+// Draw a letter on the sheet. The font gives no coverage, so it is drawn white on black and read back.
+fn put(mut f: Face, place: int, cp: int) -> bool {
+    if !pigment.has_glyph(f.font, cp) then return false
+    var b = pigment.bitmap(pigment.CELL_W, pigment.CELL_H, pigment.BGRX) else return false
+    let white = pigment.rgb(255, 255, 255)
+    pigment.cell(mut b, pigment.area(b), 0, 0, cp, f.font, white, pigment.rgb(0, 0, 0))
+    let left = place * cell(f)
+    pigment.cover(mut f.sheet, pigment.rect(left, 0, cell(f), pigment.CELL_H * f.step), 0)
+    for y in 0..pigment.CELL_H {
+        for x in 0..pigment.CELL_W {
+            if pigment.pixel(b, x, y) & 255 != 0 {
+                let dot = pigment.rect(left + x * f.step, y * f.step, f.step, f.step)
+                pigment.cover(mut f.sheet, dot, 255)
+            }
+        }
+    }
+    pigment.end_bitmap(take b)
+    f.holds[place] = cp
+    true
+}
+
+/// Draw the bytes `from` and up to before `to`, which are UTF-8, as one line with its corner at x, y. A letter that the font
+/// lacks is a frame of its width.
+pub fn draw(
+    mut dst: pigment.Bitmap,
+    a: pigment.Area,
+    x: int,
+    y: int,
+    b: List[byte],
+    from: int,
+    to: int,
+    mut f: Face,
+    ink: pigment.Color,
+) {
+    let step = f.step
+    let wide = cell(f)
+    let high = pigment.CELL_H * step
+    var left = x
+    var at = from
+    while at < to {
+        let c = cluster(b, at, to)
+        at = c.end
+        if c.cells == 0 { continue }
+        if c.first != 32 && c.first != 160 {
+            let n = place_of(mut f, c.first)
+            if n >= 0 {
+                pigment.stamp(
+                    mut dst,
+                    a,
+                    left,
+                    y,
+                    f.sheet,
+                    pigment.rect(n * wide, 0, wide, high),
+                    ink,
+                )
+            } else {
+                let frame = pigment.rect(
+                    left + step,
+                    y + 2 * step,
+                    c.cells * wide - 2 * step,
+                    12 * step,
+                )
+                outline(mut dst, a, frame, step, ink)
+            }
+        }
+        left += c.cells * wide
+    }
+}
+
+// pigment's own outline stores its colour, and this one is seen through where the ink is.
+fn outline(
+    mut dst: pigment.Bitmap,
+    a: pigment.Area,
+    r: pigment.Rect,
+    thick: int,
+    ink: pigment.Color,
+) {
+    pigment.tint(mut dst, a, pigment.rect(r.x, r.y, r.w, thick), ink)
+    pigment.tint(mut dst, a, pigment.rect(r.x, r.y + r.h - thick, r.w, thick), ink)
+    pigment.tint(mut dst, a, pigment.rect(r.x, r.y + thick, thick, r.h - 2 * thick), ink)
+    pigment.tint(
+        mut dst,
+        a,
+        pigment.rect(r.x + r.w - thick, r.y + thick, thick, r.h - 2 * thick),
+        ink,
+    )
+}

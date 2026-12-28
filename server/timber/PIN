@@ -1,0 +1,12 @@
+# server/timber is a copy of two of the toolkit's directories, letters/ and unicode/, so that a window's title is drawn,
+# measured and cut as every program does it. They are changed there and copied here, never edited here:
+# tests/server/source.py compares each file with its sha256.
+repository https://github.com/wolffe-lang/timber
+commit 0e976b8f92b5dd7527dc229121d34a44c00f637c
+56f79c79611f874b8dff61bbef4442f458c900e96c9f8fd388b1781ea007f7e5  letters/letters.lu
+bde7cad83a07d7f581c73fbb132fd448847882fbcaed34deed719970410b552a  unicode/PIN
+b031b2f3067c23daaa40657d0426ff57496e4a351042cb3073add7bf8552e622  unicode/grapheme.lu
+2877de3785df6e1081830f6c5dddbf88480bba3b14727df560d8430c5505c092  unicode/tables.lu
+7a02e27cea386066825d54a62a3c3e0b9ebbf574f2cb2f98ee2b37c8034dc3dc  unicode/trie.lu
+ed6983b24d6099d0270fe0cd682a87a49206085235daf6f1631dc8ab4891f21e  unicode/utf8.lu
+a59746a8d9c0fe043c7bdf756404a42fb06330bbb4b6a6ada24e03fc60f9022d  unicode/width.lu

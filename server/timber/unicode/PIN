@@ -1,0 +1,7 @@
+# Copied unchanged from github.com/wolffe-lang/yew, src/unicode, at the commit on the next line.
+commit c6f1569bf6aafda4663b5b76cfdaeb45b2b53d7b
+b031b2f3067c23daaa40657d0426ff57496e4a351042cb3073add7bf8552e622  grapheme.lu
+2877de3785df6e1081830f6c5dddbf88480bba3b14727df560d8430c5505c092  tables.lu
+7a02e27cea386066825d54a62a3c3e0b9ebbf574f2cb2f98ee2b37c8034dc3dc  trie.lu
+ed6983b24d6099d0270fe0cd682a87a49206085235daf6f1631dc8ab4891f21e  utf8.lu
+a59746a8d9c0fe043c7bdf756404a42fb06330bbb4b6a6ada24e03fc60f9022d  width.lu
