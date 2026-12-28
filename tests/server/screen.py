@@ -4,6 +4,8 @@ pixel in the file is compared with a picture drawn here, every byte that is no p
 the device must be what the description says, in the right order. Run by tools/server-test after a build.
 
     screen.py [--release]
+
+The last row is about the server for that screen, on a system that has none.
 """
 import os
 import struct
@@ -14,6 +16,7 @@ import tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 TIER = "release" if sys.argv[1:] == ["--release"] else "native"
 TRIAL = os.path.join(ROOT, "target", TIER, "horizon-trial")
+HORIZON = os.path.join(ROOT, "target", TIER, "horizon")
 PIXELS = 65536  # where the pixels begin: a multiple of every page size there is
 REST = 0xAB     # what every byte that is no pixel holds
 BEHIND = 0x405060
@@ -115,11 +118,20 @@ def waits():
             one.wait()
 
 
+def elsewhere():
+    """The server for PAX's screen, where there is none: it says so in one line, and starts nothing."""
+    for args, status in ([], 2), (["--scale", "0/1", "--", "/bin/echo", "started"], 2), (["--", "/bin/echo", "started"], 1):
+        done = subprocess.run([HORIZON, *args], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        assert (done.returncode, done.stdout) == (status, ""), (args, done.returncode, done.stdout, done.stderr)
+        assert done.stderr.startswith("horizon: ") and done.stderr.count("\n") == 1, (args, done.stderr)
+
+
 ROWS = {
     "screen.rows-as-long-as-the-picture": lambda: shown(120, 90, 480, (16, 8, 0)),
     "screen.longer-rows": lambda: shown(120, 90, 768, (16, 8, 0)),
     "screen.red-first": lambda: shown(120, 90, 768, (0, 8, 16)),
     "screen.waits": waits,
+    "horizon.elsewhere": elsewhere,
     "screen.missing": lambda: refused(None, "missing"),
     "screen.busy": lambda: refused(device(120, 90, 768, state=2), "busy"),
     "screen.odd-colours": lambda: refused(device(120, 90, 768, (24, 16, 8)), "odd"),
