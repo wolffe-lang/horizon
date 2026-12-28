@@ -7,7 +7,7 @@ fn staged() -> Server {
     var s = open(room, List[str](), List[str]())
     s.highest = 100
     s.sequence = 9
-    for i in 1..=22 { s.agreed[interface_group(i)] = 65535 }
+    for i in 1..=23 { s.agreed[interface_group(i)] = 65535 }
     s
 }
 
@@ -2853,6 +2853,35 @@ fn bad_paste_more(mut t: Tally) {
     judge(mut t, "paste.more number", take stage_paste_more(0, 0), "10000000 05000000 60EA0000 09000000", 6)
 }
 
+fn stage_launch_start_finished(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[2147483653] = LAUNCH
+    s.states[2147483653] = state
+    let _ = other
+    s
+}
+
+fn bad_launch_start_finished(mut t: Tally) {
+    judge(mut t, "launch.start_finished whole", take stage_launch_start_finished(0, 0), "20000000 05000080 03000000 09000000 0710A5D4 E8000000 04000000 00000000", 0)
+    judge(mut t, "launch.start_finished size", take stage_launch_start_finished(0, 0), "00000000 05000080 03000000 09000000 0710A5D4 E8000000 04000000 00000000", 1)
+    judge(mut t, "launch.start_finished size", take stage_launch_start_finished(0, 0), "08000000 05000080 03000000 09000000 0710A5D4 E8000000 04000000 00000000", 1)
+    judge(mut t, "launch.start_finished size", take stage_launch_start_finished(0, 0), "11000000 05000080 03000000 09000000 0710A5D4 E8000000 04000000 00000000", 1)
+    judge(mut t, "launch.start_finished size", take stage_launch_start_finished(0, 0), "08000100 05000080 03000000 09000000 0710A5D4 E8000000 04000000 00000000", 1)
+    judge(mut t, "launch.start_finished short", take stage_launch_start_finished(0, 0), "18000000 05000080 03000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "launch.start_finished long", take stage_launch_start_finished(0, 0), "28000000 05000080 03000000 09000000 0710A5D4 E8000000 04000000 00000000*3", 1)
+    judge(mut t, "launch.start_finished zero", take stage_launch_start_finished(0, 0), "20000000 05000080 03000001 09000000 0710A5D4 E8000000 04000000 00000000", 1)
+    judge(mut t, "launch.start_finished descriptors", take stage_launch_start_finished(0, 0), "20000000 05000080 03000100 09000000 0710A5D4 E8000000 04000000 00000000", 1)
+    judge(mut t, "launch.start_finished sequence", take stage_launch_start_finished(0, 0), "20000000 05000080 03000000 08000000 0710A5D4 E8000000 04000000 00000000", 1)
+    judge(mut t, "launch.start_finished sequence", take stage_launch_start_finished(0, 0), "20000000 05000080 03000000 0A000000 0710A5D4 E8000000 04000000 00000000", 1)
+    judge(mut t, "launch.start_finished object", take stage_launch_start_finished(0, 0), "20000000 C0C62D00 03000000 09000000 0710A5D4 E8000000 04000000 00000000", 3)
+    judge(mut t, "launch.start_finished number", take stage_launch_start_finished(0, 0), "20000000 05000080 60EA0000 09000000 0710A5D4 E8000000 04000000 00000000", 6)
+    judge(mut t, "launch.start_finished enum", take stage_launch_start_finished(0, 0), "20000000 05000080 03000000 09000000 0710A5D4 E8000000 05000000 00000000", 2)
+    judge(mut t, "launch.start_finished padding", take stage_launch_start_finished(0, 0), "20000000 05000080 03000000 09000000 0710A5D4 E8000000 04000000 01000000", 1)
+    judge(mut t, "launch.start_finished padding", take stage_launch_start_finished(0, 0), "20000000 05000080 03000000 09000000 0710A5D4 E8000000 04000000 00010000", 1)
+    judge(mut t, "launch.start_finished padding", take stage_launch_start_finished(0, 0), "20000000 05000080 03000000 09000000 0710A5D4 E8000000 04000000 00000100", 1)
+    judge(mut t, "launch.start_finished padding", take stage_launch_start_finished(0, 0), "20000000 05000080 03000000 09000000 0710A5D4 E8000000 04000000 00000001", 1)
+}
+
 /// The ordinary case of each message.
 fn samples() -> List[List[byte]] {
     var out = List[List[byte]]()
@@ -2951,6 +2980,7 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("10000000 05000000 02000000 09000000"))
     (mut out).push(unhex("10000000 05000000 00000000 09000000"))
     (mut out).push(unhex("10000000 05000000 01000000 09000000"))
+    (mut out).push(unhex("20000000 05000080 03000000 09000000 0710A5D4 E8000000 04000000 00000000"))
     out
 }
 
@@ -3052,6 +3082,7 @@ fn stage(i: int) -> Server {
         92 => stage_offer_done(0, 0),
         93 => stage_paste_end(0, 0),
         94 => stage_paste_more(0, 0),
+        95 => stage_launch_start_finished(0, 0),
         _ => staged(),
     }
 }
@@ -3152,6 +3183,7 @@ fn all_bad(mut t: Tally) {
     bad_offer_done(mut t)
     bad_paste_end(mut t)
     bad_paste_more(mut t)
+    bad_launch_start_finished(mut t)
 }
 
 /// What became of the bytes that were fed: the fault, 0 for a message that was taken, or -1 if it waits for more.

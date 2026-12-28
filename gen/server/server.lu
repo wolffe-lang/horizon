@@ -428,176 +428,179 @@ pub const CONTROL_OUTPUT: int = 94
 /// The event control.output_gone.
 pub const CONTROL_OUTPUT_GONE: int = 95
 
+/// The event control.started.
+pub const CONTROL_STARTED: int = 96
+
 /// The interface steps: A list of commands. Each request adds one.
 pub const STEPS: int = 17
 
 /// The request steps.end.
-pub const STEPS_END: int = 96
+pub const STEPS_END: int = 97
 
 /// The request steps.on.
-pub const STEPS_ON: int = 97
+pub const STEPS_ON: int = 98
 
 /// The request steps.focus.
-pub const STEPS_FOCUS: int = 98
+pub const STEPS_FOCUS: int = 99
 
 /// The request steps.focus_window.
-pub const STEPS_FOCUS_WINDOW: int = 99
+pub const STEPS_FOCUS_WINDOW: int = 100
 
 /// The request steps.focus_last.
-pub const STEPS_FOCUS_LAST: int = 100
+pub const STEPS_FOCUS_LAST: int = 101
 
 /// The request steps.move.
-pub const STEPS_MOVE: int = 101
+pub const STEPS_MOVE: int = 102
 
 /// The request steps.swap.
-pub const STEPS_SWAP: int = 102
+pub const STEPS_SWAP: int = 103
 
 /// The request steps.resize.
-pub const STEPS_RESIZE: int = 103
+pub const STEPS_RESIZE: int = 104
 
 /// The request steps.equalise.
-pub const STEPS_EQUALISE: int = 104
+pub const STEPS_EQUALISE: int = 105
 
 /// The request steps.split_next.
-pub const STEPS_SPLIT_NEXT: int = 105
+pub const STEPS_SPLIT_NEXT: int = 106
 
 /// The request steps.flip_split.
-pub const STEPS_FLIP_SPLIT: int = 106
+pub const STEPS_FLIP_SPLIT: int = 107
 
 /// The request steps.promote.
-pub const STEPS_PROMOTE: int = 107
+pub const STEPS_PROMOTE: int = 108
 
 /// The request steps.stack.
-pub const STEPS_STACK: int = 108
+pub const STEPS_STACK: int = 109
 
 /// The request steps.float.
-pub const STEPS_FLOAT: int = 109
+pub const STEPS_FLOAT: int = 110
 
 /// The request steps.fullscreen.
-pub const STEPS_FULLSCREEN: int = 110
+pub const STEPS_FULLSCREEN: int = 111
 
 /// The request steps.close.
-pub const STEPS_CLOSE: int = 111
+pub const STEPS_CLOSE: int = 112
 
 /// The request steps.workspace.
-pub const STEPS_WORKSPACE: int = 112
+pub const STEPS_WORKSPACE: int = 113
 
 /// The request steps.workspace_near.
-pub const STEPS_WORKSPACE_NEAR: int = 113
+pub const STEPS_WORKSPACE_NEAR: int = 114
 
 /// The request steps.send_to.
-pub const STEPS_SEND_TO: int = 114
+pub const STEPS_SEND_TO: int = 115
 
 /// The request steps.workspace_to.
-pub const STEPS_WORKSPACE_TO: int = 115
+pub const STEPS_WORKSPACE_TO: int = 116
 
 /// The request steps.mode.
-pub const STEPS_MODE: int = 116
+pub const STEPS_MODE: int = 117
 
 /// The request steps.layout.
-pub const STEPS_LAYOUT: int = 117
+pub const STEPS_LAYOUT: int = 118
 
 /// The request steps.scratchpad.
-pub const STEPS_SCRATCHPAD: int = 118
+pub const STEPS_SCRATCHPAD: int = 119
 
 /// The request steps.send_to_scratchpad.
-pub const STEPS_SEND_TO_SCRATCHPAD: int = 119
+pub const STEPS_SEND_TO_SCRATCHPAD: int = 120
 
 /// The request steps.keys.
-pub const STEPS_KEYS: int = 120
+pub const STEPS_KEYS: int = 121
 
 /// The request steps.start.
-pub const STEPS_START: int = 121
+pub const STEPS_START: int = 122
 
 /// The request steps.reload.
-pub const STEPS_RELOAD: int = 122
+pub const STEPS_RELOAD: int = 123
 
 /// The request steps.show.
-pub const STEPS_SHOW: int = 123
+pub const STEPS_SHOW: int = 124
 
 /// The request steps.end_session.
-pub const STEPS_END_SESSION: int = 124
+pub const STEPS_END_SESSION: int = 125
 
 /// The interface shell: The root of shell.
 pub const SHELL: int = 18
 
 /// The request shell.make_panel.
-pub const SHELL_MAKE_PANEL: int = 125
+pub const SHELL_MAKE_PANEL: int = 126
 
 /// The request shell.shown.
-pub const SHELL_SHOWN: int = 126
+pub const SHELL_SHOWN: int = 127
 
 /// The request shell.menu_taken.
-pub const SHELL_MENU_TAKEN: int = 127
+pub const SHELL_MENU_TAKEN: int = 128
 
 /// The request shell.opening.
-pub const SHELL_OPENING: int = 128
+pub const SHELL_OPENING: int = 129
 
 /// The request shell.choose.
-pub const SHELL_CHOOSE: int = 129
+pub const SHELL_CHOOSE: int = 130
 
 /// The request shell.notice_act.
-pub const SHELL_NOTICE_ACT: int = 130
+pub const SHELL_NOTICE_ACT: int = 131
 
 /// The request shell.notice_close.
-pub const SHELL_NOTICE_CLOSE: int = 131
+pub const SHELL_NOTICE_CLOSE: int = 132
 
 /// The request shell.answer.
-pub const SHELL_ANSWER: int = 132
+pub const SHELL_ANSWER: int = 133
 
 /// The request shell.end_program.
-pub const SHELL_END_PROGRAM: int = 133
+pub const SHELL_END_PROGRAM: int = 134
 
 /// The event shell.show_wanted.
-pub const SHELL_SHOW_WANTED: int = 134
+pub const SHELL_SHOW_WANTED: int = 135
 
 /// The event shell.menu.
-pub const SHELL_MENU: int = 135
+pub const SHELL_MENU: int = 136
 
 /// The event shell.menu_items.
-pub const SHELL_MENU_ITEMS: int = 136
+pub const SHELL_MENU_ITEMS: int = 137
 
 /// The event shell.menu_removed.
-pub const SHELL_MENU_REMOVED: int = 137
+pub const SHELL_MENU_REMOVED: int = 138
 
 /// The event shell.menu_ready.
-pub const SHELL_MENU_READY: int = 138
+pub const SHELL_MENU_READY: int = 139
 
 /// The event shell.notice.
-pub const SHELL_NOTICE: int = 139
+pub const SHELL_NOTICE: int = 140
 
 /// The event shell.notice_gone.
-pub const SHELL_NOTICE_GONE: int = 140
+pub const SHELL_NOTICE_GONE: int = 141
 
 /// The event shell.approval_wanted.
-pub const SHELL_APPROVAL_WANTED: int = 141
+pub const SHELL_APPROVAL_WANTED: int = 142
 
 /// The event shell.approval_over.
-pub const SHELL_APPROVAL_OVER: int = 142
+pub const SHELL_APPROVAL_OVER: int = 143
 
 /// The event shell.replaced.
-pub const SHELL_REPLACED: int = 143
+pub const SHELL_REPLACED: int = 144
 
 /// The interface panel: A surface that is part of the desktop and not a window.
 pub const PANEL: int = 19
 
 /// The request panel.end.
-pub const PANEL_END: int = 144
+pub const PANEL_END: int = 145
 
 /// The request panel.place.
-pub const PANEL_PLACE: int = 145
+pub const PANEL_PLACE: int = 146
 
 /// The request panel.keyboard.
-pub const PANEL_KEYBOARD: int = 146
+pub const PANEL_KEYBOARD: int = 147
 
 /// The request panel.open.
-pub const PANEL_OPEN: int = 147
+pub const PANEL_OPEN: int = 148
 
 /// The event panel.close_wanted.
-pub const PANEL_CLOSE_WANTED: int = 148
+pub const PANEL_CLOSE_WANTED: int = 149
 
 /// The event panel.closed.
-pub const PANEL_CLOSED: int = 149
+pub const PANEL_CLOSED: int = 150
 
 /// A state of panel.
 pub const PANEL_STATE_FRESH: int = 0
@@ -618,31 +621,31 @@ pub const PANEL_FAULT_NO_SPOT: int = 101
 pub const CLIPBOARD: int = 20
 
 /// The request clipboard.offer.
-pub const CLIPBOARD_OFFER: int = 150
+pub const CLIPBOARD_OFFER: int = 151
 
 /// The request clipboard.paste.
-pub const CLIPBOARD_PASTE: int = 151
+pub const CLIPBOARD_PASTE: int = 152
 
 /// The event clipboard.holds.
-pub const CLIPBOARD_HOLDS: int = 152
+pub const CLIPBOARD_HOLDS: int = 153
 
 /// The interface offer: One text on its way to the clipboard.
 pub const OFFER: int = 21
 
 /// The request offer.end.
-pub const OFFER_END: int = 153
+pub const OFFER_END: int = 154
 
 /// The request offer.add.
-pub const OFFER_ADD: int = 154
+pub const OFFER_ADD: int = 155
 
 /// The request offer.done.
-pub const OFFER_DONE: int = 155
+pub const OFFER_DONE: int = 156
 
 /// The event offer.kept.
-pub const OFFER_KEPT: int = 156
+pub const OFFER_KEPT: int = 157
 
 /// The event offer.refused.
-pub const OFFER_REFUSED: int = 157
+pub const OFFER_REFUSED: int = 158
 
 /// A state of offer.
 pub const OFFER_STATE_FILLING: int = 0
@@ -663,25 +666,34 @@ pub const OFFER_FAULT_TOO_SHORT: int = 101
 pub const PASTE: int = 22
 
 /// The request paste.end.
-pub const PASTE_END: int = 158
+pub const PASTE_END: int = 159
 
 /// The request paste.more.
-pub const PASTE_MORE: int = 159
+pub const PASTE_MORE: int = 160
 
 /// The event paste.starts.
-pub const PASTE_STARTS: int = 160
+pub const PASTE_STARTS: int = 161
 
 /// The event paste.part.
-pub const PASTE_PART: int = 161
+pub const PASTE_PART: int = 162
 
 /// The event paste.ended.
-pub const PASTE_ENDED: int = 162
+pub const PASTE_ENDED: int = 163
 
 /// A state of paste.
 pub const PASTE_STATE_ASKED: int = 0
 
 /// A state of paste.
 pub const PASTE_STATE_READING: int = 1
+
+/// The interface launch: The root of launch.
+pub const LAUNCH: int = 23
+
+/// The request launch.start_finished.
+pub const LAUNCH_START_FINISHED: int = 164
+
+/// The event launch.start_wanted.
+pub const LAUNCH_START_WANTED: int = 165
 
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
@@ -982,6 +994,21 @@ pub const OUTCOME_TOO_MANY: int = 4
 
 /// The unit may not start programs. Nothing was changed.
 pub const OUTCOME_NOT_PERMITTED: int = 5
+
+/// The process was started. No window is promised.
+pub const START_RESULT_STARTED: int = 0
+
+/// This unit is no longer offered.
+pub const START_RESULT_GONE: int = 1
+
+/// There is no manager to answer, or no answer came. The result is not known.
+pub const START_RESULT_UNAVAILABLE: int = 2
+
+/// The unit is not allowed to start from here.
+pub const START_RESULT_REFUSED: int = 3
+
+/// The process could not be started.
+pub const START_RESULT_FAILED: int = 4
 
 /// Keys, pointer, or a binding of the user.
 pub const CAUSE_USER: int = 0
@@ -1687,7 +1714,7 @@ pub struct StepsKeys {
     mode: str,
 }
 
-/// Starts this unit, through alpha. Needs permission.
+/// Starts this catalogue unit through alpha. Needs permission and a run of this step alone with a nonzero tag. A successful ran means accepted, not started; started gives the result.
 pub struct StepsStart {
     /// The id of the steps it is for.
     object: int,
@@ -1858,6 +1885,14 @@ pub struct PasteMore {
     object: int,
 }
 
+/// Answers one start_wanted. A reply for an unknown or already answered serial does nothing.
+pub struct LaunchStartFinished {
+    /// The id of the launch it is for.
+    object: int,
+    serial: u64,
+    result: int,
+}
+
 struct Known {
     interface: int,
     version: int,
@@ -1889,7 +1924,7 @@ fn known_group(name: str) -> Known {
         "commands" => Known {
             interface: 16,
             version: 0,
-            digest: 11308795440432613381,
+            digest: 7547976980609059859,
             granted: true,
         },
         "shell" => Known {
@@ -1903,6 +1938,12 @@ fn known_group(name: str) -> Known {
             version: 0,
             digest: 5709078801043619683,
             granted: false,
+        },
+        "launch" => Known {
+            interface: 23,
+            version: 0,
+            digest: 8436606689264685398,
+            granted: true,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
     }
@@ -1933,6 +1974,7 @@ fn interface_group(interface: int) -> int {
         20 => 20,
         21 => 20,
         22 => 20,
+        23 => 23,
         _ => 0,
     }
 }
@@ -1986,55 +2028,56 @@ fn request_kind(interface: int, number: int) -> int {
         1048577 => 84,
         1048579 => 85,
         1048580 => 86,
-        1114112 => 96,
-        1114113 => 97,
-        1114114 => 98,
-        1114115 => 99,
-        1114116 => 100,
-        1114117 => 101,
-        1114118 => 102,
-        1114119 => 103,
-        1114120 => 104,
-        1114121 => 105,
-        1114122 => 106,
-        1114123 => 107,
-        1114124 => 108,
-        1114125 => 109,
-        1114126 => 110,
-        1114127 => 111,
-        1114128 => 112,
-        1114129 => 113,
-        1114130 => 114,
-        1114131 => 115,
-        1114132 => 116,
-        1114133 => 117,
-        1114134 => 118,
-        1114135 => 119,
-        1114136 => 120,
-        1114137 => 121,
-        1114138 => 122,
-        1114140 => 123,
-        1114139 => 124,
-        1179649 => 125,
-        1179650 => 126,
-        1179651 => 127,
-        1179652 => 128,
-        1179653 => 129,
-        1179654 => 130,
-        1179655 => 131,
-        1179656 => 132,
-        1179657 => 133,
-        1245184 => 144,
-        1245185 => 145,
-        1245186 => 146,
-        1245187 => 147,
-        1310721 => 150,
-        1310722 => 151,
-        1376256 => 153,
-        1376257 => 154,
-        1376258 => 155,
-        1441792 => 158,
-        1441793 => 159,
+        1114112 => 97,
+        1114113 => 98,
+        1114114 => 99,
+        1114115 => 100,
+        1114116 => 101,
+        1114117 => 102,
+        1114118 => 103,
+        1114119 => 104,
+        1114120 => 105,
+        1114121 => 106,
+        1114122 => 107,
+        1114123 => 108,
+        1114124 => 109,
+        1114125 => 110,
+        1114126 => 111,
+        1114127 => 112,
+        1114128 => 113,
+        1114129 => 114,
+        1114130 => 115,
+        1114131 => 116,
+        1114132 => 117,
+        1114133 => 118,
+        1114134 => 119,
+        1114135 => 120,
+        1114136 => 121,
+        1114137 => 122,
+        1114138 => 123,
+        1114140 => 124,
+        1114139 => 125,
+        1179649 => 126,
+        1179650 => 127,
+        1179651 => 128,
+        1179652 => 129,
+        1179653 => 130,
+        1179654 => 131,
+        1179655 => 132,
+        1179656 => 133,
+        1179657 => 134,
+        1245184 => 145,
+        1245185 => 146,
+        1245186 => 147,
+        1245187 => 148,
+        1310721 => 151,
+        1310722 => 152,
+        1376256 => 154,
+        1376257 => 155,
+        1376258 => 156,
+        1441792 => 159,
+        1441793 => 160,
+        1507331 => 164,
         _ => 0,
     }
 }
@@ -2053,10 +2096,10 @@ fn request_ends(kind: int) -> bool {
         51 => true,
         73 => true,
         80 => true,
-        96 => true,
-        144 => true,
-        153 => true,
-        158 => true,
+        97 => true,
+        145 => true,
+        154 => true,
+        159 => true,
         _ => false,
     }
 }
@@ -2083,9 +2126,9 @@ fn request_allows(kind: int, state: int) -> bool {
         47 => state == 0,
         48 => state == 1,
         49 => state == 1,
-        147 => state == 0,
-        154 => state == 0,
+        148 => state == 0,
         155 => state == 0,
+        156 => state == 0,
         _ => true,
     }
 }
@@ -2097,8 +2140,8 @@ fn request_leads(kind: int, state: int) -> int {
         23 => 2,
         36 => 3,
         47 => 1,
-        147 => 1,
-        155 => 1,
+        148 => 1,
+        156 => 1,
         _ => state,
     }
 }
@@ -2114,7 +2157,7 @@ fn request_moves(kind: int) -> Move {
     match kind {
         14 => Move { place: 0, from: 0, to: 1 },
         15 => Move { place: 0, from: 0, to: 1 },
-        125 => Move { place: 0, from: 0, to: 1 },
+        126 => Move { place: 0, from: 0, to: 1 },
         _ => Move { place: -1, from: 0, to: 0 },
     }
 }
@@ -2642,6 +2685,24 @@ fn pull_enum_outcome(mut c: Cursor) -> int {
 
 fn put_enum_outcome(mut w: Writer, n: int) {
     if !is_outcome(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
+    put_u32(mut w, n, 0, 4294967295)
+}
+
+fn is_start_result(n: int) -> bool {
+    match n {
+        0 | 1 | 2 | 3 | 4 => true,
+        _ => false,
+    }
+}
+
+fn pull_enum_start_result(mut c: Cursor) -> int {
+    let n = pull_u32(mut c, 0, 4294967295)
+    if !is_start_result(n) then wrong(mut c, FAULT_BAD_VALUE)
+    n
+}
+
+fn put_enum_start_result(mut w: Writer, n: int) {
+    if !is_start_result(n) { spoil(mut w, RULE_VALUE, n, 0, 0) }
     put_u32(mut w, n, 0, 4294967295)
 }
 
@@ -3648,6 +3709,13 @@ fn write_control_output_gone(mut w: Writer, object: int, name: str) -> bool {
     end_message(mut w, object, CONTROL_OUTPUT_GONE)
 }
 
+fn write_control_started(mut w: Writer, object: int, tag: int, result: int) -> bool {
+    begin(mut w, object, 10)
+    put_u32(mut w, tag, 0, 4294967295)
+    put_enum_start_result(mut w, result)
+    end_message(mut w, object, CONTROL_STARTED)
+}
+
 fn read_steps_end(object: int) -> StepsEnd {
     StepsEnd {
         object: object,
@@ -4105,6 +4173,21 @@ fn write_paste_ended(mut w: Writer, object: int, why: int) -> bool {
     end_message(mut w, object, PASTE_ENDED)
 }
 
+fn read_launch_start_finished(mut c: Cursor, object: int) -> LaunchStartFinished {
+    LaunchStartFinished {
+        object: object,
+        serial: pull_u64(mut c),
+        result: pull_enum_start_result(mut c),
+    }
+}
+
+fn write_launch_start_wanted(mut w: Writer, object: int, serial: u64, unit: str) -> bool {
+    begin(mut w, object, 3)
+    put_u64(mut w, serial)
+    put_string(mut w, unit, 128)
+    end_message(mut w, object, LAUNCH_START_WANTED)
+}
+
 /// A request that passed every check.
 pub enum Request {
     More,
@@ -4204,6 +4287,7 @@ pub enum Request {
     OfferDone(OfferDone),
     PasteEnd(PasteEnd),
     PasteMore(PasteMore),
+    LaunchStartFinished(LaunchStartFinished),
 }
 
 fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
@@ -4254,55 +4338,56 @@ fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
         84 => Request.ControlMakeSteps(read_control_make_steps(mut c, object)),
         85 => Request.ControlWatch(read_control_watch(mut c, object)),
         86 => Request.ControlRun(read_control_run(mut c, object)),
-        96 => Request.StepsEnd(read_steps_end(object)),
-        97 => Request.StepsOn(read_steps_on(mut c, object)),
-        98 => Request.StepsFocus(read_steps_focus(mut c, object)),
-        99 => Request.StepsFocusWindow(read_steps_focus_window(mut c, object)),
-        100 => Request.StepsFocusLast(read_steps_focus_last(object)),
-        101 => Request.StepsMove(read_steps_move(mut c, object)),
-        102 => Request.StepsSwap(read_steps_swap(mut c, object)),
-        103 => Request.StepsResize(read_steps_resize(mut c, object)),
-        104 => Request.StepsEqualise(read_steps_equalise(object)),
-        105 => Request.StepsSplitNext(read_steps_split_next(mut c, object)),
-        106 => Request.StepsFlipSplit(read_steps_flip_split(object)),
-        107 => Request.StepsPromote(read_steps_promote(object)),
-        108 => Request.StepsStack(read_steps_stack(mut c, object)),
-        109 => Request.StepsFloat(read_steps_float(mut c, object)),
-        110 => Request.StepsFullscreen(read_steps_fullscreen(mut c, object)),
-        111 => Request.StepsClose(read_steps_close(object)),
-        112 => Request.StepsWorkspace(read_steps_workspace(mut c, object)),
-        113 => Request.StepsWorkspaceNear(read_steps_workspace_near(mut c, object)),
-        114 => Request.StepsSendTo(read_steps_send_to(mut c, object)),
-        115 => Request.StepsWorkspaceTo(read_steps_workspace_to(mut c, object)),
-        116 => Request.StepsMode(read_steps_mode(mut c, object)),
-        117 => Request.StepsLayout(read_steps_layout(mut c, object)),
-        118 => Request.StepsScratchpad(read_steps_scratchpad(mut c, object)),
-        119 => Request.StepsSendToScratchpad(read_steps_send_to_scratchpad(mut c, object)),
-        120 => Request.StepsKeys(read_steps_keys(mut c, object)),
-        121 => Request.StepsStart(read_steps_start(mut c, object)),
-        122 => Request.StepsReload(read_steps_reload(object)),
-        123 => Request.StepsShow(read_steps_show(mut c, object)),
-        124 => Request.StepsEndSession(read_steps_end_session(object)),
-        125 => Request.ShellMakePanel(read_shell_make_panel(mut c, object)),
-        126 => Request.ShellShown(read_shell_shown(mut c, object)),
-        127 => Request.ShellMenuTaken(read_shell_menu_taken(mut c, object)),
-        128 => Request.ShellOpening(read_shell_opening(mut c, object)),
-        129 => Request.ShellChoose(read_shell_choose(mut c, object)),
-        130 => Request.ShellNoticeAct(read_shell_notice_act(mut c, object)),
-        131 => Request.ShellNoticeClose(read_shell_notice_close(mut c, object)),
-        132 => Request.ShellAnswer(read_shell_answer(mut c, object)),
-        133 => Request.ShellEndProgram(read_shell_end_program(mut c, object)),
-        144 => Request.PanelEnd(read_panel_end(object)),
-        145 => Request.PanelPlace(read_panel_place(mut c, object)),
-        146 => Request.PanelKeyboard(read_panel_keyboard(mut c, object)),
-        147 => Request.PanelOpen(read_panel_open(object)),
-        150 => Request.ClipboardOffer(read_clipboard_offer(mut c, object)),
-        151 => Request.ClipboardPaste(read_clipboard_paste(mut c, object)),
-        153 => Request.OfferEnd(read_offer_end(object)),
-        154 => Request.OfferAdd(read_offer_add(mut c, object)),
-        155 => Request.OfferDone(read_offer_done(object)),
-        158 => Request.PasteEnd(read_paste_end(object)),
-        159 => Request.PasteMore(read_paste_more(object)),
+        97 => Request.StepsEnd(read_steps_end(object)),
+        98 => Request.StepsOn(read_steps_on(mut c, object)),
+        99 => Request.StepsFocus(read_steps_focus(mut c, object)),
+        100 => Request.StepsFocusWindow(read_steps_focus_window(mut c, object)),
+        101 => Request.StepsFocusLast(read_steps_focus_last(object)),
+        102 => Request.StepsMove(read_steps_move(mut c, object)),
+        103 => Request.StepsSwap(read_steps_swap(mut c, object)),
+        104 => Request.StepsResize(read_steps_resize(mut c, object)),
+        105 => Request.StepsEqualise(read_steps_equalise(object)),
+        106 => Request.StepsSplitNext(read_steps_split_next(mut c, object)),
+        107 => Request.StepsFlipSplit(read_steps_flip_split(object)),
+        108 => Request.StepsPromote(read_steps_promote(object)),
+        109 => Request.StepsStack(read_steps_stack(mut c, object)),
+        110 => Request.StepsFloat(read_steps_float(mut c, object)),
+        111 => Request.StepsFullscreen(read_steps_fullscreen(mut c, object)),
+        112 => Request.StepsClose(read_steps_close(object)),
+        113 => Request.StepsWorkspace(read_steps_workspace(mut c, object)),
+        114 => Request.StepsWorkspaceNear(read_steps_workspace_near(mut c, object)),
+        115 => Request.StepsSendTo(read_steps_send_to(mut c, object)),
+        116 => Request.StepsWorkspaceTo(read_steps_workspace_to(mut c, object)),
+        117 => Request.StepsMode(read_steps_mode(mut c, object)),
+        118 => Request.StepsLayout(read_steps_layout(mut c, object)),
+        119 => Request.StepsScratchpad(read_steps_scratchpad(mut c, object)),
+        120 => Request.StepsSendToScratchpad(read_steps_send_to_scratchpad(mut c, object)),
+        121 => Request.StepsKeys(read_steps_keys(mut c, object)),
+        122 => Request.StepsStart(read_steps_start(mut c, object)),
+        123 => Request.StepsReload(read_steps_reload(object)),
+        124 => Request.StepsShow(read_steps_show(mut c, object)),
+        125 => Request.StepsEndSession(read_steps_end_session(object)),
+        126 => Request.ShellMakePanel(read_shell_make_panel(mut c, object)),
+        127 => Request.ShellShown(read_shell_shown(mut c, object)),
+        128 => Request.ShellMenuTaken(read_shell_menu_taken(mut c, object)),
+        129 => Request.ShellOpening(read_shell_opening(mut c, object)),
+        130 => Request.ShellChoose(read_shell_choose(mut c, object)),
+        131 => Request.ShellNoticeAct(read_shell_notice_act(mut c, object)),
+        132 => Request.ShellNoticeClose(read_shell_notice_close(mut c, object)),
+        133 => Request.ShellAnswer(read_shell_answer(mut c, object)),
+        134 => Request.ShellEndProgram(read_shell_end_program(mut c, object)),
+        145 => Request.PanelEnd(read_panel_end(object)),
+        146 => Request.PanelPlace(read_panel_place(mut c, object)),
+        147 => Request.PanelKeyboard(read_panel_keyboard(mut c, object)),
+        148 => Request.PanelOpen(read_panel_open(object)),
+        151 => Request.ClipboardOffer(read_clipboard_offer(mut c, object)),
+        152 => Request.ClipboardPaste(read_clipboard_paste(mut c, object)),
+        154 => Request.OfferEnd(read_offer_end(object)),
+        155 => Request.OfferAdd(read_offer_add(mut c, object)),
+        156 => Request.OfferDone(read_offer_done(object)),
+        159 => Request.PasteEnd(read_paste_end(object)),
+        160 => Request.PasteMore(read_paste_more(object)),
+        164 => Request.LaunchStartFinished(read_launch_start_finished(mut c, object)),
         _ => Request.More,
     }
 }
@@ -4359,24 +4444,26 @@ fn own_name(kind: int) -> str {
         93 => "control.workspace",
         94 => "control.output",
         95 => "control.output_gone",
-        134 => "shell.show_wanted",
-        135 => "shell.menu",
-        136 => "shell.menu_items",
-        137 => "shell.menu_removed",
-        138 => "shell.menu_ready",
-        139 => "shell.notice",
-        140 => "shell.notice_gone",
-        141 => "shell.approval_wanted",
-        142 => "shell.approval_over",
-        143 => "shell.replaced",
-        148 => "panel.close_wanted",
-        149 => "panel.closed",
-        152 => "clipboard.holds",
-        156 => "offer.kept",
-        157 => "offer.refused",
-        160 => "paste.starts",
-        161 => "paste.part",
-        162 => "paste.ended",
+        96 => "control.started",
+        135 => "shell.show_wanted",
+        136 => "shell.menu",
+        137 => "shell.menu_items",
+        138 => "shell.menu_removed",
+        139 => "shell.menu_ready",
+        140 => "shell.notice",
+        141 => "shell.notice_gone",
+        142 => "shell.approval_wanted",
+        143 => "shell.approval_over",
+        144 => "shell.replaced",
+        149 => "panel.close_wanted",
+        150 => "panel.closed",
+        153 => "clipboard.holds",
+        157 => "offer.kept",
+        158 => "offer.refused",
+        161 => "paste.starts",
+        162 => "paste.part",
+        163 => "paste.ended",
+        165 => "launch.start_wanted",
         _ => "nothing",
     }
 }
@@ -4869,6 +4956,20 @@ pub fn send_control_output_gone(mut s: Server, object: int, name: str) -> bool {
     true
 }
 
+/// Answers an accepted start once, after ran, with the same tag. The answer is false if it could not be sent.
+pub fn send_control_started(mut s: Server, object: int, tag: int, result: int) -> bool {
+    if !may_send(s, object, CONTROL, 0) then return false
+    if !write_control_started(mut s.out, object, tag, result) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_control_started(mut s: Server, object: int, tag: int, result: int) -> bool {
+    if !take_back(mut s.out, object, CONTROL_STARTED) then return false
+    write_control_started(mut s.out, object, tag, result)
+}
+
 /// The user asked for this part of the shell. Answer at once with shown. The answer is false if it could not be sent.
 pub fn send_shell_show_wanted(mut s: Server, object: int, serial: u64, name: str) -> bool {
     if !may_send(s, object, SHELL, 0) then return false
@@ -5064,6 +5165,13 @@ pub fn send_paste_ended(mut s: Server, object: int, why: int) -> bool {
 pub fn replace_paste_ended(mut s: Server, object: int, why: int) -> bool {
     if !take_back(mut s.out, object, PASTE_ENDED) then return false
     write_paste_ended(mut s.out, object, why)
+}
+
+/// Start this catalogue unit for this session. The unit is not a path or an argument. The answer is false if it could not be sent.
+pub fn send_launch_start_wanted(mut s: Server, object: int, serial: u64, unit: str) -> bool {
+    if !may_send(s, object, LAUNCH, 0) then return false
+    if !write_launch_start_wanted(mut s.out, object, serial, unit) then return false
+    true
 }
 
 // ---- Reading and writing bytes. The same text stands in every generated file.

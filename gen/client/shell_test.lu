@@ -1341,6 +1341,24 @@ fn golden_control_output_gone(mut t: Tally) {
     read_back(mut t, "control.output_gone ordinary", c2.fault, "{got2}", "{want2}")
 }
 
+fn golden_control_started(mut t: Tally) {
+    var c0 = cursor(take unhex("18000000 05000080 0A000000 09000000 00000000 00000000"))
+    let got0 = read_control_started(mut c0, 2147483653)
+    finished(mut c0)
+    let want0 = ControlStarted { object: 2147483653, tag: 0, result: 0 }
+    read_back(mut t, "control.started smallest", c0.fault, "{got0}", "{want0}")
+    var c1 = cursor(take unhex("18000000 05000080 0A000000 09000000 FFFFFFFF 04000000"))
+    let got1 = read_control_started(mut c1, 2147483653)
+    finished(mut c1)
+    let want1 = ControlStarted { object: 2147483653, tag: 4294967295, result: 4 }
+    read_back(mut t, "control.started largest", c1.fault, "{got1}", "{want1}")
+    var c2 = cursor(take unhex("18000000 05000080 0A000000 09000000 07000000 04000000"))
+    let got2 = read_control_started(mut c2, 2147483653)
+    finished(mut c2)
+    let want2 = ControlStarted { object: 2147483653, tag: 7, result: 4 }
+    read_back(mut t, "control.started ordinary", c2.fault, "{got2}", "{want2}")
+}
+
 fn golden_steps_end(mut t: Tally) {
     var w0 = ninth()
     let ok0 = write_steps_end(mut w0, 5)
@@ -2146,6 +2164,7 @@ fn main() -> int {
     golden_control_workspace(mut t)
     golden_control_output(mut t)
     golden_control_output_gone(mut t)
+    golden_control_started(mut t)
     golden_steps_end(mut t)
     golden_steps_on(mut t)
     golden_steps_focus(mut t)

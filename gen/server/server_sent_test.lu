@@ -101,7 +101,7 @@ fn sent(mut t: Tally, name: str, ok: bool, w: Writer, want: str, after: str) {
 fn at_work(object: int, interface: int, state: int) -> Server {
     let room = Allowance { objects: 9, pools: 9, pool_bytes: 9, surfaces: 9, unread_bytes: 9 }
     var s = open(room, List[str](), List[str]())
-    for i in 1..23 { s.agreed[interface_group(i)] = 65535 }
+    for i in 1..24 { s.agreed[interface_group(i)] = 65535 }
     s.interfaces[object] = interface
     s.states[object] = state
     s.out = ninth()
@@ -1121,6 +1121,26 @@ fn sent_control_output_gone(mut t: Tally) {
     sent(mut t, "control.output_gone ordinary, state 0", ok, s.out, "20000000 05000080 09000000 09000000 07000000 436166C3 A92F3100 00000000", left(s, 2147483653, 0, false, false))
 }
 
+fn sent_control_started(mut t: Tally) {
+    var s = at_work(1, 0, 0)
+    var ok = false
+    s = at_work(2147483653, CONTROL, 0)
+    ok = send_control_started(mut s, 2147483653, 0, 0)
+    sent(mut t, "control.started smallest, state 0", ok, s.out, "18000000 05000080 0A000000 09000000 00000000 00000000", left(s, 2147483653, 0, false, false))
+    ok = replace_control_started(mut s, 2147483653, 0, 0)
+    sent(mut t, "control.started smallest, replacing", ok, s.out, "18000000 05000080 0A000000 09000000 00000000 00000000", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, CONTROL, 0)
+    ok = send_control_started(mut s, 2147483653, 4294967295, 4)
+    sent(mut t, "control.started largest, state 0", ok, s.out, "18000000 05000080 0A000000 09000000 FFFFFFFF 04000000", left(s, 2147483653, 0, false, false))
+    ok = replace_control_started(mut s, 2147483653, 4294967295, 4)
+    sent(mut t, "control.started largest, replacing", ok, s.out, "18000000 05000080 0A000000 09000000 FFFFFFFF 04000000", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, CONTROL, 0)
+    ok = send_control_started(mut s, 2147483653, 7, 4)
+    sent(mut t, "control.started ordinary, state 0", ok, s.out, "18000000 05000080 0A000000 09000000 07000000 04000000", left(s, 2147483653, 0, false, false))
+    ok = replace_control_started(mut s, 2147483653, 7, 4)
+    sent(mut t, "control.started ordinary, replacing", ok, s.out, "18000000 05000080 0A000000 09000000 07000000 04000000", left(s, 2147483653, 0, false, false))
+}
+
 fn sent_shell_show_wanted(mut t: Tally) {
     var s = at_work(1, 0, 0)
     var ok = false
@@ -1466,6 +1486,20 @@ fn sent_paste_ended(mut t: Tally) {
     sent(mut t, "paste.ended ordinary, replacing", ok, s.out, "18000000 05000000 03000000 09000000 02000000 00000000", left(s, 5, 1, false, false))
 }
 
+fn sent_launch_start_wanted(mut t: Tally) {
+    var s = at_work(1, 0, 0)
+    var ok = false
+    s = at_work(2147483653, LAUNCH, 0)
+    ok = send_launch_start_wanted(mut s, 2147483653, 0, "")
+    sent(mut t, "launch.start_wanted smallest, state 0", ok, s.out, "20000000 05000080 03000000 09000000 00000000*4", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, LAUNCH, 0)
+    ok = send_launch_start_wanted(mut s, 2147483653, 18446744073709551615, filled(128))
+    sent(mut t, "launch.start_wanted largest, state 0", ok, s.out, "A0000000 05000080 03000000 09000000 FFFFFFFF FFFFFFFF 80000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 80616161 00000000", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, LAUNCH, 0)
+    ok = send_launch_start_wanted(mut s, 2147483653, 1000000000007, "Café/1")
+    sent(mut t, "launch.start_wanted ordinary, state 0", ok, s.out, "28000000 05000080 03000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", left(s, 2147483653, 0, false, false))
+}
+
 fn main() -> int {
     var t = Tally { cases: 0, bad: 0 }
     sent_link_group(mut t)
@@ -1517,6 +1551,7 @@ fn main() -> int {
     sent_control_workspace(mut t)
     sent_control_output(mut t)
     sent_control_output_gone(mut t)
+    sent_control_started(mut t)
     sent_shell_show_wanted(mut t)
     sent_shell_menu(mut t)
     sent_shell_menu_items(mut t)
@@ -1535,5 +1570,6 @@ fn main() -> int {
     sent_paste_starts(mut t)
     sent_paste_part(mut t)
     sent_paste_ended(mut t)
+    sent_launch_start_wanted(mut t)
     verdict(t)
 }

@@ -1491,6 +1491,18 @@ fn golden_control_output_gone(mut t: Tally) {
     wrote(mut t, "control.output_gone ordinary", ok2, w2, "20000000 05000080 09000000 09000000 07000000 436166C3 A92F3100 00000000")
 }
 
+fn golden_control_started(mut t: Tally) {
+    var w0 = ninth()
+    let ok0 = write_control_started(mut w0, 2147483653, 0, 0)
+    wrote(mut t, "control.started smallest", ok0, w0, "18000000 05000080 0A000000 09000000 00000000 00000000")
+    var w1 = ninth()
+    let ok1 = write_control_started(mut w1, 2147483653, 4294967295, 4)
+    wrote(mut t, "control.started largest", ok1, w1, "18000000 05000080 0A000000 09000000 FFFFFFFF 04000000")
+    var w2 = ninth()
+    let ok2 = write_control_started(mut w2, 2147483653, 7, 4)
+    wrote(mut t, "control.started ordinary", ok2, w2, "18000000 05000080 0A000000 09000000 07000000 04000000")
+}
+
 fn golden_steps_end(mut t: Tally) {
     var c0 = cursor(take unhex("10000000 05000000 00000000 09000000"))
     let got0 = read_steps_end(5)
@@ -2589,6 +2601,36 @@ fn golden_paste_ended(mut t: Tally) {
     wrote(mut t, "paste.ended ordinary", ok2, w2, "18000000 05000000 03000000 09000000 02000000 00000000")
 }
 
+fn golden_launch_start_finished(mut t: Tally) {
+    var c0 = cursor(take unhex("20000000 05000080 03000000 09000000 00000000*4"))
+    let got0 = read_launch_start_finished(mut c0, 2147483653)
+    finished(mut c0)
+    let want0 = LaunchStartFinished { object: 2147483653, serial: 0, result: 0 }
+    read_back(mut t, "launch.start_finished smallest", c0.fault, "{got0}", "{want0}")
+    var c1 = cursor(take unhex("20000000 05000080 03000000 09000000 FFFFFFFF FFFFFFFF 04000000 00000000"))
+    let got1 = read_launch_start_finished(mut c1, 2147483653)
+    finished(mut c1)
+    let want1 = LaunchStartFinished { object: 2147483653, serial: 18446744073709551615, result: 4 }
+    read_back(mut t, "launch.start_finished largest", c1.fault, "{got1}", "{want1}")
+    var c2 = cursor(take unhex("20000000 05000080 03000000 09000000 0710A5D4 E8000000 04000000 00000000"))
+    let got2 = read_launch_start_finished(mut c2, 2147483653)
+    finished(mut c2)
+    let want2 = LaunchStartFinished { object: 2147483653, serial: 1000000000007, result: 4 }
+    read_back(mut t, "launch.start_finished ordinary", c2.fault, "{got2}", "{want2}")
+}
+
+fn golden_launch_start_wanted(mut t: Tally) {
+    var w0 = ninth()
+    let ok0 = write_launch_start_wanted(mut w0, 2147483653, 0, "")
+    wrote(mut t, "launch.start_wanted smallest", ok0, w0, "20000000 05000080 03000000 09000000 00000000*4")
+    var w1 = ninth()
+    let ok1 = write_launch_start_wanted(mut w1, 2147483653, 18446744073709551615, filled(128))
+    wrote(mut t, "launch.start_wanted largest", ok1, w1, "A0000000 05000080 03000000 09000000 FFFFFFFF FFFFFFFF 80000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 80616161 00000000")
+    var w2 = ninth()
+    let ok2 = write_launch_start_wanted(mut w2, 2147483653, 1000000000007, "Café/1")
+    wrote(mut t, "launch.start_wanted ordinary", ok2, w2, "28000000 05000080 03000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000")
+}
+
 fn main() -> int {
     var t = Tally { cases: 0, bad: 0 }
     golden_link_admit(mut t)
@@ -2686,6 +2728,7 @@ fn main() -> int {
     golden_control_workspace(mut t)
     golden_control_output(mut t)
     golden_control_output_gone(mut t)
+    golden_control_started(mut t)
     golden_steps_end(mut t)
     golden_steps_on(mut t)
     golden_steps_focus(mut t)
@@ -2753,5 +2796,7 @@ fn main() -> int {
     golden_paste_starts(mut t)
     golden_paste_part(mut t)
     golden_paste_ended(mut t)
+    golden_launch_start_finished(mut t)
+    golden_launch_start_wanted(mut t)
     verdict(t)
 }
