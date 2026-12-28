@@ -1,0 +1,187 @@
+// Both input devices together. The records are built here, byte by byte.
+use backend.hands
+use backend.shape
+use input
+
+const NEW: int = 16
+
+const LOST: int = 8
+
+const GONE: int = 4
+
+const EDGE: int = 1
+
+// A record of a device: the time, its number, the device, the kind, the
+// flags, and four numbers that are 4 bytes each.
+fn one(time: int, number: int, device: int, kind: int, flags: int, rest: List[int]) -> List[byte] {
+    var b = List[byte]()
+    let words = [
+        time & 0xffffffff,
+        time >> 32,
+        number,
+        device | kind << 16 | flags << 24,
+        rest[0] & 0xffffffff,
+        rest[1] & 0xffffffff,
+        rest[2],
+        0,
+    ]
+    for w in words {
+        for i in 0..4 { (mut b).push((w >> 8 * i & 255) as byte) }
+    }
+    b
+}
+
+fn key(time: int, number: int, device: int, flags: int, usage: int, down: int) -> List[byte] {
+    one(time, number, device, 3, flags, [7 | usage << 16, down, 0])
+}
+
+fn moved(time: int, device: int, flags: int, x: int, buttons: int) -> List[byte] {
+    one(time, 1, device, 1, flags, [x, 0, buttons])
+}
+
+fn joined(records: List[List[byte]]) -> List[byte] {
+    var all = List[byte]()
+    for r in records {
+        for b in r { (mut all).push(b) }
+    }
+    all
+}
+
+fn say(all: List[input.Input]) -> str {
+    var text = ""
+    for i in all { text += "{i}\n" }
+    text
+}
+
+fn told(mut h: hands.Hands, keys: List[List[byte]], moves: List[List[byte]]) -> str {
+    var got = List[input.Input]()
+    hands.hear(mut h, joined(keys), joined(moves), 4032, mut got) else |_| { return "bad" }
+    say(got)
+}
+
+fn held(number: int) -> shape.Held {
+    shape.Held { sequence: number, keys: List[int]() }
+}
+
+fn test_both_devices_are_heard_in_the_order_of_time() {
+    var h = hands.hands()
+    let _came = told(mut h, [key(1, 1, 1, NEW, 0, 0)], [moved(1, 1, NEW, 0, 0)])
+    let got = told(
+        mut h,
+        [key(20, 2, 1, EDGE, 227, 1), key(40, 3, 1, EDGE, 227, 0)],
+        [moved(10, 1, 0, 5, 0), moved(20, 1, EDGE, 0, 1), moved(30, 1, EDGE, 0, 0)],
+    )
+    // At the same time the key comes first, so that Super counts for a press.
+    let want = say(
+        [
+            input.Input.Moved(10, 1, 5, 0),
+            input.Input.KeyChanged(20, 1, 227, true),
+            input.Input.ButtonChanged(20, 1, 0, true),
+            input.Input.ButtonChanged(30, 1, 0, false),
+            input.Input.KeyChanged(40, 1, 227, false),
+        ],
+    )
+    assert(got == want)
+}
+
+// The device keeps its own order, even if its clock should go back.
+fn test_a_device_keeps_its_order() {
+    var h = hands.hands()
+    let got = told(
+        mut h,
+        [key(50, 1, 1, NEW, 0, 0), key(30, 2, 1, EDGE, 4, 1), key(40, 3, 1, EDGE, 4, 0)],
+        [],
+    )
+    let want = say(
+        [
+            input.Input.KeyboardCame(1),
+            input.Input.KeyChanged(30, 1, 4, true),
+            input.Input.KeyChanged(40, 1, 4, false),
+        ],
+    )
+    assert(got == want)
+}
+
+// Whoever takes the screen is told of each keyboard, and asks what is down
+// on it: the Enter that started the server is.
+fn test_a_keyboard_that_came_is_asked() {
+    var h = hands.hands()
+    assert(hands.asks(h) == -1)
+    let _came = told(mut h, [key(1, 1, 2, NEW, 0, 0), key(1, 2, 5, NEW, 0, 0)], [])
+    assert(hands.asks(h) == 2)
+    assert(hands.answer(mut h, 2, held(2), false))
+    assert(hands.asks(h) == 5)
+    assert(hands.answer(mut h, 5, held(2), false))
+    assert(hands.asks(h) == -1)
+}
+
+// Records were lost, of any keyboard: each of them is asked.
+fn test_after_a_loss_every_keyboard_is_asked() {
+    var h = hands.hands()
+    let _came = told(mut h, [key(1, 1, 1, NEW, 0, 0), key(1, 2, 2, NEW, 0, 0)], [])
+    for device in 1..3 { assert(hands.answer(mut h, device, held(2), false)) }
+    let _lost = told(mut h, [key(9, 40, 2, EDGE | LOST, 4, 1)], [])
+    assert(hands.asks(h) == 1)
+    assert(hands.answer(mut h, 1, held(40), false))
+    assert(hands.asks(h) == 2)
+    assert(hands.answer(mut h, 2, held(40), false))
+    assert(hands.asks(h) == -1)
+}
+
+// A queue that was full may have lost its newest records, and nothing says
+// so before the next key.
+fn test_a_full_queue_is_a_loss() {
+    for n in [125, 126] {
+        var h = hands.hands()
+        let _came = told(mut h, [key(1, 1, 1, NEW, 0, 0)], [])
+        assert(hands.answer(mut h, 1, held(1), false))
+        var many = List[List[byte]]()
+        for i in 0..n { (mut many).push(key(2 + i, 2 + i, 1, EDGE, 4, 1 - i % 2)) }
+        let _all = told(mut h, many, [])
+        assert(hands.asks(h) == if n == 126 then 1 else -1)
+    }
+}
+
+// An answer that knows of a record which was not read yet would swallow the
+// press in it. It is used only when there is nothing left to read: then what
+// it knows more was lost.
+fn test_an_answer_ahead_of_the_records_waits() {
+    var h = hands.hands()
+    let _came = told(mut h, [key(1, 1, 1, NEW, 0, 0)], [])
+    assert(!hands.answer(mut h, 1, held(3), false))
+    assert(hands.asks(h) == 1)
+    let _keys = told(mut h, [key(2, 2, 1, EDGE, 4, 1), key(3, 3, 1, EDGE, 4, 0)], [])
+    assert(hands.answer(mut h, 1, held(3), false))
+    assert(hands.asks(h) == -1)
+    let _lost = told(mut h, [key(4, 9, 1, EDGE | LOST, 4, 1)], [])
+    assert(!hands.answer(mut h, 1, held(12), false))
+    assert(hands.answer(mut h, 1, held(12), true))
+    assert(hands.asks(h) == -1)
+}
+
+// A keyboard that was unplugged is not asked, and its keys are let go once.
+fn test_a_keyboard_that_went() {
+    var h = hands.hands()
+    let _came = told(mut h, [key(1, 1, 1, NEW, 0, 0), key(1, 2, 2, NEW, 0, 0)], [])
+    assert(told(mut h, [key(5, 3, 1, GONE, 0, 0)], []) == say([input.Input.KeyboardLeft(5, 1)]))
+    assert(hands.asks(h) == 2)
+    // Its last record was lost: the device says that there is no such one.
+    var got = List[input.Input]()
+    hands.gone(mut h, 7, 2, mut got)
+    hands.gone(mut h, 8, 2, mut got)
+    assert(say(got) == say([input.Input.KeyboardLeft(7, 2)]))
+    assert(hands.asks(h) == -1)
+}
+
+fn test_what_is_no_record_of_that_device() {
+    let k = key(1, 1, 1, EDGE, 4, 1)
+    let m = moved(1, 1, 0, 5, 0)
+    var a = hands.hands()
+    assert(told(mut a, [copy m], []) == "bad")
+    var b = hands.hands()
+    assert(told(mut b, [], [copy k]) == "bad")
+    var c = hands.hands()
+    assert(told(mut c, [k[0..31]], [m[0..1]]) == "bad")
+    var d = hands.hands()
+    assert(told(mut d, [], []) == "" && hands.asks(d) == -1)
+}

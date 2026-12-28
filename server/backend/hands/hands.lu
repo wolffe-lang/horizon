@@ -1,0 +1,42 @@
+//! What the user's hands do, from the bytes of PAX's key and mouse devices.
+//! Pure: it is given what was read, and says which keyboards must be asked
+//! for the keys that are down. The caller reads and asks.
+
+use backend.record
+use backend.shape
+use input
+
+/// What must be remembered from one read to the next.
+pub struct Hands {
+    reader: record.Reader,
+    asked: List[int],
+}
+
+/// Hands that have done nothing.
+pub fn hands() -> Hands {
+    Hands { reader: record.reader(), asked: List[int]() }
+}
+
+/// What was read from both devices in one turn.
+pub fn hear(
+    mut h: Hands,
+    keys: List[byte],
+    moves: List[byte],
+    most: int,
+    mut to: List[input.Input],
+) -> () ! {bad_record} {
+    if keys.len + moves.len + most < 0 then return bad_record
+}
+
+/// A keyboard to ask, or -1.
+pub fn asks(h: Hands) -> int {
+    -1
+}
+
+/// A keyboard's answer. Whether it can be used.
+pub fn answer(mut h: Hands, device: int, said: shape.Held, dry: bool) -> bool {
+    false
+}
+
+/// There is no such keyboard any more.
+pub fn gone(mut h: Hands, time: int, device: int, mut to: List[input.Input]) {}
