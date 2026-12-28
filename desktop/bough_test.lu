@@ -1,0 +1,40 @@
+use bough
+
+fn test_room_and_search_at_1024_by_768() {
+    let a = bough.layout(1024, 768, 1, 1)
+    assert(a.keep == 32 && a.bar.y == 0 && a.bar.height == 32)
+    assert(a.bar.width == 1024 && a.room.y == 32 && a.room.height == 736)
+    assert(a.search.x == 232 && a.search.y == 160)
+    assert(a.search.width == 560 && a.search.height == 480)
+}
+
+fn test_a_large_screen_does_not_stretch_search() {
+    let a = bough.layout(2560, 1440, 1, 1)
+    assert(a.keep == 32 && a.bar.width == 2560 && a.room.height == 1408)
+    assert(a.search.x == 1000 && a.search.y == 496)
+    assert(a.search.width == 560 && a.search.height == 480)
+}
+
+fn test_fractional_scale_and_odd_pixel_bias() {
+    let a = bough.layout(1281, 961, 3, 2)
+    assert(a.keep == 48 && a.room.y == 48 && a.room.height == 913)
+    assert(a.search.x == 220 && a.search.y == 144)
+    assert(a.search.width == 840 && a.search.height == 720)
+    assert(bough.layout(1024, 768, 1, 64).keep == 1)
+}
+
+fn test_small_screens_leave_at_least_half_the_height() {
+    let a = bough.layout(31, 15, 5, 4)
+    assert(a.keep == 7 && a.room.height == 8)
+    assert(a.search.width > 0 && a.search.height > 0)
+    assert(a.search.x + a.search.width <= 31)
+    assert(a.search.y >= a.room.y && a.search.y + a.search.height <= 15)
+    let smallest = bough.layout(1, 1, 1, 1)
+    assert(smallest.keep == 0 && smallest.search.width == 1 && smallest.search.height == 1)
+}
+
+fn test_no_output_or_invalid_scale_produces_no_mapped_surface() {
+    for a in [bough.layout(0, 768, 1, 1), bough.layout(1024, 768, 1, 0), bough.layout(1024, 768, -1, 1)] {
+        assert(a.keep == 0 && a.bar.width == 0 && a.search.width == 0)
+    }
+}
