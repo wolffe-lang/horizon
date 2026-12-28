@@ -21,7 +21,7 @@ if [ "${1:-}" = --part ]; then
     part=${2:-}
     shift 2
 fi
-talk="server/clip_test.lu server/conn_test.lu server/talk_test.lu"
+talk="server/clip_test.lu server/conn_test.lu server/shell_test.lu server/talk_test.lu"
 case $part in
 all) rows=$(echo server/*_test.lu) ;;
 talk) rows=$talk ;;
