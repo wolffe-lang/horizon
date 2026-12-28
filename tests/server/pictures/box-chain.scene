@@ -1,0 +1,6 @@
+# A submenu over the box as well, at 3/2, and an overlay over all of it.
+screen 400 260 light strip round scale 3 2
+window 40 90 300 140 tiles 3 focused title twice
+popup menu 1 150 -30 120 90 tiles 5
+popup menu 2 -140 -10 160 60 tiles 7
+panel overlay 60 20 40 50 glass 8

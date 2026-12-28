@@ -1,0 +1,6 @@
+# A hint over the box of a strip that the program draws, and a menu on another window beside it.
+screen 320 220 light strip round
+window 20 20 200 120 tiles 3 own
+popup hint 1 60 10 100 50 glass 5
+window 90 110 200 80 tiles 7 focused title below
+popup menu 3 90 -20 60 50 tiles 9
