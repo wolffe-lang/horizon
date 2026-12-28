@@ -114,3 +114,37 @@ pub fn furnish(vars: List[str]) -> str {
     }
     if env.vars().len != vars.len then "the environment holds something else" else ""
 }
+
+/// A program that was started: its number, or -1 and why not.
+pub struct Launched {
+    slot: int,
+    wrong: str,
+}
+
+/// Start a program in a session of its own.
+pub fn launch(argv: List[str]) -> Launched {
+    var wrong = ""
+    let child = process.start_session(process.from_argv(argv), 0) else |e| {
+        wrong = "cannot start {argv[0]}: {e}"
+        process.Child { slot: -1 }
+    }
+    Launched { slot: child.slot, wrong: wrong }
+}
+
+/// A program that ended, and how, as a shell says it.
+pub struct Ended {
+    slot: int,
+    code: int,
+}
+
+/// Every program that ended since the last look.
+pub fn reap() -> List[Ended] {
+    var all = List[Ended]()
+    loop {
+        let one = process.poll() else |_| return all
+        if !one.changed then return all
+        if process.is_exited(one.status) || process.is_signalled(one.status) {
+            (mut all).push(Ended { slot: one.child.slot, code: process.shell_code(one.status) })
+        }
+    }
+}
