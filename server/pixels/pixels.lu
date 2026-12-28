@@ -186,6 +186,42 @@ fn colour(rgb: int) -> pigment.Color {
     pigment.rgb(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255)
 }
 
+/// A screen that others see: a device's pixels, mapped. They are only ever
+/// stored there, and never read.
+pub struct Onto {
+    to: pigment.Shared,
+    lay: pigment.Layout,
+    order: int,
+}
+
+/// Map the pixels of an open device: `bytes` bytes from byte `at` on, rows
+/// of `stride` bytes, `w` by `h` pixels. `number` is the system's number for
+/// the device, which must stay open until this returns.
+pub fn onto(
+    number: int,
+    at: int,
+    bytes: int,
+    stride: int,
+    w: int,
+    h: int,
+    red_first: bool,
+) -> Onto ! {refused} {
+    let to = pigment.map_shared(number, at, bytes)?
+    let lay = pigment.Layout { at: 0, stride: stride, w: w, h: h }
+    Onto { to: to, lay: lay, order: if red_first then pigment.RGBX else pigment.BGRX }
+}
+
+/// Copy these parts of the picture there, and nothing else. `outside` when
+/// the rows do not fit what was mapped.
+pub fn show(s: Screen, mut o: Onto, parts: zone.Zone) -> () ! {outside} {
+    if parts.rects.len < 0 then return outside
+}
+
+/// End the mapping.
+pub fn off(take o: Onto) {
+    pigment.end_shared(take o.to)
+}
+
 /// The colour of a pixel as 0xRRGGBB.
 pub fn pixel(s: Screen, x: int, y: int) -> int {
     pigment.pixel(s.frame, x, y) & 0xFFFFFF

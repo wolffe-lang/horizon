@@ -1,0 +1,86 @@
+//! member: false
+//!
+//! horizon-trial: the way to PAX's screen, tried on any system. FILE stands
+//! for the device: it has the device's answers at their places and room for
+//! the pixels, and what is asked of the device is written at its beginning.
+//!
+//! ```text
+//! horizon-trial FILE [wait]   say what the screen is, take it, show a
+//!                             picture and then two parts of another, and
+//!                             give it back; with `wait`, not before
+//!                             a line comes on the standard input
+//! ```
+//!
+//! tests/server/screen.py makes the file and judges it. This is the only
+//! program for tests that may use the module.
+
+use backend.pax
+use desk
+use dress
+use pixels
+use std.env
+use std.fs
+use zone
+
+// Coloured rectangles all over the screen, others for each `seed`.
+fn leaves(w: int, h: int, seed: int) -> List[desk.Layer] {
+    var all = List[desk.Layer]()
+    for i in 0..40 {
+        let n = i + seed * 40
+        let at = zone.rect(n * 37 % w, n * 23 % h, 1 + n * 3 % 29, 1 + n * 5 % 17)
+        (mut all).push(desk.Layer.Plain(at, n * 0x123457 + 0x10203 & 0xffffff))
+    }
+    all
+}
+
+// Said at once, for whoever waits for it.
+fn tell(what: str) {
+    var out = fs.stdout()
+    fs.write(mut out, what + "\n") else |_| {}
+}
+
+fn wrong(what: str) -> int {
+    tell(what)
+    1
+}
+
+fn main() -> int {
+    let args = env.args()
+    if args.len < 1 || args.len > 2 || args.len == 2 && args[1] != "wait" {
+        tell("usage: horizon-trial FILE [wait]")
+        return 2
+    }
+    var d = pax.open(args[0]) else |e| return wrong("{e}")
+    let w = d.buffer.w
+    let h = d.buffer.h
+    tell("{w}x{h} {d.output.maker} {d.output.model}")
+    var s = pixels.screen(w, h) else |_| return wrong("no memory")
+    var to = pax.take_screen(mut d) else |e| return wrong("{e}")
+    var ink = dress.usual().dark
+    ink.behind = 0x405060
+    var all = zone.empty()
+    zone.add(mut all, zone.rect(0, 0, w, h))
+    let first = desk.Frame { damage: copy all, paint: copy ink, layers: leaves(w, h, 0) }
+    pixels.paint(mut s, first)
+    // The second picture is whole in memory, and only parts of it are shown.
+    if !pax.show(mut d, mut to, s, all) {
+        return wrong("not shown")
+    }
+    let next = desk.Frame { damage: copy all, paint: copy ink, layers: leaves(w, h, 1) }
+    pixels.paint(mut s, next)
+    var parts = zone.empty()
+    zone.add(mut parts, zone.rect(5, 7, 31, 11))
+    zone.add(mut parts, zone.rect(w - 9, h - 6, 40, 40))
+    if !pax.show(mut d, mut to, s, parts) then return wrong("not shown")
+    if !pax.show(mut d, mut to, s, zone.empty()) then return wrong("not shown")
+    tell("shown")
+    if args.len == 2 {
+        var line = fs.stdin()
+        let _told = fs.read_chunk(mut line, 80) else |_| List[byte]()
+    }
+    if !pax.give_back(mut d, take to) then return wrong("not given back")
+    pixels.end(take s)
+    pax.close(take d)
+    tell("given back")
+    0
+}
