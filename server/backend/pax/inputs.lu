@@ -1,0 +1,115 @@
+//! The user's keys and pointers on PAX, `/dev/keys0` and `/dev/mouse0`.
+//! Both are silent for everyone but the program that has the screen. What
+//! their bytes mean is decided in `backend.hands`; this reads and asks.
+
+use backend.hands
+use backend.shape
+use input
+use std.fs
+
+/// Why nobody can be heard.
+pub error InputErrors = {
+    /// There is no keyboard. It has no device before the first one comes,
+    /// and only root may open it, so one that comes later is not heard.
+    no_keyboard,
+    /// The device says something that we do not understand.
+    strange,
+}
+
+// The system's number for "nothing now" on PAX.
+const NOTHING_NOW: int = 11
+
+/// The devices, open.
+pub struct Inputs {
+    keys: fs.File,
+    mouse: fs.File,
+    has_mouse: bool,
+    hands: hands.Hands,
+    /// How many bytes a full queue has.
+    queue: int,
+    /// How far the clock moves at a time, in nanoseconds.
+    step: int,
+}
+
+/// What a keyboard says is down, for the server to believe.
+pub struct Down {
+    device: int,
+    keys: List[int],
+}
+
+/// Open both. Without a mouse the server goes on.
+pub fn open_inputs(keys: str, mouse: str) -> Inputs ! InputErrors {
+    var k = fs.open(keys) else |_| return no_keyboard
+    fs.set_nonblock(mut k, true) else |_| return strange
+    let first = fs.read_at(mut k, 0, shape.KEYS_SIZE) else |_| return strange
+    let what = shape.keys(first) else |_| return strange
+    var there = true
+    var m = fs.open(mouse) else |_| {
+        there = false
+        fs.File { fd: -1 }
+    }
+    if there { fs.set_nonblock(mut m, true) else |_| return strange }
+    Inputs {
+        keys: k,
+        mouse: m,
+        has_mouse: there,
+        hands: hands.hands(),
+        queue: what.queue,
+        step: what.step,
+    }
+}
+
+// What waits in a device, up to a whole queue.
+fn waiting(mut f: fs.File, most: int) -> List[byte] ! {broken} {
+    fs.read_chunk(mut f, most) else |_| {
+        if os_error() != NOTHING_NOW then return broken
+        List[byte]()
+    }
+}
+
+// Whether there was a key's record among what was read.
+fn read(mut i: Inputs, mut to: List[input.Input]) -> bool ! {broken} {
+    let keys = waiting(mut i.keys, i.queue)?
+    let moves = if i.has_mouse then waiting(mut i.mouse, i.queue)? else List[byte]()
+    hands.hear(mut i.hands, keys, moves, i.queue, mut to) else |_| return broken
+    keys.len > 0
+}
+
+/// What the hands did since the last time, oldest first, added to `to`.
+/// Then the server asks `settle` until that answers nothing. `broken` when a
+/// device no longer gives what we know.
+pub fn hear(mut i: Inputs, mut to: List[input.Input]) -> () ! {broken} {
+    let _keys = read(mut i, mut to)?
+}
+
+/// Ask one keyboard which keys are down, if one must be asked: after it
+/// came, or after records were lost. What was read on the way is added to
+/// `to` and comes before the answer. Device -1 when there is none to
+/// believe; `hears_more` says whether to call again.
+pub fn settle(mut i: Inputs, now: int, mut to: List[input.Input]) -> Down ! {broken} {
+    let nobody = Down { device: -1, keys: List[int]() }
+    let device = hands.asks(i.hands)
+    if device < 0 then return nobody
+    let b = fs.read_at(mut i.keys, shape.keyboard_at(device), shape.KEYBOARD_SIZE) else |_| {
+        hands.gone(mut i.hands, now, device, mut to)
+        return nobody
+    }
+    let said = shape.held(b, device) else |_| return broken
+    if hands.answer(mut i.hands, device, said, false) {
+        return Down { device: device, keys: copy said.keys }
+    }
+    let more = read(mut i, mut to)?
+    if more || !hands.answer(mut i.hands, device, said, true) then return nobody
+    Down { device: device, keys: copy said.keys }
+}
+
+/// Whether a keyboard must still be asked.
+pub fn hears_more(i: Inputs) -> bool {
+    hands.asks(i.hands) >= 0
+}
+
+/// Close both.
+pub fn close_inputs(take i: Inputs) {
+    fs.close(take i.keys) else |_| {}
+    if i.has_mouse { fs.close(take i.mouse) else |_| {} }
+}
