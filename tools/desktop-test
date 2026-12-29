@@ -1,0 +1,22 @@
+#!/bin/sh
+# Run the native desktop rows without building or starting the display server.
+set -eu
+HORIZON_ROOT=$(cd "$(dirname "$0")/.." && pwd)
+export HORIZON_ROOT
+cd "$HORIZON_ROOT"
+. tools/lib-toolchain.sh
+status=0
+
+row() {
+    name=$1
+    shift
+    if "$@"; then
+        printf 'PASS desktop.%s\n' "$name"
+    else
+        printf 'FAIL desktop.%s\n' "$name"
+        status=1
+    fi
+}
+
+row catalogue "$WOLF" test --deny-warnings --native desktop/catalogue_test.lu
+exit "$status"
