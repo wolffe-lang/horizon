@@ -82,27 +82,52 @@ class Place:
                               text=True, timeout=30, **as_user)
 
 
+# A program that only waits. It writes down its number first.
+WAITS = "echo $$ > waits; exec sleep 30"
+
+
 class Running:
-    """A server with a program that only waits."""
+    """A server with a program that only waits. It is gone soon after the server: the next rows may be the same user's."""
 
     def __init__(self, place):
         self.place = place
 
     def __enter__(self):
-        self.p = subprocess.Popen(self.place.command("/bin/sleep", "30"), env={"PATH": "/usr/bin:/bin"}, stdin=subprocess.DEVNULL,
+        self.p = subprocess.Popen(self.place.command("/bin/sh", "-c", WAITS), env={"PATH": "/usr/bin:/bin"}, stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         limit = time.monotonic() + 20
-        while not os.path.exists(self.place.at):
+        while not (os.path.exists(self.place.at) and self.waiting()):
             if self.p.poll() is not None or time.monotonic() > limit:
                 self.__exit__()
-                raise AssertionError("the server does not listen")
+                raise AssertionError("the server does not listen, or its program does not start")
             time.sleep(0.02)
         return self.p
+
+    def waiting(self):
+        """The number of the program, or None."""
+        try:
+            with open(os.path.join(self.place.home, "waits")) as f:
+                return int(f.read() or 0) or None
+        except FileNotFoundError:
+            return None
 
     def __exit__(self, *_):
         if self.p.poll() is None:
             self.p.send_signal(signal.SIGTERM)
         self.p.wait(timeout=20)
+        program, limit = self.waiting(), time.monotonic() + 5
+        while program and there(program):
+            assert time.monotonic() < limit, "the program outlives the server"
+            time.sleep(0.02)
+
+
+def there(pid):
+    """Whether there is such a process."""
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 def is_(got, want):
