@@ -1260,6 +1260,10 @@ fn test_an_unserved_manager_receipt_is_a_protocol_fault() {
         assert(false)
         return
     }
-    assert(fault.sequence == 2 && fault.object_ == launch.id && fault.code == wire.FAULT_UNKNOWN_MESSAGE)
+    assert(
+        fault.sequence == 2 &&
+            fault.object_ == launch.id &&
+            fault.code == wire.FAULT_UNKNOWN_MESSAGE,
+    )
     assert(talk.is_over(t, slot) && !talk.is_over(t, normal))
 }
