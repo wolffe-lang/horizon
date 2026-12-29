@@ -345,6 +345,24 @@ save {at("covered")}
         compare(scenes, there)
 
 
+def save_is_lean():
+    """A saved screen is as large as its text, and what the server needs on the way is given back row by row."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        steps, saved = os.path.join(there, "steps"), os.path.join(there, "saved")
+        with open(steps, "w") as f:
+            f.write(f"wait windows 1\nsave {saved}\n")
+        p = subprocess.Popen([SERVER, "--scenario", steps, "--screen", "480x300", there, "--", STEADY, "pattern", "tiles", "3"],
+                             env={"PATH": os.environ["PATH"], "HOME": there}, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        _, status, used = os.wait4(p.pid, 0)
+        p.returncode = os.waitstatus_to_exitcode(status)
+        with open(saved) as f:
+            lines = f.read().splitlines()
+        assert (p.returncode, lines[0], len(lines)) == (0, "px 480 300", 301), (p.returncode, lines[:1], len(lines))
+        most = used.ru_maxrss // (1024 if sys.platform == "darwin" else 1)
+        print(f"     {most} KiB at the most")
+        assert most < 65536, f"{most} KiB"
+
+
 def strip():
     """A real window is moved by its strip and closed by its button; the program is told of neither press."""
     with tempfile.TemporaryDirectory(prefix="hz-") as there:
@@ -707,7 +725,7 @@ def manager_starts_and_reaps():
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.strip", strip), ("real.own", own), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
+        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
         ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.manager_starts_and_reaps", manager_starts_and_reaps)]
 
 
