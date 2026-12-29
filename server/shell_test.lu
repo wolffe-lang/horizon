@@ -684,13 +684,13 @@ fn test_window_watch_uses_the_connection_bound_for_a_slow_reader() {
             n += 1
         }
     }
-    if talk.is_over(t, s.slot) {
-        assert(!talk.is_over(t, w.peer.slot))
-    } else {
-        let last = n - 1
-        let events = exchange_commands(mut t, mut s)
-        assert(title_window(events, "{last} {long}") == id)
+    assert(talk.is_over(t, s.slot) && !talk.is_over(t, w.peer.slot))
+    let events = exchange_commands(mut t, mut s)
+    let fault = shell.as_link_fault(events[events.len - 1]) else |_| {
+        assert(false)
+        return
     }
+    assert(fault.code == shell.FAULT_NOT_READING)
 }
 
 const SUPER: int = 227
