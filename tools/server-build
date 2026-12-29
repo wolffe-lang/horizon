@@ -38,6 +38,9 @@ echo "server-build: target/$tier/horizon-headless"
 # The server for PAX's screen. Elsewhere it says that there is none.
 "$WOLF" build ${flag:+"$flag"} ${fresh:+"$fresh"} --deny-warnings server/horizon.lu -o "target/$tier/horizon"
 echo "server-build: target/$tier/horizon"
+# The optional authenticated session manager.
+"$WOLF" build ${flag:+"$flag"} ${fresh:+"$fresh"} --deny-warnings server/session_manager.lu -o "target/$tier/horizon-manager"
+echo "server-build: target/$tier/horizon-manager"
 # A client that the rows in real time use.
 "$WOLF" build ${flag:+"$flag"} ${fresh:+"$fresh"} --deny-warnings server/steady.lu -o "target/$tier/horizon-steady"
 echo "server-build: target/$tier/horizon-steady"
