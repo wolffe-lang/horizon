@@ -53,3 +53,10 @@ jobs:
         # Also after a row that failed, so that one run shows everything.
         if: ${{ !cancelled() && matrix.build == 'release' }}
         run: sudo -n "$(command -v python3)" -I tests/server/session.py --root --release
+      - name: a user's own desktop, from the keys to the last program
+        # The user's directory under /run/user can only be made by root. Linux alone lets us stand in for everything that is waited on.
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.build == 'default' }}
+        run: sudo -n "$(command -v python3)" -I tests/server/user.py --root
+      - name: a user's own desktop with the release build
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.build == 'release' }}
+        run: sudo -n "$(command -v python3)" -I tests/server/user.py --root --release
