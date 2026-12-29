@@ -99,13 +99,21 @@ fn words(args: List[str]) -> str {
 }
 
 fn test_only_one_absolute_panel_path_is_accepted() {
-    let a = session.arguments(["--session", "ada", "--panel", "/bin/panel", "--", "hollow", "-e", "yew"])
+    let a = session.arguments(
+        ["--session", "ada", "--panel", "/bin/panel", "--", "hollow", "-e", "yew"],
+    )
     assert(a.wrong == "" && a.name == "ada" && a.panel == "/bin/panel")
     assert(a.program.len == 3 && a.program[0] == "hollow" && a.program[2] == "yew")
     let b = session.arguments(["--panel", "/bin/a bar", "--session", "ada", "--", "hollow"])
     assert(b.wrong == "" && b.name == "ada" && b.panel == "/bin/a bar")
-    for raw in ["--panel", "--panel bar -- hollow", "--panel / -- hollow", "--panel -- hollow",
-                "--panel /bin/a --panel /bin/b -- hollow", "--panel /bin/a --argument -- hollow"] {
+    for raw in [
+        "--panel",
+        "--panel bar -- hollow",
+        "--panel / -- hollow",
+        "--panel -- hollow",
+        "--panel /bin/a --panel /bin/b -- hollow",
+        "--panel /bin/a --argument -- hollow",
+    ] {
         let bad = session.arguments(raw.split(" "))
         assert(bad.wrong != "" && bad.panel == "")
     }

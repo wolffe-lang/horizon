@@ -35,7 +35,13 @@ fn number(bytes: List[byte], from: int) -> u64 {
 /// Start the shell through the one connection inherited just by this child.
 /// Secrets come from the caller's backend, not from argv or the environment.
 /// Returns a diagnostic, or ""; a failed spawn leaves no pending grant.
-pub fn start_panel(mut p: Panel, mut d: conn.Door, argv: List[str], secret: List[byte], now: int) -> str {
+pub fn start_panel(
+    mut p: Panel,
+    mut d: conn.Door,
+    argv: List[str],
+    secret: List[byte],
+    now: int,
+) -> str {
     if !panel_due(p, d) then return ""
     p.again = false
     if argv.len == 0 {
@@ -62,7 +68,10 @@ pub fn start_panel(mut p: Panel, mut d: conn.Door, argv: List[str], secret: List
     if why == "" { env.set("HORIZON_FD", "3") else |_| { why = "the environment is full" } }
     if why == "" {
         // A connected socket is handed down in the same way as a listener.
-        let child = process.start_with(process.from_argv(argv), [net.Listener { fd: line.fd }]) else |e| {
+        let child = process.start_with(
+            process.from_argv(argv),
+            [net.Listener { fd: line.fd }],
+        ) else |e| {
             why = "{e}"
             process.Child { slot: -1 }
         }
