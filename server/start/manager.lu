@@ -1,0 +1,63 @@
+//! The session starter hands only the owned manager the one-use launch channel.
+
+use app
+use conn
+use std.env
+use std.net
+use std.net.unix
+use std.process
+use talk
+
+/// Hand one configured manager its own inherited connection. The caller
+/// must already be the session user. It owns and supervises the returned
+/// child; no catalogue client or compositor request starts this process.
+pub fn start_manager(mut d: conn.Door, path: str, secret: List[byte]) -> Launched {
+    let user = env.euid() else -1
+    if user <= 0 || user != d.uid {
+        return Launched { slot: -1, wrong: "the manager must start as the selected session user" }
+    }
+    if d.talk.launch.manager >= 0 || d.talk.manager_awaited {
+        return Launched { slot: -1, wrong: "a manager has already been started for this session" }
+    }
+    if !path.starts_with("/") || secret.len != 16 {
+        return Launched {
+            slot: -1,
+            wrong: "the manager needs one absolute path and a fresh ticket",
+        }
+    }
+    var line = unix.connect(d.path) else |e| {
+        return Launched { slot: -1, wrong: "no manager connection: {e}" }
+    }
+    let high = number(secret, 0)
+    let low = number(secret, 8)
+    talk.await_manager(mut d.talk, high, low)
+    var why = ""
+    net.write_bytes(mut line, app.admit(high, low)) else |e| { why = "{e}" }
+    if why == "" { env.set("HORIZON_FD", "3") else |_| { why = "the environment is full" } }
+    var slot = -1
+    if why == "" {
+        let child = process.start_with(
+            process.from_argv([path]),
+            [net.Listener { fd: line.fd }],
+        ) else |e| {
+            why = "{e}"
+            process.Child { slot: -1 }
+        }
+        slot = child.slot
+    }
+    env.unset("HORIZON_FD") else |_| {}
+    net.close(take line) else |_| {}
+    if why != "" {
+        talk.give_up_manager(mut d.talk)
+        return Launched { slot: -1, wrong: "cannot start the manager: {why}" }
+    }
+    Launched { slot: slot, wrong: "" }
+}
+
+/// At session shutdown, end and reap only the manager child we started.
+pub fn close_manager(slot: int) {
+    if slot < 0 then return
+    var child = process.Child { slot: slot }
+    process.kill(mut child) else |_| {}
+    let _ = process.wait_status(take child) else |_| -1
+}

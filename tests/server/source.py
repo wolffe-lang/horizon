@@ -25,6 +25,8 @@ GRANTS = re.compile(r"\b(?:await_shell|grant_shell)\s*\(")
 # Whoever serves clients carries out in each turn whom the user has ended.
 SERVES, PARTS = re.compile(r"\bconn\.work\("), re.compile(r"\bstart\.part_with\(")
 MAY_GRANT = {"start/panel.lu", "talk/talk.lu"}
+MANAGER_GRANTS = re.compile(r"\b(?:await_manager|grant_manager)\s*\(")
+MAY_GRANT_MANAGER = {"start/manager.lu", "talk/launch.lu", "talk/talk.lu"}
 # `os.users` only reads text that it is given.
 CORE_STD = {"math", "list", "map", "str", "option", "cmp", "os.users", "x.crypto.sha2"}
 REACH = re.compile(r"\b(fs|net|os|time|env|random)_[a-z_]+\s*\(")
@@ -79,6 +81,8 @@ def faults(files):
             found.append(f"{path}: only pixels/ may use pigment")
         if path not in MAY_GRANT and not path.endswith("_test.lu") and GRANTS.search(body):
             found.append(f"{path}: only {', '.join(sorted(MAY_GRANT))} may give a program panels")
+        if path not in MAY_GRANT_MANAGER and not path.endswith("_test.lu") and MANAGER_GRANTS.search(body):
+            found.append(f"{path}: only {', '.join(sorted(MAY_GRANT_MANAGER))} may admit the manager")
         if "/" not in path and not path.endswith("_test.lu") and SERVES.search(body) and not PARTS.search(body):
             found.append(f"{path}: it serves clients and never calls start.part_with")
         if any(u == "pigment.rows" or u.startswith("pigment.rows.") for u in uses):
@@ -182,6 +186,7 @@ def self_test():
         ("headless.lu", "fn f() { conn.work(mut d) }", "never calls start.part_with"),
         ("horizon.lu", "fn f() { talk.await_shell(mut t, 1, 2) }", "may give a program panels"),
         ("conn/conn.lu", "fn f() { talk.grant_shell(mut d.talk, 0) }", "may give a program panels"),
+        ("conn/conn.lu", "fn f() { talk.await_manager(mut d.talk, 1, 2) }", "may admit the manager"),
         ("horizon.lu", "use backend.headless", "must not reach backend.headless"),
         ("scene/scene.lu", "use theme", "may not use theme"),
         ("scene/scene.lu", "use dress", "may not use dress"),

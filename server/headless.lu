@@ -5,7 +5,7 @@
 //! draws into memory, on a screen of 1280x800 or of the size given.
 //!
 //! ```text
-//! horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--scenario FILE] [--session NAME [--accounts DIR]] [--shell "PROGRAM ARGUMENT..."] DIR [-- PROGRAM ARGUMENT...]
+//! horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--scenario FILE] [--session NAME [--accounts DIR]] [--manager PATH] [--shell "PROGRAM ARGUMENT..."] DIR [-- PROGRAM ARGUMENT...]
 //! ```
 //!
 //! With a scale, every program is told that a length in points is N/D as many
@@ -29,6 +29,9 @@
 //! panels, and again when it ends: at once, and at most three times in a
 //! minute. The words are split at spaces in this test driver. It shares
 //! startup and restart with the real session's optional panel path.
+//! An optional absolute `--manager PATH` starts one separate test-session
+//! manager with a one-use launch connection. It is not an app launcher or
+//! a production installed-catalogue setting.
 //!
 //! A program that the user ends loses its connection. If it does not answer,
 //! its process is ended as well, with all of its group, if this program has
@@ -145,7 +148,7 @@ fn settle(name: str, etc: str) -> session.Session ! {refused} {
 
 fn usage() -> int {
     say(
-        "usage: horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--scenario FILE] [--session NAME [--accounts DIR]] [--shell \"PROGRAM ARGUMENT...\"] DIR [-- PROGRAM ARGUMENT...]",
+        "usage: horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--scenario FILE] [--session NAME [--accounts DIR]] [--manager PATH] [--shell \"PROGRAM ARGUMENT...\"] DIR [-- PROGRAM ARGUMENT...]",
     )
     2
 }
@@ -163,6 +166,7 @@ fn main() -> int {
     var clothes = ""
     var is_session = false
     var shell = List[str]()
+    var manager_path = ""
     while args.len > 1 && args[0].starts_with("--") && args[0] != "--" {
         let value = copy args[1]
         match copy args[0] {
@@ -176,6 +180,15 @@ fn main() -> int {
             },
             "--accounts" => { accounts = value },
             "--shell" => { shell = value.split(" ") },
+            "--manager" => {
+                if manager_path != "" ||
+                    !value.starts_with("/") ||
+                    value == "/" ||
+                    value.contains("\n") {
+                    return usage()
+                }
+                manager_path = value
+            },
             "--screen" => {
                 let sides = value.split("x")
                 if sides.len != 2 then return usage()
@@ -265,7 +278,7 @@ fn main() -> int {
     }
     var first: int = -1
     var mine = start.started()
-    if program.len > 0 {
+    if program.len > 0 || manager_path != "" {
         if is_session {
             let wrong = start.furnish(vars)
             if wrong != "" {
@@ -276,12 +289,21 @@ fn main() -> int {
         } else {
             env.set("HORIZON_SOCKET", d.path) else |_| {}
         }
+    }
+    if program.len > 0 {
         first = launch(program)
         start.count(mut mine, first)
         if first < 0 {
             conn.close(take d)
             return 1
         }
+    }
+    var manager_child = -1
+    if manager_path != "" {
+        let ticket = random.bytes(16) else |_| List[byte]()
+        let owned = start.start_manager(mut d, manager_path, ticket)
+        manager_child = owned.slot
+        if owned.wrong != "" { say(owned.wrong) }
     }
     var panel = start.panel(shell.len > 0)
     start_if_due(mut panel, mut d, shell)
@@ -301,6 +323,10 @@ fn main() -> int {
                         script.exited = one.code
                         // A scenario may still want to see what is left.
                         if !playing { going = false }
+                    }
+                    if one.slot == manager_child {
+                        manager_child = -1
+                        talk.give_up_manager(mut d.talk)
                     }
                     start.panel_ended(mut panel, one.slot)
                 }
@@ -333,6 +359,7 @@ fn main() -> int {
     say("woke {d.wakes} times")
     conn.close(take d)
     start.close_panel(take panel)
+    start.close_manager(manager_child)
     dress.end(mut closet)
     status
 }
