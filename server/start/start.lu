@@ -138,6 +138,8 @@ pub fn launch(argv: List[str]) -> Launched {
 pub struct Ended {
     slot: int,
     code: int,
+    /// A signal ended it. The code alone cannot tell.
+    killed: bool,
 }
 
 /// Every program that ended since the last look.
@@ -146,8 +148,10 @@ pub fn reap() -> List[Ended] {
     loop {
         let one = process.poll() else |_| return all
         if !one.changed then return all
-        if process.is_exited(one.status) || process.is_signalled(one.status) {
-            (mut all).push(Ended { slot: one.child.slot, code: process.shell_code(one.status) })
+        let killed = process.is_signalled(one.status)
+        if process.is_exited(one.status) || killed {
+            let code = process.shell_code(one.status)
+            (mut all).push(Ended { slot: one.child.slot, code: code, killed: killed })
         }
     }
 }
