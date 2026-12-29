@@ -728,13 +728,29 @@ fn withdraw(mut d: Desk, mut o: effect.Out, at: int) {
     if d.focused == at then focus(mut d, mut o, front(d, at))
 }
 
+fn saw_panel_of(d: Desk, client: int) -> bool {
+    for i in 0..d.faces.len {
+        if d.faces[i].s.client == client && d.faces[i].panel != 0 && is_visible(d, i) then return true
+    }
+    false
+}
+
+fn has_menu_of(d: Desk, client: int) -> bool {
+    for i in chain(d) { if d.faces[i].s.client == client then return true }
+    false
+}
+
 /// A client is gone: everything of its goes in one step, and nothing more
 /// is said to it.
 pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
     var quiet = effect.out()
+    let was_panel = saw_panel_of(d, client)
+    let give_room_back = was_panel && (d.layout.dragged > 0 || has_menu_of(d, client))
     forget_popups(mut d, client)
-    // One dead shell's remains are kept, those of the last that was whole.
-    let stays = remains(d).len == 0
+    // Keep harmless background continuity on an ordinary crash, but never
+    // keep a reserved edge through a live drag or a lost shell-owned menu.
+    if give_room_back { clear_remains(mut d) }
+    let stays = !give_room_back && remains(d).len == 0
     for i in 0..d.faces.len {
         if !d.faces[i].used || d.faces[i].s.client != client { continue }
         if stays && outlive(mut d, i) {
