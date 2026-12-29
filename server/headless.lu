@@ -122,7 +122,10 @@ fn play(mut r: control.Run, mut d: conn.Door, mut c: dress.Closet) -> int {
 fn save(d: conn.Door, name: str) -> () ! fs.IoErrors {
     var f = fs.create(name)?
     fs.write(mut f, "px {d.talk.desk.screen.w} {d.talk.desk.screen.h}\n")?
-    for y in 0..d.talk.desk.screen.h { fs.write(mut f, pixels.row(d.screen, y))? }
+    for y in 0..d.talk.desk.screen.h {
+        // A row's text is put together piece by piece. All of that goes before the next.
+        region row { fs.write(mut f, pixels.row(d.screen, y))? }
+    }
     fs.close(take f)?
 }
 
