@@ -17,7 +17,8 @@ DEVICE = ("horizon.lu", "trial.lu")
 UNSAFE = {"backend/pax/device.lu", "timber/unicode/width.lu"}
 # The directories that meet the world. Every other one is part of the core.
 WORLD = ("backend/", "conn/", "control/", "pixels/", "start/", "store/", "cases.lu", "headless.lu", "horizon.lu",
-         "steady.lu", "bar.lu", "trial.lu", "far/", "dress/", "theme/", "timber/")
+         "steady.lu", "bar.lu", "trial.lu", "far/", "dress/", "theme/", "timber/", "manager/",
+         "session_manager.lu", "app_table/", "catalogue/")
 # The toolkit's reading of a theme and its letters, copied; both use pigment.
 COPIED = ("theme/", "timber/")
 # Only admission and the shared owned-child launcher can give a program panels.

@@ -134,3 +134,19 @@ fn test_the_started_program_inherits_the_session_and_leads_its_group() {
     assert(reaped && lines.len == 4 && lines[1] == "from the current session")
     assert((lines[0].trim().to_int() else -1) > 0 && lines[0].trim() == lines[2].trim())
 }
+
+fn test_second_program_directory_is_used_only_when_the_first_is_absent() {
+    let f = fixture("second-directory")
+    let other = fs.join(f.dir, "second")
+    fs.create_dir(other) else |_| assert(false)
+    let second = Fixture { dir: copy f.dir, apps: copy f.apps, programs: other }
+    descriptor(f, "hollow.aurora-app", "hollow")
+    executable(second, "hollow", "#!/bin/sh\nexit 0\n")
+    let table = app_table.load_from(f.apps, f.programs, second.programs)
+    assert(app_table.start(table, "hollow") == manager.START_RESULT_STARTED)
+    assert(wait_for_one_child())
+    executable(f, "hollow", "#!/aurora-manager-no-such-interpreter\nexit 0\n")
+    let broken = app_table.start(table, "hollow")
+    remove_fixture(f)
+    assert(broken == manager.START_RESULT_FAILED && app_table.reap() == 0)
+}

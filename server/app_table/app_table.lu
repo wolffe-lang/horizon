@@ -1,20 +1,88 @@
-//! Application table contract; the initial test fixture does not start children.
+//! The session manager’s read-once package snapshot and exact unit resolver.
 
-/// A manager's read-once view of the offered units and installed programs.
+use catalogue
+use manager
+use std.fs
+use std.process
+
+/// A manager's read-once view of the offered units and trusted program directories.
 pub struct Table {
-    programs: str,
+    apps: List[catalogue.App],
+    primary: str,
+    secondary: str,
 }
 
-/// Take a snapshot of package descriptors and the trusted program directory.
-pub fn load(_descriptors: str, programs: str) -> Table {
-    Table { programs: copy programs }
+/// Read regular display descriptors and resolve programs in two fixed directories in order.
+pub fn load_from(descriptors: str, primary: str, secondary: str) -> Table {
+    var sources = List[catalogue.Source]()
+    let names = fs.read_dir(descriptors) else List[str]()
+    for file in names {
+        if !file.ends_with(".aurora-app") then continue
+        let path = fs.join(descriptors, file)
+        let info = fs.lstat(path) else |_| continue
+        if info.kind != 0 then continue
+        let text = fs.read_text(path) else |_| continue
+        (mut sources).push(catalogue.Source { file: copy file, text: text })
+    }
+    let snapshot = catalogue.collect(sources)
+    Table { apps: snapshot.apps, primary: copy primary, secondary: copy secondary }
+}
+
+/// Take a snapshot with one trusted program directory, for a fixture.
+pub fn load(descriptors: str, programs: str) -> Table {
+    load_from(descriptors, programs, "")
 }
 
 /// Whether the snapshot offers this exact unit.
-pub fn offers(_table: Table, _unit: str) -> bool { false }
+pub fn offers(table: Table, unit: str) -> bool {
+    for app in table.apps { if app.unit == unit then return true }
+    false
+}
+
+// The catalogue parser already checked these tokens. Refuse invalid wire
+// input too: it must never become a name relative to an executable directory.
+fn valid(unit: str) -> bool {
+    if unit.len == 0 || unit.len > 128 then return false
+    var first = true
+    for b in unit.bytes() {
+        let n = b as int
+        let alnum = n >= 97 && n <= 122 || n >= 48 && n <= 57
+        if !alnum && (first || n != 45 && n != 46 && n != 95) then return false
+        first = false
+    }
+    true
+}
+
+fn run(path: str) -> int {
+    // std reports exec failure synchronously. Even a child that exits
+    // immediately after exec counts as started and is reaped later.
+    let _child = process.start_session(process.from_argv([path]), 0) else |_| return manager.
+        START_RESULT_FAILED
+    manager.START_RESULT_STARTED
+}
 
 /// Start an offered unit or report why the OS did not create a program.
-pub fn start(_table: Table, _unit: str) -> int { -1 }
+pub fn start(table: Table, unit: str) -> int {
+    if !valid(unit) then return manager.START_RESULT_REFUSED
+    if !offers(table, unit) then return manager.START_RESULT_GONE
+    let path = fs.join(table.primary, unit)
+    let _info = fs.lstat(path) else |e| match e {
+        not_found => {
+            if table.secondary == "" then return manager.START_RESULT_FAILED
+            return run(fs.join(table.secondary, unit))
+        },
+        _ => { return manager.START_RESULT_FAILED },
+    }
+    // An installed but broken primary does not silently run another binary.
+    run(path)
+}
 
 /// Reap any children already ended; never wait for a live child here.
-pub fn reap() -> int { 0 }
+pub fn reap() -> int {
+    var n = 0
+    loop {
+        let change = process.poll() else |_| return n
+        if !change.changed then return n
+        if process.is_exited(change.status) || process.is_signalled(change.status) { n += 1 }
+    }
+}
