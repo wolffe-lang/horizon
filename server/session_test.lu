@@ -121,6 +121,24 @@ fn test_only_one_absolute_panel_path_is_accepted() {
     assert(no.wrong == "" && no.panel == "" && no.program.len == 3)
 }
 
+fn test_only_one_absolute_manager_path_is_accepted() {
+    let r = session.arguments(
+        ["--panel", "/bin/canopy", "--manager", "/usr/bin/horizon-manager", "--", "/bin/hollow"],
+    )
+    assert(r.wrong == "" && r.panel == "/bin/canopy" && r.manager == "/usr/bin/horizon-manager")
+    assert(r.program.len == 1 && r.program[0] == "/bin/hollow")
+    for raw in [
+        "--manager relative -- hollow",
+        "--manager / -- hollow",
+        "--manager /bin/a --manager /bin/b -- hollow",
+    ] {
+        let bad = session.arguments(raw.split(" "))
+        assert(bad.wrong != "" && bad.manager == "")
+    }
+    let ordinary = session.arguments(["--", "hollow", "--manager", "ordinary"])
+    assert(ordinary.manager == "" && ordinary.program.len == 3)
+}
+
 fn test_the_command_line() {
     expect(
         words(["--session", "ada", "--", "/bin/hollow", "-e", "yew"]),
@@ -151,7 +169,7 @@ fn test_the_command_line() {
     expect(words(["--", ""]), "wrong")
     expect(
         session.arguments(["x"]).wrong,
-        "usage: horizon [--session NAME] [--panel PATH] -- PROGRAM [ARGUMENT...]",
+        "usage: horizon [--session NAME] [--panel PATH] [--manager PATH] -- PROGRAM [ARGUMENT...]",
     )
 }
 

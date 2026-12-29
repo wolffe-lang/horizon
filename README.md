@@ -33,8 +33,18 @@ The authorised shell may subscribe to ordinary windows, titles and keyboard
 focus, and request one window focus per command run. Window IDs last for that
 window's lifetime, not the client object's lifetime after it closes. The
 subscription sends a snapshot before its completion event, then sends only
-changes. Other command actions, including program startup, are not served
-by this command path.
+changes.
+
+When the session includes `/usr/bin/horizon-manager`, opt in with
+`--manager /usr/bin/horizon-manager` before `--`. The server hands that owned
+child a separate inherited connection after it is running as the selected
+non-root user. The shell can then ask for one catalogue unit at a time;
+accepting a request does not imply the program started. The manager reads
+`/usr/share/aurora/apps` once. The package descriptor names a unit, not an
+executable path: `hollow` resolves to `/bin/hollow` or, if absent there,
+`/usr/bin/hollow`. A failed executable is not retried elsewhere. Install the
+Hollow descriptor from `server/app_table/hollow.aurora-app` alongside the
+installed package. Keep Super+Enter for another copy of the primary program.
 
 Window events use the connection's existing 1 MiB unread-output allowance,
 announced in `link.ready`. When the allowance is exceeded the server closes

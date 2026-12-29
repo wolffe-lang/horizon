@@ -5,7 +5,7 @@
 //! was started with. Then the console is back.
 //!
 //! ```text
-//! horizon [--session NAME] [--panel PATH] [--scale N/D] [--look light|dark] [--theme FILE] -- PROGRAM [ARGUMENT...]
+//! horizon [--session NAME] [--panel PATH] [--manager PATH] [--scale N/D] [--look light|dark] [--theme FILE] -- PROGRAM [ARGUMENT...]
 //! ```
 //!
 //! Root starts it, since the devices are root's, and says whose desktop it
@@ -60,7 +60,7 @@ fn fail(text: str) -> int {
 
 fn usage() -> int {
     say(
-        "usage: horizon [--session NAME] [--panel PATH] [--scale N/D] [--look light|dark] [--theme FILE] -- PROGRAM [ARGUMENT...]",
+        "usage: horizon [--session NAME] [--panel PATH] [--manager PATH] [--scale N/D] [--look light|dark] [--theme FILE] -- PROGRAM [ARGUMENT...]",
     )
     2
 }
@@ -155,7 +155,7 @@ fn main() -> int {
     let bytes = secret(16)
     if bytes.len < 16 then return fail("{RANDOM} gives no random bytes")
 
-    // The devices, and nothing else, are opened as root.
+    // Open the devices before any account change. A permitted console user can already own them.
     var screen = pax.open(DISPLAY) else |e| return fail(why("{e}"))
     var inputs = pax.open_inputs(KEYS, MOUSE) else |e| return fail(why("{e}"))
     let wrong = start.become(s, USERS)
@@ -229,6 +229,12 @@ fn main() -> int {
             going = false
         }
     }
+    var manager_child = -1
+    if going && asked.manager != "" {
+        let owned = start.start_manager(mut d, asked.manager, secret(16))
+        manager_child = owned.slot
+        if owned.wrong != "" { say(owned.wrong) }
+    }
     // The main program has already started; a shell which never maps cannot delay it.
     let shell = if asked.panel == "" then List[str]() else [copy asked.panel]
     var panel = start.panel(shell.len > 0)
@@ -242,6 +248,10 @@ fn main() -> int {
             if came == signal.child() {
                 for one in start.reap() {
                     start.forget(mut mine, one.slot)
+                    if one.slot == manager_child {
+                        manager_child = -1
+                        talk.give_up_manager(mut d.talk)
+                    }
                     start.panel_ended(mut panel, one.slot)
                     if one.slot == first { going = false }
                 }
@@ -295,6 +305,7 @@ fn main() -> int {
     pax.close_inputs(take inputs)
     conn.close(take d)
     start.close_panel(take panel)
+    start.close_manager(manager_child)
     dress.end(mut closet)
     for one in wrongs { say(one) }
     if wrongs.len > 0 then 1 else 0

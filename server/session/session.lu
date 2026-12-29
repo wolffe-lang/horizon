@@ -30,20 +30,23 @@ pub struct Request {
     name: str,
     /// The configured panel executable, or "".
     panel: str,
+    /// The configured session manager executable, or "".
+    manager: str,
     program: List[str],
     wrong: str,
 }
 
-const USAGE: str = "usage: horizon [--session NAME] [--panel PATH] -- PROGRAM [ARGUMENT...]"
+const USAGE: str = "usage: horizon [--session NAME] [--panel PATH] [--manager PATH] -- PROGRAM [ARGUMENT...]"
 
 fn bad_arguments() -> Request {
-    Request { name: "", panel: "", program: List[str](), wrong: USAGE }
+    Request { name: "", panel: "", manager: "", program: List[str](), wrong: USAGE }
 }
 
 /// Read the command line. Only the primary program takes arguments.
 pub fn arguments(args: List[str]) -> Request {
     var name = ""
     var panel = ""
+    var manager = ""
     var at: int = 0
     while at < args.len && args[at] != "--" {
         if at + 1 >= args.len then return bad_arguments()
@@ -54,13 +57,22 @@ pub fn arguments(args: List[str]) -> Request {
         } else if args[at] == "--panel" && panel == "" {
             if !value.starts_with("/") || value == "/" || value.contains("\n") || value.contains("\r") then return bad_arguments()
             panel = value
+        } else if args[at] == "--manager" && manager == "" {
+            if !value.starts_with("/") || value == "/" || value.contains("\n") || value.contains("\r") then return bad_arguments()
+            manager = value
         } else {
             return bad_arguments()
         }
         at += 2
     }
     if at + 1 >= args.len || args[at + 1] == "" then return bad_arguments()
-    Request { name: name, panel: panel, program: args[at + 1..args.len], wrong: "" }
+    Request {
+        name: name,
+        panel: panel,
+        manager: manager,
+        program: args[at + 1..args.len],
+        wrong: "",
+    }
 }
 
 fn refuse(why: str) -> Choice {
