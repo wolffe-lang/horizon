@@ -19,4 +19,5 @@ row() {
 }
 
 row catalogue "$WOLF" test --deny-warnings --native desktop/catalogue_test.lu
+row geometry "$WOLF" test --deny-warnings --native desktop/bough_test.lu
 exit "$status"
