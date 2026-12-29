@@ -20,4 +20,5 @@ row() {
 
 row catalogue "$WOLF" test --deny-warnings --native desktop/catalogue_test.lu
 row geometry "$WOLF" test --deny-warnings --native desktop/bough_test.lu
+row idle-judge python3 -I -B tests/desktop/idle_test.py
 exit "$status"
