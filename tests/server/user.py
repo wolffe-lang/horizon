@@ -2,7 +2,8 @@
 unchanged; seat.c stands in for the three devices and for the account files. Run by tools/server-test after a build.
 
     user.py [--release]           what any user can try, on Linux and macOS: who is refused before there is a session
-    user.py --root [--release]    whole sessions, on Linux: run it with sudo. They belong to a user without an account here
+    user.py --root [--release]    whole sessions, on Linux: run it with sudo. They belong to a user who is nobody here: it takes
+                                  the first number of NUMBERS that has no account, group, directory or process, and says which
 
 The kernel's part, who may have the screen, is not shown here. These rows show what the server makes of its answers.
 """
@@ -19,6 +20,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 ARGS = sys.argv[1:]
 TIER = "release" if "--release" in ARGS else "native"
 LINUX = sys.platform == "linux"
+# The user of the rows as root. The next two numbers are further groups.
+NUMBERS = range(4242, 4442, 10)
 USER, OWN, MORE = 4242, 4242, (4243, 4244)
 ENOENT, EPERM, EACCES, EBUSY, ENODEV, EINVAL = 2, 1, 13, 16, 19, 22
 W, H, STRIDE, PIXELS = 320, 200, 1280, 65536
@@ -204,8 +207,8 @@ def ids(text):
     return [said[k].split() for k in ("Uid", "Gid")] + [sorted(map(int, said["Groups"].split()))]
 
 
-def alive():
-    """The processes of the row's user."""
+def alive(user=None):
+    """The processes of the row's user, or of another."""
     all = []
     for n in filter(str.isdigit, os.listdir("/proc")):
         try:
@@ -213,9 +216,34 @@ def alive():
                 text = f.read()
         except OSError:
             continue
-        if f"\nUid:\t{USER}\t" in text and "\nState:\tZ" not in text:
+        if f"\nUid:\t{USER if user is None else user}\t" in text and "\nState:\tZ" not in text:
             all.append(n)
     return all
+
+
+def somebody(n, passwd, group):
+    """Why these rows cannot be user n with the groups n, n + 1 and n + 2: whose each of them is already."""
+    whose = []
+    for kind, text, columns in (("account", passwd, (2, 3)), ("group", group, (2,))):
+        for line in text.splitlines():
+            words = line.split(":")
+            if any(len(words) > c and words[c] in (str(n), str(n + 1), str(n + 2)) for c in columns):
+                whose.append(f"{kind} {words[0]}")
+    if os.path.lexists(f"/run/user/{n}"):
+        whose.append("directory in /run/user")
+    if alive(n):
+        whose.append("process")
+    return whose
+
+
+def nobody(passwd, group, numbers=NUMBERS):
+    """The first number that is free, or None, and why each before it is not."""
+    why = {}
+    for n in numbers:
+        why[n] = somebody(n, passwd, group)
+        if not why[n]:
+            return n, why
+    return None, why
 
 
 def gone():
@@ -255,6 +283,27 @@ def session(seat, status=0, says="", args=(), as_root=False, end="exit 0"):
     is_(sorted(os.listdir(os.path.join(MINE, "horizon"))), ["mem"])
     is_(os.listdir(os.path.join(MINE, "horizon", "mem")), [])
     gone()
+
+
+def number(seat):
+    """The user of these rows is nobody else: not in the files of accounts, and not by a process or a directory either."""
+    here = "root:x:0:0:root:/:/bin/sh\n"
+    # What was running when these rows began may end at any moment, so the numbers before this one are left alone.
+    free = [n for n in NUMBERS if n > USER and not somebody(n, "", "")]
+    first, second, third = free[:3]
+    is_(nobody(here, "root:x:0:\n", free), (first, {first: []}))
+    is_(nobody(f"{here}ada:x:{first}:100::/:/bin/sh\n", "", free), (second, {first: ["account ada"], second: []}))
+    is_(nobody(f"{here}ada:x:500:{first}::/:/bin/sh\n", f"games:x:{second + 2}:\n", free),
+        (third, {first: ["account ada"], second: ["group games"], third: []}))
+    p = subprocess.Popen(["/bin/sleep", "60"], user=first, group=first, extra_groups=[], stdin=subprocess.DEVNULL)
+    try:
+        is_(nobody(here, "", free), (second, {first: ["process"], second: []}))
+    finally:
+        p.kill()
+        p.wait()
+    # The user of this row has a directory by now.
+    is_(somebody(USER, here, ""), ["directory in /run/user"])
+    is_(nobody("".join(f"u{n}:x:{n}:{n}::/:/bin/sh\n" for n in NUMBERS), "")[0], None)
 
 
 def whole(seat):
@@ -351,8 +400,8 @@ def program_killed(seat):
 ANY = [("user.no-screen", no_screen), ("user.screen-denied", screen_denied), ("user.screen-busy", screen_busy), ("user.screen-odd", screen_odd),
        ("user.no-keyboard", no_keyboard), ("user.keyboard-denied", keyboard_denied), ("user.keyboard-strange", keyboard_strange),
        ("user.other-failure", other_failure), ("hold.busy", hold_busy), ("hold.denied", hold_denied)]
-AS_ROOT = [*ANY, ("user.whole", whole), ("user.no-mouse", no_mouse), ("user.hold-busy", user_hold_busy), ("user.hold-denied", user_hold_denied),
-           ("user.map-denied", map_denied), ("user.session-fails", session_fails), ("user.signals", signals),
+AS_ROOT = [*ANY, ("user.number", number), ("user.whole", whole), ("user.no-mouse", no_mouse), ("user.hold-busy", user_hold_busy),
+           ("user.hold-denied", user_hold_denied), ("user.map-denied", map_denied), ("user.session-fails", session_fails), ("user.signals", signals),
            ("user.program-killed", program_killed), ("root.whole", as_root)]
 
 
@@ -360,8 +409,17 @@ def main():
     root = "--root" in ARGS
     if root != (os.getuid() == 0) or root and not LINUX:
         sys.exit("user.py: --root is for root on Linux, and root needs it")
-    if root and (os.path.exists(MINE) or alive()):
-        sys.exit(f"user.py: user {USER} is somebody here")
+    if root:
+        global USER, OWN, MORE, MINE
+        texts = []
+        for name in ("passwd", "group"):
+            with open(f"/etc/{name}", encoding="utf-8", errors="replace") as f:
+                texts.append(f.read())
+        found, why = nobody(*texts)
+        if found is None:
+            sys.exit(f"user.py: no number from {NUMBERS[0]} to {NUMBERS[-1]} is free here: {why}")
+        USER, OWN, MORE, MINE = found, found, (found + 1, found + 2), f"/run/user/{found}"
+        print(f"user.py: these rows are user {USER}" + "".join(f", not {n}: {', '.join(w)}" for n, w in why.items() if w), flush=True)
     uid, gid = (USER, OWN) if root else (os.getuid(), os.getgid())
     # What starts these rows may ignore some signals, and a server would inherit that.
     for number in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM):
