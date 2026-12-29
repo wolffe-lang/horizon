@@ -598,11 +598,11 @@ fn test_window_snapshot_fence_follows_titles_and_keyboard_focus() {
     var facts = 0
     for e in events { if e.kind == shell.CONTROL_WINDOW { facts += 1 } }
     assert(facts == 2 && events.len == 6)
-    let fence = shell.as_control_watching(events[events.len - 1]) else |_| {
+    let watching = shell.as_control_watching(events[events.len - 1]) else |_| {
         assert(false)
         return
     }
-    assert(fence.kinds == WINDOW_WATCH)
+    assert(watching.kinds == WINDOW_WATCH)
     assert(shell.window_title(mut first.peer.c, first.object, "one again"))
     let _ = hear(mut t, mut first.peer)
     let changed = exchange_commands(mut t, mut s)
