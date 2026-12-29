@@ -10,8 +10,11 @@ use zone
 
 /// Why there is no screen for us.
 pub error ScreenErrors = {
-    /// There is no such device, or we may not open it.
+    /// There is no such device.
     missing,
+    /// The system says that it is not for us: this user has not the seat, or
+    /// not any more.
+    denied,
     /// Another program has it.
     busy,
     /// It says something that we cannot draw on.
@@ -20,8 +23,27 @@ pub error ScreenErrors = {
     refused,
 }
 
-// The system's number for "in use", the same on every system we run on.
+// The system's numbers, the same on every system we run on: not permitted,
+// no such file, no such device twice, no access, in use.
+const NOT_PERMITTED: int = 1
+
+const NO_SUCH: int = 2
+
+const NO_DEVICE: int = 6
+
+const NO_ACCESS: int = 13
+
 const IN_USE: int = 16
+
+const NOT_THERE: int = 19
+
+// What the system's number means here.
+fn reason(number: int) -> () ! ScreenErrors {
+    if number == NO_SUCH || number == NO_DEVICE || number == NOT_THERE then return missing
+    if is_denied(number) then return denied
+    if number == IN_USE then return busy
+    refused
+}
 
 /// The device, open. The console still has the screen.
 pub struct Display {
@@ -34,12 +56,14 @@ pub struct Display {
 
 /// Open the device and ask what it is.
 pub fn open(path: str) -> Display ! ScreenErrors {
-    let o = open_both(path) else |_| return missing
+    let o = open_both(path)
+    if o.number < 0 { reason(o.wrong)? }
     var f = copy o.file
     let what = look(mut f, o.number) else |e| {
         fs.close(take f) else |_| {}
         match e {
             missing => return missing,
+            denied => return denied,
             busy => return busy,
             odd => return odd,
             refused => return refused,
@@ -51,20 +75,31 @@ pub fn open(path: str) -> Display ! ScreenErrors {
 fn look(mut f: fs.File, number: int) -> Display ! ScreenErrors {
     // A read after a wait that was for nothing must answer, and not stop us.
     fs.set_nonblock(mut f, true) else |_| return refused
-    let all = shape.display(ask(mut f, 0, shape.INFO_SIZE)) else |_| return odd
+    let all = shape.display(ask(mut f, 0, shape.INFO_SIZE)?) else |_| return odd
     if all.state != 0 then return busy
-    let out = shape.output(ask(mut f, shape.output_at(0), shape.OUTPUT_SIZE), 0) else |_| return odd
+    let out = shape.output(
+        ask(mut f, shape.output_at(0), shape.OUTPUT_SIZE)?,
+        0,
+    ) else |_| return odd
     if !out.connected || out.buffer >= all.buffers then return odd
     let place = shape.buffer_at(out.buffer)
-    let b = shape.buffer(ask(mut f, place, shape.BUFFER_SIZE), out.buffer) else |_| return odd
+    let b = shape.buffer(ask(mut f, place, shape.BUFFER_SIZE)?, out.buffer) else |_| return odd
     if b.w != out.w || b.h != out.h then return odd
     let order = shape.order(b) else |_| return odd
     Display { file: copy f, number: number, output: out, buffer: b, order: order }
 }
 
-// An answer, or nothing, which is no answer of any length.
-fn ask(mut f: fs.File, at: int, size: int) -> List[byte] {
-    fs.read_at(mut f, at, size) else |_| List[byte]()
+// An answer, or nothing, which is no answer of any length. Only that it is
+// not for us is said apart.
+fn ask(mut f: fs.File, at: int, size: int) -> List[byte] ! {denied} {
+    fs.read_at(mut f, at, size) else |_| {
+        if is_denied(os_error()) then return denied
+        List[byte]()
+    }
+}
+
+fn is_denied(number: int) -> bool {
+    number == NOT_PERMITTED || number == NO_ACCESS
 }
 
 // One request is one write, taken whole or not at all.
@@ -75,11 +110,13 @@ fn request(mut d: Display, what: List[byte]) -> bool {
 
 /// Take the screen from the console. What it shows stays until we draw.
 pub fn take_screen(mut d: Display) -> pixels.Onto ! ScreenErrors {
-    if !request(mut d, shape.hold()) then return if os_error() == IN_USE then busy else refused
+    if !request(mut d, shape.hold()) { reason(os_error())? }
     let b = copy d.buffer
     let red_first = d.order == shape.RED_FIRST
     pixels.onto(d.number, b.offset, b.bytes, b.stride, b.w, b.h, red_first) else |_| {
+        let wrong = number_of_wrong()
         let _back = request(mut d, shape.release())
+        reason(wrong)?
         return refused
     }
 }

@@ -13,19 +13,57 @@ extern "c" fn fopen(path: *u8, mode: *u8) -> *u8
 
 extern "c" fn fileno(stream: *u8) -> i32
 
-// An open file as std knows it, and the system's number for it.
+// Where the C library keeps the system's number for what went wrong. Its
+// name is no part of any standard, so each system we build on has its own.
+#[cfg(target = "x86_64-unknown-linux-gnu")]
+extern "c" fn __errno_location() -> *i32
+
+#[cfg(target = "aarch64-unknown-linux-gnu")]
+extern "c" fn __errno_location() -> *i32
+
+#[cfg(target = "aarch64-apple-darwin")]
+extern "c" fn __error() -> *i32
+
+// The number of the last call of the C library that failed. std's own calls
+// are not among them: for those there is `os_error`.
+#[cfg(target = "x86_64-unknown-linux-gnu")]
+fn number_of_wrong() -> int {
+    // # Safety: the C library's own place for this thread, always there.
+    unsafe { *__errno_location() as int }
+}
+
+#[cfg(target = "aarch64-unknown-linux-gnu")]
+fn number_of_wrong() -> int {
+    // # Safety: as above.
+    unsafe { *__errno_location() as int }
+}
+
+#[cfg(target = "aarch64-apple-darwin")]
+fn number_of_wrong() -> int {
+    // # Safety: as above.
+    unsafe { *__error() as int }
+}
+
+// An open file as std knows it, and the system's number for it. Without a
+// file that is -1, and `wrong` is the system's number for the reason.
 struct Opened {
     file: fs.File,
     number: int,
+    wrong: int,
+}
+
+fn not_opened(wrong: int) -> Opened {
+    Opened { file: fs.File { fd: -1 }, number: -1, wrong: wrong }
 }
 
 // Open what is there, to read and to write. It is never made and never cut.
 // The number is good for as long as the file is open.
-fn open_both(path: str) -> Opened ! {no_file} {
+fn open_both(path: str) -> Opened {
     let name = path.bytes()
     for b in name {
-        if b as int == 0 then return no_file
+        if b as int == 0 then return not_opened(NO_SUCH)
     }
+    var wrong: int = 0
     // # Safety: each block is zeroed and longer than what is stored in it, so
     // both strings end in a zero. Each is given back once, right after its use.
     // The stream is never closed or used again: std owns its descriptor from
@@ -41,13 +79,14 @@ fn open_both(path: str) -> Opened ! {no_file} {
             m[0] = 114
             m[1] = 43
             let stream = fopen(p, m)
-            if !stream.is_null() { n = fileno(stream) as int }
+            // At once: giving memory back may change it.
+            if stream.is_null() { wrong = number_of_wrong() } else { n = fileno(stream) as int }
         }
         free(p)
         free(m)
         n
     }
-    if number < 0 then return no_file
-    let file = fs.adopt(number) else |_| return no_file
-    Opened { file: file, number: number }
+    if number < 0 then return not_opened(wrong)
+    let file = fs.adopt(number) else |_| return not_opened(os_error())
+    Opened { file: file, number: number, wrong: 0 }
 }

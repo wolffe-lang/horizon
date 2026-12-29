@@ -10,10 +10,14 @@ use std.fs
 /// Why nobody can be heard.
 pub error InputErrors = {
     /// There is no keyboard. It has no device before the first one comes,
-    /// and only root may open it, so one that comes later is not heard.
+    /// and it is opened only here, so one that comes later is not heard.
     no_keyboard,
     /// The device says something that we do not understand.
     strange,
+    /// The system says that it is not for us.
+    denied,
+    /// As many programs as can be have it open.
+    busy,
 }
 
 // The system's number for "nothing now" on PAX.
@@ -39,9 +43,14 @@ pub struct Down {
 
 /// Open both. Without a mouse the server goes on.
 pub fn open_inputs(keys: str, mouse: str) -> Inputs ! InputErrors {
-    var k = fs.open(keys) else |_| return no_keyboard
+    var k = fs.open(keys) else |_| {
+        let wrong = os_error()
+        return if is_denied(wrong) then denied else if wrong == IN_USE then busy else no_keyboard
+    }
     fs.set_nonblock(mut k, true) else |_| return strange
-    let first = fs.read_at(mut k, 0, shape.KEYS_SIZE) else |_| return strange
+    let first = fs.read_at(mut k, 0, shape.KEYS_SIZE) else |_| {
+        return if is_denied(os_error()) then denied else strange
+    }
     let what = shape.keys(first) else |_| return strange
     var there = true
     var m = fs.open(mouse) else |_| {
