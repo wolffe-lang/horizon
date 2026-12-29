@@ -8,6 +8,7 @@ import importlib.util
 import os
 import re
 import shutil
+import shlex
 import signal
 import subprocess
 import sys
@@ -22,6 +23,7 @@ TIER = "release" if sys.argv[1:] == ["--release"] else "native"
 SERVER = os.path.join(ROOT, "target", TIER, "horizon-headless")
 STEADY = os.path.join(ROOT, "target", TIER, "horizon-steady")
 BAR = os.path.join(ROOT, "target", TIER, "horizon-bar")
+MANAGER = os.path.join(ROOT, "target", TIER, "horizon-manager")
 
 
 class Server:
@@ -634,9 +636,79 @@ save {at("again")}
                           "cursor arrow 5 110\n"}, there)
 
 
+def manager_starts_and_reaps():
+    """Exercise a real inherited manager and an immediate-exit program, not a fake receipt."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+
+        def script(file, text):
+            with open(file, "x", encoding="utf-8") as stream:
+                stream.write("#!/bin/sh\n" + text + "\n")
+            os.chmod(file, 0o700)
+
+        def contents(file):
+            if not os.path.exists(file):
+                return ""
+            with open(file, encoding="utf-8", errors="replace") as stream:
+                return stream.read()
+
+        def await_value(check, failure):
+            limit = time.monotonic() + 8
+            while time.monotonic() < limit:
+                if check():
+                    return
+                time.sleep(0.025)
+            raise AssertionError(f"{failure}; stdout={contents(at('out'))!r}; stderr={contents(at('err'))!r}")
+
+        def gone(pid):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                return True
+            return False
+
+        os.mkdir(at("apps"))
+        os.mkdir(at("bin"))
+        shutil.copy(os.path.join(ROOT, "server", "app_table", "hollow.aurora-app"), at("apps"))
+        script(at("bin/hollow"), f"printf '%s\\n' $$ >> {shlex.quote(at('app-pid'))}\nexit 23")
+        script(at("manager"), f"printf '%s\\n' $$ > {shlex.quote(at('manager-pid'))}\n"
+               f"exec {shlex.join([MANAGER, '--catalogue', at('apps'), '--programs', at('bin')])}")
+        with open(at("out"), "x") as out, open(at("err"), "x") as err:
+            child = subprocess.Popen([SERVER, "--manager", at("manager"),
+                                      "--shell", f"{BAR} start-unit hollow {at('ready')}", at("screen")],
+                                     env={"PATH": os.environ["PATH"], "HOME": there},
+                                     stdin=subprocess.DEVNULL, stdout=out, stderr=err)
+            try:
+                await_value(lambda: "horizon-manager: ready" in contents(at("out")).splitlines(),
+                            "manager did not authenticate")
+                with open(at("ready"), "x"):
+                    pass
+                await_value(lambda: "manager-probe started 77 0" in contents(at("out")).splitlines(),
+                            "shell did not get a successful receipt")
+                replies = [line for line in contents(at("out")).splitlines() if line.startswith("manager-probe ")]
+                assert replies == ["manager-probe ran 77", "manager-probe started 77 0"], replies
+                await_value(lambda: bool(contents(at("app-pid")).strip()), "program never ran")
+                pids = contents(at("app-pid")).splitlines()
+                assert len(pids) == 1, pids
+                await_value(lambda: gone(int(pids[0])), "manager did not reap the immediate child")
+                owned = int(contents(at("manager-pid")))
+                assert not gone(owned), "manager exited before the server"
+            finally:
+                child.terminate()
+                try:
+                    child.wait(timeout=8)
+                except subprocess.TimeoutExpired:
+                    child.kill()
+                    child.wait()
+                    raise
+            assert child.returncode == 0, child.returncode
+            await_value(lambda: gone(owned), "manager outlived its server")
+
+
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
         ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.strip", strip), ("real.own", own), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
-        ("real.hung", hung), ("real.panel_before_map", panel_before_map)]
+        ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.manager_starts_and_reaps", manager_starts_and_reaps)]
 
 
 def main():
