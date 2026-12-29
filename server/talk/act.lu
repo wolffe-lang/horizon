@@ -355,11 +355,21 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.LinkPong(m) => { answered(mut t, slot, m.token) },
         wire.Request.More => {},
         wire.Request.Broken(_m) => {},
+        wire.Request.ControlMakeSteps(m) => {
+            if slot != t.shell then return wrong(m.object, wire.FAULT_WRONG_STATE)
+            new_steps(mut t, m.steps)
+        },
+        wire.Request.ControlRun(m) => {
+            if slot != t.shell || !run_window_steps(mut t, mut o, slot, m.object, m.steps, m.tag) {
+                return wrong(m.object, wire.FAULT_WRONG_STATE)
+            }
+        },
+        wire.Request.ControlWatch(m) => {
+            if slot != t.shell then return wrong(m.object, wire.FAULT_WRONG_STATE)
+            subscribe_windows(mut t, slot, m.object, m.kinds)
+        },
         // Of groups that this server does not serve: a client that has none
         // of their roots cannot send these.
-        wire.Request.ControlMakeSteps(_m) => {},
-        wire.Request.ControlRun(_m) => {},
-        wire.Request.ControlWatch(_m) => {},
         wire.Request.LaunchStartFinished(m) => {
             // The manager channel is not served yet. Do not accept a reply.
             return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE)
@@ -413,35 +423,43 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             let at = if m.panel != 0 then find(t, slot, m.panel) else -1
             desk.shown(mut t.desk, mut o, slot, m.serial as int, at)
         },
-        wire.Request.StepsClose(_m) => {},
-        wire.Request.StepsEnd(_m) => {},
-        wire.Request.StepsEndSession(_m) => {},
-        wire.Request.StepsEqualise(_m) => {},
-        wire.Request.StepsFlipSplit(_m) => {},
-        wire.Request.StepsFloat(_m) => {},
-        wire.Request.StepsFocus(_m) => {},
-        wire.Request.StepsFocusLast(_m) => {},
-        wire.Request.StepsFocusWindow(_m) => {},
-        wire.Request.StepsFullscreen(_m) => {},
-        wire.Request.StepsKeys(_m) => {},
-        wire.Request.StepsLayout(_m) => {},
-        wire.Request.StepsMode(_m) => {},
-        wire.Request.StepsMove(_m) => {},
-        wire.Request.StepsOn(_m) => {},
-        wire.Request.StepsPromote(_m) => {},
-        wire.Request.StepsReload(_m) => {},
-        wire.Request.StepsResize(_m) => {},
-        wire.Request.StepsScratchpad(_m) => {},
-        wire.Request.StepsSendTo(_m) => {},
-        wire.Request.StepsSendToScratchpad(_m) => {},
-        wire.Request.StepsShow(_m) => {},
-        wire.Request.StepsSplitNext(_m) => {},
-        wire.Request.StepsStack(_m) => {},
-        wire.Request.StepsStart(_m) => {},
-        wire.Request.StepsSwap(_m) => {},
-        wire.Request.StepsWorkspace(_m) => {},
-        wire.Request.StepsWorkspaceNear(_m) => {},
-        wire.Request.StepsWorkspaceTo(_m) => {},
+        wire.Request.StepsFocusWindow(m) => {
+            if slot != t.shell || !set_focus_step(mut t, m.object, m.window) {
+                return wrong(m.object, wire.FAULT_WRONG_STATE)
+            }
+        },
+        wire.Request.StepsEnd(m) => {
+            if slot != t.shell then return wrong(m.object, wire.FAULT_WRONG_STATE)
+            end_steps(mut t, m.object)
+        },
+        // The command grant is only for observing windows and focusing one of them.
+        wire.Request.StepsClose(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsEndSession(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsEqualise(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsFlipSplit(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsFloat(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsFocus(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsFocusLast(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsFullscreen(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsKeys(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsLayout(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsMode(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsMove(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsOn(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsPromote(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsReload(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsResize(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsScratchpad(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsSendTo(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsSendToScratchpad(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsShow(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsSplitNext(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsStack(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsStart(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsSwap(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsWorkspace(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsWorkspaceNear(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsWorkspaceTo(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
     }
     fine()
 }

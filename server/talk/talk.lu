@@ -73,6 +73,7 @@ pub struct Talk {
     shell: int,
     /// How many shells there were.
     shells: int,
+    window_feed: WindowFeed,
     /// The ticket that the next shell's connection will show, if one is
     /// awaited. It is good once.
     awaited: bool,
@@ -96,6 +97,7 @@ pub fn talk(w: int, h: int, interval: int) -> Talk {
         lines: List[Line](),
         shell: -1,
         shells: 0,
+        window_feed: windows(),
         awaited: false,
         ticket_high: 0,
         ticket_low: 0,
@@ -152,7 +154,7 @@ pub fn join(mut t: Talk) -> int {
         leaves: false,
         watch: watch(),
         name: List[byte](),
-        wire: wire.open(room(), ["core", "shell", "clipboard"], []),
+        wire: wire.open(room(), ["core", "shell", "clipboard", "commands"], []),
         slots: Map[int, int](),
         surfaces: 0,
         seat: 0,
@@ -170,6 +172,7 @@ pub fn part(mut t: Talk, slot: int) {
     t.lines[slot].used = false
     if t.shell == slot {
         t.shell = -1
+        reset_commands(mut t.window_feed)
         desk.lose_shell(mut t.desk)
     }
     clip.client_gone(mut t.clip, slot)
@@ -277,9 +280,11 @@ pub fn grant_shell(mut t: Talk, slot: int) {
     let old = t.shell
     t.shell = slot
     t.shells += 1
+    reset_commands(mut t.window_feed)
     stop_watching(mut t, slot)
     desk.lose_shell(mut t.desk)
     wire.permit(mut t.lines[slot].wire, "shell")
+    wire.permit(mut t.lines[slot].wire, "commands")
     if old >= 0 {
         let root = wire.root(t.lines[old].wire, "shell")
         if root > 0 { let _ = wire.send_shell_replaced(mut t.lines[old].wire, root) }
@@ -295,8 +300,10 @@ pub fn farewell(mut t: Talk, slot: int, reason: int) {
 /// One thing an input device did. Answers the keyboard to ask which keys
 /// are down, or -1.
 pub fn feel(mut t: Talk, now: int, what: input.Input) -> int {
+    let before = keyboard_window(t)
     var o = begin(t)
     let ask = desk.hear(mut t.desk, mut o, now, what)
+    if keyboard_window(t) != before { t.window_feed.cause = wire.CAUSE_USER }
     carry(mut t, o)
     ask
 }
@@ -318,6 +325,7 @@ pub fn settle(mut t: Talk, now: int) {
     keys.tick(mut t.desk.keys, mut o, now, busy)
     desk.settle(mut t.desk, mut o)
     carry(mut t, o)
+    refresh_windows(mut t)
     ask(mut t, now)
     for i in 0..t.lines.len {
         if takes_part(t, i) then give_part(mut t, i)

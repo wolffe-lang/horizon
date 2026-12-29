@@ -29,6 +29,18 @@ sudo horizon --session ada --panel /usr/bin/canopy -- /usr/bin/hollow
 Leave out `--panel` to start without a desktop panel. Closing the ordinary
 program still returns to the console.
 
+The authorised shell may subscribe to ordinary windows, titles and keyboard
+focus, and request one window focus per command run. Window IDs last for that
+window's lifetime, not the client object's lifetime after it closes. The
+subscription sends a snapshot before its completion event, then sends only
+changes. Other command actions, including program startup, are not served
+by this command path.
+
+Window events use the connection's existing 1 MiB unread-output allowance.
+A shell that stops reading can receive a final protocol fault and be
+closed rather than retaining an unbounded event queue. The allowance is in
+bytes, not a limit on the number of windows or title changes.
+
 ## Layout
 
 | Path | What |

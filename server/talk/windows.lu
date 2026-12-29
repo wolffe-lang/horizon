@@ -1,0 +1,240 @@
+//! Window commands for the current shell. Application starts are not served here.
+
+use desk
+use effect
+use std.map
+use wire
+use zone
+
+const WINDOW_KINDS: int = wire.KINDS_WINDOWS | wire.KINDS_TITLES | wire.KINDS_FOCUS
+
+struct View {
+    id: u64,
+    frame: zone.Rect,
+    state: int,
+    condition: int,
+    shown: bool,
+    title_revision: int,
+}
+
+struct Steps {
+    has_focus: bool,
+    focus: u64,
+}
+
+/// The authenticated shell's one subscription and its live command objects.
+pub struct WindowFeed {
+    kinds: int,
+    seen: List[View],
+    frames: List[zone.Rect],
+    focused: u64,
+    focused_known: bool,
+    cause: int,
+    steps: Map[int, Steps],
+}
+
+fn no_view() -> View {
+    View {
+        id: 0, frame: zone.rect(0, 0, 0, 0), state: 0, condition: 0,
+        shown: false, title_revision: 0,
+    }
+}
+
+fn windows() -> WindowFeed {
+    WindowFeed {
+        kinds: 0, seen: List[View](), frames: List[zone.Rect](), focused: 0,
+        focused_known: false, cause: wire.CAUSE_PROGRAM, steps: Map[int, Steps](),
+    }
+}
+
+fn reset_views(mut f: WindowFeed) {
+    f.kinds = 0
+    (mut f.seen).reset()
+    f.focused = 0
+    f.focused_known = false
+    f.cause = wire.CAUSE_PROGRAM
+}
+
+fn reset_commands(mut f: WindowFeed) {
+    reset_views(mut f)
+    map.clear(mut f.steps)
+}
+
+fn window_id(t: Talk, at: int) -> u64 {
+    if at < 0 || at >= t.desk.faces.len then return 0
+    let f = t.desk.faces[at]
+    if !f.used || f.window == 0 || !f.opened then return 0
+    // The desk assigns this number on the first picture and never reuses it.
+    f.number as u64
+}
+
+fn keyboard_window(t: Talk) -> u64 {
+    let at = t.desk.focused
+    let id = window_id(t, at)
+    if id == 0 then return 0
+    let f = t.desk.faces[at]
+    if t.desk.keys.client != f.s.client || t.desk.keys.surface != f.s.object then return 0
+    id
+}
+
+fn subscriber(t: Talk) -> int {
+    let slot = t.shell
+    if slot < 0 || !t.lines[slot].used || is_over(t, slot) then return -1
+    slot
+}
+
+// Use the same advertised output bound as every other event. An initial
+// snapshot can be large: check before each frame, not only at turn end.
+fn window_room(mut t: Talk, slot: int) -> bool {
+    if is_over(t, slot) then return false
+    if waiting(t, slot) <= UNREAD then return true
+    wire.fault(mut t.lines[slot].wire, 1, NOT_READING, sentence(NOT_READING))
+    false
+}
+
+fn say_window(mut t: Talk, slot: int, root: int, at: int, v: View) -> bool {
+    if !window_room(mut t, slot) then return false
+    let app = str_from_utf8(t.desk.faces[at].app) else ""
+    let f = v.frame
+    wire.send_control_window(mut t.lines[slot].wire, root, wire.Facts {
+        window: v.id,
+        app_id: app,
+        unit: "",
+        workspace: 1,
+        scratchpad: "",
+        output: "screen",
+        place: wire.Area { x: f.x, y: f.y, width: f.w, height: f.h },
+        state: v.state,
+        condition: v.condition,
+        shown: v.shown,
+    })
+}
+
+fn say_title(mut t: Talk, slot: int, root: int, at: int, id: u64) -> bool {
+    if !window_room(mut t, slot) then return false
+    let title = str_from_utf8(t.desk.faces[at].title) else ""
+    wire.send_control_titled(mut t.lines[slot].wire, root, id, title)
+}
+
+fn say_closed(mut t: Talk, slot: int, root: int, id: u64) -> bool {
+    if !window_room(mut t, slot) then return false
+    wire.send_control_window_closed(mut t.lines[slot].wire, root, id)
+}
+
+fn equal_frame(a: zone.Rect, b: zone.Rect) -> bool {
+    a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h
+}
+
+fn view(t: Talk, at: int, watching_windows: bool) -> View {
+    let id = window_id(t, at)
+    if id == 0 then return no_view()
+    let f = t.desk.faces[at]
+    let marked = t.desk.marked[f.s.client] else false
+    View {
+        id: id,
+        frame: if watching_windows then copy t.window_feed.frames[at] else zone.rect(0, 0, 0, 0),
+        state: wire.STATE_FLOATING | (if t.desk.focused == at then wire.STATE_ACTIVATED else 0),
+        condition: if marked then wire.CONDITION_NOT_RESPONDING else 0,
+        shown: desk.is_visible(t.desk, at),
+        title_revision: f.title_revision,
+    }
+}
+
+fn publish_windows(mut t: Talk, slot: int, root: int) {
+    let kinds = t.window_feed.kinds
+    let with_windows = kinds & wire.KINDS_WINDOWS != 0
+    let with_titles = kinds & wire.KINDS_TITLES != 0
+    if with_windows || with_titles {
+        let count = t.desk.faces.len
+        while t.window_feed.seen.len < count { (mut t.window_feed.seen).push(no_view()) }
+        if with_windows {
+            // The layout is in stacking order; index it once rather than
+            // searching the layout for every face.
+            while t.window_feed.frames.len < count { (mut t.window_feed.frames).push(zone.rect(0, 0, 0, 0)) }
+            for p in t.desk.layout.spots { t.window_feed.frames[p.window - 1] = copy p.frame }
+        }
+        for at in 0..count {
+            let before = copy t.window_feed.seen[at]
+            let now = view(t, at, with_windows)
+            let replaced = before.id != now.id
+            if replaced && before.id != 0 && !say_closed(mut t, slot, root, before.id) then return
+            if now.id != 0 {
+                let changed = replaced || before.state != now.state || before.condition != now.condition ||
+                    before.shown != now.shown || !equal_frame(before.frame, now.frame)
+                if with_windows && changed && !say_window(mut t, slot, root, at, now) then return
+                if with_titles && (replaced || before.title_revision != now.title_revision) &&
+                    !say_title(mut t, slot, root, at, now.id) then return
+            }
+            t.window_feed.seen[at] = now
+        }
+    }
+    if kinds & wire.KINDS_FOCUS != 0 {
+        let id = keyboard_window(t)
+        if !t.window_feed.focused_known || id != t.window_feed.focused {
+            if !window_room(mut t, slot) then return
+            let _ = wire.send_control_focused(mut t.lines[slot].wire, root, id, t.window_feed.cause)
+            t.window_feed.focused = id
+            t.window_feed.focused_known = true
+        }
+    }
+    t.window_feed.cause = wire.CAUSE_PROGRAM
+}
+
+fn refresh_windows(mut t: Talk) {
+    if t.window_feed.kinds == 0 then return
+    let slot = subscriber(t)
+    if slot < 0 then return
+    let root = wire.root(t.lines[slot].wire, "commands")
+    if root != 0 { publish_windows(mut t, slot, root) }
+}
+
+fn subscribe_windows(mut t: Talk, slot: int, root: int, kinds: int) {
+    reset_views(mut t.window_feed)
+    // Workspaces and output tracking are not part of this implementation.
+    // The completion fence states the exact set actually subscribed.
+    let accepted = kinds & WINDOW_KINDS
+    t.window_feed.kinds = accepted
+    publish_windows(mut t, slot, root)
+    if window_room(mut t, slot) { let _ = wire.send_control_watching(mut t.lines[slot].wire, root, accepted) }
+}
+
+fn new_steps(mut t: Talk, id: int) {
+    t.window_feed.steps[id] = Steps { has_focus: false, focus: 0 }
+}
+
+fn end_steps(mut t: Talk, id: int) {
+    let _ = map.remove(mut t.window_feed.steps, id) else Steps { has_focus: false, focus: 0 }
+}
+
+fn set_focus_step(mut t: Talk, id: int, target: u64) -> bool {
+    let steps = t.window_feed.steps[id] else return false
+    if steps.has_focus then return false
+    t.window_feed.steps[id] = Steps { has_focus: true, focus: target }
+    true
+}
+
+fn find_window(t: Talk, id: u64) -> int {
+    if id == 0 then return -1
+    for at in 0..t.desk.faces.len { if window_id(t, at) == id then return at }
+    -1
+}
+
+fn run_window_steps(mut t: Talk, mut o: effect.Out, slot: int, root: int, steps: int, tag: int) -> bool {
+    let commands = t.window_feed.steps[steps] else return false
+    var result = wire.OUTCOME_DONE
+    var step = 0
+    if commands.has_focus {
+        let at = find_window(t, commands.focus)
+        if at < 0 {
+            result = wire.OUTCOME_GONE
+            step = 1
+        } else {
+            t.window_feed.cause = wire.CAUSE_YOU
+            desk.raise_window(mut t.desk, mut o, at)
+        }
+    }
+    if tag != 0 && window_room(mut t, slot) {
+        let _ = wire.send_control_ran(mut t.lines[slot].wire, root, tag, result, step)
+    }
+    true
+}
