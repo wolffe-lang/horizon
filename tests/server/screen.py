@@ -119,8 +119,11 @@ def waits():
 
 
 def elsewhere():
-    """The server for PAX's screen, where there is none: it says so in one line, and starts nothing."""
-    for args, status in ([], 2), (["--scale", "0/1", "--", "/bin/echo", "started"], 2), (["--", "/bin/echo", "started"], 1):
+    """The server for PAX's screen, where there is none: it says so in one line, and starts nothing. Who has no line in
+    /etc/passwd, as on macOS, is told that first."""
+    with open("/etc/passwd") as f:
+        known = any(line.split(":")[2:3] == [str(os.getuid())] for line in f)
+    for args, status in ([], 2), (["--scale", "0/1", "--", "/bin/echo", "started"], 2), (["--", "/bin/echo", "started"], 69 if known else 1):
         done = subprocess.run([HORIZON, *args], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
         assert (done.returncode, done.stdout) == (status, ""), (args, done.returncode, done.stdout, done.stderr)
         assert done.stderr.startswith("horizon: ") and done.stderr.count("\n") == 1, (args, done.stderr)

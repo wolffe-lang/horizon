@@ -8,9 +8,22 @@
 //! horizon [--session NAME] [--panel PATH] [--manager PATH] [--scale N/D] [--look light|dark] [--theme FILE] -- PROGRAM [ARGUMENT...]
 //! ```
 //!
-//! Root starts it, since the devices are root's, and says whose desktop it
-//! is. It opens the devices, becomes that user for good, and only then takes
-//! the screen. So whatever goes wrong before leaves the console as it was.
+//! The user starts it at the console, in the foreground, and it is that
+//! user's from beginning to end. Whether this user may have the screen is
+//! for the kernel to say; nothing here goes around its answer. Root may start
+//! it too and says whose desktop it is: then it opens the devices and becomes
+//! that user for good. Only after that, and before there is a session, it
+//! takes the screen. So whoever is refused leaves nothing behind.
+//!
+//! ```text
+//!   0      the program ended
+//!  69      no screen or no keyboard that can be used
+//!  75      another program has the screen
+//!  77      the system does not give it to this login
+//! 128 + n  signal n ended this program or the one it was started with
+//!   2      the command line is wrong
+//!   1      anything else
+//! ```
 //!
 //! **The console does not depend on this program.** The kernel takes the
 //! screen back however it ends, and Ctrl+Alt+Backspace ends it. What the
@@ -39,6 +52,14 @@ const KEYS: str = "/dev/keys0"
 
 const MOUSE: str = "/dev/mouse0"
 
+// What this program ends with when the screen is not ours. The numbers are
+// those of sysexits.h: unavailable, try again, no permission.
+const NO_SCREEN: int = 69
+
+const BUSY: int = 75
+
+const DENIED: int = 77
+
 // Where the directories of users are, and the files about accounts.
 const USERS: str = "/run/user"
 
@@ -56,6 +77,27 @@ fn say(text: str) {
 fn fail(text: str) -> int {
     say(text)
     1
+}
+
+// Why the devices are not ours: a line for a reader, a status for a program.
+fn refused(e: str) -> int {
+    say(why(e))
+    match e {
+        "missing" => NO_SCREEN,
+        "odd" => NO_SCREEN,
+        "no_keyboard" => NO_SCREEN,
+        "strange" => NO_SCREEN,
+        "busy" => BUSY,
+        "denied" => DENIED,
+        _ => 1,
+    }
+}
+
+// How a shell says that this signal, as std knows it, ended a program.
+fn ended_by(came: int) -> int {
+    if came & signal.terminate() != 0 then return 128 + 15
+    if came & signal.reload() != 0 then return 128 + 1
+    if came & signal.quit() != 0 then 128 + 3 else 128 + 2
 }
 
 fn usage() -> int {
@@ -85,10 +127,12 @@ fn start_if_due(mut panel: start.Panel, mut d: conn.Door, argv: List[str]) {
 
 fn why(e: str) -> str {
     match copy e {
-        "missing" => "there is no {DISPLAY} for us: another system, or not started as root",
+        "missing" => "there is no {DISPLAY} here",
+        "denied" => "not from here: log in at the console and start this in the foreground",
         "busy" => "another program has the screen",
         "odd" => "this screen is of a kind that cannot be drawn on",
         "no_keyboard" => "there is no keyboard",
+        "strange" => "this keyboard cannot be understood",
         _ => "{e}",
     }
 }
@@ -155,11 +199,15 @@ fn main() -> int {
     let bytes = secret(16)
     if bytes.len < 16 then return fail("{RANDOM} gives no random bytes")
 
-    // Open the devices before any account change. A permitted console user can already own them.
-    var screen = pax.open(DISPLAY) else |e| return fail(why("{e}"))
-    var inputs = pax.open_inputs(KEYS, MOUSE) else |e| return fail(why("{e}"))
+    // If root started this, the devices and nothing else are opened as root.
+    var screen = pax.open(DISPLAY) else |e| return refused("{e}")
+    var inputs = pax.open_inputs(KEYS, MOUSE) else |e| return refused("{e}")
     let wrong = start.become(s, USERS)
     if wrong != "" then return fail(wrong)
+
+    // From here on the screen is ours. What it shows stays until we draw. It
+    // comes before the session: whoever is refused now never had one.
+    var glass = pax.take_screen(mut screen) else |e| return refused("{e}")
     let own = start.directory(USERS, s.uid)
     let dir = fs.join(own, "horizon")
     let path = session.search_path(fs.read_text(fs.join(ETC, "login.defs")) else "", s.uid)
@@ -169,6 +217,7 @@ fn main() -> int {
     let h = screen.buffer.h
     var d = conn.open(take talk.talk(w, h, 20 * MS), dir, s.uid, bytes, inputs.step) else |e| {
         let trouble = conn.trouble(dir)
+        let _given = pax.give_back(mut screen, take glass)
         return fail(if trouble != "" then trouble else "{e}")
     }
     conn.set_screen(mut d, w, h, scale[0], scale[1])
@@ -187,11 +236,13 @@ fn main() -> int {
     }
     let ends = signal.terminate() | signal.interrupt() | signal.reload() | signal.quit()
     signal.listen(ends | signal.child()) else |_| {
+        let _given = pax.give_back(mut screen, take glass)
         conn.close(take d)
         return fail("signals cannot be heard")
     }
     let furnished = start.furnish(vars)
     if furnished != "" {
+        let _given = pax.give_back(mut screen, take glass)
         conn.close(take d)
         return fail(furnished)
     }
@@ -200,16 +251,14 @@ fn main() -> int {
     var moved: int = -1
     if inputs.has_mouse { moved = poll.add_file(mut d.waiter, inputs.mouse, poll.READ) else |_| -1 }
     if over < 0 || typed < 0 || inputs.has_mouse && moved < 0 {
+        let _given = pax.give_back(mut screen, take glass)
         conn.close(take d)
         return fail("the devices cannot be waited on")
     }
 
-    // From here on the screen is ours. The first picture is a whole one.
-    var glass = pax.take_screen(mut screen) else |e| {
-        conn.close(take d)
-        return fail(why("{e}"))
-    }
+    // The first picture is a whole one.
     var wrongs = List[str]()
+    var status: int = 0
     var going = listen(mut d, mut inputs)
     if !going then (mut wrongs).push("the keyboard or the mouse does not answer")
     if going {
@@ -244,7 +293,10 @@ fn main() -> int {
         region turn {
             var others = List[int]()
             let came = conn.wait(mut d, ends | signal.child(), -1, mut others)
-            if came & ends != 0 { going = false }
+            if came & ends != 0 {
+                status = ended_by(came & ends)
+                going = false
+            }
             if came == signal.child() {
                 for one in start.reap() {
                     start.forget(mut mine, one.slot)
@@ -253,7 +305,15 @@ fn main() -> int {
                         talk.give_up_manager(mut d.talk)
                     }
                     start.panel_ended(mut panel, one.slot)
-                    if one.slot == first { going = false }
+                    if one.slot == first {
+                        going = false
+                        if one.killed {
+                            status = one.code
+                            (mut wrongs).push(
+                                copy "{asked.program[0]} was ended by signal {one.code - 128}",
+                            )
+                        }
+                    }
                 }
             }
             var hands = false
@@ -308,5 +368,5 @@ fn main() -> int {
     start.close_manager(manager_child)
     dress.end(mut closet)
     for one in wrongs { say(one) }
-    if wrongs.len > 0 then 1 else 0
+    if status == 0 && wrongs.len > 0 then 1 else status
 }
