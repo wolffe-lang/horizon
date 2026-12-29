@@ -1,0 +1,103 @@
+//! Start the configured shell and keep track of that one child.
+
+use app
+use conn
+use keeper
+use std.env
+use std.net
+use std.net.unix
+use std.process
+use talk
+
+/// The panel's child slot and the shared restart allowance.
+pub struct Panel {
+    slot: int,
+    again: bool,
+    starts: keeper.Keeper,
+}
+
+/// A newly configured panel needs its first start; otherwise none is due.
+pub fn panel(configured: bool) -> Panel {
+    Panel { slot: -1, again: configured, starts: keeper.keeper() }
+}
+
+/// Wait for the old connection to be gone before replacing its child.
+pub fn panel_due(p: Panel, d: conn.Door) -> bool {
+    p.again && p.slot < 0 && d.talk.shell < 0
+}
+
+fn number(bytes: List[byte], from: int) -> u64 {
+    var n: u64 = 0
+    for i in 0..8 { n = n << 8 | bytes[from + i] as int as u64 }
+    n
+}
+
+/// Start the shell through the one connection inherited just by this child.
+/// Secrets come from the caller's backend, not from argv or the environment.
+/// Returns a diagnostic, or ""; a failed spawn leaves no pending grant.
+pub fn start_panel(mut p: Panel, mut d: conn.Door, argv: List[str], secret: List[byte], now: int) -> str {
+    if !panel_due(p, d) then return ""
+    p.again = false
+    if argv.len == 0 {
+        talk.give_up_shell(mut d.talk)
+        return "cannot start the shell: no program was configured"
+    }
+    if !keeper.may_start(mut p.starts, now) {
+        talk.give_up_shell(mut d.talk)
+        return "the shell ended {keeper.STARTS} times in a minute and is not started again"
+    }
+    if secret.len != 16 {
+        talk.give_up_shell(mut d.talk)
+        return "cannot start the shell: no random bytes"
+    }
+    var line = unix.connect(d.path) else |e| {
+        talk.give_up_shell(mut d.talk)
+        return "no connection for {argv[0]}: {e}"
+    }
+    let high = number(secret, 0)
+    let low = number(secret, 8)
+    talk.await_shell(mut d.talk, high, low)
+    var why = ""
+    net.write_bytes(mut line, app.admit(high, low)) else |e| { why = "{e}" }
+    if why == "" { env.set("HORIZON_FD", "3") else |_| { why = "the environment is full" } }
+    if why == "" {
+        // A connected socket is handed down in the same way as a listener.
+        let child = process.start_with(process.from_argv(argv), [net.Listener { fd: line.fd }]) else |e| {
+            why = "{e}"
+            process.Child { slot: -1 }
+        }
+        p.slot = child.slot
+    }
+    env.unset("HORIZON_FD") else |_| {}
+    net.close(take line) else |_| {}
+    if why != "" {
+        talk.give_up_shell(mut d.talk)
+        return "cannot start {argv[0]}: {why}"
+    }
+    ""
+}
+
+/// Notice when the supervised shell has actually ended. Ignore other children.
+pub fn panel_ended(mut p: Panel, slot: int) {
+    if p.slot < 0 || p.slot != slot then return
+    p.slot = -1
+    p.again = true
+}
+
+/// End a shell that has stopped answering, using only its owned child slot.
+pub fn end_hung_panel(p: Panel, mut d: conn.Door) -> str {
+    if !d.talk.chores.hung then return ""
+    d.talk.chores.hung = false
+    if p.slot < 0 then return ""
+    var child = process.Child { slot: p.slot }
+    process.kill(mut child) else |e| return "the shell cannot be ended: {e}"
+    "the shell does not answer and is ended"
+}
+
+/// When the session ends, do not leave a hung panel behind or restart it.
+pub fn close_panel(take p: Panel) {
+    if p.slot < 0 then return
+    var child = process.Child { slot: p.slot }
+    process.kill(mut child) else |_| {}
+    let _ = process.wait_status(take child) else |_| -1
+}

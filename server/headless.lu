@@ -27,9 +27,8 @@
 //!
 //! With a shell, it starts that one as well, on a connection that may have
 //! panels, and again when it ends: at once, and at most three times in a
-//! minute. The words are split at spaces. **Only this program does that:** on
-//! a real screen nobody gets panels before the service manager starts the
-//! shell, for there more depends on who it is.
+//! minute. The words are split at spaces in this test driver. It shares
+//! startup and restart with the real session's optional panel path.
 //!
 //! A program that the user ends loses its connection. If it does not answer,
 //! its process is ended as well, with all of its group, if this program has
@@ -41,23 +40,18 @@
 //! gets the user's environment. The files passwd, group and login.defs are
 //! read from /etc or from the directory given.
 
-use app
 use conn
 use control
 use desk
 use dress
 use input
-use keeper
 use pixels
 use session
 use start
 use talk
 use std.env
 use std.fs
-use std.net
-use std.net.unix
 use std.os.random
-use std.process
 use std.signal
 use std.time
 
@@ -75,44 +69,11 @@ fn launch(argv: List[str]) -> int {
     got.slot
 }
 
-// Eight bytes as a number.
-fn number(bytes: List[byte], from: int) -> u64 {
-    var n: u64 = 0
-    for i in 0..8 { n = n << 8 | bytes[from + i] as int as u64 }
-    n
-}
-
-// Start the shell on a connection of its own, which says a ticket first that
-// nobody else knows. The program sees neither the ticket nor the difference.
-// Answers its number, or -1.
-fn launch_shell(mut d: conn.Door, argv: List[str]) -> int {
-    let secret = random.bytes(16) else |_| return -1
-    let high = number(secret, 0)
-    let low = number(secret, 8)
-    var line = unix.connect(d.path) else |e| {
-        say("no connection for {argv[0]}: {e}")
-        return -1
-    }
-    talk.await_shell(mut d.talk, high, low)
-    var child: int = -1
-    var why = ""
-    net.write_bytes(mut line, app.admit(high, low)) else |e| { why = "{e}" }
-    env.set("HORIZON_FD", "3") else |_| { why = "the environment is full" }
-    if why == "" {
-        // std hands down listeners, and a connected socket is as good.
-        let c = process.start_with(
-            process.from_argv(argv),
-            [net.Listener { fd: line.fd }],
-        ) else |e| {
-            why = "{e}"
-            process.Child { slot: -1 }
-        }
-        child = c.slot
-    }
-    env.unset("HORIZON_FD") else |_| {}
-    net.close(take line) else |_| {}
-    if why != "" { say("cannot start {argv[0]}: {why}") }
-    child
+fn start_if_due(mut panel: start.Panel, mut d: conn.Door, argv: List[str]) {
+    if !start.panel_due(panel, d) then return
+    let secret = random.bytes(16) else |_| List[byte]()
+    let why = start.start_panel(mut panel, mut d, argv, secret, time.monotonic_ns())
+    if why != "" { say(why) }
 }
 
 // The theme is this one now, if there is another one, and why not if it
@@ -322,12 +283,8 @@ fn main() -> int {
             return 1
         }
     }
-    var kept = keeper.keeper()
-    var bar: int = -1
-    var lost = false
-    if shell.len > 0 && keeper.may_start(mut kept, time.monotonic_ns()) {
-        bar = launch_shell(mut d, shell)
-    }
+    var panel = start.panel(shell.len > 0)
+    start_if_due(mut panel, mut d, shell)
     var going = true
     var status: int = 0
     while going {
@@ -345,33 +302,14 @@ fn main() -> int {
                         // A scenario may still want to see what is left.
                         if !playing { going = false }
                     }
-                    if one.slot == bar {
-                        bar = -1
-                        lost = true
-                    }
+                    start.panel_ended(mut panel, one.slot)
                 }
             }
             conn.work(mut d)
-            if d.talk.chores.hung {
-                d.talk.chores.hung = false
-                if bar >= 0 {
-                    say("the shell does not answer and is ended")
-                    // It would not notice that its connection is gone.
-                    var child = process.Child { slot: bar }
-                    process.kill(mut child) else |e| { say("the shell cannot be ended: {e}") }
-                }
-            }
-            // Its connection ends with it, so what it had is gone by now.
-            if lost && d.talk.shell < 0 {
-                lost = false
-                if keeper.may_start(mut kept, time.monotonic_ns()) {
-                    bar = launch_shell(mut d, shell)
-                } else {
-                    say(
-                        "the shell ended {keeper.STARTS} times in a minute and is not started again",
-                    )
-                    talk.give_up_shell(mut d.talk)
-                }
+            if going {
+                let wrong = start.end_hung_panel(panel, mut d)
+                if wrong != "" { say(wrong) }
+                start_if_due(mut panel, mut d, shell)
             }
             if conn.is_frame_due(d) { let _drawn = conn.draw(mut d) }
             // After the drawing, for a step may want to see all of it.
@@ -394,6 +332,7 @@ fn main() -> int {
     }
     say("woke {d.wakes} times")
     conn.close(take d)
+    start.close_panel(take panel)
     dress.end(mut closet)
     status
 }

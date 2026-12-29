@@ -20,11 +20,11 @@ WORLD = ("backend/", "conn/", "control/", "pixels/", "start/", "store/", "cases.
          "steady.lu", "bar.lu", "trial.lu", "far/", "dress/", "theme/", "timber/")
 # The toolkit's reading of a theme and its letters, copied; both use pigment.
 COPIED = ("theme/", "timber/")
-# Whoever may call one of these can give a program panels. On a real screen nobody does before the service manager starts the shell.
+# Only admission and the shared owned-child launcher can give a program panels.
 GRANTS = re.compile(r"\b(?:await_shell|grant_shell)\s*\(")
 # Whoever serves clients carries out in each turn whom the user has ended.
 SERVES, PARTS = re.compile(r"\bconn\.work\("), re.compile(r"\bstart\.part_with\(")
-MAY_GRANT = {"headless.lu", "talk/talk.lu"}
+MAY_GRANT = {"start/panel.lu", "talk/talk.lu"}
 # `os.users` only reads text that it is given.
 CORE_STD = {"math", "list", "map", "str", "option", "cmp", "os.users", "x.crypto.sha2"}
 REACH = re.compile(r"\b(fs|net|os|time|env|random)_[a-z_]+\s*\(")
