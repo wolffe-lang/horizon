@@ -1,7 +1,7 @@
 """The headless server as a process of its own, in real time: that it sleeps when nothing happens, that it does not grow, and
 that it ends when it should. Run by tools/server-test after a build.
 
-    real.py [--release]
+    real.py [--release|--static]
 """
 import contextlib
 import importlib.util
@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 sys.path.insert(0, os.path.join(ROOT, "tests"))
 import memory
 
-TIER = "release" if sys.argv[1:] == ["--release"] else "native"
+TIER = {"--release": "release", "--static": "static"}.get(sys.argv[1] if len(sys.argv) == 2 else "", "native")
 SERVER = os.path.join(ROOT, "target", TIER, "horizon-headless")
 STEADY = os.path.join(ROOT, "target", TIER, "horizon-steady")
 BAR = os.path.join(ROOT, "target", TIER, "horizon-bar")
