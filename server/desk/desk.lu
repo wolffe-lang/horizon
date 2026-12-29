@@ -154,6 +154,8 @@ pub struct Face {
     /// The title and the application's name, as bytes in storage that is
     /// used again: a title may change every second for days.
     title: List[byte],
+    /// Changes only when the title's bytes change, not when it is sent twice.
+    title_revision: int,
     app: List[byte],
 }
 
@@ -386,6 +388,7 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
             held: false,
             held_opaque: zone.empty(),
             title: List[byte](),
+            title_revision: 0,
             app: List[byte](),
         }
         (mut d.faces).push(copy face)
@@ -419,6 +422,7 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
     d.faces[at].own = false
     d.faces[at].held = false
     (mut d.faces[at].title).reset()
+    d.faces[at].title_revision = 0
     (mut d.faces[at].app).reset()
     for i in 0..4 {
         d.faces[at].limits[i] = 0
@@ -473,10 +477,19 @@ pub fn controls(mut d: Desk, at: int, some: List[zone.Rect]) -> int {
     0
 }
 
-/// The window's title.
+fn same_title(a: List[byte], b: List[byte]) -> bool {
+    if a.len != b.len then return false
+    for i in 0..a.len { if a[i] != b[i] then return false }
+    true
+}
+
+/// The window's title. Repeating it changes neither the title nor the picture.
 pub fn entitle(mut d: Desk, at: int, text: str) {
+    let bytes = text.bytes()
+    if same_title(d.faces[at].title, bytes) then return
     (mut d.faces[at].title).reset()
-    for b in text.bytes() { (mut d.faces[at].title).push(b) }
+    for b in bytes { (mut d.faces[at].title).push(b) }
+    d.faces[at].title_revision += 1
     if is_visible(d, at) && !d.faces[at].own then harm(mut d, strip_of(d, at))
 }
 
@@ -815,6 +828,14 @@ pub fn hide(mut d: Desk, mut o: effect.Out, at: int, hidden: bool) {
     } else if d.focused < 0 {
         focus(mut d, mut o, front(d, -1))
     }
+}
+
+/// Bring a live ordinary window forward and give it the focus.
+pub fn raise_window(mut d: Desk, mut o: effect.Out, at: int) {
+    if d.faces[at].hidden { hide(mut d, mut o, at, false) }
+    harm_window(mut d, at)
+    floating.step(mut d.layout, floating.Event.Raised(at + 1))
+    focus(mut d, mut o, at)
 }
 
 /// Give the focus to a window, or to nobody with -1.
