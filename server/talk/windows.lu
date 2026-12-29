@@ -64,18 +64,16 @@ fn reset_commands(mut f: WindowFeed) {
 
 fn window_id(t: Talk, at: int) -> u64 {
     if at < 0 || at >= t.desk.faces.len then return 0
-    let f = t.desk.faces[at]
-    if !f.used || f.window == 0 || !f.opened then return 0
+    if !t.desk.faces[at].used || t.desk.faces[at].window == 0 || !t.desk.faces[at].opened then return 0
     // The desk assigns this number on the first picture and never reuses it.
-    f.number as u64
+    t.desk.faces[at].number as u64
 }
 
 fn keyboard_window(t: Talk) -> u64 {
     let at = t.desk.focused
     let id = window_id(t, at)
     if id == 0 then return 0
-    let f = t.desk.faces[at]
-    if t.desk.keys.client != f.s.client || t.desk.keys.surface != f.s.object then return 0
+    if t.desk.keys.client != t.desk.faces[at].s.client || t.desk.keys.surface != t.desk.faces[at].s.object then return 0
     id
 }
 
@@ -130,15 +128,16 @@ fn equal_frame(a: zone.Rect, b: zone.Rect) -> bool {
 fn view(t: Talk, at: int, watching_windows: bool) -> View {
     let id = window_id(t, at)
     if id == 0 then return no_view()
-    let f = t.desk.faces[at]
-    let marked = t.desk.marked[f.s.client] else false
+    let client = t.desk.faces[at].s.client
+    let revision = t.desk.faces[at].title_revision
+    let marked = t.desk.marked[client] else false
     View {
         id: id,
         frame: if watching_windows then copy t.window_feed.frames[at] else zone.rect(0, 0, 0, 0),
         state: wire.STATE_FLOATING | (if t.desk.focused == at then wire.STATE_ACTIVATED else 0),
         condition: if marked then wire.CONDITION_NOT_RESPONDING else 0,
         shown: desk.is_visible(t.desk, at),
-        title_revision: f.title_revision,
+        title_revision: revision,
     }
 }
 
@@ -209,7 +208,7 @@ fn end_steps(mut f: WindowFeed, id: int) {
 }
 
 fn set_focus_step(mut t: Talk, id: int, target: u64) -> bool {
-    let steps = t.window_feed.steps[id] else return false
+    let steps = copy t.window_feed.steps[id] else return false
     if steps.has_focus then return false
     t.window_feed.steps[id] = Steps { has_focus: true, focus: target }
     true
@@ -222,7 +221,7 @@ fn find_window(t: Talk, id: u64) -> int {
 }
 
 fn run_window_steps(mut t: Talk, mut o: effect.Out, slot: int, root: int, steps: int, tag: int) -> bool {
-    let commands = t.window_feed.steps[steps] else return false
+    let commands = copy t.window_feed.steps[steps] else return false
     var result = wire.OUTCOME_DONE
     var step = 0
     if commands.has_focus {
