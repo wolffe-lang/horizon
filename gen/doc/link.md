@@ -95,7 +95,7 @@ Asks whether the client is alive.
 
 #### Event 6: `fault`
 
-The client broke a rule. The connection closes after this.
+The client broke a rule. The connection closes after this. When unread output exceeds the allowance announced in ready, the server closes even if this last fault cannot be delivered. A window subscriber must handle end of file like not reading: discard this connection's state and ask for a new snapshot if it reconnects.
 
 | Argument | Type |
 |---|---|

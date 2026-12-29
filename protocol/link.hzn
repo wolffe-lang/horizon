@@ -36,7 +36,7 @@ interface link made by nobody "Object 1 on every connection." {
   event ready = 3 (allowance: allowance) "All wishes are answered."
   event synced = 4 (token: u64) "Answers sync."
   event ping = 5 (token: u64) "Asks whether the client is alive."
-  event fault = 6 (sequence: u32, object: u32, code: u32, text: string max 512) "The client broke a rule. The connection closes after this."
+  event fault = 6 (sequence: u32, object: u32, code: u32, text: string max 512) "The client broke a rule. The connection closes after this. When unread output exceeds the allowance announced in ready, the server closes even if this last fault cannot be delivered. A window subscriber must handle end of file like not reading: discard this connection's state and ask for a new snapshot if it reconnects."
   event goodbye = 7 (reason: farewell) "The connection closes after this, through no fault of the client."
   fault bad_ticket = 100 "The ticket is unknown or used."
 }

@@ -36,10 +36,12 @@ subscription sends a snapshot before its completion event, then sends only
 changes. Other command actions, including program startup, are not served
 by this command path.
 
-Window events use the connection's existing 1 MiB unread-output allowance.
-A shell that stops reading can receive a final protocol fault and be
-closed rather than retaining an unbounded event queue. The allowance is in
-bytes, not a limit on the number of windows or title changes.
+Window events use the connection's existing 1 MiB unread-output allowance,
+announced in `link.ready`. When the allowance is exceeded the server closes
+the connection, even if it cannot deliver the final fault. A subscriber
+handles end of file as it does `not_reading`: drop the old view and request
+a fresh snapshot after reconnecting. This is a byte limit, not a limit on
+the number of windows or title changes.
 
 ## Layout
 

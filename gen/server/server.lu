@@ -4517,7 +4517,7 @@ pub fn replace_link_ping(mut s: Server, object: int, token: u64) -> bool {
     write_link_ping(mut s.out, object, token)
 }
 
-/// The client broke a rule. The connection closes after this. The answer is false if it could not be sent.
+/// The client broke a rule. The connection closes after this. When unread output exceeds the allowance announced in ready, the server closes even if this last fault cannot be delivered. A window subscriber must handle end of file like not reading: discard this connection's state and ask for a new snapshot if it reconnects. The answer is false if it could not be sent.
 pub fn send_link_fault(mut s: Server, object: int, sequence: int, object_: int, code: int, text: str) -> bool {
     if !may_send(s, object, LINK, 0) then return false
     if !write_link_fault(mut s.out, object, sequence, object_, code, text) then return false

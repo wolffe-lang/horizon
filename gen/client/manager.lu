@@ -863,7 +863,7 @@ pub struct LinkPing {
     token: u64,
 }
 
-/// The client broke a rule. The connection closes after this.
+/// The client broke a rule. The connection closes after this. When unread output exceeds the allowance announced in ready, the server closes even if this last fault cannot be delivered. A window subscriber must handle end of file like not reading: discard this connection's state and ask for a new snapshot if it reconnects.
 pub struct LinkFault {
     /// The id of the link it is for.
     object: int,
@@ -3007,7 +3007,7 @@ pub fn as_link_ping(e: Event) -> LinkPing ! {other} {
     m
 }
 
-/// The client broke a rule. The connection closes after this.
+/// The client broke a rule. The connection closes after this. When unread output exceeds the allowance announced in ready, the server closes even if this last fault cannot be delivered. A window subscriber must handle end of file like not reading: discard this connection's state and ask for a new snapshot if it reconnects.
 pub fn as_link_fault(e: Event) -> LinkFault ! {other} {
     if e.kind != LINK_FAULT then return other
     var c = cursor(take copy e.bytes)
