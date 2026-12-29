@@ -82,8 +82,8 @@ class Place:
                               text=True, timeout=30, **as_user)
 
 
-# A program that only waits. It writes down its number first.
-WAITS = "echo $$ > waits; exec sleep 30"
+# A program that only waits, as long as the server is there. It is no client, so nobody tells it. It writes down its number first.
+WAITS = "echo $$ > waits; while kill -0 $PPID 2>/dev/null; do sleep 0.05; done"
 
 
 class Running:
