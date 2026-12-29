@@ -22,7 +22,7 @@ if [ "${1:-}" = --part ]; then
     part=${2:-}
     shift 2
 fi
-talk="server/clip_test.lu server/conn_test.lu server/shell_test.lu server/talk_test.lu"
+talk="server/clip_test.lu server/conn_test.lu server/launch_test.lu server/shell_test.lu server/talk_test.lu"
 if [ "${1:-}" = --check-talk-parts ]; then
     # shellcheck disable=SC2086
     exec python3 -I tests/server/talk_parts.py check $talk

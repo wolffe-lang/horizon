@@ -1,0 +1,261 @@
+// Unit starts are conversations between the admitted shell and a distinct manager.
+use manager
+use shell
+use talk
+
+struct ShellPeer {
+    slot: int,
+    c: shell.Client,
+}
+
+struct ManagerPeer {
+    slot: int,
+    c: manager.Client,
+}
+
+fn room() -> talk.Talk {
+    talk.talk(1200, 900, 20000000)
+}
+
+fn accept_bytes(mut t: talk.Talk, slot: int, bytes: List[byte]) {
+    talk.hear(mut t, slot, bytes)
+    while talk.serve(mut t, slot, 7) {}
+}
+
+fn shell_turn(mut t: talk.Talk, mut p: ShellPeer) -> List[shell.Event] {
+    let up = shell.output(p.c)
+    shell.taken(mut p.c, up.len)
+    accept_bytes(mut t, p.slot, up)
+    let down = talk.to_send(t, p.slot)
+    talk.sent(mut t, p.slot, down.len)
+    shell.feed(mut p.c, down)
+    var result = List[shell.Event]()
+    loop {
+        let event = shell.next(mut p.c)
+        if event.kind == shell.NOTHING then return result
+        assert(event.kind != shell.BROKEN)
+        (mut result).push(event)
+    }
+}
+
+fn manager_turn(mut t: talk.Talk, mut p: ManagerPeer) -> List[manager.Event] {
+    let up = manager.output(p.c)
+    manager.taken(mut p.c, up.len)
+    accept_bytes(mut t, p.slot, up)
+    let down = talk.to_send(t, p.slot)
+    talk.sent(mut t, p.slot, down.len)
+    manager.feed(mut p.c, down)
+    var result = List[manager.Event]()
+    loop {
+        let event = manager.next(mut p.c)
+        if event.kind == manager.NOTHING then return result
+        assert(event.kind != manager.BROKEN)
+        (mut result).push(event)
+    }
+}
+
+fn open_shell(mut t: talk.Talk, ticket: u64) -> ShellPeer {
+    let slot = talk.join(mut t)
+    talk.await_shell(mut t, ticket, 7)
+    accept_bytes(mut t, slot, shell.admit(ticket, 7))
+    var p = ShellPeer {
+        slot: slot,
+        c: shell.open("panel", ["core", "shell", "commands", "launch"]),
+    }
+    let _hello = shell_turn(mut t, mut p)
+    assert(shell.root_control(p.c).id != 0)
+    p
+}
+
+fn open_manager(mut t: talk.Talk, ticket: u64, allowed: bool) -> ManagerPeer {
+    let slot = talk.join(mut t)
+    if allowed { talk.await_manager(mut t, ticket, 7) }
+    if ticket != 0 { accept_bytes(mut t, slot, manager.admit(ticket, 7)) }
+    var p = ManagerPeer { slot: slot, c: manager.open("manager", ["core", "launch", "commands"]) }
+    let _hello = manager_turn(mut t, mut p)
+    p
+}
+
+fn send_start(mut t: talk.Talk, mut p: ShellPeer, unit: str, tag: int) -> List[shell.Event] {
+    let root = shell.root_control(p.c)
+    let steps = shell.control_make_steps(mut p.c, root)
+    assert(steps.id != 0)
+    assert(shell.steps_start(mut p.c, steps, unit))
+    assert(shell.control_run(mut p.c, root, steps, tag))
+    assert(shell.steps_end(mut p.c, steps))
+    shell_turn(mut t, mut p)
+}
+
+fn ran(events: List[shell.Event], tag: int, outcome: int) -> bool {
+    if events.len == 0 then return false
+    let answer = shell.as_control_ran(events[0]) else |_| return false
+    answer.tag == tag && answer.outcome == outcome
+}
+
+fn started(events: List[shell.Event], at: int, tag: int, result: int) -> bool {
+    if at >= events.len then return false
+    let answer = shell.as_control_started(events[at]) else |_| return false
+    answer.tag == tag && answer.result == result
+}
+
+fn fault(events: List[shell.Event], code: int) -> bool {
+    for event in events {
+        let answer = shell.as_link_fault(event) else |_| continue
+        if answer.code == code then return true
+    }
+    false
+}
+
+fn wanted(mut t: talk.Talk, mut p: ManagerPeer, unit: str) -> u64 {
+    let events = manager_turn(mut t, mut p)
+    assert(events.len == 1)
+    let request = manager.as_launch_start_wanted(events[0]) else |_| {
+        assert(false)
+        return 0
+    }
+    assert(request.unit == unit && request.serial != 0)
+    request.serial
+}
+
+fn answer(mut t: talk.Talk, mut p: ManagerPeer, serial: u64, result: int) {
+    let root = manager.root_launch(p.c)
+    assert(root.id != 0)
+    assert(manager.launch_start_finished(mut p.c, root, serial, result))
+    assert(manager_turn(mut t, mut p).len == 0)
+}
+
+fn test_manager_ticket_is_separate_one_use_and_not_a_name_grant() {
+    var t = room()
+    let stranger = open_manager(mut t, 0, false)
+    assert(manager.root_launch(stranger.c).id == 0 && manager.root_control(stranger.c).id == 0)
+    talk.await_manager(mut t, 31, 7)
+    let panel = open_shell(mut t, 29)
+    assert(!talk.is_over(t, panel.slot))
+    let good = open_manager(mut t, 31, false)
+    assert(manager.root_launch(good.c).id != 0 && manager.root_control(good.c).id == 0)
+    let replay = open_manager(mut t, 31, false)
+    assert(talk.is_over(t, replay.slot) && manager.root_launch(replay.c).id == 0)
+    assert(!talk.is_over(t, panel.slot) && !talk.is_over(t, good.slot))
+}
+
+fn test_ran_accepts_only_and_manager_matches_the_shell_tag() {
+    var t = room()
+    var panel = open_shell(mut t, 29)
+    var launcher = open_manager(mut t, 31, true)
+    let accepted = send_start(mut t, mut panel, "hollow", 704)
+    assert(accepted.len == 1 && ran(accepted, 704, shell.OUTCOME_DONE))
+    let serial = wanted(mut t, mut launcher, "hollow")
+    assert(serial != 704 && t.chores.starts == 0)
+    answer(mut t, mut launcher, serial, manager.START_RESULT_STARTED)
+    let done = shell_turn(mut t, mut panel)
+    assert(done.len == 1 && started(done, 0, 704, shell.START_RESULT_STARTED))
+}
+
+fn test_paths_and_arguments_are_refused_without_asking_the_manager() {
+    for bad in ["/bin/hollow", "hollow --extra", "../hollow", ""] {
+        var t = room()
+        var panel = open_shell(mut t, 29)
+        var launcher = open_manager(mut t, 31, true)
+        let events = send_start(mut t, mut panel, bad, 71)
+        assert(fault(events, shell.FAULT_BAD_VALUE))
+        assert(manager_turn(mut t, mut launcher).len == 0 && t.chores.starts == 0)
+    }
+}
+
+fn test_start_must_be_alone_and_have_a_nonzero_tag() {
+    var t = room()
+    var panel = open_shell(mut t, 29)
+    var launcher = open_manager(mut t, 31, true)
+    let root = shell.root_control(panel.c)
+    let steps = shell.control_make_steps(mut panel.c, root)
+    assert(shell.steps_focus_window(mut panel.c, steps, 42))
+    assert(shell.steps_start(mut panel.c, steps, "hollow"))
+    assert(shell.control_run(mut panel.c, root, steps, 56))
+    assert(fault(shell_turn(mut t, mut panel), shell.FAULT_WRONG_STATE))
+    assert(manager_turn(mut t, mut launcher).len == 0)
+    var next_panel = open_shell(mut t, 41)
+    assert(fault(send_start(mut t, mut next_panel, "hollow", 0), shell.FAULT_WRONG_STATE))
+    assert(manager_turn(mut t, mut launcher).len == 0 && t.chores.starts == 0)
+}
+
+fn test_unknown_and_duplicate_serials_cannot_complete_another_start() {
+    var t = room()
+    var panel = open_shell(mut t, 29)
+    var launcher = open_manager(mut t, 31, true)
+    assert(ran(send_start(mut t, mut panel, "hollow", 71), 71, shell.OUTCOME_DONE))
+    let first = wanted(mut t, mut launcher, "hollow")
+    answer(mut t, mut launcher, first + 17, manager.START_RESULT_STARTED)
+    assert(shell_turn(mut t, mut panel).len == 0)
+    answer(mut t, mut launcher, first, manager.START_RESULT_GONE)
+    let gone = shell_turn(mut t, mut panel)
+    assert(gone.len == 1 && started(gone, 0, 71, shell.START_RESULT_GONE))
+    assert(ran(send_start(mut t, mut panel, "hollow", 72), 72, shell.OUTCOME_DONE))
+    let second = wanted(mut t, mut launcher, "hollow")
+    assert(second != first)
+    answer(mut t, mut launcher, first, manager.START_RESULT_STARTED)
+    assert(shell_turn(mut t, mut panel).len == 0)
+    answer(mut t, mut launcher, second, manager.START_RESULT_REFUSED)
+    let denied = shell_turn(mut t, mut panel)
+    assert(denied.len == 1 && started(denied, 0, 72, shell.START_RESULT_REFUSED))
+}
+
+fn test_a_second_unsettled_start_does_not_dispatch_or_replace_the_first() {
+    var t = room()
+    var panel = open_shell(mut t, 29)
+    var launcher = open_manager(mut t, 31, true)
+    assert(ran(send_start(mut t, mut panel, "hollow", 81), 81, shell.OUTCOME_DONE))
+    let first = wanted(mut t, mut launcher, "hollow")
+    let excess = send_start(mut t, mut panel, "hollow", 82)
+    assert(excess.len == 1 && ran(excess, 82, shell.OUTCOME_TOO_MANY))
+    assert(manager_turn(mut t, mut launcher).len == 0)
+    answer(mut t, mut launcher, first, manager.START_RESULT_FAILED)
+    let failed = shell_turn(mut t, mut panel)
+    assert(failed.len == 1 && started(failed, 0, 81, shell.START_RESULT_FAILED))
+}
+
+fn test_absent_or_lost_manager_reports_unavailable_without_a_spawn() {
+    var t = room()
+    var panel = open_shell(mut t, 29)
+    let absent = send_start(mut t, mut panel, "hollow", 90)
+    assert(absent.len == 2 && ran(absent, 90, shell.OUTCOME_DONE))
+    assert(started(absent, 1, 90, shell.START_RESULT_UNAVAILABLE))
+    var launcher = open_manager(mut t, 31, true)
+    assert(ran(send_start(mut t, mut panel, "hollow", 91), 91, shell.OUTCOME_DONE))
+    let _serial = wanted(mut t, mut launcher, "hollow")
+    talk.part(mut t, launcher.slot)
+    let lost = shell_turn(mut t, mut panel)
+    assert(lost.len == 1 && started(lost, 0, 91, shell.START_RESULT_UNAVAILABLE))
+    assert(shell_turn(mut t, mut panel).len == 0 && t.chores.starts == 0)
+}
+
+fn test_expiry_is_terminal_and_late_manager_success_is_ignored() {
+    var t = room()
+    var panel = open_shell(mut t, 29)
+    var launcher = open_manager(mut t, 31, true)
+    talk.settle(mut t, 1000000000)
+    assert(ran(send_start(mut t, mut panel, "hollow", 95), 95, shell.OUTCOME_DONE))
+    let serial = wanted(mut t, mut launcher, "hollow")
+    talk.settle(mut t, 61000000000)
+    let expired = shell_turn(mut t, mut panel)
+    assert(expired.len == 1 && started(expired, 0, 95, shell.START_RESULT_UNAVAILABLE))
+    answer(mut t, mut launcher, serial, manager.START_RESULT_STARTED)
+    assert(shell_turn(mut t, mut panel).len == 0 && t.chores.starts == 0)
+}
+
+fn test_shell_replacement_does_not_inherit_a_previous_launch_result() {
+    var t = room()
+    var old_panel = open_shell(mut t, 29)
+    var launcher = open_manager(mut t, 31, true)
+    assert(ran(send_start(mut t, mut old_panel, "hollow", 101), 101, shell.OUTCOME_DONE))
+    let previous = wanted(mut t, mut launcher, "hollow")
+    var new_panel = open_shell(mut t, 32)
+    assert(talk.is_over(t, old_panel.slot))
+    answer(mut t, mut launcher, previous, manager.START_RESULT_STARTED)
+    assert(shell_turn(mut t, mut new_panel).len == 0)
+    assert(ran(send_start(mut t, mut new_panel, "hollow", 101), 101, shell.OUTCOME_DONE))
+    let current = wanted(mut t, mut launcher, "hollow")
+    assert(current != previous)
+    answer(mut t, mut launcher, current, manager.START_RESULT_STARTED)
+    let done = shell_turn(mut t, mut new_panel)
+    assert(done.len == 1 && started(done, 0, 101, shell.START_RESULT_STARTED))
+}

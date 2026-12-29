@@ -79,6 +79,9 @@ pub struct Talk {
     awaited: bool,
     ticket_high: u64,
     ticket_low: u64,
+    manager_awaited: bool,
+    manager_ticket_high: u64,
+    manager_ticket_low: u64,
     serial: int,
     /// The path of the file in each pool slot. A slot keeps its path.
     paths: List[str],
@@ -101,6 +104,9 @@ pub fn talk(w: int, h: int, interval: int) -> Talk {
         awaited: false,
         ticket_high: 0,
         ticket_low: 0,
+        manager_awaited: false,
+        manager_ticket_high: 0,
+        manager_ticket_low: 0,
         serial: 0,
         paths: List[str](),
         theme: List[byte](),
@@ -253,6 +259,14 @@ pub fn await_shell(mut t: Talk, high: u64, low: u64) {
     t.awaited = true
     t.ticket_high = high
     t.ticket_low = low
+}
+
+/// Record the session manager's separate one-use ticket. The red fixture
+/// records it but does not yet admit a manager.
+pub fn await_manager(mut t: Talk, high: u64, low: u64) {
+    t.manager_awaited = true
+    t.manager_ticket_high = high
+    t.manager_ticket_low = low
 }
 
 // Whether this is the ticket. It is good once.
