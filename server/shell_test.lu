@@ -74,10 +74,14 @@ fn listen(mut t: talk.Talk, mut p: Peer) -> str {
 }
 
 fn joins(mut t: talk.Talk, granted: bool) -> Peer {
+    joins_for(mut t, granted, ["core", "shell"])
+}
+
+fn joins_for(mut t: talk.Talk, granted: bool, groups: List[str]) -> Peer {
     let slot = talk.join(mut t)
     if granted then talk.grant_shell(mut t, slot)
     var p = Peer {
-        c: shell.open("canopy", ["core", "shell"]),
+        c: shell.open("canopy", groups),
         slot: slot,
         output: shell.OutputId { id: 0 },
         serials: Map[int, u64](),
@@ -509,6 +513,184 @@ fn types(mut t: talk.Talk) -> Peer {
     let _u = hear(mut t, mut w)
     assert(t.desk.keys.client == w.slot)
     w
+}
+
+const WINDOW_WATCH: int = shell.KINDS_WINDOWS | shell.KINDS_TITLES | shell.KINDS_FOCUS
+
+struct NamedWindow {
+    peer: Peer,
+    object: shell.WindowId,
+}
+
+fn named_window(mut t: talk.Talk, title: str) -> NamedWindow {
+    var p = joins(mut t, false)
+    let m = memory(mut t, mut p)
+    let d = shell.root_desk(p.c)
+    let s = shell.desk_make_surface(mut p.c, d)
+    let w = shell.desk_make_window(mut p.c, d, s)
+    assert(shell.window_title(mut p.c, w, title))
+    assert(shell.window_open(mut p.c, w))
+    let _ = hear(mut t, mut p)
+    shows(mut p, m, Panel { p: shell.PanelId { id: 0 }, s: s }, 300, 200)
+    let _ = hear(mut t, mut p)
+    NamedWindow { peer: p, object: w }
+}
+
+fn exchange_commands(mut t: talk.Talk, mut p: Peer) -> List[shell.Event] {
+    let up = shell.output(p.c)
+    shell.taken(mut p.c, up.len)
+    talk.hear(mut t, p.slot, up)
+    finish(mut t, p.slot)
+    let down = talk.to_send(t, p.slot)
+    talk.sent(mut t, p.slot, down.len)
+    shell.feed(mut p.c, down)
+    var events = List[shell.Event]()
+    loop {
+        let e = shell.next(mut p.c)
+        if e.kind == shell.NOTHING then return events
+        assert(e.kind != shell.BROKEN)
+        (mut events).push(e)
+    }
+}
+
+fn watch_windows(mut t: talk.Talk, mut p: Peer) -> List[shell.Event] {
+    let root = shell.root_control(p.c)
+    assert(root.id != 0)
+    assert(shell.control_watch(mut p.c, root, WINDOW_WATCH))
+    exchange_commands(mut t, mut p)
+}
+
+fn title_window(events: List[shell.Event], title: str) -> u64 {
+    for e in events {
+        let name = shell.as_control_titled(e) else |_| continue
+        if name.title == title then return name.window
+    }
+    0
+}
+
+fn keyboard_window(events: List[shell.Event]) -> u64 {
+    for e in events {
+        let found = shell.as_control_focused(e) else |_| continue
+        return found.window
+    }
+    (1 as u64) << 63
+}
+
+fn test_window_commands_are_granted_only_to_the_shell() {
+    var t = start()
+    let p = joins_for(mut t, false, ["core", "shell", "commands"])
+    assert(shell.root_control(p.c).id == 0)
+    let s = joins_for(mut t, true, ["core", "shell", "commands"])
+    assert(shell.root_control(s.c).id != 0)
+}
+
+fn test_window_snapshot_fence_follows_titles_and_keyboard_focus() {
+    var t = start()
+    hands(mut t)
+    var first = named_window(mut t, "one")
+    let second = named_window(mut t, "two")
+    assert(t.desk.keys.client == second.peer.slot)
+    var s = joins_for(mut t, true, ["core", "shell", "commands"])
+    let events = watch_windows(mut t, mut s)
+    let a = title_window(events, "one")
+    let b = title_window(events, "two")
+    assert(a != 0 && b != 0 && a != b && keyboard_window(events) == b)
+    var facts = 0
+    for e in events { if e.kind == shell.CONTROL_WINDOW { facts += 1 } }
+    assert(facts == 2 && events.len == 6)
+    let fence = shell.as_control_watching(events[events.len - 1]) else |_| {
+        assert(false)
+        return
+    }
+    assert(fence.kinds == WINDOW_WATCH)
+    assert(shell.window_title(mut first.peer.c, first.object, "one again"))
+    let _ = hear(mut t, mut first.peer)
+    let changed = exchange_commands(mut t, mut s)
+    assert(changed.len == 1 && title_window(changed, "one again") == a)
+    assert(shell.window_title(mut first.peer.c, first.object, "one again"))
+    let _ = hear(mut t, mut first.peer)
+    assert(exchange_commands(mut t, mut s).len == 0)
+}
+
+fn choose_window(mut t: talk.Talk, mut s: Peer, wanted: u64, tag: int) -> List[shell.Event] {
+    let root = shell.root_control(s.c)
+    let steps = shell.control_make_steps(mut s.c, root)
+    assert(steps.id != 0 && shell.steps_focus_window(mut s.c, steps, wanted))
+    assert(shell.control_run(mut s.c, root, steps, tag))
+    assert(shell.steps_end(mut s.c, steps))
+    exchange_commands(mut t, mut s)
+}
+
+fn said_ran(events: List[shell.Event], tag: int, outcome: int) -> bool {
+    for e in events {
+        let result = shell.as_control_ran(e) else |_| continue
+        if result.tag == tag && result.outcome == outcome then return true
+    }
+    false
+}
+
+fn saw_closed(events: List[shell.Event], window: u64) -> bool {
+    for e in events {
+        let closed = shell.as_control_window_closed(e) else |_| continue
+        if closed.window == window then return true
+    }
+    false
+}
+
+fn test_focus_window_raises_a_live_window_and_refuses_a_closed_id() {
+    var t = start()
+    hands(mut t)
+    var back = named_window(mut t, "back")
+    var front = named_window(mut t, "front")
+    let before = desk.stack(t.desk)
+    var s = joins_for(mut t, true, ["core", "shell", "commands"])
+    let seen = watch_windows(mut t, mut s)
+    let a = title_window(seen, "back")
+    let b = title_window(seen, "front")
+    assert(a != 0 && b != 0)
+    let picked = choose_window(mut t, mut s, a, 17)
+    assert(said_ran(picked, 17, shell.OUTCOME_DONE))
+    assert(keyboard_window(picked) == a && t.desk.keys.client == back.peer.slot)
+    let after = desk.stack(t.desk)
+    assert(before.len == 2 && after.len == 2 && after[1] == before[0])
+    assert(shell.window_end(mut back.peer.c, back.object))
+    let _ = hear(mut t, mut back.peer)
+    let closed = exchange_commands(mut t, mut s)
+    assert(saw_closed(closed, a) && keyboard_window(closed) == b)
+    let stale = choose_window(mut t, mut s, a, 18)
+    assert(said_ran(stale, 18, shell.OUTCOME_GONE) && t.desk.keys.client == front.peer.slot)
+    assert(shell.window_end(mut front.peer.c, front.object))
+    let _ = hear(mut t, mut front.peer)
+    assert(keyboard_window(exchange_commands(mut t, mut s)) == 0)
+}
+
+fn test_window_watch_uses_the_connection_bound_for_a_slow_reader() {
+    var t = start()
+    hands(mut t)
+    var w = named_window(mut t, "changing")
+    var s = joins_for(mut t, true, ["core", "shell", "commands"])
+    let initial = watch_windows(mut t, mut s)
+    let id = title_window(initial, "changing")
+    assert(id != 0)
+    let chunk = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    let pad = "{chunk}{chunk}{chunk}{chunk}{chunk}{chunk}{chunk}{chunk}"
+    let long = "{pad}{pad}"
+    var n = 0
+    while n < 2300 && !talk.is_over(t, s.slot) {
+        region one {
+            assert(shell.window_title(mut w.peer.c, w.object, "{n} {long}"))
+            let _ = hear(mut t, mut w.peer)
+            assert(talk.waiting(t, s.slot) <= talk.UNREAD + shell.LARGEST)
+            n += 1
+        }
+    }
+    if talk.is_over(t, s.slot) {
+        assert(!talk.is_over(t, w.peer.slot))
+    } else {
+        let last = n - 1
+        let events = exchange_commands(mut t, mut s)
+        assert(title_window(events, "{last} {long}") == id)
+    }
 }
 
 const SUPER: int = 227
