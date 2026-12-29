@@ -16,14 +16,45 @@ not aim to be. Until version 1 it may change at any time.
 
 ## Start a PAX session
 
-On PAX, pass the ordinary program after `--`. The optional `--panel` names
+On PAX, log in at the console and start it in the foreground, as the user
+whose desktop it is:
+
+```sh
+horizon --panel /usr/bin/canopy -- /bin/hollow
+```
+
+Nothing in it runs as root then. Whether this login may have the screen, the
+keyboard and the mouse is for the kernel to say. When it may not, or there is
+none, nothing is started and nothing is left behind, and the status says why:
+
+| Status | |
+|---|---|
+| 0 | the program ended |
+| 69 | no screen, or no keyboard, that can be used; a mouse is not needed |
+| 75 | another program has the screen |
+| 77 | the system does not give it to this login |
+| 128 + n | signal n ended the server, or the program |
+| 2 | the command line is wrong |
+| 1 | anything else |
+
+**Changed:** a desktop that a signal ended used to say 0, and now says
+128 + n, as a shell does. A script that starts one and expects 0 when it
+stops the desktop itself must accept 143 for `kill` and 137 for `kill -9`.
+
+Root can start one for a user that it names, with `--session NAME`. The
+server opens the devices, becomes that user for good, and only then asks for
+the screen. An ordinary PAX refuses that with 77, since that user did not log
+in at the console. An image started with `pax.noblock`, for trying things
+out, allows it. So `sudo` is not the way to a desktop.
+
+Pass the ordinary program after `--`. The optional `--panel` names
 one installed executable by absolute path. It receives the shell connection;
 the ordinary program still starts immediately and does not receive that
 connection. The panel uses its own settings or defaults, not extra arguments.
 For example:
 
 ```sh
-sudo horizon --session ada --panel /usr/bin/canopy -- /usr/bin/hollow
+horizon --panel /usr/bin/canopy -- /usr/bin/hollow
 ```
 
 Leave out `--panel` to start without a desktop panel. Closing the ordinary
