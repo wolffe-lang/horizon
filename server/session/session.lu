@@ -28,6 +28,8 @@ pub struct Choice {
 pub struct Request {
     /// The account's name, or "" when none was given.
     name: str,
+    /// The configured panel executable, or "".
+    panel: str,
     program: List[str],
     wrong: str,
 }
@@ -44,9 +46,9 @@ pub fn arguments(args: List[str]) -> Request {
         if name == "" || name.starts_with("-") { at = args.len }
     }
     if at + 1 >= args.len || args[at] != "--" || args[at + 1] == "" {
-        return Request { name: "", program: List[str](), wrong: USAGE }
+        return Request { name: "", panel: "", program: List[str](), wrong: USAGE }
     }
-    Request { name: name, program: args[at + 1..args.len], wrong: "" }
+    Request { name: name, panel: "", program: args[at + 1..args.len], wrong: "" }
 }
 
 fn refuse(why: str) -> Choice {
