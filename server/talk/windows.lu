@@ -37,15 +37,24 @@ pub struct WindowFeed {
 
 fn no_view() -> View {
     View {
-        id: 0, frame: zone.rect(0, 0, 0, 0), state: 0, condition: 0,
-        shown: false, title_revision: 0,
+        id: 0,
+        frame: zone.rect(0, 0, 0, 0),
+        state: 0,
+        condition: 0,
+        shown: false,
+        title_revision: 0,
     }
 }
 
 fn windows() -> WindowFeed {
     WindowFeed {
-        kinds: 0, seen: List[View](), frames: List[zone.Rect](), focused: 0,
-        focused_known: false, cause: wire.CAUSE_PROGRAM, steps: Map[int, Steps](),
+        kinds: 0,
+        seen: List[View](),
+        frames: List[zone.Rect](),
+        focused: 0,
+        focused_known: false,
+        cause: wire.CAUSE_PROGRAM,
+        steps: Map[int, Steps](),
     }
 }
 
@@ -151,7 +160,9 @@ fn publish_windows(mut t: Talk, slot: int, root: int) {
         if with_windows {
             // The layout is in stacking order; index it once rather than
             // searching the layout for every face.
-            while t.window_feed.frames.len < count { (mut t.window_feed.frames).push(zone.rect(0, 0, 0, 0)) }
+            while t.window_feed.frames.len < count {
+                (mut t.window_feed.frames).push(zone.rect(0, 0, 0, 0))
+            }
             for p in t.desk.layout.spots { t.window_feed.frames[p.window - 1] = copy p.frame }
         }
         for at in 0..count {
@@ -160,11 +171,13 @@ fn publish_windows(mut t: Talk, slot: int, root: int) {
             let replaced = before.id != now.id
             if replaced && before.id != 0 && !say_closed(mut t, slot, root, before.id) then return
             if now.id != 0 {
-                let changed = replaced || before.state != now.state || before.condition != now.condition ||
-                    before.shown != now.shown || !equal_frame(before.frame, now.frame)
+                let changed = replaced ||
+                    before.state != now.state ||
+                    before.condition != now.condition ||
+                    before.shown != now.shown ||
+                    !equal_frame(before.frame, now.frame)
                 if with_windows && changed && !say_window(mut t, slot, root, at, now) then return
-                if with_titles && (replaced || before.title_revision != now.title_revision) &&
-                    !say_title(mut t, slot, root, at, now.id) then return
+                if with_titles && (replaced || before.title_revision != now.title_revision) && !say_title(mut t, slot, root, at, now.id) then return
             }
             t.window_feed.seen[at] = now
         }
@@ -196,7 +209,9 @@ fn subscribe_windows(mut t: Talk, slot: int, root: int, kinds: int) {
     let accepted = kinds & window_kinds()
     t.window_feed.kinds = accepted
     publish_windows(mut t, slot, root)
-    if window_room(mut t, slot) { let _ = wire.send_control_watching(mut t.lines[slot].wire, root, accepted) }
+    if window_room(mut t, slot) {
+        let _ = wire.send_control_watching(mut t.lines[slot].wire, root, accepted)
+    }
 }
 
 fn new_steps(mut t: Talk, id: int) {
@@ -220,7 +235,14 @@ fn find_window(t: Talk, id: u64) -> int {
     -1
 }
 
-fn run_window_steps(mut t: Talk, mut o: effect.Out, slot: int, root: int, steps: int, tag: int) -> bool {
+fn run_window_steps(
+    mut t: Talk,
+    mut o: effect.Out,
+    slot: int,
+    root: int,
+    steps: int,
+    tag: int,
+) -> bool {
     let commands = copy t.window_feed.steps[steps] else return false
     var result = wire.OUTCOME_DONE
     var step = 0

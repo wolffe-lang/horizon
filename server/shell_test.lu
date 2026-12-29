@@ -575,7 +575,7 @@ fn keyboard_window(events: List[shell.Event]) -> u64 {
         let found = shell.as_control_focused(e) else |_| continue
         return found.window
     }
-    (1 as u64) << 63
+    1 as u64 << 63
 }
 
 fn test_window_commands_are_granted_only_to_the_shell() {
