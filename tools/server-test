@@ -71,7 +71,7 @@ if [ "$part" = talk ]; then
     exec "$WOLF" test --deny-warnings --error-limit=6 "$tier" $rows
 fi
 # The links in server/ lead to generated files, which are not ours to judge.
-find server -type f -name '*.lu' -exec "$WOLF" fmt --check {} +
+find server desktop -type f -name '*.lu' -print0 | xargs -0 "$WOLF" fmt --check
 python3 -I tests/server/source.py --self-test
 python3 -I tests/server/source.py
 python3 -I tests/server/draw.py --self-test

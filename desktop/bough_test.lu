@@ -34,7 +34,11 @@ fn test_small_screens_leave_at_least_half_the_height() {
 }
 
 fn test_no_output_or_invalid_scale_produces_no_mapped_surface() {
-    for a in [bough.layout(0, 768, 1, 1), bough.layout(1024, 768, 1, 0), bough.layout(1024, 768, -1, 1)] {
+    for a in [
+        bough.layout(0, 768, 1, 1),
+        bough.layout(1024, 768, 1, 0),
+        bough.layout(1024, 768, -1, 1),
+    ] {
         assert(a.keep == 0 && a.bar.width == 0 && a.search.width == 0)
     }
 }

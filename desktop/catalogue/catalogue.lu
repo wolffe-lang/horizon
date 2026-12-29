@@ -54,12 +54,14 @@ fn refused(why: str) -> Parsed {
 
 fn token(text: str) -> bool {
     // Unit labels must fit the existing wire field. An icon is also a name, not a path.
-    if text.len == 0 || text.len > 128 then return false
+    if text.len == 0 || text.len > 128 {
+        return false
+    }
     var first = true
     for b in text.bytes() {
         let n = b as int
-        let alnum = (n >= 97 && n <= 122) || (n >= 48 && n <= 57)
-        if !alnum && (first || (n != 45 && n != 46 && n != 95)) then return false
+        let alnum = n >= 97 && n <= 122 || n >= 48 && n <= 57
+        if !alnum && (first || n != 45 && n != 46 && n != 95) then return false
         first = false
     }
     true
@@ -160,12 +162,17 @@ pub fn collect(sources: List[Source]) -> Catalogue {
     var at: int = 0
     while at < candidates.len {
         var end = at + 1
-        while end < candidates.len && candidates[end].app.unit == candidates[at].app.unit { end += 1 }
+        while end < candidates.len && candidates[end].app.unit == candidates[at].app.unit {
+            end += 1
+        }
         if end == at + 1 {
             (mut apps).push(copy candidates[at].app)
         } else {
             for i in at..end {
-                (mut diagnostics).push(Diagnostic { file: copy candidates[i].file, why: "duplicate unit" })
+                (mut diagnostics).push(Diagnostic {
+                    file: copy candidates[i].file,
+                    why: "duplicate unit",
+                })
             }
         }
         at = end
