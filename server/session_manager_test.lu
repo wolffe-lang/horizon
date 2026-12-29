@@ -1,0 +1,136 @@
+use std.env
+use std.fs
+use std.time
+use app_table
+use manager
+
+struct Fixture {
+    dir: str,
+    apps: str,
+    programs: str,
+}
+
+fn fixture(name: str) -> Fixture {
+    let scratch = env.get("TMPDIR") else "/tmp"
+    let dir = fs.join(scratch, "aurora-manager-{env.pid()}-{name}")
+    fs.remove_dir_all(dir) else |_| {}
+    let apps = fs.join(dir, "apps")
+    let programs = fs.join(dir, "programs")
+    fs.create_dir_all(apps) else |_| assert(false)
+    fs.create_dir_all(programs) else |_| assert(false)
+    Fixture { dir: dir, apps: apps, programs: programs }
+}
+
+fn descriptor(f: Fixture, file: str, unit: str) {
+    fs.write_text(
+        fs.join(f.apps, file),
+        "aurora-app 1\nunit = {unit}\nname = Test window\n",
+    ) else |_| assert(false)
+}
+
+fn executable(f: Fixture, unit: str, text: str) {
+    var file = fs.create_new_with_mode(fs.join(f.programs, unit), 0o755) else |_| {
+        assert(false)
+        return
+    }
+    fs.write_chunk(mut file, text.bytes()) else |_| assert(false)
+    fs.close(take file) else |_| assert(false)
+}
+
+fn remove_fixture(f: Fixture) {
+    fs.remove_dir_all(f.dir) else |_| assert(false)
+}
+
+fn wait_for_one_child() -> bool {
+    for _ in 0..100 {
+        if app_table.reap() == 1 { return true }
+        time.sleep(time.millis(10))
+    }
+    false
+}
+
+fn test_manager_reads_one_unique_descriptor_snapshot() {
+    let f = fixture("snapshot")
+    descriptor(f, "hollow.aurora-app", "hollow")
+    fs.write_text(fs.join(f.apps, "broken.aurora-app"), "unit = broken\n") else |_| assert(false)
+    let first = app_table.load(f.apps, f.programs)
+    descriptor(f, "glade.aurora-app", "glade")
+    let second = app_table.load(f.apps, f.programs)
+    descriptor(f, "duplicate.aurora-app", "hollow")
+    let last = app_table.load(f.apps, f.programs)
+    remove_fixture(f)
+    assert(app_table.offers(first, "hollow") && !app_table.offers(first, "broken"))
+    assert(!app_table.offers(first, "glade") && app_table.offers(second, "glade"))
+    assert(app_table.offers(second, "hollow") && !app_table.offers(last, "hollow"))
+    assert(app_table.offers(last, "glade"))
+}
+
+fn test_manager_refuses_paths_and_arguments_even_with_a_valid_snapshot() {
+    let f = fixture("invalid")
+    descriptor(f, "hollow.aurora-app", "hollow")
+    let table = app_table.load(f.apps, f.programs)
+    let first = app_table.start(table, "/bin/hollow")
+    let second = app_table.start(table, "hollow --argument")
+    let third = app_table.start(table, "../hollow")
+    remove_fixture(f)
+    assert(first == manager.START_RESULT_REFUSED && second == manager.START_RESULT_REFUSED)
+    assert(third == manager.START_RESULT_REFUSED)
+}
+
+fn test_a_binary_without_an_offered_unit_is_gone() {
+    let f = fixture("gone")
+    executable(f, "hollow", "#!/bin/sh\nexit 0\n")
+    let table = app_table.load(f.apps, f.programs)
+    let result = app_table.start(table, "hollow")
+    remove_fixture(f)
+    assert(result == manager.START_RESULT_GONE && app_table.reap() == 0)
+}
+
+fn test_a_program_that_exits_at_once_is_started_and_reaped_once() {
+    let f = fixture("immediate")
+    descriptor(f, "hollow.aurora-app", "hollow")
+    executable(f, "hollow", "#!/bin/sh\nexit 23\n")
+    let table = app_table.load(f.apps, f.programs)
+    let result = app_table.start(table, "hollow")
+    let reaped = result == manager.START_RESULT_STARTED && wait_for_one_child()
+    remove_fixture(f)
+    assert(result == manager.START_RESULT_STARTED)
+    assert(reaped && app_table.reap() == 0)
+}
+
+fn test_a_failed_exec_is_not_reported_as_a_started_child() {
+    let f = fixture("exec-fails")
+    descriptor(f, "hollow.aurora-app", "hollow")
+    executable(f, "hollow", "#!/aurora-manager-no-such-interpreter\nexit 0\n")
+    let table = app_table.load(f.apps, f.programs)
+    let result = app_table.start(table, "hollow")
+    remove_fixture(f)
+    assert(result == manager.START_RESULT_FAILED && app_table.reap() == 0)
+}
+
+fn test_the_started_program_inherits_the_session_and_leads_its_group() {
+    let f = fixture("environment")
+    let log = fs.join(f.dir, "observed")
+    descriptor(f, "hollow.aurora-app", "hollow")
+    executable(
+        f,
+        "hollow",
+        "#!/bin/sh\nprintf '%s\\n' \"$$\" \"$AURORA_MANAGER_TEST\" > \"$AURORA_MANAGER_LOG\"\n/bin/ps -o pgid= -p \"$$\" >> \"$AURORA_MANAGER_LOG\"\n",
+    )
+    env.set("AURORA_MANAGER_TEST", "from the current session") else |_| assert(false)
+    env.set("AURORA_MANAGER_LOG", log) else |_| assert(false)
+    let table = app_table.load(f.apps, f.programs)
+    let result = app_table.start(table, "hollow")
+    env.unset("AURORA_MANAGER_TEST") else |_| {}
+    env.unset("AURORA_MANAGER_LOG") else |_| {}
+    if result != manager.START_RESULT_STARTED {
+        remove_fixture(f)
+        assert(false)
+        return
+    }
+    let reaped = wait_for_one_child()
+    let lines = (fs.read_text(log) else "").split("\n")
+    remove_fixture(f)
+    assert(reaped && lines.len == 4 && lines[1] == "from the current session")
+    assert((lines[0].trim().to_int() else -1) > 0 && lines[0].trim() == lines[2].trim())
+}
