@@ -34,21 +34,33 @@ pub struct Request {
     wrong: str,
 }
 
-const USAGE: str = "usage: horizon [--session NAME] -- PROGRAM [ARGUMENT...]"
+const USAGE: str = "usage: horizon [--session NAME] [--panel PATH] -- PROGRAM [ARGUMENT...]"
 
-/// Read the command line.
+fn bad_arguments() -> Request {
+    Request { name: "", panel: "", program: List[str](), wrong: USAGE }
+}
+
+/// Read the command line. Only the primary program takes arguments.
 pub fn arguments(args: List[str]) -> Request {
     var name = ""
+    var panel = ""
     var at: int = 0
-    if args.len > 1 && args[0] == "--session" {
-        name = copy args[1]
-        at = 2
-        if name == "" || name.starts_with("-") { at = args.len }
+    while at < args.len && args[at] != "--" {
+        if at + 1 >= args.len then return bad_arguments()
+        let value = copy args[at + 1]
+        if args[at] == "--session" && name == "" {
+            if value == "" || value.starts_with("-") then return bad_arguments()
+            name = value
+        } else if args[at] == "--panel" && panel == "" {
+            if !value.starts_with("/") || value == "/" || value.contains("\n") || value.contains("\r") then return bad_arguments()
+            panel = value
+        } else {
+            return bad_arguments()
+        }
+        at += 2
     }
-    if at + 1 >= args.len || args[at] != "--" || args[at + 1] == "" {
-        return Request { name: "", panel: "", program: List[str](), wrong: USAGE }
-    }
-    Request { name: name, panel: "", program: args[at + 1..args.len], wrong: "" }
+    if at + 1 >= args.len || args[at + 1] == "" then return bad_arguments()
+    Request { name: name, panel: panel, program: args[at + 1..args.len], wrong: "" }
 }
 
 fn refuse(why: str) -> Choice {
