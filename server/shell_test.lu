@@ -515,7 +515,9 @@ fn types(mut t: talk.Talk) -> Peer {
     w
 }
 
-const WINDOW_WATCH: int = shell.KINDS_WINDOWS | shell.KINDS_TITLES | shell.KINDS_FOCUS
+fn window_watch_kinds() -> int {
+    shell.KINDS_WINDOWS | shell.KINDS_TITLES | shell.KINDS_FOCUS
+}
 
 struct NamedWindow {
     peer: Peer,
@@ -556,7 +558,7 @@ fn exchange_commands(mut t: talk.Talk, mut p: Peer) -> List[shell.Event] {
 fn watch_windows(mut t: talk.Talk, mut p: Peer) -> List[shell.Event] {
     let root = shell.root_control(p.c)
     assert(root.id != 0)
-    assert(shell.control_watch(mut p.c, root, WINDOW_WATCH))
+    assert(shell.control_watch(mut p.c, root, window_watch_kinds()))
     exchange_commands(mut t, mut p)
 }
 
@@ -602,7 +604,7 @@ fn test_window_snapshot_fence_follows_titles_and_keyboard_focus() {
         assert(false)
         return
     }
-    assert(watching.kinds == WINDOW_WATCH)
+    assert(watching.kinds == window_watch_kinds())
     assert(shell.window_title(mut first.peer.c, first.object, "one again"))
     let _ = hear(mut t, mut first.peer)
     let changed = exchange_commands(mut t, mut s)
