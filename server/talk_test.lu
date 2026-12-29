@@ -4,6 +4,7 @@ use app
 use desk
 use input
 use keys
+use manager
 use pool
 use talk
 use wire
@@ -1218,4 +1219,47 @@ fn test_a_grant_ends_with_its_client() {
     // Any other reason means that the grant still counted.
     if no.reason != wire.REFUSAL_NOT_PERMITTED { print("refused for {no.reason}") }
     assert(no.name == "shell" && no.reason == wire.REFUSAL_NOT_PERMITTED)
+}
+
+fn manager_turn(mut t: talk.Talk, slot: int, mut c: manager.Client) {
+    let up = manager.output(c)
+    manager.taken(mut c, up.len)
+    talk.hear(mut t, slot, up)
+    finish(mut t, slot)
+    let down = talk.to_send(t, slot)
+    talk.sent(mut t, slot, down.len)
+    manager.feed(mut c, down)
+}
+
+fn test_an_unserved_manager_receipt_is_a_protocol_fault() {
+    var t = start()
+    let normal = talk.join(mut t)
+    var denied = manager.open("manager", ["launch"])
+    manager_turn(mut t, normal, mut denied)
+    let refusal = manager.as_link_group_refused(manager.next(mut denied)) else {
+        assert(false)
+        return
+    }
+    assert(refusal.name == "launch" && refusal.reason == wire.REFUSAL_UNKNOWN)
+    assert(manager.root_launch(denied).id == 0)
+
+    // Only the test gives this peer a launch root, so that the decoded request
+    // actually reaches the fallback arm while the manager is not implemented.
+    let slot = talk.join(mut t)
+    t.lines[slot].wire.serves["launch"] = true
+    wire.permit(mut t.lines[slot].wire, "launch")
+    var c = manager.open("manager", ["launch"])
+    manager_turn(mut t, slot, mut c)
+    assert(manager.next(mut c).kind == manager.LINK_GROUP)
+    assert(manager.next(mut c).kind == manager.LINK_READY)
+    let launch = manager.root_launch(c)
+    assert(launch.id != 0)
+    assert(manager.launch_start_finished(mut c, launch, 42 as u64, manager.START_RESULT_STARTED))
+    manager_turn(mut t, slot, mut c)
+    let fault = manager.as_link_fault(manager.next(mut c)) else {
+        assert(false)
+        return
+    }
+    assert(fault.sequence == 2 && fault.object_ == launch.id && fault.code == wire.FAULT_UNKNOWN_MESSAGE)
+    assert(talk.is_over(t, slot) && !talk.is_over(t, normal))
 }

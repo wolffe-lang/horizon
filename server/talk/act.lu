@@ -360,6 +360,10 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.ControlMakeSteps(_m) => {},
         wire.Request.ControlRun(_m) => {},
         wire.Request.ControlWatch(_m) => {},
+        wire.Request.LaunchStartFinished(m) => {
+            // The manager channel is not served yet. Do not accept a reply.
+            return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE)
+        },
         wire.Request.MenuCommit(_m) => {},
         wire.Request.MenuEnd(_m) => {},
         wire.Request.MenuPut(_m) => {},
