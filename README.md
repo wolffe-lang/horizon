@@ -39,7 +39,11 @@ none, nothing is started and nothing is left behind, and the status says why:
 
 **Changed:** a desktop that a signal ended used to say 0, and now says
 128 + n, as a shell does. A script that starts one and expects 0 when it
-stops the desktop itself must accept 143 for `kill` and 137 for `kill -9`.
+stops the desktop itself must accept 143 for `kill`. When the program was
+killed, that is 137. `kill -9` for the server itself was 137 before as well.
+
+Ctrl+Alt+Backspace is for a desktop that hangs. PAX takes the screen back and
+kills the server, so the status is 137 then, and the server says nothing.
 
 Root can start one for a user that it names, with `--session NAME`. The
 server opens the devices, becomes that user for good, and only then asks for
