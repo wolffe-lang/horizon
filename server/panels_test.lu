@@ -839,6 +839,38 @@ fn bar_menu(mut d: desk.Desk, mut o: effect.Out, on: int, object: int) -> int {
     m
 }
 
+fn test_losing_a_shell_during_a_drag_or_its_menu_gives_room_back() {
+    for menu in [false, true] {
+        var o = effect.out()
+        var d = start(mut o)
+        let one = window(mut d, mut o, 10, 100, 80)
+        let top = panel(mut d, mut o, 20, bar())
+        stand(mut d, one, 80, 90)
+        if menu {
+            let _popup = bar_menu(mut d, mut o, top, 30)
+        } else {
+            key(mut d, mut o, SUPER, true)
+            point(mut d, mut o, 110, 120)
+            button(mut d, mut o, 0, true)
+            point(mut d, mut o, 125, 124)
+            assert(d.layout.dragged == one + 1)
+        }
+        let before = frame(d, one)
+        assert(spell(d.layout.area) == "0,30 1200x870")
+        desk.client_gone(mut d, mut o, SHELL)
+        desk.settle(mut d, mut o)
+        assert(spell(d.layout.area) == "0,0 1200x900")
+        assert(frame(d, one) == before)
+        if !menu {
+            let f = desk.frame_of(d, one)
+            assert(d.layout.dragged == one + 1)
+            point(mut d, mut o, 145, 129)
+            let moved = desk.frame_of(d, one)
+            assert(moved.x == f.x + 20 && moved.y == f.y + 5)
+        }
+    }
+}
+
 // panel.popups: a menu of the bar opens in the room, has the keyboard, and
 // closes by a press elsewhere. A new window takes the focus and leaves the
 // menu open, and the close chord is the panel's.

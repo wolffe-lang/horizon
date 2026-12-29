@@ -42,8 +42,19 @@ fn panel(
     Panel { p: p, s: s }
 }
 
+fn never_maps() -> int {
+    var k = far.connect("bar", ["core", "shell"]) else |_| return 3
+    if far.root_shell(k.client).id == 0 then return 4
+    // Stay connected without making a surface, until the server ends the session.
+    loop {
+        let e = far.next_event(mut k) else |_| return 0
+        if e.kind == far.LINK_GOODBYE || e.kind == far.SHELL_REPLACED then return 0
+    }
+}
+
 fn main() -> int {
     let args = env.args()
+    if args.len == 1 && args[0] == "nomap" then return never_maps()
     if args.len != 3 then return 2
     let seed = args[1].to_int() else 0
     let height = args[2].to_int() else 12

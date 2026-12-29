@@ -594,6 +594,21 @@ save {at("given-up")}
                  "given-up": window + "cursor arrow 5 110\n"}, there)
 
 
+def panel_before_map():
+    """A granted panel that never maps does not block or focus the ordinary app."""
+    code, out, last = play("", STEADY, "echo", screen="240x160", shell=f"{BAR} nomap", text="""
+limit 2000
+wait shell 1
+wait panels 0
+wait windows 1
+wait app org.example.echo
+type stillhere
+wait title stillhere
+wait panels 0
+""")
+    assert (code, out, last) == (0, "", ""), (code, out, last)
+
+
 def hung():
     """A shell that stops reading when it gets a press is ended and started again."""
     with tempfile.TemporaryDirectory(prefix="hz-") as there:
@@ -621,7 +636,7 @@ save {at("again")}
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
         ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.strip", strip), ("real.own", own), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
-        ("real.hung", hung)]
+        ("real.hung", hung), ("real.panel_before_map", panel_before_map)]
 
 
 def main():
