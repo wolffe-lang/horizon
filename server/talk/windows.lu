@@ -22,6 +22,7 @@ struct View {
 struct Steps {
     has_focus: bool,
     focus: u64,
+    unit: str,
 }
 
 /// The authenticated shell's one subscription and its live command objects.
@@ -215,17 +216,24 @@ fn subscribe_windows(mut t: Talk, slot: int, root: int, kinds: int) {
 }
 
 fn new_steps(mut t: Talk, id: int) {
-    t.window_feed.steps[id] = Steps { has_focus: false, focus: 0 }
+    t.window_feed.steps[id] = copy Steps { has_focus: false, focus: 0, unit: "" }
 }
 
 fn end_steps(mut f: WindowFeed, id: int) {
-    let _ = map.remove(mut f.steps, id) else Steps { has_focus: false, focus: 0 }
+    let _ = map.remove(mut f.steps, id) else Steps { has_focus: false, focus: 0, unit: "" }
 }
 
 fn set_focus_step(mut t: Talk, id: int, target: u64) -> bool {
     let steps = copy t.window_feed.steps[id] else return false
-    if steps.has_focus then return false
-    t.window_feed.steps[id] = Steps { has_focus: true, focus: target }
+    if steps.has_focus || steps.unit != "" then return false
+    t.window_feed.steps[id] = copy Steps { has_focus: true, focus: target, unit: "" }
+    true
+}
+
+fn set_start_step(mut t: Talk, id: int, unit: str) -> bool {
+    let steps = copy t.window_feed.steps[id] else return false
+    if steps.has_focus || steps.unit != "" then return false
+    t.window_feed.steps[id] = copy Steps { has_focus: false, focus: 0, unit: copy unit }
     true
 }
 
@@ -235,15 +243,9 @@ fn find_window(t: Talk, id: u64) -> int {
     -1
 }
 
-fn run_window_steps(
-    mut t: Talk,
-    mut o: effect.Out,
-    slot: int,
-    root: int,
-    steps: int,
-    tag: int,
-) -> bool {
+fn run_steps(mut t: Talk, mut o: effect.Out, slot: int, root: int, steps: int, tag: int) -> bool {
     let commands = copy t.window_feed.steps[steps] else return false
+    if commands.unit != "" then return run_start(mut t, slot, root, tag, commands.unit)
     var result = wire.OUTCOME_DONE
     var step = 0
     if commands.has_focus {

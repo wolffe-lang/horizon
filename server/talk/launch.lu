@@ -1,0 +1,130 @@
+//! Correlate the admitted panel's unit starts with one session-owned manager.
+
+use wire
+
+// A missing receipt is not permission to retry. In ten seconds a manager
+// can answer whether it started a process; otherwise its result is unknown.
+const START_WAIT_NS: int = 10000000000
+
+/// The launch channel and its one unsettled request. No process is started here.
+pub struct Launch {
+    manager: int,
+    shell: int,
+    serial: u64,
+    tag: int,
+    due: int,
+    now: int,
+}
+
+fn launch_state() -> Launch {
+    Launch { manager: -1, shell: -1, serial: 0, tag: 0, due: -1, now: 0 }
+}
+
+fn forget_manager_ticket(mut t: Talk) {
+    t.manager_awaited = false
+    t.manager_ticket_high = 0
+    t.manager_ticket_low = 0
+}
+
+fn forget_start(mut launch: Launch) {
+    launch.shell = -1
+    launch.tag = 0
+    launch.due = -1
+}
+
+fn answer_started(mut t: Talk, slot: int, tag: int, result: int) {
+    if slot != t.shell || slot < 0 || !t.lines[slot].used || !window_room(mut t, slot) then return
+    let root = wire.root(t.lines[slot].wire, "commands")
+    if root > 0 { let _ = wire.send_control_started(mut t.lines[slot].wire, root, tag, result) }
+}
+
+fn complete_start(mut t: Talk, result: int) {
+    if t.launch.due < 0 then return
+    let shell = t.launch.shell
+    let tag = t.launch.tag
+    forget_start(mut t.launch)
+    answer_started(mut t, shell, tag, result)
+}
+
+fn grant_manager(mut t: Talk, slot: int) {
+    let old = t.launch.manager
+    forget_manager_ticket(mut t)
+    if old >= 0 && old != slot {
+        complete_start(mut t, wire.START_RESULT_UNAVAILABLE)
+        t.lines[old].leaves = true
+    }
+    t.launch.manager = slot
+    wire.permit(mut t.lines[slot].wire, "launch")
+}
+
+fn lose_manager(mut t: Talk) {
+    t.launch.manager = -1
+    forget_manager_ticket(mut t)
+    complete_start(mut t, wire.START_RESULT_UNAVAILABLE)
+}
+
+/// Revoke the manager's ticket and disconnect the manager its starter lost.
+pub fn give_up_manager(mut t: Talk) {
+    let old = t.launch.manager
+    lose_manager(mut t)
+    if old >= 0 { t.lines[old].leaves = true }
+}
+
+fn launch_root(t: Talk) -> int {
+    let at = t.launch.manager
+    if at < 0 || !t.lines[at].used || is_over(t, at) then return 0
+    wire.root(t.lines[at].wire, "launch")
+}
+
+// Match the catalogue's unit tokens. No paths, whitespace, or arguments.
+fn start_unit(unit: str) -> bool {
+    if unit.len == 0 || unit.len > 128 then return false
+    var first = true
+    for b in unit.bytes() {
+        let n = b as int
+        let alnum = n >= 97 && n <= 122 || n >= 48 && n <= 57
+        if !alnum && (first || n != 45 && n != 46 && n != 95) then return false
+        first = false
+    }
+    true
+}
+
+fn run_start(mut t: Talk, shell: int, root: int, tag: int, unit: str) -> bool {
+    if tag == 0 then return false
+    if !window_room(mut t, shell) then return true
+    if t.launch.due >= 0 || t.launch.serial == 1 as u64 << 63 {
+        let _ = wire.send_control_ran(mut t.lines[shell].wire, root, tag, wire.OUTCOME_TOO_MANY, 1)
+        return true
+    }
+    if !wire.send_control_ran(mut t.lines[shell].wire, root, tag, wire.OUTCOME_DONE, 0) then return true
+    let manager_root = launch_root(t)
+    let manager = t.launch.manager
+    if manager_root == 0 || !window_room(mut t, manager) {
+        answer_started(mut t, shell, tag, wire.START_RESULT_UNAVAILABLE)
+        return true
+    }
+    t.launch.serial += 1
+    let serial = t.launch.serial
+    if !wire.send_launch_start_wanted(mut t.lines[manager].wire, manager_root, serial, unit) {
+        answer_started(mut t, shell, tag, wire.START_RESULT_UNAVAILABLE)
+        return true
+    }
+    t.launch.shell = shell
+    t.launch.tag = tag
+    t.launch.due = t.launch.now + START_WAIT_NS
+    true
+}
+
+fn manager_finished(mut t: Talk, serial: u64, result: int) {
+    if t.launch.due >= 0 && t.launch.serial == serial { complete_start(mut t, result) }
+}
+
+/// Sample the monotonic clock before processing requests. This does not arm
+/// a timer: only a dispatched start gives the existing wait a new deadline.
+pub fn launch_time(mut t: Talk, now: int) {
+    if now > t.launch.now { t.launch.now = now }
+    if t.launch.manager >= 0 && is_over(t, t.launch.manager) { lose_manager(mut t) }
+    if t.launch.due >= 0 && t.launch.now >= t.launch.due {
+        complete_start(mut t, wire.START_RESULT_UNAVAILABLE)
+    }
+}

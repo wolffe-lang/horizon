@@ -136,6 +136,12 @@ fn test_manager_ticket_is_separate_one_use_and_not_a_name_grant() {
     let replay = open_manager(mut t, 31, false)
     assert(talk.is_over(t, replay.slot) && manager.root_launch(replay.c).id == 0)
     assert(!talk.is_over(t, panel.slot) && !talk.is_over(t, good.slot))
+    talk.part(mut t, good.slot)
+    let reconnect = open_manager(mut t, 31, false)
+    assert(reconnect.slot == good.slot && talk.is_over(t, reconnect.slot))
+    assert(manager.root_launch(reconnect.c).id == 0)
+    let fresh = open_manager(mut t, 33, true)
+    assert(manager.root_launch(fresh.c).id != 0)
 }
 
 fn test_ran_accepts_only_and_manager_matches_the_shell_tag() {
@@ -233,11 +239,16 @@ fn test_expiry_is_terminal_and_late_manager_success_is_ignored() {
     var panel = open_shell(mut t, 29)
     var launcher = open_manager(mut t, 31, true)
     talk.settle(mut t, 1000000000)
+    assert(talk.next_due(t) == -1)
     assert(ran(send_start(mut t, mut panel, "hollow", 95), 95, shell.OUTCOME_DONE))
     let serial = wanted(mut t, mut launcher, "hollow")
-    talk.settle(mut t, 61000000000)
+    assert(talk.next_due(t) == 11000000000)
+    talk.settle(mut t, 10999999999)
+    assert(shell_turn(mut t, mut panel).len == 0)
+    talk.settle(mut t, 11000000000)
     let expired = shell_turn(mut t, mut panel)
     assert(expired.len == 1 && started(expired, 0, 95, shell.START_RESULT_UNAVAILABLE))
+    assert(talk.next_due(t) == -1)
     answer(mut t, mut launcher, serial, manager.START_RESULT_STARTED)
     assert(shell_turn(mut t, mut panel).len == 0 && t.chores.starts == 0)
 }

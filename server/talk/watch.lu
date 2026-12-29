@@ -81,9 +81,9 @@ pub fn judge(mut t: Talk, slot: int, now: int) {
     t.chores.hung = true
 }
 
-/// When the first of those who are asked has taken too long, or -1.
+/// The earliest outstanding ping or start deadline, or -1 when neither waits.
 pub fn next_due(t: Talk) -> int {
-    var first: int = -1
+    var first = t.launch.due
     for l in t.lines {
         if l.used && l.watch.due >= 0 && (first < 0 || l.watch.due < first) { first = l.watch.due }
     }

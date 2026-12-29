@@ -1231,7 +1231,7 @@ fn manager_turn(mut t: talk.Talk, slot: int, mut c: manager.Client) {
     manager.feed(mut c, down)
 }
 
-fn test_an_unserved_manager_receipt_is_a_protocol_fault() {
+fn test_a_receipt_from_the_wrong_manager_slot_is_a_protocol_fault() {
     var t = start()
     let normal = talk.join(mut t)
     var denied = manager.open("manager", ["launch"])
@@ -1240,11 +1240,11 @@ fn test_an_unserved_manager_receipt_is_a_protocol_fault() {
         assert(false)
         return
     }
-    assert(refusal.name == "launch" && refusal.reason == wire.REFUSAL_UNKNOWN)
+    assert(refusal.name == "launch" && refusal.reason == wire.REFUSAL_NOT_PERMITTED)
     assert(manager.root_launch(denied).id == 0)
 
-    // Only the test gives this peer a launch root, so that the decoded request
-    // actually reaches the fallback arm while the manager is not implemented.
+    // A test-only grant reaches the dispatcher without making this peer the
+    // one session manager. A decoded receipt must still fail the slot check.
     let slot = talk.join(mut t)
     t.lines[slot].wire.serves["launch"] = true
     wire.permit(mut t.lines[slot].wire, "launch")

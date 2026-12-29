@@ -82,6 +82,7 @@ pub struct Talk {
     manager_awaited: bool,
     manager_ticket_high: u64,
     manager_ticket_low: u64,
+    launch: Launch,
     serial: int,
     /// The path of the file in each pool slot. A slot keeps its path.
     paths: List[str],
@@ -107,6 +108,7 @@ pub fn talk(w: int, h: int, interval: int) -> Talk {
         manager_awaited: false,
         manager_ticket_high: 0,
         manager_ticket_low: 0,
+        launch: launch_state(),
         serial: 0,
         paths: List[str](),
         theme: List[byte](),
@@ -160,7 +162,7 @@ pub fn join(mut t: Talk) -> int {
         leaves: false,
         watch: watch(),
         name: List[byte](),
-        wire: wire.open(room(), ["core", "shell", "clipboard", "commands"], []),
+        wire: wire.open(room(), ["core", "shell", "clipboard", "commands", "launch"], []),
         slots: Map[int, int](),
         surfaces: 0,
         seat: 0,
@@ -176,7 +178,9 @@ pub fn join(mut t: Talk) -> int {
 pub fn part(mut t: Talk, slot: int) {
     if !t.lines[slot].used then return
     t.lines[slot].used = false
+    if t.launch.manager == slot { lose_manager(mut t) }
     if t.shell == slot {
+        forget_start(mut t.launch)
         t.shell = -1
         reset_commands(mut t.window_feed)
         desk.lose_shell(mut t.desk)
@@ -261,8 +265,7 @@ pub fn await_shell(mut t: Talk, high: u64, low: u64) {
     t.ticket_low = low
 }
 
-/// Record the session manager's separate one-use ticket. The red fixture
-/// records it but does not yet admit a manager.
+/// Await the session manager on its own connection using this one-use ticket.
 pub fn await_manager(mut t: Talk, high: u64, low: u64) {
     t.manager_awaited = true
     t.manager_ticket_high = high
@@ -271,8 +274,24 @@ pub fn await_manager(mut t: Talk, high: u64, low: u64) {
 
 // Whether this is the ticket. It is good once.
 fn admit(mut t: Talk, slot: int, high: u64, low: u64) -> bool {
-    if !t.awaited || high != t.ticket_high || low != t.ticket_low then return false
+    let shell = t.awaited && high == t.ticket_high && low == t.ticket_low
+    let manager = t.manager_awaited && high == t.manager_ticket_high && low == t.manager_ticket_low
+    // Do not let a duplicated ticket cross the two admission roles.
+    if shell && manager {
+        t.awaited = false
+        t.ticket_high = 0
+        t.ticket_low = 0
+        forget_manager_ticket(mut t)
+        return false
+    }
+    if manager {
+        grant_manager(mut t, slot)
+        return true
+    }
+    if !shell then return false
     t.awaited = false
+    t.ticket_high = 0
+    t.ticket_low = 0
     grant_shell(mut t, slot)
     true
 }
@@ -292,6 +311,7 @@ pub fn give_up_shell(mut t: Talk) {
 /// the one before is told and put out.
 pub fn grant_shell(mut t: Talk, slot: int) {
     let old = t.shell
+    forget_start(mut t.launch)
     t.shell = slot
     t.shells += 1
     reset_commands(mut t.window_feed)
@@ -332,6 +352,7 @@ pub fn keys_down(mut t: Talk, now: int, device: int, held: List[int]) {
 /// The end of a turn: repeat a held key if it is time, settle the desk, and
 /// put out who has left too much unread.
 pub fn settle(mut t: Talk, now: int) {
+    launch_time(mut t, now)
     var o = begin(t)
     desk.rest(mut t.desk, mut o, now)
     let to = t.desk.keys.client

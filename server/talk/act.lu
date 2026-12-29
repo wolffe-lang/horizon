@@ -360,7 +360,7 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             new_steps(mut t, m.steps)
         },
         wire.Request.ControlRun(m) => {
-            if slot != t.shell || !run_window_steps(mut t, mut o, slot, m.object, m.steps, m.tag) {
+            if slot != t.shell || !run_steps(mut t, mut o, slot, m.object, m.steps, m.tag) {
                 return wrong(m.object, wire.FAULT_WRONG_STATE)
             }
         },
@@ -368,12 +368,12 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             if slot != t.shell then return wrong(m.object, wire.FAULT_WRONG_STATE)
             subscribe_windows(mut t, slot, m.object, m.kinds)
         },
+        wire.Request.LaunchStartFinished(m) => {
+            if slot != t.launch.manager then return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE)
+            manager_finished(mut t, m.serial, m.result)
+        },
         // Of groups that this server does not serve: a client that has none
         // of their roots cannot send these.
-        wire.Request.LaunchStartFinished(m) => {
-            // The manager channel is not served yet. Do not accept a reply.
-            return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE)
-        },
         wire.Request.MenuCommit(_m) => {},
         wire.Request.MenuEnd(_m) => {},
         wire.Request.MenuPut(_m) => {},
@@ -455,7 +455,11 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.StepsShow(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
         wire.Request.StepsSplitNext(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
         wire.Request.StepsStack(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
-        wire.Request.StepsStart(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsStart(m) => {
+            if slot != t.shell then return wrong(m.object, wire.FAULT_WRONG_STATE)
+            if !start_unit(m.unit) then return wrong(m.object, wire.FAULT_BAD_VALUE)
+            if !set_start_step(mut t, m.object, m.unit) then return wrong(m.object, wire.FAULT_WRONG_STATE)
+        },
         wire.Request.StepsSwap(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
         wire.Request.StepsWorkspace(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
         wire.Request.StepsWorkspaceNear(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
