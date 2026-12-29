@@ -1,11 +1,12 @@
 #!/bin/sh
 # server-test: every row of the display server.
 #   tools/server-test [--release] [MODULE...]
-#   tools/server-test [--release] --part talk|rest [--list]
+#   tools/server-test [--release] --part talk|talk-1|talk-2|rest [--list]
+#   tools/server-test --check-talk-parts
 # Build first. Without a module: the layout, the source checks, the pictures and every module's rows.
 # With modules (`zone`, `input`): the rows of those modules only.
-# The parts are for two machines side by side: `talk` is the rows of whole conversations, which take the longest to build,
-# and needs no program; `rest` is everything else. --list only names the files with a part's rows.
+# `talk` is all whole-conversation rows; `talk-1` and `talk-2` divide them by row count, keeping files intact.
+# `rest` is everything else. --list only names the files with a part's rows.
 # `cases` is the server's rules against tests/cases/, with 3,000 made-up cases for each table.
 set -eu
 HORIZON_ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -22,9 +23,26 @@ if [ "${1:-}" = --part ]; then
     shift 2
 fi
 talk="server/clip_test.lu server/conn_test.lu server/shell_test.lu server/talk_test.lu"
+if [ "${1:-}" = --check-talk-parts ]; then
+    # shellcheck disable=SC2086
+    exec python3 -I tests/server/talk_parts.py check $talk
+fi
 case $part in
 all) rows=$(echo server/*_test.lu) ;;
 talk) rows=$talk ;;
+talk-1|talk-2)
+    if [ "${1:-}" = --list ]; then
+        # shellcheck disable=SC2086
+        exec python3 -I tests/server/talk_parts.py list "${part#talk-}" $talk
+    fi
+    if [ $# -gt 0 ]; then
+        echo "server-test: $part does not take modules" >&2
+        exit 2
+    fi
+    . tools/lib-toolchain.sh
+    # shellcheck disable=SC2086
+    exec python3 -I tests/server/talk_parts.py run "${part#talk-}" "$WOLF" "$tier" $talk
+    ;;
 rest)
     rows=
     for file in server/*_test.lu; do

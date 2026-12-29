@@ -16,8 +16,8 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
-        # Side by side: the rows alone take half an hour and more in the release build, so they are in two parts there.
-        build: [default, release, release talk]
+        # Count-balance the slow release conversations into two jobs on each OS.
+        build: [default, release, release talk 1, release talk 2]
     runs-on: ${{ matrix.os }}
     # Each row is built by itself, and those with both ends of a conversation
     # take seconds each in the release build.
@@ -41,9 +41,14 @@ jobs:
       - name: every other row again with the release build
         if: matrix.build == 'release'
         run: tools/server-test --release --part rest
+      - name: check both conversation parts cover every row once
+        if: startsWith(matrix.build, 'release talk ')
+        run: tools/server-test --check-talk-parts
       - name: the rows of whole conversations with the release build
-        if: matrix.build == 'release talk'
-        run: tools/server-test --release --part talk
+        if: startsWith(matrix.build, 'release talk ')
+        env:
+          TALK_BUILD: ${{ matrix.build }}
+        run: tools/server-test --release --part "talk-${TALK_BUILD##* }"
       - name: the start of a session as root with the release build
         # Also after a row that failed, so that one run shows everything.
         if: ${{ !cancelled() && matrix.build == 'release' }}
