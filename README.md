@@ -6,14 +6,28 @@ The display protocol and compositor of aurora, a desktop for the
 
 ## Status
 
-**Nothing here draws a window yet.** The first piece works: `hzgen` reads the
-description in `protocol/` and writes, under `gen/`, the wolf code with which a
-server and a client read and write messages, a page of documentation for each
-group, and test cases. The generated code only works on bytes in memory;
-`client/conn.lu` joins a client to its socket. There is no compositor yet.
+Horizon draws windows and panels on PAX and has a headless server for tests.
+`hzgen` reads `protocol/` and writes the client and server bindings, group
+pages, and test cases under `gen/`. The generated bindings work on bytes
+in memory; `client/conn.lu` joins a client to its socket.
 
 The protocol is horizon's own. It is not compatible with X11 or Wayland and does
 not aim to be. Until version 1 it may change at any time.
+
+## Start a PAX session
+
+On PAX, pass the ordinary program after `--`. The optional `--panel` names
+one installed executable by absolute path. It receives the shell connection;
+the ordinary program still starts immediately and does not receive that
+connection. The panel uses its own settings or defaults, not extra arguments.
+For example:
+
+```sh
+sudo horizon --session ada --panel /usr/bin/canopy -- /usr/bin/hollow
+```
+
+Leave out `--panel` to start without a desktop panel. Closing the ordinary
+program still returns to the console.
 
 ## Layout
 

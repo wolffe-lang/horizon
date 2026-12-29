@@ -5,7 +5,7 @@
 //! was started with. Then the console is back.
 //!
 //! ```text
-//! horizon [--session NAME] [--scale N/D] [--look light|dark] [--theme FILE] -- PROGRAM [ARGUMENT...]
+//! horizon [--session NAME] [--panel PATH] [--scale N/D] [--look light|dark] [--theme FILE] -- PROGRAM [ARGUMENT...]
 //! ```
 //!
 //! Root starts it, since the devices are root's, and says whose desktop it
@@ -60,7 +60,7 @@ fn fail(text: str) -> int {
 
 fn usage() -> int {
     say(
-        "usage: horizon [--session NAME] [--scale N/D] [--look light|dark] [--theme FILE] -- PROGRAM [ARGUMENT...]",
+        "usage: horizon [--session NAME] [--panel PATH] [--scale N/D] [--look light|dark] [--theme FILE] -- PROGRAM [ARGUMENT...]",
     )
     2
 }
@@ -75,6 +75,12 @@ fn secret(n: int) -> List[byte] {
     }
     fs.close(take f) else |_| {}
     all
+}
+
+fn start_if_due(mut panel: start.Panel, mut d: conn.Door, argv: List[str]) {
+    if !start.panel_due(panel, d) then return
+    let why = start.start_panel(mut panel, mut d, argv, secret(16), time.monotonic_ns())
+    if why != "" { say(why) }
 }
 
 fn why(e: str) -> str {
@@ -223,6 +229,10 @@ fn main() -> int {
             going = false
         }
     }
+    // The main program has already started; a shell which never maps cannot delay it.
+    let shell = if asked.panel == "" then List[str]() else [copy asked.panel]
+    var panel = start.panel(shell.len > 0)
+    if going { start_if_due(mut panel, mut d, shell) }
     while going {
         // Whatever a turn makes for itself is given back at its end.
         region turn {
@@ -232,6 +242,7 @@ fn main() -> int {
             if came == signal.child() {
                 for one in start.reap() {
                     start.forget(mut mine, one.slot)
+                    start.panel_ended(mut panel, one.slot)
                     if one.slot == first { going = false }
                 }
             }
@@ -249,6 +260,11 @@ fn main() -> int {
                 going = false
             }
             conn.work(mut d)
+            if going {
+                let why = start.end_hung_panel(panel, mut d)
+                if why != "" { say(why) }
+                start_if_due(mut panel, mut d, shell)
+            }
             if going && conn.is_frame_due(d) {
                 let f = conn.draw(mut d)
                 if !pax.show(mut screen, mut glass, d.screen, f.damage) {
@@ -278,6 +294,7 @@ fn main() -> int {
     if moved >= 0 { poll.remove(mut d.waiter, moved) else |_| {} }
     pax.close_inputs(take inputs)
     conn.close(take d)
+    start.close_panel(take panel)
     dress.end(mut closet)
     for one in wrongs { say(one) }
     if wrongs.len > 0 then 1 else 0
