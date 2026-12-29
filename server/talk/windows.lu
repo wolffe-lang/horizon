@@ -59,7 +59,7 @@ fn reset_views(mut f: WindowFeed) {
 
 fn reset_commands(mut f: WindowFeed) {
     reset_views(mut f)
-    map.clear(mut f.steps)
+    for id in map.keys(f.steps) { end_steps(mut f, id) }
 }
 
 fn window_id(t: Talk, at: int) -> u64 {
@@ -204,8 +204,8 @@ fn new_steps(mut t: Talk, id: int) {
     t.window_feed.steps[id] = Steps { has_focus: false, focus: 0 }
 }
 
-fn end_steps(mut t: Talk, id: int) {
-    let _ = map.remove(mut t.window_feed.steps, id) else Steps { has_focus: false, focus: 0 }
+fn end_steps(mut f: WindowFeed, id: int) {
+    let _ = map.remove(mut f.steps, id) else Steps { has_focus: false, focus: 0 }
 }
 
 fn set_focus_step(mut t: Talk, id: int, target: u64) -> bool {

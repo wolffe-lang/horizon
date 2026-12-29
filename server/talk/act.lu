@@ -430,7 +430,7 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         },
         wire.Request.StepsEnd(m) => {
             if slot != t.shell then return wrong(m.object, wire.FAULT_WRONG_STATE)
-            end_steps(mut t, m.object)
+            end_steps(mut t.window_feed, m.object)
         },
         // The command grant is only for observing windows and focusing one of them.
         wire.Request.StepsClose(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
