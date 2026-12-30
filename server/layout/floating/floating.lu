@@ -11,14 +11,33 @@ pub const STEP: int = 32
 /// How much of a window stays in the room when the room shrinks.
 pub const GRIP: int = 64
 
+/// A window whose frame is as large as its picture makes it.
+pub const FREE: int = 0
+
+/// One that fills the room between the panels,
+pub const FILLS: int = 1
+
+/// and one that covers the screen. The frame of these two is the layout's,
+/// whatever picture comes.
+pub const COVERS: int = 2
+
 /// One window's place, frame included.
 pub struct Spot {
     window: int,
     frame: zone.Rect,
+    kind: int,
+    /// What a window that covers goes back to: FREE or FILLS.
+    under: int,
+    /// The frame that one goes back to when it is free again.
+    back: zone.Rect,
+    /// The greatest frame it can fill, or 0.
+    most_w: int,
+    most_h: int,
 }
 
 /// Windows from the back to the front, and the drag that is going on.
 pub struct Floating {
+    screen: zone.Rect,
     area: zone.Rect,
     spots: List[Spot],
     opened: int,
@@ -48,11 +67,22 @@ pub enum Event {
     DragCancelled,
     /// the part of the screen for windows, which panels may make smaller
     RoomChanged(zone.Rect),
+    /// the whole screen; its room comes with the next event
+    ScreenChanged(zone.Rect),
+    /// window, and the greatest frame it can have; 0 for no limit
+    Filled(int, int, int),
+    /// window
+    Covered(int),
+    /// window: back to what it was before it covered or filled
+    Returned(int),
+    /// window: free from now on, where it is and as large as it is
+    Loosened(int),
 }
 
 /// No windows, in this area.
 pub fn floating(area: zone.Rect) -> Floating {
     Floating {
+        screen: copy area,
         area: area,
         spots: List[Spot](),
         opened: 0,
@@ -91,8 +121,46 @@ fn open(mut f: Floating, window: int, w: int, h: int) {
     let turns = least(room_x - room_x / 2, room_y - room_y / 2) / STEP + 1
     let slide = f.opened % turns * STEP
     let frame = zone.rect(f.area.x + room_x / 2 + slide, f.area.y + room_y / 2 + slide, w, h)
-    (mut f.spots).push(Spot { window: window, frame: frame })
+    (mut f.spots).push(Spot {
+        window: window,
+        frame: copy frame,
+        kind: FREE,
+        under: FREE,
+        back: frame,
+        most_w: 0,
+        most_h: 0,
+    })
     f.opened += 1
+}
+
+/// Which kind of place this window has, or FREE.
+pub fn kind_of(f: Floating, window: int) -> int {
+    let i = find(f, window)
+    if i < 0 then FREE else f.spots[i].kind
+}
+
+// All that a window can fill of the room, in the middle of it.
+fn filled(area: zone.Rect, most_w: int, most_h: int) -> zone.Rect {
+    let w = within(area.w, 0, most_w)
+    let h = within(area.h, 0, most_h)
+    zone.rect(area.x + (area.w - w) / 2, area.y + (area.h - h) / 2, w, h)
+}
+
+/// The frame that a window has after `Filled`, `Covered`, `Returned` or
+/// `Loosened`. Whoever asks a client for the size before it takes effect
+/// learns it here.
+pub fn after(f: Floating, e: Event) -> zone.Rect {
+    var g = copy f
+    step(mut g, e)
+    let window = match e {
+        Event.Filled(window, _w, _h) => window,
+        Event.Covered(window) => window,
+        Event.Returned(window) => window,
+        Event.Loosened(window) => window,
+        _ => 0,
+    }
+    let i = find(g, window)
+    if i < 0 then zone.rect(0, 0, 0, 0) else copy g.spots[i].frame
 }
 
 // Take the window at i out, keeping the order of the others.
@@ -110,7 +178,7 @@ fn raise(mut f: Floating, i: int) {
 
 fn place(mut f: Floating, window: int, frame: zone.Rect) {
     let i = find(f, window)
-    if i >= 0 { f.spots[i] = Spot { window: window, frame: copy frame } }
+    if i >= 0 { f.spots[i].frame = copy frame }
 }
 
 // Where a range has to begin so that a grip of it stays inside.
@@ -193,12 +261,15 @@ pub fn step(mut f: Floating, e: Event) {
         },
         Event.Sized(window, w, h) => {
             let i = find(f, window)
-            if i >= 0 then place(mut f, window, zone.rect(f.spots[i].frame.x, f.spots[i].frame.y, w, h))
+            if i >= 0 && f.spots[i].kind == FREE {
+                place(mut f, window, zone.rect(f.spots[i].frame.x, f.spots[i].frame.y, w, h))
+            }
         },
         Event.DragBegan(window, x, y) => {
             let i = find(f, window)
             if i >= 0 {
                 f.dragged = window
+                f.spots[i].kind = FREE
                 f.home = copy f.spots[i].frame
                 f.from_x = x - f.home.x
                 f.from_y = y - f.home.y
@@ -225,17 +296,57 @@ pub fn step(mut f: Floating, e: Event) {
             let old = copy f.area
             f.area = copy room
             for i in 0..f.spots.len {
+                f.spots[i].back = give_way(f.spots[i].back, old, room)
+                if f.spots[i].kind == FILLS {
+                    f.spots[i].frame = filled(room, f.spots[i].most_w, f.spots[i].most_h)
+                }
+                if f.spots[i].kind != FREE { continue }
                 // The one that the user holds stays in the hand, but the
                 // place it may go back to changes.
                 if f.spots[i].window == f.dragged {
                     f.home = give_way(f.home, old, room)
                     continue
                 }
-                f.spots[i] = Spot {
-                    window: f.spots[i].window,
-                    frame: give_way(f.spots[i].frame, old, room),
-                }
+                f.spots[i].frame = give_way(f.spots[i].frame, old, room)
             }
+        },
+        Event.ScreenChanged(screen) => {
+            f.screen = copy screen
+            for i in 0..f.spots.len {
+                if f.spots[i].kind == COVERS { f.spots[i].frame = copy screen }
+            }
+        },
+        Event.Filled(window, most_w, most_h) => {
+            let i = find(f, window)
+            if i < 0 then return
+            if f.spots[i].kind == FREE { f.spots[i].back = copy f.spots[i].frame }
+            f.spots[i].kind = FILLS
+            f.spots[i].most_w = most_w
+            f.spots[i].most_h = most_h
+            f.spots[i].frame = filled(f.area, most_w, most_h)
+        },
+        Event.Covered(window) => {
+            let i = find(f, window)
+            if i < 0 || f.spots[i].kind == COVERS then return
+            if f.spots[i].kind == FREE { f.spots[i].back = copy f.spots[i].frame }
+            f.spots[i].under = f.spots[i].kind
+            f.spots[i].kind = COVERS
+            f.spots[i].frame = copy f.screen
+        },
+        Event.Returned(window) => {
+            let i = find(f, window)
+            if i < 0 then return
+            if f.spots[i].kind == COVERS && f.spots[i].under == FILLS {
+                f.spots[i].kind = FILLS
+                f.spots[i].frame = filled(f.area, f.spots[i].most_w, f.spots[i].most_h)
+            } else if f.spots[i].kind != FREE {
+                f.spots[i].kind = FREE
+                f.spots[i].frame = copy f.spots[i].back
+            }
+        },
+        Event.Loosened(window) => {
+            let i = find(f, window)
+            if i >= 0 { f.spots[i].kind = FREE }
         },
     }
 }

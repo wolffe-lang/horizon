@@ -247,3 +247,60 @@ fn test_the_room_changes_during_a_drag() {
     open(mut f, 2)
     assert(f.spots[1].frame.y >= 30 && f.spots[1].frame.y + f.spots[1].frame.h <= 900)
 }
+
+// Where a window goes when it fills, covers, and comes back, with a bar of
+// 30 at the top.
+fn test_filling_covering_and_back() {
+    var f = start()
+    floating.step(mut f, floating.Event.RoomChanged(zone.rect(0, 30, 1200, 870)))
+    open(mut f, 1)
+    let home = copy f.spots[0].frame
+    // What is asked beforehand changes nothing.
+    assert(
+        zone.same(floating.after(f, floating.Event.Filled(1, 0, 0)), zone.rect(0, 30, 1200, 870)),
+    )
+    assert(zone.same(f.spots[0].frame, home) && floating.kind_of(f, 1) == floating.FREE)
+    floating.step(mut f, floating.Event.Filled(1, 0, 0))
+    assert(say(f) == "1 0,30 1200x870\n" && floating.kind_of(f, 1) == floating.FILLS)
+    // No picture changes it any more.
+    floating.step(mut f, floating.Event.Sized(1, 300, 200))
+    assert(say(f) == "1 0,30 1200x870\n")
+    floating.step(mut f, floating.Event.Covered(1))
+    floating.step(mut f, floating.Event.Covered(1))
+    assert(say(f) == "1 0,0 1200x900\n" && floating.kind_of(f, 1) == floating.COVERS)
+    floating.step(mut f, floating.Event.Returned(1))
+    assert(say(f) == "1 0,30 1200x870\n" && floating.kind_of(f, 1) == floating.FILLS)
+    floating.step(mut f, floating.Event.Returned(1))
+    assert(zone.same(f.spots[0].frame, home) && floating.kind_of(f, 1) == floating.FREE)
+    // Free already, there is nothing to go back to.
+    floating.step(mut f, floating.Event.Returned(1))
+    floating.step(mut f, floating.Event.Returned(9))
+    assert(zone.same(f.spots[0].frame, home) && floating.kind_of(f, 9) == floating.FREE)
+}
+
+fn test_filling_no_more_than_it_may() {
+    var f = start()
+    open(mut f, 1)
+    floating.step(mut f, floating.Event.Filled(1, 501, 0))
+    assert(say(f) == "1 349,0 501x900\n")
+    floating.step(mut f, floating.Event.RoomChanged(zone.rect(0, 100, 400, 700)))
+    assert(say(f) == "1 0,100 400x700\n")
+    floating.step(mut f, floating.Event.ScreenChanged(zone.rect(0, 0, 3840, 2160)))
+    assert(say(f) == "1 0,100 400x700\n")
+    floating.step(mut f, floating.Event.Covered(1))
+    floating.step(mut f, floating.Event.ScreenChanged(zone.rect(0, 0, 800, 600)))
+    assert(say(f) == "1 0,0 800x600\n")
+}
+
+fn test_a_filling_window_that_is_moved_is_free() {
+    var f = start()
+    open(mut f, 1)
+    floating.step(mut f, floating.Event.Filled(1, 0, 0))
+    floating.step(mut f, floating.Event.DragBegan(1, 10, 10))
+    floating.step(mut f, floating.Event.DragMoved(30, 40))
+    assert(say(f) == "1 20,30 1200x900\n" && floating.kind_of(f, 1) == floating.FREE)
+    floating.step(mut f, floating.Event.Filled(1, 0, 0))
+    floating.step(mut f, floating.Event.Loosened(1))
+    floating.step(mut f, floating.Event.Sized(1, 300, 200))
+    assert(say(f) == "1 0,0 300x200\n")
+}
