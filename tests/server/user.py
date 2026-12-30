@@ -328,6 +328,23 @@ def said(seat):
     is_((got, "heard\n" in out, (out + err).count("not kept"), os.listdir(seat.home)), (0, True, 1, []))
 
 
+def short(seat):
+    """A home in memory that is more than half full: what has ended keeps its last words, and when that does not help the next
+    program starts without a file."""
+    subprocess.run(["mount", "-t", "tmpfs", "-o", f"size=4m,mode=755,uid={USER},gid={OWN}", "none", seat.home], check=True)
+    try:
+        is_(seat.play("/bin/sh", "-c", "yes a line of many | head -c 3000000; echo; echo words; exit 3"), (0, "", ""))
+        text = seat.left(".local/state/aurora/programs/sh.log") or ""
+        assert len(text) < 70000 and "bytes are left out here" in text.split("\n")[1] and "\nwords\n\n-- ended with 3 after " in text, (len(text), text[:200])
+        with open(os.path.join(seat.home, "other"), "wb") as f:
+            f.write(bytes(3000000))
+        seat.file("display0", screen())
+        got, out, err = seat.play("/bin/sh", "-c", "echo heard; exit 3")
+        is_((got, "heard\n" in out, (out + err).count("more than half full")), (0, True, 1))
+    finally:
+        subprocess.run(["umount", "-l", seat.home], check=True)
+
+
 def no_mouse(seat):
     os.remove(seat.path("mouse0"))
     session(seat)
@@ -416,7 +433,7 @@ def program_killed(seat):
 ANY = [("user.no-screen", no_screen), ("user.screen-denied", screen_denied), ("user.screen-busy", screen_busy), ("user.screen-odd", screen_odd),
        ("user.no-keyboard", no_keyboard), ("user.keyboard-denied", keyboard_denied), ("user.keyboard-strange", keyboard_strange),
        ("user.other-failure", other_failure), ("hold.busy", hold_busy), ("hold.denied", hold_denied)]
-AS_ROOT = [*ANY, ("user.number", number), ("user.whole", whole), ("user.said", said), ("user.no-mouse", no_mouse), ("user.hold-busy", user_hold_busy),
+AS_ROOT = [*ANY, ("user.number", number), ("user.whole", whole), ("user.said", said), ("user.short", short), ("user.no-mouse", no_mouse), ("user.hold-busy", user_hold_busy),
            ("user.hold-denied", user_hold_denied), ("user.map-denied", map_denied), ("user.session-fails", session_fails), ("user.signals", signals),
            ("user.program-killed", program_killed), ("root.whole", as_root)]
 

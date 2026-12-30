@@ -1,9 +1,9 @@
 // What started programs say, with real programs in a home of their own.
 use std.env
 use std.fs
+use std.process
 use std.time
 use said
-use start
 
 struct Home {
     dir: str,
@@ -48,9 +48,12 @@ fn is_marked(h: Home, name: str) -> bool {
 // Tell the shelf of the next program that ends, within ten seconds.
 fn wait_end(mut s: said.Shelf) -> bool {
     for _ in 0..1000 {
-        let all = start.reap()
-        for one in all { said.ended(mut s, one.slot, one.code, one.killed) }
-        if all.len > 0 then return true
+        let one = process.poll() else |_| return false
+        let killed = process.is_signalled(one.status)
+        if one.changed && (process.is_exited(one.status) || killed) {
+            said.ended(mut s, one.child.slot, process.shell_code(one.status), killed)
+            return true
+        }
         time.sleep(time.millis(10))
     }
     false
@@ -320,4 +323,62 @@ fn test_the_name_of_the_file_is_plain() {
     let all = names(h)
     clear(h)
     assert(ran && all.len == 1 && all[0] == "a_b_1.log")
+}
+
+fn test_when_space_is_short() {
+    let memory = 0x01021994
+    assert(said.is_short(memory, 100, 49) && !said.is_short(memory, 100, 50))
+    // A disk may be as full as its user likes.
+    assert(!said.is_short(0xef53, 100, 0) && !said.is_short(0, 0, 0))
+}
+
+fn test_only_what_has_ended_is_cut_and_its_ends_stay() {
+    let h = home("cut")
+    var s = shelf(h)
+    let long = lasting(h, "stop")
+    let many = "i=0; while [ $i -lt 20000 ]; do echo line $i of many; i=$((i+1)); done"
+    let p = program(h, "tree", "{many}; echo words")
+    let q = program(h, "leaf", "{many}; : > '{h.dir}/full'; {long}")
+    var ran = whole(mut s, p) && whole(mut s, program(h, "bud", "echo small"))
+    ran = ran && said.start(mut s, [q]).slot >= 0
+    for _ in 0..1000 {
+        if is_marked(h, "full") then break
+        time.sleep(time.millis(10))
+    }
+    let path = fs.join(h.logs, "tree.log")
+    let whole_text = words(h, "tree.log")
+    let small = words(h, "bud.log")
+    let going = words(h, "leaf.log")
+    let before = fs.lstat(path) else |_| {
+        assert(false)
+        return
+    }
+    said.give_back(h.logs)
+    let after = fs.lstat(path) else |_| {
+        assert(false)
+        return
+    }
+    let text = words(h, "tree.log")
+    // Once more there is nothing to cut.
+    said.give_back(h.logs)
+    let same = words(h, "tree.log") == text &&
+        words(h, "bud.log") == small &&
+        words(h, "leaf.log") == going
+    mark(h, "stop")
+    ran = ran && wait_end(mut s)
+    clear(h)
+    let old = whole_text.split("\n")
+    let new = text.split("\n")
+    assert(ran && same && before.size > 300000 && after.size < 66000 && after.size > 60000)
+    assert(
+        new[0] == old[0] &&
+            new[1].starts_with("-- ") &&
+            new[1].contains(" bytes are left out here"),
+    )
+    // From there on every line is there.
+    let gone = old.len - new.len
+    for n in 2..new.len { assert(new[n] == old[n + gone]) }
+    let said_gone = new[1].split(" ")[1].to_int() else -1
+    assert(said_gone == before.size - after.size + new[1].len + 1)
+    assert(before.mtime_s == after.mtime_s && before.mtime_ns == after.mtime_ns)
 }

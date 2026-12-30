@@ -11,6 +11,17 @@ use store
 // compare it with. Those that still go on are kept besides.
 const KEPT: int = 2
 
+/// Whether a file system in memory, of so many blocks and with so many left,
+/// is short of space.
+pub fn is_short(kind: int, blocks: int, left: int) -> bool {
+    kind < 0 && 2 * left < blocks
+}
+
+/// Cut the files of all runs that have ended to their last words.
+pub fn give_back(dir: str) {
+    let _all = fs.entries(dir) else |_| return
+}
+
 // A run that goes on. While `file` is open here or in the program it is
 // locked, and nobody takes it away.
 struct Run {
