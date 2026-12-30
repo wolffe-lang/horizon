@@ -599,10 +599,11 @@ fn test_the_pointer_goes_to_what_is_seen() {
             var want = -1
             for i in desk.stack(d) {
                 if zone.has(desk.content_of(d, i), x, y) { want = i }
-                // A window's border is its own, and nobody gets the pointer.
-                if d.faces[i].window != 0 && zone.has(desk.frame_of(d, i), x, y) && want != i {
-                    want = -1
-                }
+                // A window's border is its own, and so are the five points beyond
+                // it, where the hand takes its edge: nobody gets the pointer.
+                let f = desk.frame_of(d, i)
+                let near = zone.rect(f.x - 5, f.y - 5, f.w + 10, f.h + 10)
+                if d.faces[i].window != 0 && zone.has(near, x, y) && want != i { want = -1 }
             }
             if d.over != want { print("{x},{y}: {d.over}, not {want}") }
             assert(d.over == want)
