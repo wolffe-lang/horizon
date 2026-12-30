@@ -687,6 +687,83 @@ wait title one gave 0
     assert got == (0, "", ""), got
 
 
+def side_strip():
+    """Every frame of a strip drag across a second window, from press to placement, then back to the free size."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+        got = play("", STEADY, "pattern", "tiles", "3", screen="320x200", more=["--look", "light"], text=f"""
+wait windows 1
+key super+enter
+wait windows 2
+screen 220 85
+press left
+save {at("held")}
+screen 1 70
+save {at("near")}
+screen 0 70
+save {at("left")}
+screen 0 90
+save {at("along")}
+screen 1 90
+save {at("away")}
+screen 319 90
+save {at("right")}
+screen 0 90
+save {at("across")}
+release left
+wait size 156 156
+save {at("half")}
+screen 128 20
+press left
+screen 211 75
+wait size 209 89
+release left
+save {at("free")}
+""")
+        assert got == (0, "", ""), got
+        behind = "window 55 75 209 89 tiles 3\n"
+        scenes = {}
+        for name, x, y, offer in [("held", 220, 85, ""), ("near", 1, 70, ""), ("left", 0, 70, " offer 0 0 160 200"),
+                                  ("along", 0, 90, " offer 0 0 160 200"), ("away", 1, 90, ""), ("right", 319, 90, " offer 160 0 160 200"),
+                                  ("across", 0, 90, " offer 0 0 160 200")]:
+            scenes[name] = behind + f"window {x - 133} {y + 22} 209 89 tiles 3 focused{offer}\ncursor move {x} {y}\n"
+        scenes["half"] = behind + "window 2 42 156 156 tiles 3 focused\ncursor resize_across 0 90\n"
+        scenes["free"] = behind + "window 43 97 209 89 tiles 3 focused\ncursor arrow 211 75\n"
+        compare(scenes, there, screen="320 200 light")
+
+
+def side_super():
+    """Cancel a Super drag on the right edge, then take that side from the same place."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+        got = play("", STEADY, "pattern", "tiles", "4", screen="320x200", text=f"""
+wait windows 1
+screen 160 100
+down super
+press left
+screen 319 96
+save {at("offer")}
+key escape
+release left
+up super
+save {at("cancel")}
+screen 160 100
+down super
+press left
+screen 319 96
+release left
+up super
+wait size 156 156
+save {at("taken")}
+""")
+        assert got == (0, "", ""), got
+        compare({"offer": "window 214 71 209 89 tiles 4 focused offer 160 0 160 200\ncursor move 319 96\n",
+                 "cancel": "window 55 75 209 89 tiles 4 focused\ncursor arrow 319 96\n",
+                 "taken": "window 162 42 156 156 tiles 4 focused\ncursor resize_across 319 96\n"}, there, screen="320 200")
+
+
 def stuck():
     """A real program that stops at a press. After three seconds it is marked, so its own control moves the window, and its button
     ends it: the connection with its windows, and its process, which would not notice."""
@@ -1082,6 +1159,7 @@ def said_full():
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
         ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.pull", pull), ("real.drag", drag), ("real.large", large), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
+        ("real.side_strip", side_strip), ("real.side_super", side_super),
         ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.window_switch", window_switch),
         ("real.title_double_click", title_double_click),
         ("real.manager_starts_and_reaps", manager_starts_and_reaps),

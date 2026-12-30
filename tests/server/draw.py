@@ -14,10 +14,11 @@ of its own window is drawn, nor their shadow. Values are blended as they are sto
     screen W H [light] [strip] [round] [scale N D]
                                         first line; dark, if it does not say light; windows have a strip only if it says so, and
                                         windows and popups have round corners and a shadow only if it says that
-    window X Y W H PATTERN SEED [focused] [opaque X Y W H] [own] [hung] [in W H | covers]
+    window X Y W H PATTERN SEED [focused] [offer X Y W H] [opaque X Y W H] [own] [hung] [in W H | covers]
                                         [colour RRGGBB] [title WORDS]
                                         X Y W H is the content; the strip stands above it and the border around both. With `own` the
                                         strip is the upper part of the content, and only the buttons' box is drawn over that
+                                        `offer` puts the outline of a proposed frame, including its border, behind this window
                                         With `hung` its program does not answer, and an hourglass stands beside the buttons
                                         With `in` the window is W H inside its border, whatever its picture is: what that does not
                                         reach has the strip's colour, and what is larger is not seen. With `covers` it has the whole
@@ -360,6 +361,16 @@ def draw(scene):
             rest, colour, solid = words[7:], look.other, None
             if rest[:1] == ["focused"]:
                 rest, colour = rest[1:], look.focused
+            if rest[:1] == ["offer"]:
+                ax, ay, aw, ah = map(int, rest[1:5])
+                rest = rest[5:]
+                b = max(1, points(2, scale))
+                whole = Shape(ax, ay, aw, ah, points(look.round, scale) if is_round else 0)
+                inside = Shape(ax + b, ay + b, aw - 2 * b, ah - 2 * b, whole.r - b)
+                for y in range(ay, ay + ah):
+                    for x in range(ax, ax + aw):
+                        if inside.at(x, y) < 255:
+                            put(x, y, through(0xFF000000 | look.focused, whole.at(x, y)))
             if rest[:1] == ["opaque"]:
                 solid, rest = [int(n) for n in rest[1:5]], rest[5:]
             has_own, rest = rest[:1] == ["own"], rest[rest[:1] == ["own"]:]
