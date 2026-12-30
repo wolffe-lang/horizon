@@ -1,29 +1,59 @@
-//! What the started programs say is kept.
+//! What the started programs say is kept. Each writes straight into a file
+//! of its own in the user's home, from its first line to its last; nobody
+//! reads along. A program starts all the same when there can be no file.
 
+use std.fs
 use std.process
+use std.time
+use store
 
-/// Where the files lie, and how many programs go on.
+// So many runs of a program that have ended are kept: the last, and one to
+// compare it with. Those that still go on are kept besides.
+const KEPT: int = 2
+
+// A run that goes on. While `file` is open here or in the program it is
+// locked, and nobody takes it away.
+struct Run {
+    slot: int,
+    file: int,
+    began: int,
+    stem: str,
+}
+
+/// Where the files lie, and the runs that this process has started.
 pub struct Shelf {
     home: str,
     uid: int,
-    going: int,
+    off: bool,
+    runs: List[Run],
+    // Why there was no file the last time, if so, and whether that has been
+    // told.
+    wrong: List[str],
     told: bool,
 }
 
 /// The files of the user `uid`, whose home directory is `home`.
 pub fn shelf(home: str, uid: int) -> Shelf {
-    Shelf { home: copy home, uid: uid, going: 0, told: true }
+    Shelf {
+        home: copy home,
+        uid: uid,
+        off: false,
+        runs: List[Run](),
+        wrong: List[str](),
+        told: true,
+    }
 }
 
 /// No files at all: programs write where they always did.
 pub fn nowhere() -> Shelf {
-    Shelf { home: "", uid: -1, going: 0, told: true }
+    Shelf { home: "", uid: -1, off: true, runs: List[Run](), wrong: List[str](), told: true }
 }
 
 /// Why the last program has no file, or "". The same reason comes once.
 pub fn news(mut s: Shelf) -> str {
+    if s.told || s.wrong.len == 0 then return ""
     s.told = true
-    ""
+    copy s.wrong[0]
 }
 
 /// A program that was started: its number, or -1 and why not.
@@ -32,18 +62,213 @@ pub struct Started {
     wrong: str,
 }
 
-/// Start a program in a session of its own.
+/// Start a program in a session of its own, with its output and its errors in
+/// its own file.
 pub fn start(mut s: Shelf, argv: List[str]) -> Started {
+    var c = process.from_argv(argv)
+    let name = if argv.len > 0 then copy argv[0] else ""
+    let stem = stem_of(name)
+    let made = if s.off then Made { file: -1, wrong: "" } else make(s, stem, name)
+    if made.wrong == "" {
+        (mut s.wrong).reset()
+    } else if s.wrong.len == 0 || s.wrong[0] != made.wrong {
+        (mut s.wrong).reset()
+        (mut s.wrong).push(copy made.wrong)
+        s.told = false
+    }
+    if made.file >= 0 {
+        process.set_stdout(mut c, fs.File { fd: made.file })
+        process.set_stderr(mut c, fs.File { fd: made.file })
+    }
     var wrong = ""
-    let child = process.start_session(process.from_argv(argv), 0) else |e| {
-        wrong = "cannot start {argv[0]}: {e}"
+    let child = process.start_session(c, 0) else |e| {
+        wrong = "cannot start {name}: {e}"
         process.Child { slot: -1 }
     }
-    if child.slot >= 0 { s.going += 1 }
+    if made.file >= 0 {
+        if child.slot < 0 {
+            finish(made.file, "-- not started: {wrong}\n")
+            thin(place(s.home), stem)
+        } else {
+            let run = Run {
+                slot: child.slot,
+                file: made.file,
+                began: time.monotonic_ns(),
+                stem: copy stem,
+            }
+            (mut s.runs).push(copy run)
+        }
+    }
     Started { slot: child.slot, wrong: wrong }
 }
 
 /// A program has ended with `code`, as a shell says it, or by a signal.
+/// One that has no file here is nobody's affair.
 pub fn ended(mut s: Shelf, slot: int, code: int, killed: bool) {
-    if slot >= 0 && (code >= 0 || killed) { s.going -= 1 }
+    for i in 0..s.runs.len {
+        if s.runs[i].slot != slot then continue
+        let tenths = (time.monotonic_ns() - s.runs[i].began) / 100000000
+        let how = if killed then "by signal {code - 128}" else "with {code}"
+        finish(s.runs[i].file, "\n-- ended {how} after {tenths / 10}.{tenths % 10} s\n")
+        thin(place(s.home), s.runs[i].stem)
+        // The last one takes its place.
+        s.runs[i] = copy s.runs[s.runs.len - 1]
+        let _gone = (mut s.runs).pop() else return
+        return
+    }
+}
+
+// The last line. On a full disk it is missing, and nothing else.
+fn finish(file: int, line: str) {
+    var f = fs.File { fd: file }
+    fs.write(mut f, line) else |_| {}
+    fs.close(take f) else |_| {}
+}
+
+struct Made {
+    file: int,
+    wrong: str,
+}
+
+fn none(why: str) -> Made {
+    Made { file: -1, wrong: why }
+}
+
+fn place(home: str) -> str {
+    fs.join(home, ".local/state/aurora/programs")
+}
+
+// The name of a program in the name of its file. `~` cannot be in it: that
+// is what stands before the number of an older run.
+fn stem_of(program: str) -> str {
+    var out = List[byte]()
+    for b in program.bytes() {
+        let n = b as int
+        if n == 47 {
+            (mut out).reset()
+            continue
+        }
+        let plain = n >= 48 && n <= 57 || n >= 65 && n <= 90 || n >= 97 && n <= 122
+        (mut out).push(if plain || n == 45 || n == 46 || n == 95 then b else 95 as byte)
+    }
+    let text = str_from_utf8(out) else "_"
+    if text == "" then "_" else text
+}
+
+fn path_of(dir: str, stem: str, n: int) -> str {
+    fs.join(dir, if n == 0 then "{stem}.log" else "{stem}~{n}.log")
+}
+
+// The directory, made where it is missing. Answers what is wrong, or "".
+fn provide(s: Shelf) -> str {
+    if !s.home.starts_with("/") then return "there is no home directory"
+    let dir = place(s.home)
+    let _there = fs.lstat(dir) else |_| {
+        var at = copy s.home
+        for name in [".local", "state", "aurora", "programs"] {
+            at = fs.join(at, name)
+            fs.create_dir_mode(at, 0o700) else |e| {
+                match e {
+                    exists => {},
+                    _ => return "{at} cannot be made: {e}",
+                }
+            }
+        }
+        return store.unfit(dir, s.uid, 0o077)
+    }
+    store.unfit(dir, s.uid, 0o077)
+}
+
+// A new file for a run, with its first line, open for appending and locked.
+fn make(s: Shelf, stem: str, program: str) -> Made {
+    let unfit = provide(s)
+    if unfit != "" then return none("what programs say is not kept: {unfit}")
+    let dir = place(s.home)
+    thin(dir, stem)
+    move_on(dir, stem)
+    let path = path_of(dir, stem, 0)
+    // Only a new name: never a link, and never what another has just made.
+    let first = fs.create_private(path) else |e| return none(
+        "what {program} says is not kept: {path}: {e}",
+    )
+    fs.close(take first) else |_| {}
+    var f = fs.open_mode(path, 2 + fs.NOFOLLOW) else |e| return none(
+        "what {program} says is not kept: {path}: {e}",
+    )
+    var wrong = ""
+    fs.lock(mut f, fs.LOCK_EXCLUSIVE) else |e| { wrong = "{e}" }
+    if wrong == "" {
+        fs.write(mut f, "-- {program}, started {time.now_iso8601()}\n") else |e| { wrong = "{e}" }
+    }
+    if wrong != "" {
+        fs.close(take f) else |_| {}
+        fs.remove(path) else |_| {}
+        return none("what {program} says is not kept: {path}: {wrong}")
+    }
+    Made { file: f.fd, wrong: "" }
+}
+
+// The newest name becomes free: each older run up to the first gap goes one
+// number further.
+fn move_on(dir: str, stem: str) {
+    var n: int = 0
+    while is_taken(path_of(dir, stem, n)) { n += 1 }
+    while n > 0 {
+        fs.move_file(path_of(dir, stem, n - 1), path_of(dir, stem, n)) else |_| return
+        n -= 1
+    }
+}
+
+fn is_taken(path: str) -> bool {
+    let _there = fs.lstat(path) else |_| return false
+    true
+}
+
+// A run that has ended, and when its file was last written to.
+struct Old {
+    path: str,
+    s: int,
+    ns: int,
+}
+
+fn is_later(a: Old, b: Old) -> bool {
+    a.s > b.s || a.s == b.s && a.ns > b.ns
+}
+
+// Take away the runs that have ended, but for the last of them.
+fn thin(dir: str, stem: str) {
+    var old = List[Old]()
+    let all = fs.entries(dir) else |_| return
+    for e in all {
+        let name = str_from_utf8(e.name) else ""
+        if !is_run_of(name, stem) then continue
+        let path = fs.join(dir, name)
+        let i = fs.lstat(path) else |_| continue
+        if goes_on(path) then continue
+        (mut old).push(Old { path: path, s: i.mtime_s, ns: i.mtime_ns })
+    }
+    for one in old {
+        var later: int = 0
+        for other in old { if is_later(other, one) { later += 1 } }
+        if later >= KEPT { fs.remove(one.path) else |_| {} }
+    }
+}
+
+fn is_run_of(name: str, stem: str) -> bool {
+    if name == "{stem}.log" then return true
+    if !name.starts_with("{stem}~") || !name.ends_with(".log") then return false
+    if name.len < stem.len + 6 then return false
+    let digits = name[stem.len + 1..name.len - 4]
+    let n = digits.to_int() else 0
+    n > 0 && digits == "{n}"
+}
+
+// Whether anybody still has the file open: the program, one that it left
+// behind, or whoever started it. If that cannot be told, it is kept.
+fn goes_on(path: str) -> bool {
+    var f = fs.open_mode(path, 5 + fs.NOFOLLOW) else |_| return false
+    var held = false
+    fs.lock(mut f, fs.LOCK_EXCLUSIVE) else |_| { held = true }
+    fs.close(take f) else |_| {}
+    held
 }

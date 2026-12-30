@@ -81,6 +81,15 @@ executable path: `hollow` resolves to `/bin/hollow` or, if absent there,
 Hollow descriptor from `server/app_table/hollow.aurora-app` alongside the
 installed package. Keep Super+Enter for another copy of the primary program.
 
+What a started program prints is kept: standard output and errors together, in
+`~/.local/state/aurora/programs/NAME.log`, where NAME is the unit or the
+program's file name. The first line says when it began, the last one how it
+ended. The program writes straight into the file, and nothing is ever cut out
+of it. `NAME.log` is the newest run and `NAME~1.log` the one before. Of the
+runs that have ended the last two are kept, and every run that still goes on.
+Only the user may read them. Where no such file can be made, the program starts
+all the same and the server says why.
+
 Window events use the connection's existing 1 MiB unread-output allowance,
 announced in `link.ready`. When the allowance is exceeded the server closes
 the connection, even if it cannot deliver the final fault. A subscriber
