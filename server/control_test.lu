@@ -408,6 +408,9 @@ fn test_lines_that_are_no_steps() {
         "wait answered x",
         "wait answered 1 2",
         "wait exit x",
+        "wait drop",
+        "wait drop link",
+        "wait drop copy 1",
     ] {
         let r = control.read("say a\n{l}\ntipe b\n")
         if r.wrong != "line 2 is no step: {l}" { print("{l}: {r.wrong}") }

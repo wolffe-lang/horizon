@@ -1,0 +1,641 @@
+// Things that the user drags from one place to another: whole conversations
+// between programs that each have a window of 100 by 80, on a screen of 1200
+// by 900. What a client is told of the pointer and the drag is one line for
+// each.
+use app
+use clip
+use control
+use desk
+use input
+use layout.floating
+use pool
+use talk
+use zone
+
+const MS: int = 1000000
+
+const COPIED: int = 1
+
+const MOVED: int = 2
+
+const BOTH: int = 3
+
+const ESCAPE: int = 41
+
+const CONTROL: int = 224
+
+// The cursors: the usual one, and those of a drag.
+const ARROW: int = 1
+
+const MOVE: int = 6
+
+const NO_DROP: int = 7
+
+const COPY: int = 12
+
+// The lock that is on from the start.
+const NUM: int = 64
+
+const FILES: str = "/a|/b c|"
+
+struct Peer {
+    c: app.Client,
+    slot: int,
+    s: app.SurfaceId,
+    w: app.WindowId,
+    /// The serials of the latest press, `drags.enter` and `drags.drop`.
+    press: u64,
+    entered: u64,
+    dropped: u64,
+    /// The files that a paste brought.
+    files: str,
+}
+
+fn start() -> talk.Talk {
+    var t = talk.talk(1200, 900, 20 * MS)
+    for i in 0..8 { talk.name_path(mut t, "/mem/{i}") }
+    let _a = talk.feel(mut t, 0, input.Input.KeyboardCame(1))
+    let _b = talk.feel(mut t, 0, input.Input.PointerCame(2))
+    t
+}
+
+fn word(mut p: Peer, e: app.Event) -> str {
+    let name = app.name_of(e.kind)
+    if e.kind == app.POINTER_BUTTON {
+        let m = app.as_pointer_button(e) else return "?"
+        if m.down { p.press = m.serial }
+        return name
+    }
+    if e.kind == app.DRAGS_ENTER {
+        let m = app.as_drags_enter(e) else return "?"
+        p.entered = m.serial
+        let here = if m.surface.id == p.s.id then "" else " elsewhere"
+        return "{name} {m.x / 256},{m.y / 256} is {m.contents} may {m.ways} mods {m.modifiers}{here}"
+    }
+    if e.kind == app.DRAGS_MOTION {
+        let m = app.as_drags_motion(e) else return "?"
+        return "{name} {m.x / 256},{m.y / 256} mods {m.modifiers}"
+    }
+    if e.kind == app.DRAGS_DROP {
+        let m = app.as_drags_drop(e) else return "?"
+        p.dropped = m.serial
+        return "{name} {m.x / 256},{m.y / 256} way {m.way}"
+    }
+    if e.kind == app.DRAG_FINISHED {
+        let m = app.as_drag_finished(e) else return "?"
+        return "{name} {m.way}"
+    }
+    if e.kind == app.PASTE_PATH {
+        let m = app.as_paste_path(e) else return "?"
+        p.files += "{str_from_utf8(m.path) else "?"}|"
+        return ""
+    }
+    if e.kind == app.PASTE_STARTS_PATHS {
+        let m = app.as_paste_starts_paths(e) else return "?"
+        return "{name} {m.bytes} cut {m.cut}"
+    }
+    if e.kind == app.PASTE_ENDED {
+        let m = app.as_paste_ended(e) else return "?"
+        return "{name} {m.why}"
+    }
+    if e.kind == app.LINK_FAULT {
+        let m = app.as_link_fault(e) else return "?"
+        return "{name} {m.code}"
+    }
+    if name.starts_with("pointer.") ||
+        name.starts_with("drags.") ||
+        name.starts_with("buffer.") ||
+        name == "popup.dismissed" {
+        name
+    } else {
+        ""
+    }
+}
+
+fn listen(mut t: talk.Talk, mut p: Peer) -> str {
+    let down = talk.to_send(t, p.slot)
+    talk.sent(mut t, p.slot, down.len)
+    app.feed(mut p.c, down)
+    var text = ""
+    loop {
+        let e = app.next(mut p.c)
+        if e.kind == app.NOTHING || e.kind == app.BROKEN { break }
+        let one = word(mut p, e)
+        if one != "" { text += "{one}\n" }
+    }
+    text
+}
+
+// Everything that the client has said is carried out. Answers what it is told.
+fn hear(mut t: talk.Talk, mut p: Peer) -> str {
+    let up = app.output(p.c)
+    app.taken(mut p.c, up.len)
+    talk.hear(mut t, p.slot, up)
+    while talk.serve(mut t, p.slot, 7) {}
+    while pool.piece(t.desk.book).pool >= 0 { talk.wrote(mut t, pool.piece(t.desk.book)) }
+    talk.settle(mut t, 0)
+    var text = listen(mut t, mut p)
+    while talk.is_busy(t) {
+        talk.settle(mut t, 0)
+        text += listen(mut t, mut p)
+    }
+    text
+}
+
+fn face(t: talk.Talk, p: Peer) -> int {
+    desk.find(t.desk, p.slot, p.s.id)
+}
+
+// A client whose window's content begins at x, y.
+fn shown(mut t: talk.Talk, x: int, y: int, groups: List[str]) -> Peer {
+    var p = Peer {
+        c: app.open("peer", groups),
+        slot: talk.join(mut t),
+        s: app.SurfaceId { id: 0 },
+        w: app.WindowId { id: 0 },
+        press: 0,
+        entered: 0,
+        dropped: 0,
+        files: "",
+    }
+    let _h = hear(mut t, mut p)
+    let d = app.root_desk(p.c)
+    p.s = app.desk_make_surface(mut p.c, d)
+    p.w = app.desk_make_window(mut p.c, d, p.s)
+    let _o = app.window_open(mut p.c, p.w)
+    let m = app.desk_make_pool(mut p.c, d, 32000)
+    let _t = hear(mut t, mut p)
+    let _p = app.pool_opened(mut p.c, m)
+    let b = app.pool_make_buffer(mut p.c, m, 0, 100, 80, 400, 0)
+    let s = copy p.s
+    let _x = app.surface_accept(mut p.c, s, t.desk.faces[face(t, p)].s.asked.serial as u64)
+    let _y = app.surface_attach(mut p.c, s, b)
+    let _z = app.surface_commit(mut p.c, s)
+    let _u = hear(mut t, mut p)
+    stands(mut t, p, x, y)
+    let _v = hear(mut t, mut p)
+    p
+}
+
+fn stands(mut t: talk.Talk, p: Peer, x: int, y: int) {
+    let at = face(t, p)
+    let c = desk.content_of(t.desk, at)
+    let i = floating.find(t.desk.layout, at + 1)
+    let f = copy t.desk.layout.spots[i].frame
+    t.desk.layout.spots[i].frame = zone.rect(f.x + x - c.x, f.y + y - c.y, f.w, f.h)
+    talk.settle(mut t, 0)
+}
+
+fn all() -> List[str] {
+    ["core", "clipboard", "drag"]
+}
+
+fn point(mut t: talk.Talk, x: int, y: int) {
+    let _m = talk.feel(mut t, MS, input.Input.Moved(MS, 2, x - t.desk.x, y - t.desk.y))
+    talk.settle(mut t, MS)
+}
+
+fn button(mut t: talk.Talk, which: int, down: bool) {
+    let _b = talk.feel(mut t, MS, input.Input.ButtonChanged(MS, 2, which, down))
+    talk.settle(mut t, MS)
+}
+
+fn key(mut t: talk.Talk, usage: int, down: bool) {
+    let _k = talk.feel(mut t, MS, input.Input.KeyChanged(MS, 1, usage, down))
+    talk.settle(mut t, MS)
+}
+
+// Two files on their way, ready to be dragged.
+fn packs(mut p: Peer) -> app.OfferId {
+    let o = app.clipboard_offer_paths(mut p.c, app.root_clipboard(p.c), copy p.press, 8, false)
+    for path in ["/a", "/b c"] { assert(app.offer_add_path(mut p.c, o, path.bytes())) }
+    assert(app.offer_pack(mut p.c, o))
+    o
+}
+
+fn begins(mut p: Peer, ways: int) -> app.DragId {
+    let o = packs(mut p)
+    let s = copy p.s
+    app.drags_begin(
+        mut p.c,
+        app.root_drags(p.c),
+        o,
+        copy p.press,
+        s,
+        ways,
+        app.BufferId { id: 0 },
+        0,
+        0,
+    )
+}
+
+// The user presses the button at 10, 10 in this window and the program begins
+// a drag.
+fn drags(mut t: talk.Talk, mut p: Peer, ways: int) -> app.DragId {
+    let c = desk.content_of(t.desk, face(t, p))
+    point(mut t, c.x + 10, c.y + 10)
+    button(mut t, 0, true)
+    let _h = hear(mut t, mut p)
+    begins(mut p, ways)
+}
+
+fn would(mut p: Peer, serial: u64, way: int) {
+    assert(app.drags_would(mut p.c, app.root_drags(p.c), serial, way))
+}
+
+fn asks(mut p: Peer, serial: u64) {
+    p.files = ""
+    let _p = app.clipboard_paste_paths(mut p.c, app.root_clipboard(p.c), serial)
+}
+
+fn expect(got: str, want: str) {
+    if got != want { print("got:\n{got}want:\n{want}") }
+    assert(got == want)
+}
+
+// drag.within: from one place of a window to another of the same.
+fn test_within_a_window() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    let _g = drags(mut t, mut a, BOTH)
+    // It loses the pointer and is the first that the drag is over.
+    expect(hear(mut t, mut a), "pointer.leave\ndrags.enter 10,10 is 2 may 3 mods {NUM}\n")
+    assert(t.desk.shape == MOVE)
+    would(mut a, copy a.entered, MOVED)
+    point(mut t, 150, 140)
+    expect(hear(mut t, mut a), "drags.motion 50,40 mods {NUM}\n")
+    assert(t.desk.shape == MOVE)
+    button(mut t, 0, false)
+    // It is whole and somebody's before the button is up for anybody.
+    expect(hear(mut t, mut a), "drags.drop 50,40 way 2\ndrag.finished 2\npointer.enter\n")
+    asks(mut a, copy a.dropped)
+    expect(hear(mut t, mut a), "paste.starts_paths 8 cut false\n")
+    expect(a.files, FILES)
+    assert(t.desk.shape == ARROW && t.clip.carried < 0)
+}
+
+// drag.between, drag.secret: who gets it may read it once, and nobody else.
+fn test_between_two_programs() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    var b = shown(mut t, 500, 100, all())
+    let _g = drags(mut t, mut a, BOTH)
+    let _a = hear(mut t, mut a)
+    point(mut t, 520, 130)
+    expect(hear(mut t, mut a), "drags.leave\n")
+    expect(hear(mut t, mut b), "drags.enter 20,30 is 2 may 3 mods {NUM}\n")
+    // Before the drop there is nothing to read, whatever the serial.
+    asks(mut b, copy b.entered)
+    expect(hear(mut t, mut b), "paste.ended 1\n")
+    // Ctrl goes down while it rests there.
+    key(mut t, CONTROL, true)
+    let mods = NUM + 2
+    expect(hear(mut t, mut b), "drags.motion 20,30 mods {mods}\n")
+    would(mut b, copy b.entered, COPIED)
+    let _b = hear(mut t, mut b)
+    assert(t.desk.shape == COPY)
+    button(mut t, 0, false)
+    // The source is told what it did without anybody waiting.
+    expect(hear(mut t, mut a), "drag.finished 1\n")
+    expect(hear(mut t, mut b), "drags.drop 20,30 way 1\npointer.enter\n")
+    // Nobody else reads it, not even with the right serial.
+    asks(mut a, copy b.dropped)
+    expect(hear(mut t, mut a), "paste.ended 1\n")
+    // The source may go before it is read.
+    talk.part(mut t, a.slot)
+    asks(mut b, copy b.dropped)
+    expect(hear(mut t, mut b), "paste.starts_paths 8 cut false\n")
+    expect(b.files, FILES)
+    asks(mut b, copy b.dropped)
+    expect(hear(mut t, mut b), "paste.ended 1\n")
+    key(mut t, CONTROL, false)
+}
+
+// drag.nothing: over nothing, over one that says nothing, and over one that
+// says no.
+fn test_let_go_where_nobody_wants_it() {
+    for how in 0..4 {
+        var t = start()
+        var a = shown(mut t, 100, 100, all())
+        var b = shown(mut t, 500, 100, if how == 3 then ["core", "clipboard"] else all())
+        let _g = drags(mut t, mut a, BOTH)
+        would(mut a, 1, COPIED)
+        let _a = hear(mut t, mut a)
+        if how == 0 { point(mut t, 900, 600) } else { point(mut t, 520, 130) }
+        let _b = hear(mut t, mut b)
+        if how == 2 {
+            would(mut b, copy b.entered, COPIED)
+            would(mut b, copy b.entered, 0)
+            let _c = hear(mut t, mut b)
+        }
+        // The one that has not answered leaves the cursor as it was.
+        assert(t.desk.shape == if how == 1 then MOVE else NO_DROP)
+        button(mut t, 0, false)
+        expect(
+            hear(mut t, mut b),
+            if how == 0 {
+                ""
+            } else if how == 3 {
+                "pointer.enter\n"
+            } else {
+                "drags.leave\npointer.enter\n"
+            },
+        )
+        expect(hear(mut t, mut a), "drags.leave\ndrag.finished 0\n")
+        assert(t.clip.carried < 0 && t.desk.shape == ARROW)
+    }
+}
+
+// The answer is for one `enter`, and only for what the source allows.
+// Whether a scenario that waits for this goes on, and what it says if not.
+fn waited(mut t: talk.Talk, way: str) -> str {
+    var r = control.read("limit 1\nwait drop {way}")
+    let _first = control.turn(mut r, mut t, MS)
+    copy control.turn(mut r, mut t, 1000 * MS).wrong
+}
+
+// A scenario sees what a drop would do, so that it need not guess when the
+// program has said it.
+fn test_a_scenario_waits_for_the_answer() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    var b = shown(mut t, 500, 100, all())
+    expect(waited(mut t, "copy"), "line 2: nothing is dragged")
+    let _g = drags(mut t, mut a, BOTH)
+    let _a = hear(mut t, mut a)
+    point(mut t, 520, 130)
+    let _b = hear(mut t, mut b)
+    expect(waited(mut t, "copy"), "line 2: it has not answered yet")
+    would(mut b, copy b.entered, COPIED)
+    let _c = hear(mut t, mut b)
+    expect(waited(mut t, "copy"), "")
+    expect(waited(mut t, "move"), "line 2: it is copy")
+    would(mut b, copy b.entered, MOVED)
+    let _d = hear(mut t, mut b)
+    expect(waited(mut t, "move"), "")
+    would(mut b, copy b.entered, 0)
+    let _e = hear(mut t, mut b)
+    expect(waited(mut t, "nothing"), "")
+    point(mut t, 300, 500)
+    expect(waited(mut t, "nothing"), "")
+    expect(waited(mut t, "copy"), "line 2: it is nothing")
+}
+
+fn test_which_answer_counts() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    var b = shown(mut t, 500, 100, all())
+    let _g = drags(mut t, mut a, COPIED)
+    let _a = hear(mut t, mut a)
+    would(mut a, copy a.entered, BOTH)
+    let _c = hear(mut t, mut a)
+    assert(t.desk.shape == COPY)
+    // It may not be moved.
+    would(mut a, copy a.entered, MOVED)
+    let _d = hear(mut t, mut a)
+    assert(t.desk.shape == NO_DROP)
+    would(mut a, copy a.entered, COPIED)
+    let _e = hear(mut t, mut a)
+    let old = copy a.entered
+    point(mut t, 520, 130)
+    let _b = hear(mut t, mut b)
+    // Neither the old answer nor one for another's `enter` counts here.
+    would(mut a, copy b.entered, COPIED)
+    would(mut b, old, COPIED)
+    let _f = hear(mut t, mut a)
+    let _h = hear(mut t, mut b)
+    button(mut t, 0, false)
+    expect(hear(mut t, mut a), "drag.finished 0\n")
+}
+
+// drag.cancel: Escape, which no program sees, `end`, and the source gone.
+fn test_it_ends_with_nothing() {
+    for how in 0..4 {
+        var t = start()
+        var a = shown(mut t, 100, 100, all())
+        var b = shown(mut t, 500, 100, all())
+        let g = drags(mut t, mut a, BOTH)
+        let _a = hear(mut t, mut a)
+        point(mut t, 520, 130)
+        let _b = hear(mut t, mut b)
+        would(mut b, copy b.entered, COPIED)
+        let _c = hear(mut t, mut b)
+        let _d = hear(mut t, mut a)
+        let serial = t.serial
+        if how == 0 {
+            key(mut t, ESCAPE, true)
+            key(mut t, ESCAPE, false)
+            // Neither of the two keys was anybody's.
+            assert(t.serial == serial)
+            expect(hear(mut t, mut a), "drag.finished 0\n")
+        }
+        if how == 1 {
+            assert(app.drag_end(mut a.c, g))
+            expect(hear(mut t, mut a), "")
+        }
+        if how == 2 { talk.part(mut t, a.slot) }
+        if how == 3 { let _l = talk.feel(mut t, MS, input.Input.PointerLeft(MS, 2)) }
+        talk.settle(mut t, MS)
+        assert(t.clip.carried < 0 && t.desk.shape == ARROW)
+        // While the button is down the pointer is nobody's.
+        expect(
+            hear(mut t, mut b),
+            if how == 3 then "drags.leave\npointer.gone\n" else "drags.leave\n",
+        )
+        button(mut t, 0, false)
+        expect(hear(mut t, mut b), if how == 3 then "" else "pointer.enter\n")
+        // Escape is a key like others again: somebody is told of it.
+        let before = t.serial
+        key(mut t, ESCAPE, true)
+        assert(t.serial > before)
+    }
+}
+
+// drag.crossed: it does not begin, and that is no fault. The button is up by
+// then; it was pressed anew meanwhile; the serial is of nothing; it is another
+// program's; or something is carried already.
+fn test_it_does_not_begin() {
+    for how in 0..6 {
+        var t = start()
+        var a = shown(mut t, 100, 100, all())
+        var b = shown(mut t, 500, 100, all())
+        let another = app.desk_make_surface(mut a.c, app.root_desk(a.c))
+        let _m = hear(mut t, mut a)
+        point(mut t, 110, 110)
+        button(mut t, 0, true)
+        let _h = hear(mut t, mut a)
+        let old = copy a.press
+        if how == 0 { button(mut t, 0, false) }
+        if how == 1 {
+            button(mut t, 0, false)
+            button(mut t, 0, true)
+        }
+        if how == 2 { a.press = 0 }
+        // The button went down in another surface of the same client.
+        if how == 5 { a.s = another }
+        if how == 3 {
+            b.press = old
+            let _g = begins(mut b, BOTH)
+            expect(hear(mut t, mut b), "drag.finished 0\n")
+        }
+        if how == 4 {
+            let _g = begins(mut a, BOTH)
+            let _f = hear(mut t, mut a)
+        }
+        if how != 3 {
+            let _u = listen(mut t, mut a)
+            a.press = if how == 2 then 0 else old
+            let _g = begins(mut a, BOTH)
+            expect(hear(mut t, mut a), "drag.finished 0\n")
+        }
+        let carries = t.clip.carried >= 0
+        assert(carries == (how == 4))
+    }
+}
+
+// drag.clipboard: what was copied is still there.
+fn test_the_clipboard_is_not_touched() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    talk.copy_text(mut t, "copied")
+    let _g = drags(mut t, mut a, BOTH)
+    let _a = hear(mut t, mut a)
+    assert(clip.differs(t.clip, "copied".bytes()) == -1)
+    would(mut a, copy a.entered, COPIED)
+    let _b = hear(mut t, mut a)
+    button(mut t, 0, false)
+    let _c = hear(mut t, mut a)
+    asks(mut a, copy a.dropped)
+    let _d = hear(mut t, mut a)
+    assert(a.files == FILES && clip.differs(t.clip, "copied".bytes()) == -1)
+}
+
+// drag.hung: a target that is known to hang gets nothing, though it had said
+// yes before.
+fn test_a_target_that_does_not_answer() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    var b = shown(mut t, 500, 100, all())
+    let _g = drags(mut t, mut a, BOTH)
+    let _a = hear(mut t, mut a)
+    point(mut t, 520, 130)
+    let _b = hear(mut t, mut b)
+    would(mut b, copy b.entered, COPIED)
+    let _c = hear(mut t, mut b)
+    t.desk.marked[b.slot] = true
+    button(mut t, 0, false)
+    let told = hear(mut t, mut a)
+    assert(told.contains("drag.finished 0\n") && t.clip.carried < 0)
+}
+
+// Whatever changes under a pointer that rests: the target follows.
+fn test_a_window_goes_under_the_pointer() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    var b = shown(mut t, 500, 100, all())
+    let _g = drags(mut t, mut a, BOTH)
+    point(mut t, 520, 130)
+    let _a = hear(mut t, mut a)
+    point(mut t, 520, 130)
+    let _b = hear(mut t, mut b)
+    stands(mut t, a, 500, 100)
+    stands(mut t, b, 700, 500)
+    expect(hear(mut t, mut b), "drags.leave\n")
+    expect(hear(mut t, mut a), "drags.enter 20,30 is 2 may 3 mods {NUM}\n")
+    // Nothing is waited for, however long it rests there.
+    talk.settle(mut t, 60000 * MS)
+    expect(hear(mut t, mut a), "")
+    talk.part(mut t, a.slot)
+    assert(t.clip.carried < 0 && t.desk.shape == ARROW)
+}
+
+// The wheel goes to what is under it, and other buttons to nobody.
+fn test_the_wheel_and_other_buttons() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    let _g = drags(mut t, mut a, BOTH)
+    let _a = hear(mut t, mut a)
+    let _w = talk.feel(mut t, MS, input.Input.Wheeled(MS, 2, 1))
+    expect(hear(mut t, mut a), "pointer.scroll\n")
+    button(mut t, 1, true)
+    button(mut t, 1, false)
+    expect(hear(mut t, mut a), "")
+    button(mut t, 1, true)
+    button(mut t, 0, false)
+    expect(hear(mut t, mut a), "drags.leave\ndrag.finished 0\n")
+    button(mut t, 1, false)
+    expect(hear(mut t, mut a), "pointer.enter\n")
+    // All in one turn: what comes after the button finds the pointer at home.
+    let _h = drags(mut t, mut a, BOTH)
+    let _b = hear(mut t, mut a)
+    let _u = talk.feel(mut t, MS, input.Input.ButtonChanged(MS, 2, 0, false))
+    let _v = talk.feel(mut t, MS, input.Input.Wheeled(MS, 2, 1))
+    talk.settle(mut t, MS)
+    expect(hear(mut t, mut a), "drags.leave\ndrag.finished 0\npointer.enter\npointer.scroll\n")
+}
+
+// drag.answer: of two ways it is the one that loses nothing.
+fn test_a_program_that_takes_both_ways_gets_a_copy() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    let _g = drags(mut t, mut a, BOTH)
+    let _a = hear(mut t, mut a)
+    would(mut a, copy a.entered, BOTH)
+    let _b = hear(mut t, mut a)
+    assert(t.desk.shape == COPY)
+    button(mut t, 0, false)
+    expect(hear(mut t, mut a), "drags.drop 10,10 way 1\ndrag.finished 1\npointer.enter\n")
+}
+
+// The client under it goes, and another one's surface takes its place among
+// the server's own in the same turn. That one was never under it.
+fn test_the_place_of_a_dead_target_is_taken() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    var b = shown(mut t, 500, 100, all())
+    var c = shown(mut t, 500, 500, all())
+    let _g = drags(mut t, mut a, BOTH)
+    point(mut t, 520, 130)
+    let _a = hear(mut t, mut a)
+    let _b = hear(mut t, mut b)
+    let place = face(t, b)
+    talk.part(mut t, b.slot)
+    let s = app.desk_make_surface(mut c.c, app.root_desk(c.c))
+    expect(hear(mut t, mut c), "")
+    assert(desk.find(t.desk, c.slot, s.id) == place)
+    assert(t.desk.shape == NO_DROP)
+}
+
+// A picture whose hot spot is outside is a fault; a right one is given back.
+fn test_the_picture_of_a_drag() {
+    for hot in [99, 100] {
+        var t = start()
+        var a = shown(mut t, 100, 100, all())
+        point(mut t, 110, 110)
+        button(mut t, 0, true)
+        let _h = hear(mut t, mut a)
+        let m = app.desk_make_pool(mut a.c, app.root_desk(a.c), 32000)
+        let _m = hear(mut t, mut a)
+        let _p = app.pool_opened(mut a.c, m)
+        let picture = app.pool_make_buffer(mut a.c, m, 0, 100, 80, 400, 0)
+        let o = packs(mut a)
+        let s = copy a.s
+        let _g = app.drags_begin(
+            mut a.c,
+            app.root_drags(a.c),
+            o,
+            copy a.press,
+            s,
+            BOTH,
+            picture,
+            hot,
+            0,
+        )
+        let told = hear(mut t, mut a)
+        if hot < 100 {
+            assert(told.contains("buffer.release\n") && told.contains("drags.enter"))
+        } else {
+            assert(told.contains("link.fault 100\n") && !told.contains("drags.enter"))
+        }
+    }
+}

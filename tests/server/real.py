@@ -560,6 +560,48 @@ save {at("stays")}
                  "stays": own + "239 149\ncursor resize_falling 295 185\n"}, there, screen="320 200")
 
 
+def drag():
+    """Two files from the window of one real program to that of another; Escape on the way; and let go over the empty desk."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        seen = os.path.join(there, "seen")
+        got = play("", "/bin/sh", "-c", f"{STEADY} drag one first {seen} & exec {STEADY} drag two then {seen}", text="""
+wait windows 2
+wait title two
+point 100 60
+down super
+press left
+move 300 0
+release left
+up super
+point 20 20 1
+press left
+wait title one
+move 5 5
+wait title one offered
+point 30 30 2
+wait title one left
+wait drop copy
+release left
+wait title two got /a /b c
+point 20 20 1
+wait title one gave 1
+press left
+move 5 5
+wait title one offered
+key escape
+wait title one gave 0
+release left
+press left
+move 5 5
+wait title one offered
+screen 5 5
+wait title one left
+release left
+wait title one gave 0
+""")
+    assert got == (0, "", ""), got
+
+
 def stuck():
     """A real program that stops at a press. After three seconds it is marked, so its own control moves the window, and its button
     ends it: the connection with its windows, and its process, which would not notice."""
@@ -954,7 +996,7 @@ def said_full():
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.pull", pull), ("real.large", large), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
+        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.pull", pull), ("real.drag", drag), ("real.large", large), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
         ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.manager_starts_and_reaps", manager_starts_and_reaps),
         ("real.said_costs_nothing", said_costs_nothing), ("real.said_full", said_full)]
 

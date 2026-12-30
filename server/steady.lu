@@ -29,6 +29,13 @@
 //!                     is, until the server ends; with so much memory for it
 //! steady told FILE    writes what it is told of the look and the theme into
 //!                     FILE, then what is in the theme's file, and ends
+//! steady drag NAME [first|then FILE]
+//!                     a window of 200 by 120 from which two files are dragged:
+//!                     a press and a movement take them along. It takes what
+//!                     is dragged over it, as a copy. The title says NAME and
+//!                     `offered`, `left`, `got PATHS`, and `gave WAY` when its
+//!                     own were dropped. Of two, one makes FILE when its
+//!                     window is seen, and the other waits for that
 //! steady hold         one client with a window, until its input ends
 //! steady echo         one that does what a user would see: what is typed
 //!                     becomes its title, `exit` and Enter end it with 3, a
@@ -397,6 +404,87 @@ fn tabs(how: str) -> int {
     }
 }
 
+fn drags(name: str, order: str, mark: str) -> int {
+    if order == "then" {
+        while !fs.is_file(mark) { time.sleep(time.millis(5)) }
+    }
+    var f = dial()
+    f.c = app.open("steady", ["core", "clipboard", "drag"])
+    let _ready = until(mut f, app.SEAT_KEYBOARD)
+    let d = app.root_desk(f.c)
+    let s = app.desk_make_surface(mut f.c, d)
+    let w = app.desk_make_window(mut f.c, d, s)
+    let p = app.desk_make_pool(mut f.c, d, 262144)
+    let _r = until(mut f, app.POOL_READY)
+    let _p = app.pool_opened(mut f.c, p)
+    let _t = app.window_title(mut f.c, w, name)
+    let _o = app.window_open(mut f.c, w)
+    speak(mut f)
+    // The serial of a press that nothing was dragged with yet, or 0.
+    var press: u64 = 0
+    var got = ""
+    // So many bytes of the paths are still to come, each with its end.
+    var left: int = 0
+    loop {
+        let e = until_any(mut f)
+        if e.kind == app.BROKEN || e.kind == app.LINK_GOODBYE || e.kind == app.LINK_FAULT then return 0
+        if e.kind == app.WINDOW_CLOSE_WANTED then return 4
+        if e.kind == app.SURFACE_CONFIGURE {
+            var m = app.as_surface_configure(e) else return 1
+            m.width = 200
+            m.height = 120
+            let _s = app.surface_want_frame(mut f.c, s)
+            repaint(mut f, p, s, m)
+        }
+        if e.kind == app.SURFACE_FRAME && order == "first" {
+            fs.write_text(mark, name) else |_| return 1
+        }
+        if e.kind == app.POINTER_BUTTON {
+            let m = app.as_pointer_button(e) else return 1
+            press = if m.down then m.serial else 0
+        }
+        if e.kind == app.POINTER_MOTION && press > 0 {
+            let o = app.clipboard_offer_paths(mut f.c, app.root_clipboard(f.c), press, 8, false)
+            for path in ["/a", "/b c"] { let _a = app.offer_add_path(mut f.c, o, path.bytes()) }
+            let _k = app.offer_pack(mut f.c, o)
+            let root = app.root_drags(f.c)
+            let _b = app.drags_begin(mut f.c, root, o, press, s, 3, app.BufferId { id: 0 }, 0, 0)
+            press = 0
+        }
+        if e.kind == app.DRAGS_ENTER {
+            let m = app.as_drags_enter(e) else return 1
+            let root = app.root_drags(f.c)
+            let _y = app.drags_would(mut f.c, root, m.serial, 1)
+            let _n = app.window_title(mut f.c, w, "{name} offered")
+        }
+        if e.kind == app.DRAGS_LEAVE { let _n = app.window_title(mut f.c, w, "{name} left") }
+        if e.kind == app.DRAGS_DROP {
+            let m = app.as_drags_drop(e) else return 1
+            got = ""
+            let root = app.root_clipboard(f.c)
+            let _q = app.clipboard_paste_paths(mut f.c, root, m.serial)
+        }
+        if e.kind == app.PASTE_PATH {
+            let m = app.as_paste_path(e) else return 1
+            let path = str_from_utf8(m.path) else |_| return 1
+            got += " {path}"
+            left -= m.path.len + 1
+            if left == 0 { let _n = app.window_title(mut f.c, w, "{name} got{got}") }
+        }
+        if e.kind == app.PASTE_STARTS_PATHS {
+            let m = app.as_paste_starts_paths(e) else return 1
+            left = m.bytes
+        }
+        if e.kind == app.PASTE_ENDED { let _n = app.window_title(mut f.c, w, "{name} got nothing") }
+        if e.kind == app.DRAG_FINISHED {
+            let m = app.as_drag_finished(e) else return 1
+            press = 0
+            let _n = app.window_title(mut f.c, w, "{name} gave {m.way}")
+        }
+        speak(mut f)
+    }
+}
+
 fn echo() -> int {
     var f = dial()
     let _ready = until(mut f, app.SEAT_KEYBOARD)
@@ -459,6 +547,8 @@ fn main() -> int {
     let what = if args.len > 0 then args[0] else ""
     if what == "echo" then return echo()
     if what == "scale" then return scale()
+    if what == "drag" && args.len == 2 then return drags(args[1], "", "")
+    if what == "drag" && args.len == 4 then return drags(args[1], args[2], args[3])
     if what == "look" {
         // Enough for a screen of 1280 by 800, if nothing else is said.
         let room = if args.len == 2 then (args[1].to_int() else 0) else 4194304
