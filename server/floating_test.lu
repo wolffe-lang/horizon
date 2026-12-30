@@ -1,3 +1,4 @@
+use layout.edges
 use layout.floating
 use zone
 
@@ -303,4 +304,42 @@ fn test_a_filling_window_that_is_moved_is_free() {
     floating.step(mut f, floating.Event.Loosened(1))
     floating.step(mut f, floating.Event.Sized(1, 300, 200))
     assert(say(f) == "1 0,0 300x200\n")
+}
+
+// An edge is pulled, another picture comes, and the hand lets go.
+fn test_an_edge_that_is_pulled() {
+    var f = start()
+    open(mut f, 1)
+    open(mut f, 2)
+    let l = edges.Limits { low_w: 110, low_h: 45, high_w: 0, high_h: 0, top: 30 }
+    let which = edges.LEFT | edges.TOP
+    floating.step(mut f, floating.Event.PullBegan(1, which, 200, 150, l))
+    assert(f.dragged == 1 && f.spots[1].window == 1 && floating.kind_of(f, 1) == floating.HELD)
+    floating.step(mut f, floating.Event.DragMoved(150, 160))
+    floating.step(mut f, floating.Event.Sized(1, 300, 200))
+    floating.step(mut f, floating.Event.Settled(1, 300, 200))
+    assert(zone.same(f.spots[1].frame, zone.rect(150, 160, 850, 590)))
+    floating.step(mut f, floating.Event.DragEnded)
+    assert(f.dragged == 0 && f.pulls == edges.NONE && floating.kind_of(f, 1) == floating.HELD)
+    // The corner across stays where it is.
+    floating.step(mut f, floating.Event.Settled(1, 840, 580))
+    assert(zone.same(f.spots[1].frame, zone.rect(160, 170, 840, 580)))
+    assert(floating.kind_of(f, 1) == floating.FREE)
+    floating.step(mut f, floating.Event.Settled(1, 10, 10))
+    assert(zone.same(f.spots[1].frame, zone.rect(160, 170, 840, 580)))
+}
+
+fn test_a_pull_cancelled_and_one_whose_window_goes() {
+    var f = start()
+    open(mut f, 1)
+    let home = copy f.spots[0].frame
+    let l = edges.Limits { low_w: 0, low_h: 0, high_w: 0, high_h: 0, top: 0 }
+    floating.step(mut f, floating.Event.PullBegan(1, edges.RIGHT, 0, 0, copy l))
+    floating.step(mut f, floating.Event.DragMoved(99, 99))
+    floating.step(mut f, floating.Event.DragCancelled)
+    assert(zone.same(f.spots[0].frame, home) && f.dragged == 0 && f.pulls == edges.NONE)
+    floating.step(mut f, floating.Event.PullBegan(1, edges.RIGHT, 0, 0, l))
+    floating.step(mut f, floating.Event.Closed(1))
+    floating.step(mut f, floating.Event.DragMoved(5, 5))
+    assert(f.dragged == 0 && f.pulls == edges.NONE && f.spots.len == 0)
 }

@@ -3,6 +3,7 @@
 //! same state and the same event always give the same next state.
 
 use defaults
+use layout.edges
 use zone
 
 /// How far a new window stands from the one opened before it.
@@ -21,6 +22,10 @@ pub const FILLS: int = 1
 /// whatever picture comes.
 pub const COVERS: int = 2
 
+/// One whose edge the user pulls or has pulled, until its client has
+/// answered the last size.
+pub const HELD: int = 3
+
 /// One window's place, frame included.
 pub struct Spot {
     window: int,
@@ -33,6 +38,8 @@ pub struct Spot {
     /// The greatest frame it can fill, or 0.
     most_w: int,
     most_h: int,
+    /// The edges that were pulled, while it is held.
+    edges: int,
 }
 
 /// Windows from the back to the front, and the drag that is going on.
@@ -45,6 +52,9 @@ pub struct Floating {
     from_x: int,
     from_y: int,
     home: zone.Rect,
+    /// Which edges are pulled, if the drag is not of the whole window.
+    pulls: int,
+    limits: edges.Limits,
 }
 
 /// What can happen to the layout.
@@ -59,6 +69,8 @@ pub enum Event {
     Sized(int, int, int),
     /// window, and the pointer's place
     DragBegan(int, int, int),
+    /// window, which edges, the pointer's place, and what the frame may be
+    PullBegan(int, int, int, int, edges.Limits),
     /// the pointer's place
     DragMoved(int, int),
     /// the window stays where it is
@@ -77,6 +89,9 @@ pub enum Event {
     Returned(int),
     /// window: free from now on, where it is and as large as it is
     Loosened(int),
+    /// window, frame width, frame height: its client has answered the last
+    /// size that the hand gave it
+    Settled(int, int, int),
 }
 
 /// No windows, in this area.
@@ -90,6 +105,8 @@ pub fn floating(area: zone.Rect) -> Floating {
         from_x: 0,
         from_y: 0,
         home: zone.rect(0, 0, 0, 0),
+        pulls: edges.NONE,
+        limits: edges.Limits { low_w: 0, low_h: 0, high_w: 0, high_h: 0, top: 0 },
     }
 }
 
@@ -129,6 +146,7 @@ fn open(mut f: Floating, window: int, w: int, h: int) {
         back: frame,
         most_w: 0,
         most_h: 0,
+        edges: edges.NONE,
     })
     f.opened += 1
 }
@@ -231,6 +249,11 @@ pub fn reframe(mut f: Floating, window: int, w: int, h: int) {
     )
 }
 
+// Neither filling nor covering: the frame is the user's own choice.
+fn is_loose(kind: int) -> bool {
+    kind == FREE || kind == HELD
+}
+
 fn is_inside(r: zone.Rect, room: zone.Rect) -> bool {
     r.x >= room.x && r.y >= room.y && r.x + r.w <= room.x + room.w && r.y + r.h <= room.y + room.h
 }
@@ -252,7 +275,10 @@ pub fn step(mut f: Floating, e: Event) {
             let i = find(f, window)
             if i >= 0 {
                 let _gone = remove(mut f, i)
-                if f.dragged == window { f.dragged = 0 }
+                if f.dragged == window {
+                    f.dragged = 0
+                    f.pulls = edges.NONE
+                }
             }
         },
         Event.Raised(window) => {
@@ -269,28 +295,53 @@ pub fn step(mut f: Floating, e: Event) {
             let i = find(f, window)
             if i >= 0 {
                 f.dragged = window
-                f.spots[i].kind = FREE
+                f.pulls = edges.NONE
+                if f.spots[i].kind != HELD { f.spots[i].kind = FREE }
                 f.home = copy f.spots[i].frame
                 f.from_x = x - f.home.x
                 f.from_y = y - f.home.y
                 raise(mut f, i)
             }
         },
+        Event.PullBegan(window, which, x, y, limits) => {
+            let i = find(f, window)
+            if i >= 0 {
+                f.dragged = window
+                f.pulls = which
+                f.limits = copy limits
+                f.home = copy f.spots[i].frame
+                f.from_x = x
+                f.from_y = y
+                f.spots[i].kind = HELD
+                f.spots[i].edges = which
+                raise(mut f, i)
+            }
+        },
         Event.DragMoved(x, y) => {
             let i = find(f, f.dragged)
-            if i >= 0 {
+            if i >= 0 && f.pulls != edges.NONE {
+                let to = edges.pulled(f.home, f.pulls, x - f.from_x, y - f.from_y, f.limits)
+                place(mut f, f.dragged, to)
+            } else if i >= 0 {
                 let now = copy f.spots[i].frame
                 place(mut f, f.dragged, zone.rect(x - f.from_x, y - f.from_y, now.w, now.h))
             }
         },
-        Event.DragEnded => { f.dragged = 0 },
+        Event.DragEnded => {
+            f.dragged = 0
+            f.pulls = edges.NONE
+        },
         Event.DragCancelled => {
             let i = find(f, f.dragged)
-            if i >= 0 {
+            if i >= 0 && f.pulls != edges.NONE {
+                let home = copy f.home
+                place(mut f, f.dragged, home)
+            } else if i >= 0 {
                 let now = copy f.spots[i].frame
                 place(mut f, f.dragged, zone.rect(f.home.x, f.home.y, now.w, now.h))
             }
             f.dragged = 0
+            f.pulls = edges.NONE
         },
         Event.RoomChanged(room) => {
             let old = copy f.area
@@ -300,7 +351,7 @@ pub fn step(mut f: Floating, e: Event) {
                 if f.spots[i].kind == FILLS {
                     f.spots[i].frame = filled(room, f.spots[i].most_w, f.spots[i].most_h)
                 }
-                if f.spots[i].kind != FREE { continue }
+                if !is_loose(f.spots[i].kind) { continue }
                 // The one that the user holds stays in the hand, but the
                 // place it may go back to changes.
                 if f.spots[i].window == f.dragged {
@@ -319,7 +370,7 @@ pub fn step(mut f: Floating, e: Event) {
         Event.Filled(window, most_w, most_h) => {
             let i = find(f, window)
             if i < 0 then return
-            if f.spots[i].kind == FREE { f.spots[i].back = copy f.spots[i].frame }
+            if is_loose(f.spots[i].kind) { f.spots[i].back = copy f.spots[i].frame }
             f.spots[i].kind = FILLS
             f.spots[i].most_w = most_w
             f.spots[i].most_h = most_h
@@ -328,8 +379,8 @@ pub fn step(mut f: Floating, e: Event) {
         Event.Covered(window) => {
             let i = find(f, window)
             if i < 0 || f.spots[i].kind == COVERS then return
-            if f.spots[i].kind == FREE { f.spots[i].back = copy f.spots[i].frame }
-            f.spots[i].under = f.spots[i].kind
+            if is_loose(f.spots[i].kind) { f.spots[i].back = copy f.spots[i].frame }
+            f.spots[i].under = if f.spots[i].kind == FILLS then FILLS else FREE
             f.spots[i].kind = COVERS
             f.spots[i].frame = copy f.screen
         },
@@ -339,7 +390,7 @@ pub fn step(mut f: Floating, e: Event) {
             if f.spots[i].kind == COVERS && f.spots[i].under == FILLS {
                 f.spots[i].kind = FILLS
                 f.spots[i].frame = filled(f.area, f.spots[i].most_w, f.spots[i].most_h)
-            } else if f.spots[i].kind != FREE {
+            } else if !is_loose(f.spots[i].kind) {
                 f.spots[i].kind = FREE
                 f.spots[i].frame = copy f.spots[i].back
             }
@@ -347,6 +398,13 @@ pub fn step(mut f: Floating, e: Event) {
         Event.Loosened(window) => {
             let i = find(f, window)
             if i >= 0 { f.spots[i].kind = FREE }
+        },
+        Event.Settled(window, w, h) => {
+            let i = find(f, window)
+            if i >= 0 && f.spots[i].kind == HELD && f.dragged != window {
+                f.spots[i].frame = edges.fitted(f.spots[i].frame, f.spots[i].edges, w, h)
+                f.spots[i].kind = FREE
+            }
         },
     }
 }

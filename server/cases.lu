@@ -4,9 +4,10 @@
 //! prints ours.
 //!
 //! ```text
-//! horizon-cases spots|panels|sizes|changes|choices|focus|popups|title PATH
+//! horizon-cases spots|panels|sizes|changes|choices|focus|popups|title|edges PATH
 //! ```
 
+use layout.edges
 use layout.follow
 use layout.panels
 use layout.popup
@@ -254,6 +255,68 @@ fn title_case(lines: List[str]) {
     }
 }
 
+fn edges_named(text: str) -> int {
+    var all = edges.NONE
+    for name in text.split("+") {
+        if name == "left" { all = all | edges.LEFT }
+        if name == "right" { all = all | edges.RIGHT }
+        if name == "top" { all = all | edges.TOP }
+        if name == "bottom" { all = all | edges.BOTTOM }
+    }
+    all
+}
+
+fn names_of(all: int) -> str {
+    var text = ""
+    for pair in [
+        (edges.LEFT, "left"),
+        (edges.RIGHT, "right"),
+        (edges.TOP, "top"),
+        (edges.BOTTOM, "bottom"),
+    ] {
+        let (side, name) = pair
+        if all & side != 0 { text += (if text == "" then "" else "+") + name }
+    }
+    if text == "" then "none" else text
+}
+
+fn edges_case(lines: List[str]) {
+    var f = zone.rect(0, 0, 0, 0)
+    var takes = [0, 0, 0]
+    var l = edges.Limits { low_w: 0, low_h: 0, high_w: 0, high_h: 0, top: 0 }
+    for line in lines {
+        let w = line.split(" ")
+        if w[0] == "window" {
+            f = zone.rect(number(w[1]), number(w[2]), number(w[3]), number(w[4]))
+        }
+        if w[0] == "takes" { takes = [number(w[1]), number(w[2]), number(w[3])] }
+        if w[0] == "limits" {
+            l = edges.Limits {
+                low_w: number(w[1]),
+                low_h: number(w[2]),
+                high_w: number(w[3]),
+                high_h: number(w[4]),
+                top: number(w[5]),
+            }
+        }
+        if w[0] == "at" {
+            print(
+                names_of(edges.at(f, takes[0], takes[1], takes[2], l, number(w[1]), number(w[2]))),
+            )
+        }
+        if w[0] == "super" { print(names_of(edges.around(f, l, number(w[1]), number(w[2])))) }
+        if w[0] == "pull" || w[0] == "fit" {
+            let these = edges_named(w[1])
+            let r = if w[0] == "fit" {
+                edges.fitted(f, these, number(w[2]), number(w[3]))
+            } else {
+                edges.pulled(f, these, number(w[4]) - number(w[2]), number(w[5]) - number(w[3]), l)
+            }
+            print("{r.x} {r.y} {r.w} {r.h}")
+        }
+    }
+}
+
 fn answer(table: str, lines: List[str]) {
     if table == "spots" {
         for l in lines {
@@ -269,6 +332,7 @@ fn answer(table: str, lines: List[str]) {
     if table == "focus" { focus_case(lines) }
     if table == "popups" { popups_case(lines) }
     if table == "title" { title_case(lines) }
+    if table == "edges" { edges_case(lines) }
 }
 
 fn main() -> int {

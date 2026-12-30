@@ -97,3 +97,19 @@ right end; `own` if the program draws its strip. `control X Y WIDTH HEIGHT` is o
 2. A window whose strip is `plain` has no controls, whatever it says. While a program hangs its controls count for nothing.
 3. What a press began stays so until the button is let go.
 4. A press on the close button asks, and ends the program only if it hangs or Super is down.
+
+## edges: a window that is sized by the hand
+`window X Y WIDTH HEIGHT` is its frame, border included. `takes BORDER BEYOND CORNER`: the border is so wide, so much beyond it still counts, and so near to a corner both
+its edges are meant. `limits WIDTH HEIGHT WIDTH HEIGHT TOP`: the frame's least and greatest size, 0 for no greatest, and the highest place for its upper edge.
+Edges are written `left`, `right`, `top`, `bottom`, two of them as `left+top`, or `none`.
+
+- `at X Y` is answered with the edges that the pointer takes there, `super X Y` with those that it takes anywhere in the window while Super is down.
+- `pull EDGES X Y X Y`: these edges were taken at the first place, and the pointer is at the second. The answer is the frame.
+- `fit EDGES WIDTH HEIGHT`: the hand has let go of them, and the program's answer makes the frame this large. The answer is the frame.
+
+1. The border takes an edge, and a place beyond it up to BEYOND. Along an edge, less than CORNER from one end of the frame, or than half its length if that is less, it is
+   the corner there. Whatever is inside the border takes nothing.
+2. With Super the window is divided into three by three. The middle one means the nearest corner, and exactly between two the right or lower one.
+3. An edge that no size within the limits could move is not taken.
+4. The edge that was taken moves as far as the pointer, and the others stand still. The least size comes before the greatest, and both before the place of the upper edge,
+   which goes no higher than TOP, or than it was if it was higher.

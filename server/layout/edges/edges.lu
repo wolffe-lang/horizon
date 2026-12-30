@@ -1,0 +1,131 @@
+//! Which edges of a window the pointer takes, and what becomes of its frame
+//! while they are pulled. Rectangles and numbers only: the same place always
+//! gives the same frame. The rules are in tests/cases/README.md, and its
+//! table is the row.
+
+use zone
+
+/// No edge.
+pub const NONE: int = 0
+
+/// The edges, to be added up: no more than one across and one down.
+pub const LEFT: int = 1
+
+/// The right one.
+pub const RIGHT: int = 2
+
+/// The upper one.
+pub const TOP: int = 4
+
+/// The lower one.
+pub const BOTTOM: int = 8
+
+/// What a frame may be: its least and greatest width and height, 0 for no
+/// greatest, and the highest place for its upper edge.
+pub struct Limits {
+    low_w: int,
+    low_h: int,
+    high_w: int,
+    high_h: int,
+    top: int,
+}
+
+fn is_fixed(low: int, high: int) -> bool {
+    high > 0 && high <= low
+}
+
+// Without the edges that cannot move.
+fn movable(edges: int, l: Limits) -> int {
+    let across = if is_fixed(l.low_w, l.high_w) then NONE else edges & (LEFT | RIGHT)
+    let down = if is_fixed(l.low_h, l.high_h) then NONE else edges & (TOP | BOTTOM)
+    across | down
+}
+
+/// The edges at a place. The border takes them, and so much beyond it; as
+/// near as `corner` to one of the frame's corners it is both.
+pub fn at(f: zone.Rect, border: int, beyond: int, corner: int, l: Limits, x: int, y: int) -> int {
+    if x < f.x - beyond || y < f.y - beyond || x >= f.x + f.w + beyond || y >= f.y + f.h + beyond {
+        return NONE
+    }
+    let is_left = x < f.x + border
+    let is_right = x >= f.x + f.w - border
+    let is_top = y < f.y + border
+    let is_bottom = y >= f.y + f.h - border
+    if !is_left && !is_right && !is_top && !is_bottom then return NONE
+    let is_side = is_left || is_right
+    let is_level = is_top || is_bottom
+    // The first half of a very small window is near its first corner.
+    let across = if is_left || is_level && x < f.x + near(corner, f.w) {
+        LEFT
+    } else if is_right || is_level && x >= f.x + f.w - near(corner, f.w) {
+        RIGHT
+    } else {
+        NONE
+    }
+    let down = if is_top || is_side && y < f.y + near(corner, f.h) {
+        TOP
+    } else if is_bottom || is_side && y >= f.y + f.h - near(corner, f.h) {
+        BOTTOM
+    } else {
+        NONE
+    }
+    movable(across | down, l)
+}
+
+fn near(corner: int, size: int) -> int {
+    if corner > size / 2 then size / 2 else corner
+}
+
+/// The edges that a place inside a window means: those of the third it is
+/// in, and in the middle one those of the nearest corner.
+pub fn around(f: zone.Rect, l: Limits, x: int, y: int) -> int {
+    let across = third(x - f.x, f.w)
+    let down = third(y - f.y, f.h)
+    if across == 1 && down == 1 {
+        let side = if 2 * (x - f.x) < f.w then LEFT else RIGHT
+        return movable(side | (if 2 * (y - f.y) < f.h then TOP else BOTTOM), l)
+    }
+    let side = [LEFT, NONE, RIGHT][across]
+    movable(side | [TOP, NONE, BOTTOM][down], l)
+}
+
+fn third(at: int, size: int) -> int {
+    let n = if size > 0 then 3 * at / size else 0
+    if n < 0 then 0 else if n > 2 then 2 else n
+}
+
+fn within(size: int, low: int, high: int) -> int {
+    let most = if high > 0 && size > high then high else size
+    if most < low then low else most
+}
+
+/// The frame that was `home` when these edges were taken, now that the
+/// pointer is so much further. The other edges stand still.
+pub fn pulled(home: zone.Rect, edges: int, dx: int, dy: int, l: Limits) -> zone.Rect {
+    var r = copy home
+    if edges & (LEFT | RIGHT) != 0 {
+        let w = if edges & LEFT != 0 then home.w - dx else home.w + dx
+        r.w = within(w, l.low_w, l.high_w)
+        if edges & LEFT != 0 { r.x = home.x + home.w - r.w }
+    }
+    if edges & BOTTOM != 0 { r.h = within(home.h + dy, l.low_h, l.high_h) }
+    if edges & TOP != 0 {
+        let end = home.y + home.h
+        // One that stood higher already may stay there.
+        let top = if home.y < l.top then home.y else l.top
+        let y = if home.y + dy < top then top else home.y + dy
+        r.h = within(end - y, l.low_h, l.high_h)
+        r.y = end - r.h
+    }
+    r
+}
+
+/// The frame gets this size, and the edges that were not taken stand still.
+pub fn fitted(f: zone.Rect, edges: int, w: int, h: int) -> zone.Rect {
+    zone.rect(
+        if edges & LEFT != 0 then f.x + f.w - w else f.x,
+        if edges & TOP != 0 then f.y + f.h - h else f.y,
+        w,
+        h,
+    )
+}

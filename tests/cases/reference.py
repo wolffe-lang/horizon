@@ -289,8 +289,72 @@ def title(lines):
             yield at(x, y)
 
 
+def edges(lines):
+    names = ("left", "right", "top", "bottom")
+    say = lambda a, b: "+".join(n for n in (a, b) if n) or "none"
+
+    def free(axis, low, high):
+        return axis if not 0 < high <= low else None
+
+    def ends(at, start, size, border, beyond):
+        # Which end of the frame this place is at, along one direction; None in between, False beyond both.
+        if not start - beyond <= at < start + size + beyond:
+            return False
+        return 0 if at < start + border else 1 if at >= start + size - border else None
+
+    for l in lines:
+        what, *rest = l.split()
+        n = [int(word) for word in rest if word not in ("none",) and word[0] not in "lrtb"]
+        if what == "window":
+            x, y, w, h = n
+        elif what == "takes":
+            border, beyond, corner = n
+        elif what == "limits":
+            low, high, top = n[:2], n[2:4], n[4]
+        elif what == "at":
+            both = [ends(n[0], x, w, border, beyond), ends(n[1], y, h, border, beyond)]
+            if False in [b if b is None or b is False else None for b in both] or both == [None, None]:
+                yield "none"
+                continue
+            for i, (at, start, size) in enumerate(((n[0], x, w), (n[1], y, h))):
+                if both[i] is None:
+                    part = min(corner, size // 2)
+                    both[i] = 0 if at - start < part else 1 if start + size - at <= part else None
+            yield say(*(free(names[2 * i + e], low[i], high[i]) if e is not None else None for i, e in enumerate(both)))
+        elif what == "super":
+            found = []
+            for at, start, size in ((n[0], x, w), (n[1], y, h)):
+                found.append(0 if 3 * (at - start) < size else 2 if 3 * (at - start) >= 2 * size else 1)
+            if found == [1, 1]:
+                found = [0 if 2 * (at - start) < size else 2 for at, start, size in ((n[0], x, w), (n[1], y, h))]
+            yield say(*(free(names[2 * i + f // 2], low[i], high[i]) if f != 1 else None for i, f in enumerate(found)))
+        else:
+            taken = rest[0].split("+")
+            # Each direction as where it begins and ends.
+            spans = []
+            for i, (start, size) in enumerate(((x, w), (y, h))):
+                first, last = start, start + size
+                if what == "fit":
+                    if names[2 * i] in taken:
+                        first = last - n[i]
+                    else:
+                        last = first + n[i]
+                else:
+                    far = n[2 + i] - n[i]
+                    limit = lambda s: max(min(s, high[i]) if high[i] else s, low[i])
+                    if names[2 * i] in taken:
+                        to = first + far
+                        if i == 1:
+                            to = max(to, min(top, first))
+                        first = last - limit(last - to)
+                    elif names[2 * i + 1] in taken:
+                        last = first + limit(size + far)
+                spans.append((first, last - first))
+            yield f"{spans[0][0]} {spans[1][0]} {spans[0][1]} {spans[1][1]}"
+
+
 def main():
-    rule = {f.__name__: f for f in (spots, panels, sizes, changes, choices, popups, focus, title)}[sys.argv[1]]
+    rule = {f.__name__: f for f in (spots, panels, sizes, changes, choices, popups, focus, title, edges)}[sys.argv[1]]
     cases, lines = [], []
     with open(sys.argv[2]) as f:
         for l in f.read().split("\n"):

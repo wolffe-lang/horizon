@@ -247,6 +247,17 @@ def made_up(table, count, seed=1):
                 more = {"control": lambda: f" {r.randint(-50, w)} {r.randint(-10, 50)} {r.randint(0, w)} {r.randint(0, 60)}", "at": lambda: " " + where(),
                         "drag": lambda: f" {where()} {where()}"}.get(what, str)
                 out.append(what + more())
+        elif table == "edges":
+            x, y, w, h = r.randint(-200, 900), r.randint(-50, 900), r.randint(1, 900), r.randint(1, 700)
+            least = lambda size: pick([0, r.randint(0, size), r.randint(0, 2 * size)])
+            out = [f"window {x} {y} {w} {h}", f"takes {r.randint(0, 4)} {r.randint(0, 10)} {r.randint(0, 32)}",
+                   f"limits {least(w)} {least(h)} {pick([0, 0, least(w)])} {pick([0, 0, least(h)])} {pick([0, 30, y, y + 10])}"]
+            near = lambda start, size: pick([start, start + size]) + r.randint(-12, 34) if r.random() < 0.8 else r.randint(start, start + size)
+            named = lambda: pick(["left", "right", "top", "bottom", "left+top", "left+bottom", "right+top", "right+bottom"])
+            for _ in range(12):
+                a, b = r.randrange(w), r.randrange(h)
+                out.append(pick([f"at {near(x, w)} {near(y, h)}"] * 3 + [f"super {x + a} {y + b}", f"fit {named()} {r.randint(1, 900)} {r.randint(1, 700)}",
+                                 f"pull {named()} {x} {y} {x + r.randint(-900, 900)} {y + r.randint(-900, 900)}"]))
         yield f"made-up-{n}", out
 
 

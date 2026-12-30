@@ -1662,7 +1662,7 @@ def _():
 
 
 CASES = os.path.join(ROOT, "tests", "cases")
-TABLES = ["spots", "panels", "sizes", "changes", "choices", "popups", "focus", "title"]
+TABLES = ["spots", "panels", "sizes", "changes", "choices", "popups", "focus", "title", "edges"]
 
 
 def against(table, program, *more):
@@ -1748,6 +1748,19 @@ MISTAKES = [
     ("title", '"ends" if hung or rest else "asks"', '"ends" if hung else "asks"'),
     ("title", '"ends" if hung or rest else "asks"', '"ends" if rest else "asks"'),
     ("title", 'x, y, *_ = map(int, rest)', '*_, x, y = map(int, rest)'),
+    ("edges", 'if not start - beyond <= at < start + size + beyond:', 'if not start <= at < start + size:'),
+    ("edges", 'if not start - beyond <= at < start + size + beyond:', 'if not start - beyond <= at <= start + size + beyond:'),
+    ("edges", 'part = min(corner, size // 2)', 'part = corner'),
+    ("edges", '0 if at - start < part else', '0 if at - start <= part else'),
+    ("edges", 'if start + size - at <= part else None', 'if start + size - at < part else None'),
+    ("edges", 'if not 0 < high <= low else None', 'if not 0 < high < low else None'),
+    ("edges", 'if not 0 < high <= low else None', 'if not high <= low else None'),
+    ("edges", '0 if 2 * (at - start) < size else 2', '0 if 2 * (at - start) <= size else 2'),
+    ("edges", 'to = max(to, min(top, first))', 'to = max(to, top)'),
+    ("edges", 'to = max(to, min(top, first))', 'pass'),
+    ("edges", 'max(min(s, high[i]) if high[i] else s, low[i])', 'min(max(s, low[i]), high[i] or s)'),
+    ("edges", 'first = last - n[i]', 'last = first + n[i]'),
+    ("edges", 'last = first + limit(size + far)', 'last = first + limit(size - far)'),
 ]
 
 
