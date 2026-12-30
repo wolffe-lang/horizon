@@ -275,6 +275,12 @@ def scenario_fails():
     assert got == (1, "", "horizon-headless: scenario: line 5: it is abc"), got
     got = play("", "/bin/sh", "-c", "exit 7", text="wait windows 1\n".replace("wait", "limit 300\nwait", 1))
     assert got == (1, "", "horizon-headless: scenario: line 2: there are 0, and the program ended with 7"), got
+    # A program that stands still after the first press on the control in its strip. Its number is written down, so that it can be ended here.
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        number = os.path.join(there, "pid")
+        got = play("", STEADY, "stuck", "glass", "3", number, text="wait windows 1\nwait answered\nlimit 300\npoint 120 16\nclick left\nwait answered\n")
+        ended_here(number)
+    assert got == (1, "", "horizon-headless: scenario: line 6: it has not answered yet"), got
     # A mistake is found before anything is started.
     got = play("", "/bin/sh", "-c", "echo started", text="wait windows 1\nwiat windows 2\n")
     assert got == (2, "", "horizon-headless: scenario: line 2 is no step: wiat windows 2"), got

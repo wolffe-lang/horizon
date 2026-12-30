@@ -21,6 +21,8 @@ say resized
 point 10 10
 click right
 wait title button 1 up
+wait answered
+wait answered 1
 
 # Something else is over the window and goes again.
 hide 1

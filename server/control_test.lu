@@ -237,6 +237,45 @@ fn test_what_can_be_waited_for() {
     assert(next.over && next.wrong == "" && next.lines.len == 1 && next.lines[0] == "shown")
 }
 
+// The client answers with what it says next, so one turn after it was asked.
+fn test_a_program_has_answered() {
+    var g = stage()
+    // Whatever was asked while the window opened.
+    for _ in 0..3 { hear(mut g) }
+    // It is given a key, and asked.
+    var r = script("wait answered\ntype a\nwait answered 1\nsay so")
+    assert(!control.turn(mut r, mut g.t, 1000 * MS).over)
+    hear(mut g)
+    assert(!control.turn(mut r, mut g.t, 1010 * MS).over)
+    hear(mut g)
+    let once = control.turn(mut r, mut g.t, 1020 * MS)
+    assert(once.over && once.wrong == "" && once.lines.len == 1)
+    // What came after the question is a reason for a second one.
+    var q = script("type a\ntype b\nwait answered\nsay so")
+    assert(!control.turn(mut q, mut g.t, 2000 * MS).over)
+    for i in 0..3 {
+        hear(mut g)
+        let told = control.turn(mut q, mut g.t, 2010 * MS + i * MS)
+        if told.over != (i == 2) { print("after {i}: {told.over} {told.wrong}") }
+        assert(told.over == (i == 2) && told.wrong == "")
+    }
+}
+
+fn test_a_program_that_has_not_answered() {
+    var g = stage()
+    expect(failing(mut g, "wait answered 2", -1), "line 1: there is no window 2")
+    expect(failing(mut g, "limit 50\ntype a\nwait answered", -1), "line 3: it has not answered yet")
+    // It is given something more, and not asked again before it answers.
+    g.t.lines[g.slot].watch.due = -1
+    g.t.lines[g.slot].watch.given = true
+    expect(failing(mut g, "wait answered", -1), "line 1: it still has to be asked")
+    // It took too long, and has its mark.
+    g.t.lines[g.slot].watch.due = 1
+    talk.judge(mut g.t, g.slot, 2)
+    g.t.lines[g.slot].watch.given = false
+    expect(failing(mut g, "wait answered", -1), "line 1: it does not answer")
+}
+
 // Light, and dark again. Each change asks the window for its picture.
 fn test_the_look_changes() {
     var g = stage()
@@ -365,6 +404,9 @@ fn test_lines_that_are_no_steps() {
         "wait",
         "wait windows",
         "wait picture 2",
+        "wait answered 0",
+        "wait answered x",
+        "wait answered 1 2",
         "wait exit x",
     ] {
         let r = control.read("say a\n{l}\ntipe b\n")
