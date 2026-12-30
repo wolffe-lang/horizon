@@ -168,6 +168,7 @@ pub fn patience(d: Door, now: int) -> int {
         d.talk.desk.look_until,
         d.talk.desk.aim_until,
         talk.next_due(d.talk),
+        d.trim_at,
     ] {
         if due >= 0 && (at < 0 || due < at) { at = due }
     }
@@ -303,7 +304,24 @@ pub fn work(mut d: Door) {
     }
     blank(mut d)
     talk.settle(mut d.talk, time.monotonic_ns())
+    trim(mut d)
     chores(mut d)
+}
+
+// So long, in nanoseconds, the sizes of all pictures must have rested before
+// what they do not need is given back: who covers the screen and goes back
+// needs the same memory again.
+const REST: int = 5000000000
+
+fn trim(mut d: Door) {
+    let now = time.monotonic_ns()
+    if d.trim_at < 0 || now < d.trim_at then return
+    if d.talk.desk.layout.dragged > 0 {
+        d.trim_at = now + REST
+        return
+    }
+    pixels.trim(mut d.screen)
+    d.trim_at = -1
 }
 
 // One piece of zeros for a new pool.
@@ -359,7 +377,9 @@ pub fn draw(mut d: Door) -> desk.Frame {
         // Its client may be gone since the last one.
         if !d.talk.desk.faces[r.at].used { continue }
         let from = copy d.talk.desk.book.buffers[r.buffer]
+        let before = d.screen.resized
         let how = pixels.fetch(mut d.screen, r.at, from, r.part)
+        if d.screen.resized != before { d.trim_at = time.monotonic_ns() + REST }
         if how == pixels.READ { continue }
         let slot = talk.unread(mut d.talk, r.buffer, how == pixels.SHORT)
         offer(mut d, slot)

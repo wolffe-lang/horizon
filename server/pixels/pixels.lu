@@ -93,6 +93,9 @@ pub struct Screen {
     paint: desk.Paint,
     /// How many pixels were read from clients.
     fetched: int,
+    /// How often a picture got another size: since then it may have more
+    /// memory than it needs.
+    resized: int,
 }
 
 /// A screen of this size. Nothing is painted on it yet.
@@ -142,6 +145,7 @@ pub fn screen(w: int, h: int) -> Screen ! {no_memory} {
             faint: -1,
         },
         fetched: 0,
+        resized: 0,
     }
 }
 
@@ -543,7 +547,15 @@ pub fn fetch(mut s: Screen, at: int, b: pool.Buffer, part: zone.Zone) -> int {
     // Another size or kind is another picture, and is read whole: what was
     // not damaged may look different now.
     let new = had.image == 0 || had.w != b.w || had.h != b.h || had.format != b.format
-    if new {
+    if new && had.image != 0 && had.format == b.format {
+        // In the memory that it has, if that is large enough.
+        pigment.resize_image(mut s.renderer, had.image, b.w, b.h) else |_| {
+            forget(mut s, at)
+            return NO_ROOM
+        }
+        s.pictures[at] = Picture { image: had.image, w: b.w, h: b.h, format: b.format }
+        s.resized += 1
+    } else if new {
         forget(mut s, at)
         let format = if b.format == SEE_THROUGH then pigment.BGRA else pigment.BGRX
         let empty = pigment.bitmap(b.w, b.h, format) else return NO_ROOM
@@ -555,10 +567,22 @@ pub fn fetch(mut s: Screen, at: int, b: pool.Buffer, part: zone.Zone) -> int {
     let parts = if new then [zone.rect(0, 0, b.w, b.h)] else copy part.rects
     for r in parts {
         let p = pigment.rect(r.x, r.y, r.w, r.h)
-        pigment.fetch_image(mut s.renderer, image, s.files[i], from, p) else |_| return SHORT
+        pigment.fetch_image(mut s.renderer, image, s.files[i], from, p) else |_| {
+            // What is left in it is the old one, or a part of each.
+            forget(mut s, at)
+            return SHORT
+        }
         s.fetched += r.w * r.h
     }
     READ
+}
+
+/// Give back what the pictures do not need for the size that they have now.
+/// One for which there is no memory to do it keeps what it has.
+pub fn trim(mut s: Screen) {
+    for p in copy s.pictures {
+        if p.image != 0 { pigment.trim_image(mut s.renderer, p.image) else |_| {} }
+    }
 }
 
 fn make_room(mut s: Screen, at: int) {
