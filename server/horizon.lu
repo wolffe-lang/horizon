@@ -66,10 +66,6 @@ const USERS: str = "/run/user"
 
 const ETC: str = "/etc"
 
-// PAX gives only the processor's own random numbers here, or an error.
-// std's call refuses on PAX.
-const RANDOM: str = "/dev/urandom"
-
 fn say(text: str) {
     var err = fs.stderr()
     fs.write(mut err, "horizon: {text}\n") else |_| {}
@@ -108,21 +104,9 @@ fn usage() -> int {
     2
 }
 
-// Random bytes that nobody can guess, or fewer when there are none.
-fn secret(n: int) -> List[byte] {
-    var all = List[byte]()
-    var f = fs.open(RANDOM) else |_| return all
-    while all.len < n {
-        let some = fs.read_chunk(mut f, n - all.len) else |_| { break }
-        for b in some { (mut all).push(b) }
-    }
-    fs.close(take f) else |_| {}
-    all
-}
-
 fn start_if_due(mut panel: start.Panel, mut d: conn.Door, argv: List[str]) {
     if !start.panel_due(panel, d) then return
-    let why = start.start_panel(mut panel, mut d, argv, secret(16), time.monotonic_ns())
+    let why = start.start_panel(mut panel, mut d, argv, start.secret(16), time.monotonic_ns())
     if why != "" { say(why) }
 }
 
@@ -197,8 +181,8 @@ fn main() -> int {
     let whose = session.choose(passwd, group, env.uid() else -1, env.euid() else -1, asked.name)
     if whose.wrong != "" then return fail(whose.wrong)
     let s = copy whose.session
-    let bytes = secret(16)
-    if bytes.len < 16 then return fail("{RANDOM} gives no random bytes")
+    let bytes = start.secret(16)
+    if bytes.len < 16 then return fail("{start.RANDOM} gives no random bytes")
 
     // If root started this, the devices and nothing else are opened as root.
     var screen = pax.open(DISPLAY) else |e| return refused("{e}")
@@ -284,7 +268,7 @@ fn main() -> int {
     }
     var manager_child = -1
     if going && asked.manager != "" {
-        let owned = start.start_manager(mut d, asked.manager, secret(16))
+        let owned = start.start_manager(mut d, asked.manager, start.secret(16))
         manager_child = owned.slot
         if owned.wrong != "" { say(owned.wrong) }
     }

@@ -35,6 +35,23 @@ fn shut(n: int) {
     fs.close(take f) else |_| {}
 }
 
+// PAX gives only the processor's own random numbers here, or an error.
+// std's call refuses every draw on PAX (wolffe-lang/wolf-std#257).
+/// Where random bytes come from.
+pub const RANDOM: str = "/dev/urandom"
+
+/// So many random bytes that nobody can guess, or fewer when there are none.
+pub fn secret(n: int) -> List[byte] {
+    var all = List[byte]()
+    var f = fs.open(RANDOM) else |_| return all
+    while all.len < n {
+        let some = fs.read_chunk(mut f, n - all.len) else |_| { break }
+        for b in some { (mut all).push(b) }
+    }
+    fs.close(take f) else |_| {}
+    all
+}
+
 /// Where a user's own directory is: `base` is /run/user.
 pub fn directory(base: str, uid: int) -> str {
     fs.join(base, "{uid}")

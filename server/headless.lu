@@ -54,7 +54,6 @@ use start
 use talk
 use std.env
 use std.fs
-use std.os.random
 use std.signal
 use std.time
 
@@ -74,7 +73,7 @@ fn launch(argv: List[str]) -> int {
 
 fn start_if_due(mut panel: start.Panel, mut d: conn.Door, argv: List[str]) {
     if !start.panel_due(panel, d) then return
-    let secret = random.bytes(16) else |_| List[byte]()
+    let secret = start.secret(16)
     let why = start.start_panel(mut panel, mut d, argv, secret, time.monotonic_ns())
     if why != "" { say(why) }
 }
@@ -232,8 +231,9 @@ fn main() -> int {
         say("scenario: {script.wrong}")
         return 2
     }
-    let secret = random.bytes(16) else |_| {
-        say("this system gives no random bytes")
+    let secret = start.secret(16)
+    if secret.len < 16 {
+        say("{start.RANDOM} gives no random bytes")
         return 1
     }
     var uid: int = env.euid() else -1
@@ -303,7 +303,7 @@ fn main() -> int {
     }
     var manager_child = -1
     if manager_path != "" {
-        let ticket = random.bytes(16) else |_| List[byte]()
+        let ticket = start.secret(16)
         let owned = start.start_manager(mut d, manager_path, ticket)
         manager_child = owned.slot
         if owned.wrong != "" { say(owned.wrong) }

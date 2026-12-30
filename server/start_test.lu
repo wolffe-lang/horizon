@@ -127,3 +127,17 @@ fn test_whom_the_user_has_ended() {
     conn.close(take d)
     fs.remove_dir_all(dir) else |_| {}
 }
+
+// Both servers take what nobody may guess from here.
+fn test_random_bytes_are_as_many_as_asked_for_and_never_the_same() {
+    assert(start.secret(0).len == 0 && start.secret(1).len == 1)
+    var all = List[str]()
+    for _ in 0..20 {
+        let one = start.secret(16)
+        assert(one.len == 16)
+        var text = ""
+        for b in one { text += "{b as int} " }
+        for other in all { assert(other != text) }
+        (mut all).push(text)
+    }
+}
