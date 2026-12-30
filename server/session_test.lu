@@ -139,6 +139,16 @@ fn test_only_one_absolute_manager_path_is_accepted() {
     assert(ordinary.manager == "" && ordinary.program.len == 3)
 }
 
+fn test_managed_desktop_has_no_primary_program() {
+    // The ordinary `-- PROGRAM` path is not part of a managed desktop start.
+    let r = session.arguments(
+        ["--panel", "/usr/bin/canopy", "--manager", "/usr/bin/horizon-manager"],
+    )
+    expect(r.wrong, "")
+    assert(r.panel == "/usr/bin/canopy" && r.manager == "/usr/bin/horizon-manager")
+    assert(r.program.len == 0)
+}
+
 fn test_the_command_line() {
     expect(
         words(["--session", "ada", "--", "/bin/hollow", "-e", "yew"]),
