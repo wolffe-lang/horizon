@@ -1,6 +1,8 @@
 use defaults
 use effect
+use layout.edges
 use layout.floating
+use layout.title
 use surface
 use zone
 
@@ -9,6 +11,9 @@ use zone
 const COVERING: int = 8
 
 const AT_EDGES: int = 480
+
+// And of one whose edge the user has in the hand.
+const RESIZING: int = 16
 
 // Nothing is awaited.
 const STAYS: int = -1
@@ -120,7 +125,72 @@ fn end_aims(mut d: Desk, now: int) {
     for i in 0..d.faces.len { if d.faces[i].used { arrive(mut d, i) } }
 }
 
-// The user takes the window in the hand: it is free from now on, and stays
+// Whether the user pulls at an edge of this window now.
+fn is_pulled(d: Desk, at: int) -> bool {
+    d.layout.dragged == at + 1 && d.layout.pulls != edges.NONE
+}
+
+// What a window's frame may be while its edges are pulled.
+fn limits_of(d: Desk, at: int) -> edges.Limits {
+    let l = copy d.faces[at].limits
+    edges.Limits {
+        low_w: frame_w(d, l[0]),
+        low_h: frame_h(d, at, if l[1] > 0 then l[1] else 1),
+        high_w: if l[2] > 0 then frame_w(d, l[2]) else 0,
+        high_h: if l[3] > 0 then frame_h(d, at, l[3]) else 0,
+        top: d.layout.area.y,
+    }
+}
+
+// The window whose edge is at a place on the screen, and which edges, or -1
+// and none: in front of it lies nothing there, no menu is open, and no
+// button is down.
+fn edge_at(d: Desk, x: int, y: int) -> (int, int) {
+    let menus = chain(d)
+    if menus.len > 0 || d.pressed.len > 0 then return (-1, edges.NONE)
+    let on = hit(d, menus, x, y)
+    if on >= 0 && d.faces[on].panel != 0 && d.faces[on].spot.layer >= ABOVE then return (-1, edges.NONE)
+    let beyond = title.pixels(defaults.EDGE_BEYOND, d.scale_num, d.scale_den)
+    let corner = title.pixels(defaults.EDGE_CORNER, d.scale_num, d.scale_den)
+    var i: int = d.layout.spots.len
+    while i > 0 {
+        i -= 1
+        let at = d.layout.spots[i].window - 1
+        if !is_visible(d, at) { continue }
+        let f = copy d.layout.spots[i].frame
+        if d.layout.spots[i].kind != floating.COVERS {
+            let which = edges.at(f, d.border, beyond, corner, limits_of(d, at), x, y)
+            if which != edges.NONE then return (at, which)
+        }
+        if zone.has(f, x, y) then return (-1, edges.NONE)
+    }
+    (-1, edges.NONE)
+}
+
+// The user takes edges of a window. From now on its frame goes with the
+// hand, whatever its client does.
+fn pull(mut d: Desk, mut o: effect.Out, at: int, which: int) {
+    d.faces[at].aim = STAYS
+    d.faces[at].wish_w = 0
+    d.faces[at].wish_h = 0
+    let l = limits_of(d, at)
+    harm_window(mut d, at)
+    floating.step(mut d.layout, floating.Event.PullBegan(at + 1, which, d.x, d.y, l))
+    leave(mut d, mut o)
+    ask_size(mut d, mut o, at)
+}
+
+// The client has answered the last size after the hand let go: the frame
+// becomes as large as what it made of it.
+fn settle_pull(mut d: Desk, at: int, w: int, h: int) {
+    if kind_at(d, at) != floating.HELD || is_pulled(d, at) then return
+    if d.faces[at].s.asked.serial > 0 then return
+    harm_window(mut d, at)
+    floating.step(mut d.layout, floating.Event.Settled(at + 1, frame_w(d, w), frame_h(d, at, h)))
+    harm_window(mut d, at)
+}
+
+// The user moves the window: it does not fill the room any more, and stays
 // as large as it is.
 fn loosen(mut d: Desk, at: int) {
     d.faces[at].aim = STAYS

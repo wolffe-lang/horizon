@@ -197,6 +197,13 @@ pub fn reads(d: Desk) -> List[Read] {
 /// are told when to draw again. Answers what to draw.
 pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> Frame {
     let next = pace.begin(mut d.pace, now)
+    // Once for each frame, however often the mouse has moved.
+    for i in 0..d.faces.len {
+        if d.faces[i].used && d.faces[i].pulled {
+            d.faces[i].pulled = false
+            ask_size(mut d, mut o, i)
+        }
+    }
     var gone = List[int]()
     for i in 0..d.faces.len {
         if !is_visible(d, i) || d.faces[i].held { continue }

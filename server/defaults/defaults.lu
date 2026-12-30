@@ -26,6 +26,13 @@ pub const WINDOWS_GIVE_WAY: bool = true
 /// pointer is still on it, and not when it goes down.
 pub const BUTTONS_AT_RELEASE: bool = true
 
+/// So far beyond a window's border, in points, a press still takes the edge:
+/// the border alone is too thin for a hand. What lies behind loses it there.
+pub const EDGE_BEYOND: int = 5
+
+/// So near to a corner, in points, both of its edges are taken.
+pub const EDGE_CORNER: int = 16
+
 /// The third button of a strip lets the window fill the room between the
 /// panels. Otherwise it lets it cover the screen, as Super+F does.
 pub const GROW_FILLS: bool = true

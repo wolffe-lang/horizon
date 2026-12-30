@@ -145,8 +145,10 @@ pub struct Face {
     cut: bool,
     /// The client wants to cover the screen once it is in front.
     asks_cover: bool,
-    /// Its room has changed, and it is asked for its size in this turn.
+    /// Its room has changed, and it is asked for its size in this turn; or
+    /// its edge was pulled, and it is asked with the next frame.
     owes: bool,
+    pulled: bool,
     opened: bool,
     hidden: bool,
     /// Least width and height, greatest width and height; 0 for no limit.
@@ -216,6 +218,10 @@ pub struct Desk {
     /// The window whose button is held down, or -1, and which button.
     armed: int,
     armed_button: int,
+    /// The edges that the pointer could take where it is.
+    grip: int,
+    /// The button that holds what is dragged.
+    dragging: int,
     /// It was pressed with Super.
     armed_super: bool,
     screen: zone.Rect,
@@ -319,6 +325,8 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         menu_round: 0,
         armed: -1,
         armed_button: title.NONE,
+        grip: 0,
+        dragging: 0,
         armed_super: false,
         screen: zone.rect(0, 0, w, h),
         scale_num: 1,
@@ -410,6 +418,7 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
             cut: false,
             asks_cover: false,
             owes: false,
+            pulled: false,
             opened: false,
             hidden: false,
             limits: no_limits(),
@@ -450,6 +459,7 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
     d.faces[at].aim = STAYS
     d.faces[at].asks_cover = false
     d.faces[at].owes = false
+    d.faces[at].pulled = false
     d.faces[at].opened = false
     d.faces[at].hidden = false
     d.faces[at].has_limits = false
@@ -560,7 +570,10 @@ fn ask_size(mut d: Desk, mut o: effect.Out, at: int) {
         round_bottom: told_round(d, at, w, h),
         scale_num: d.scale_num,
         scale_den: d.scale_den,
-        state: FLOATING | active | bits_of(aimed(d, at)),
+        state: FLOATING |
+            active |
+            bits_of(aimed(d, at)) |
+            (if is_pulled(d, at) then RESIZING else 0),
         strip: told_strip(d, at),
         box: told_box(d, at),
     }
@@ -711,6 +724,7 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
     if d.faces[at].held && (next.w != old.w || next.h != old.h) {
         let_all_go(mut d)
     }
+    if answers { settle_pull(mut d, at, next.w, next.h) }
     if first || turns || next.w != old.w || next.h != old.h {
         if !first then harm_window(mut d, at)
         if !d.faces[at].cut {
@@ -778,7 +792,11 @@ fn withdraw(mut d: Desk, mut o: effect.Out, at: int) {
     let on = standing_on(d, at)
     dismiss_all(mut d, mut o, on)
     harm_window(mut d, at)
-    if d.layout.dragged == at + 1 then stop_drag(mut d)
+    if d.layout.dragged == at + 1 {
+        // Nothing more is asked of a window that goes.
+        var quiet = effect.out()
+        stop_drag(mut d, mut quiet)
+    }
     floating.step(mut d.layout, floating.Event.Closed(at + 1))
     lose_pointer(mut d, mut o, at)
     if d.focused == at then focus(mut d, mut o, front(d, at))
@@ -816,7 +834,7 @@ pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
             continue
         }
         harm_window(mut d, i)
-        if d.layout.dragged == i + 1 then stop_drag(mut d)
+        if d.layout.dragged == i + 1 then stop_drag(mut d, mut quiet)
         floating.step(mut d.layout, floating.Event.Closed(i + 1))
         lose_pointer(mut d, mut quiet, i)
         stop_typing(mut d, i)

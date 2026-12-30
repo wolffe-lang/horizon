@@ -3,6 +3,7 @@ use effect
 use input
 use keymap
 use keys
+use layout.edges
 use layout.floating
 use layout.follow
 use layout.title
@@ -39,6 +40,18 @@ pub const MOVE: int = 6
 const ESCAPE: int = 41
 
 const LEFT: int = 0
+
+const RIGHT: int = 1
+
+// The cursors over the edges of a window: across, down, and along the two
+// diagonals.
+const ACROSS: int = 8
+
+const DOWN: int = 9
+
+const FALLING: int = 10
+
+const RISING: int = 11
 
 /// How far one notch of a wheel scrolls, in pixels.
 pub const NOTCH: int = 48
@@ -241,10 +254,13 @@ fn act(mut d: Desk, mut o: effect.Out, action: int) {
     if action == COVER && d.focused >= 0 && typed_panel(d) < 0 { cover(mut d, mut o, d.focused) }
     let window = d.layout.dragged
     if action == CANCEL && window > 0 {
+        let pulled = is_pulled(d, window - 1)
         harm_window(mut d, window - 1)
         floating.step(mut d.layout, floating.Event.DragCancelled)
-        stop_drag(mut d)
+        stop_drag(mut d, mut o)
         harm_window(mut d, window - 1)
+        // Its client may have drawn other sizes meanwhile.
+        if pulled { ask_last(mut d, mut o, window - 1) }
     }
 }
 
@@ -319,7 +335,19 @@ fn surface_at(d: Desk, x: int, y: int) -> int {
 fn leave(mut d: Desk, mut o: effect.Out) {
     if d.over >= 0 then effect.push(mut o, effect.Effect.PointerLeave(d.faces[d.over].s.client, d.faces[d.over].s.object))
     d.over = -1
-    set_shape(mut d, if d.layout.dragged > 0 then MOVE else ARROW)
+    set_shape(mut d, own_shape(d))
+}
+
+// The cursor where no client has the pointer.
+fn own_shape(d: Desk) -> int {
+    let which = if d.layout.dragged > 0 then d.layout.pulls else d.grip
+    if which == edges.NONE then return if d.layout.dragged > 0 then MOVE else ARROW
+    let across = which & (edges.LEFT | edges.RIGHT) != 0
+    let down = which & (edges.TOP | edges.BOTTOM) != 0
+    if across && !down then return ACROSS
+    if down && !across then return DOWN
+    let falls = which == edges.LEFT | edges.TOP || which == edges.RIGHT | edges.BOTTOM
+    if falls then FALLING else RISING
 }
 
 fn set_shape(mut d: Desk, shape: int) {
@@ -331,7 +359,13 @@ fn set_shape(mut d: Desk, shape: int) {
 // the pointer belongs where it is. Answers whether it entered a surface.
 fn find_pointer(mut d: Desk, mut o: effect.Out) -> bool {
     if d.pointers.len == 0 || d.layout.dragged > 0 || d.pressed.len > 0 then return false
-    let to = surface_at(d, d.x, d.y)
+    let (_window, grip) = edge_at(d, d.x, d.y)
+    // Over an edge the pointer is nobody else's, not that of what is behind.
+    let to = if grip != edges.NONE then -1 else surface_at(d, d.x, d.y)
+    if grip != d.grip {
+        d.grip = grip
+        if d.over < 0 { set_shape(mut d, own_shape(d)) }
+    }
     if to == d.over then return false
     leave(mut d, mut o)
     if to < 0 then return false
@@ -360,6 +394,7 @@ fn point(mut d: Desk, mut o: effect.Out, time: int, x: int, y: int) {
         harm_dragged(mut d)
         floating.step(mut d.layout, floating.Event.DragMoved(d.x, d.y))
         harm_dragged(mut d)
+        if d.layout.pulls != edges.NONE { d.faces[d.layout.dragged - 1].pulled = true }
         return
     }
     if find_pointer(mut d, mut o) then return
@@ -404,6 +439,7 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
     if down {
         let _entered = find_pointer(mut d, mut o)
         let first = d.pressed.len == 0
+        if first && take_edge(mut d, mut o, time, device, button) then return
         (mut d.pressed).push(Pressed { device: device, button: button })
         if already then return
         // Until it turns out that a client is told of it.
@@ -452,7 +488,8 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
                 harm_window(mut d, at)
                 follow.over(mut d.follow, time, at + 1)
                 if drags {
-                    loosen(mut d, at)
+                    d.dragging = LEFT
+                    if kind_at(d, at) != floating.HELD then loosen(mut d, at)
                     floating.step(mut d.layout, floating.Event.DragBegan(at + 1, d.x, d.y))
                     leave(mut d, mut o)
                     keys.also(mut d.keys, keymap.NAMED + ESCAPE, CANCEL)
@@ -489,7 +526,7 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
             }
         }
         if d.layout.dragged > 0 {
-            if button == LEFT then stop_drag(mut d)
+            if button == d.dragging then stop_drag(mut d, mut o)
             return
         }
     }
@@ -509,6 +546,36 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
         )
     }
     if d.pressed.len == 0 { d.grabbed = -1 }
+}
+
+// A press on the edge of a window, or with Super and the right button
+// anywhere in one, takes its edges. Answers whether it did.
+fn take_edge(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int) -> bool {
+    var at: int = -1
+    var which = edges.NONE
+    if button == LEFT {
+        let (window, grip) = edge_at(d, d.x, d.y)
+        at = window
+        which = grip
+    }
+    if button == RIGHT && is_dragging_chord(d) {
+        let menus = chain(d)
+        at = hit(d, menus, d.x, d.y)
+        let free = at >= 0 && d.faces[at].window != 0 && kind_at(d, at) != floating.COVERS
+        if free { which = edges.around(frame_of(d, at), limits_of(d, at), d.x, d.y) }
+        if which != edges.NONE && menus.len > 0 { close_chain(mut d, mut o) }
+    }
+    if at < 0 || which == edges.NONE then return false
+    (mut d.pressed).push(Pressed { device: device, button: button })
+    note_press(mut d, -1, 0)
+    press_panel(mut d, -1)
+    focus(mut d, mut o, at)
+    give_keys(mut d, mut o)
+    follow.over(mut d.follow, time, at + 1)
+    d.dragging = button
+    pull(mut d, mut o, at, which)
+    keys.also(mut d.keys, keymap.NAMED + ESCAPE, CANCEL)
+    true
 }
 
 // Not the server's. Its buttons are 0 and more, and NONE moves the window.
@@ -550,11 +617,25 @@ fn push_button(mut d: Desk, mut o: effect.Out, at: int, which: int, super: bool)
     }
 }
 
-// The drag is over; the window stays where the layout has it.
-fn stop_drag(mut d: Desk) {
+// The drag is over; the window stays where the layout has it. If its edge
+// was pulled, its client is asked for that size once more, as the last.
+fn stop_drag(mut d: Desk, mut o: effect.Out) {
+    let pulled = if d.layout.pulls != edges.NONE then d.layout.dragged - 1 else -1
     floating.step(mut d.layout, floating.Event.DragEnded)
     keys.also(mut d.keys, -1, 0)
-    set_shape(mut d, ARROW)
+    // Which edges are under the pointer now is looked up when no button is
+    // down.
+    d.grip = edges.NONE
+    set_shape(mut d, own_shape(d))
+    if pulled >= 0 && d.faces[pulled].used && d.faces[pulled].opened {
+        ask_last(mut d, mut o, pulled)
+    }
+}
+
+// The size that the window has now that the hand has let go.
+fn ask_last(mut d: Desk, mut o: effect.Out, at: int) {
+    d.faces[at].pulled = false
+    ask_size(mut d, mut o, at)
 }
 
 // A window is going: the pointer cannot stay in it.
