@@ -1,12 +1,14 @@
 #!/bin/sh
 # server-test: every row of the display server.
 #   tools/server-test [--release] [MODULE...]
-#   tools/server-test [--release] --part talk|talk-1|talk-2|rest [--list]
-#   tools/server-test --check-talk-parts
+#   tools/server-test [--release] --part talk|talk-1|talk-2|rest|rest-1|rest-2|programs [--list]
+#   tools/server-test --check-parts
 # Build first. Without a module: the layout, the source checks, the pictures and every module's rows.
 # With modules (`zone`, `input`): the rows of those modules only.
 # `talk` is all whole-conversation rows; `talk-1` and `talk-2` divide them by row count, keeping files intact.
-# `rest` is everything else. --list only names the files with a part's rows.
+# `rest` is everything else: `rest-1` and `rest-2` divide its rows in the same way, and `programs` is what is no such row, the
+# layout, the source checks, the pictures, the tables and the programs themselves. --list only names the files with a part's rows.
+# --check-parts shows that the parts together have each row once, and that the hosted jobs run every part.
 # `cases` is the server's rules against tests/cases/, with 3,000 made-up cases for each table.
 set -eu
 HORIZON_ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -23,17 +25,27 @@ if [ "${1:-}" = --part ]; then
     shift 2
 fi
 talk="server/clip_test.lu server/conn_test.lu server/launch_test.lu server/shell_test.lu server/talk_test.lu"
-if [ "${1:-}" = --check-talk-parts ]; then
+rest=
+for file in server/*_test.lu; do
+    case " $talk " in
+    *" $file "*) ;;
+    *) rest="$rest $file" ;;
+    esac
+done
+if [ "${1:-}" = --check-parts ]; then
     # shellcheck disable=SC2086
-    exec python3 -I tests/server/talk_parts.py check $talk
+    exec python3 -I tests/server/parts.py check $talk -- $rest
 fi
 case $part in
 all) rows=$(echo server/*_test.lu) ;;
 talk) rows=$talk ;;
-talk-1|talk-2)
+talk-[12]|rest-[12])
+    group=${part%-*}
+    files=$talk
+    [ "$group" = talk ] || files=$rest
     if [ "${1:-}" = --list ]; then
         # shellcheck disable=SC2086
-        exec python3 -I tests/server/talk_parts.py list "${part#talk-}" $talk
+        exec python3 -I tests/server/parts.py list "$group" "${part#*-}" $files
     fi
     if [ $# -gt 0 ]; then
         echo "server-test: $part does not take modules" >&2
@@ -41,17 +53,10 @@ talk-1|talk-2)
     fi
     . tools/lib-toolchain.sh
     # shellcheck disable=SC2086
-    exec python3 -I tests/server/talk_parts.py run "${part#talk-}" "$WOLF" "$tier" $talk
+    exec python3 -I tests/server/parts.py run "$group" "${part#*-}" "$WOLF" "$tier" $files
     ;;
-rest)
-    rows=
-    for file in server/*_test.lu; do
-        case " $talk " in
-        *" $file "*) ;;
-        *) rows="$rows $file" ;;
-        esac
-    done
-    ;;
+rest) rows=$rest ;;
+programs) rows= ;;
 *)
     echo "server-test: no part $part" >&2
     exit 2
@@ -95,7 +100,7 @@ python3 -I tests/server/source.py
 python3 -I tests/server/draw.py --self-test
 python3 -I tests/server/draw.py --check
 # shellcheck disable=SC2086
-"$WOLF" test --deny-warnings --error-limit=6 "$tier" $rows
+[ "$part" = programs ] || "$WOLF" test --deny-warnings --error-limit=6 "$tier" $rows
 cases
 # The program itself, in real time. It must have been built on this tier.
 if [ "$tier" = --release ]; then
