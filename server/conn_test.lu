@@ -835,6 +835,36 @@ fn test_the_server_wakes_for_a_change_of_the_look() {
     stop(take d, name)
 }
 
+// The time to answer begins when the client has been told, however long the
+// frame in between took.
+fn test_the_time_to_answer_begins_when_all_is_sent() {
+    let name = "told"
+    var d = start(name) else |_| {
+        assert(false)
+        return
+    }
+    // A window that is to cover the screen, by the key.
+    var f = dial(d)
+    rest(mut d, mut f)
+    window_of(mut d, mut f)
+    for down in [true, false] {
+        for key in [227, 9] {
+            let what = input.Input.KeyChanged(0, 1, key, down)
+            let _k = talk.feel(mut d.talk, time.monotonic_ns(), what)
+        }
+    }
+    conn.work(mut d)
+    let due = d.talk.desk.aim_until
+    time.sleep(time.millis(60))
+    conn.send(mut d)
+    let later = d.talk.desk.aim_until - due
+    if later < 50000000 { print("{later} ns") }
+    assert(due > 0 && later >= 50000000)
+    conn.send(mut d)
+    assert(d.talk.desk.aim_until == due + later)
+    stop(take d, name)
+}
+
 // A client with a window that names it `n1`, `n2` and so on, as fast as its
 // socket takes it, and is gone without another look. Before every twentieth
 // name comes a question, whose answer nobody will read: so the server has
