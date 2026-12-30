@@ -76,6 +76,10 @@ changing the order. Release Super to keep it or press Escape to go back.
 During a drag, move or resize, Escape ends the choice first; another Escape
 ends what the pointer holds.
 
+Double-click the part of a window’s title strip that moves it to fill the room
+between the panels. Double-click there again to restore its previous size and
+place, just like the third button.
+
 When the session includes `/usr/bin/horizon-manager`, opt in with
 `--manager /usr/bin/horizon-manager` before `--`. The server hands that owned
 child a separate inherited connection after it is running as the selected
