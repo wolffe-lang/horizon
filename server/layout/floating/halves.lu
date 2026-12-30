@@ -1,0 +1,50 @@
+use zone
+
+/// A window in the left half of the room between the panels.
+pub const LEFT_HALF: int = 4
+
+/// One in the right half.
+pub const RIGHT_HALF: int = 5
+
+/// Whether the frame is one half of the room.
+pub fn is_half(kind: int) -> bool {
+    kind == LEFT_HALF || kind == RIGHT_HALF
+}
+
+/// What the pointer offers on this column of the screen during a move.
+/// Even where a panel keeps a side, go all the way to the screen's edge.
+pub fn side_at(width: int, room: zone.Rect, x: int) -> int {
+    if room.w < 2 then return FREE
+    if x == 0 then return LEFT_HALF
+    if x == width - 1 then RIGHT_HALF else FREE
+}
+
+/// Both halves meet on one line. The right has the spare pixel.
+pub fn half(room: zone.Rect, kind: int) -> zone.Rect {
+    let left = room.w / 2
+    if kind == LEFT_HALF then return zone.rect(room.x, room.y, left, room.h)
+    zone.rect(room.x + left, room.y, room.w - left, room.h)
+}
+
+/// Where the hand holds a half as it comes free, counted from the frame's
+/// corner. Keep the same fraction across and down. A hand on the strip
+/// stays that far from the top instead, or it could slip off the strip.
+pub fn grip_in(frame: zone.Rect, back: zone.Rect, under_strip: int, x: int, y: int) -> (int, int) {
+    let across = x * back.w / frame.w
+    let down = if y < under_strip then y else y * back.h / frame.h
+    (across, if down >= back.h then back.h - 1 else down)
+}
+
+/// Only the first motion frees a half: a click on its strip is not a move.
+/// Its old picture cannot change the frame as the hand moves away.
+pub fn take_back(mut f: Floating, under_strip: int) {
+    let i = find(f, f.dragged)
+    if i < 0 || !is_half(f.spots[i].kind) then return
+    let back = copy f.spots[i].back
+    let (x, y) = grip_in(f.home, back, under_strip, f.from_x, f.from_y)
+    f.from_x = x
+    f.from_y = y
+    f.spots[i].frame = back
+    f.spots[i].kind = HELD
+    f.spots[i].edges = 0
+}

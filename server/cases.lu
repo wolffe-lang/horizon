@@ -4,12 +4,13 @@
 //! prints ours.
 //!
 //! ```text
-//! horizon-cases spots|panels|sizes|changes|choices|focus|popups|title|edges|switch|double_click PATH
+//! horizon-cases spots|panels|sizes|changes|choices|focus|popups|title|edges|switch|double_click|halves PATH
 //! ```
 
 use defaults
 use layout.clicks
 use layout.edges
+use layout.floating
 use layout.follow
 use layout.panels
 use layout.popup
@@ -398,6 +399,42 @@ fn double_click_case(lines: List[str]) {
     }
 }
 
+fn halves_case(lines: List[str]) {
+    var width = 0
+    var strip = 0
+    var room = zone.rect(0, 0, 0, 0)
+    var back = zone.rect(0, 0, 0, 0)
+    for line in lines {
+        let w = line.split(" ")
+        if w[0] == "output" {
+            width = number(w[1])
+            let num = number(w[3])
+            let den = number(w[4])
+            strip = title.pixels(2, num, den) + title.pixels(40, num, den)
+        }
+        if w[0] == "room" {
+            room = zone.rect(number(w[1]), number(w[2]), number(w[3]), number(w[4]))
+        }
+        if w[0] == "back" { back = zone.rect(0, 0, number(w[1]), number(w[2])) }
+        if w[0] == "at" {
+            let side = floating.side_at(width, room, number(w[1]))
+            if !floating.is_half(side) {
+                print("none")
+                continue
+            }
+            let name = if side == floating.LEFT_HALF then "left" else "right"
+            let r = floating.half(room, side)
+            print("{name} {r.x} {r.y} {r.w} {r.h}")
+        }
+        if w[0] == "take" {
+            let side = if w[1] == "left" then floating.LEFT_HALF else floating.RIGHT_HALF
+            let r = floating.half(room, side)
+            let (x, y) = floating.grip_in(r, back, strip, number(w[2]), number(w[3]))
+            print("{x} {y}")
+        }
+    }
+}
+
 fn answer(table: str, lines: List[str]) {
     if table == "spots" {
         for l in lines {
@@ -413,6 +450,7 @@ fn answer(table: str, lines: List[str]) {
     if table == "focus" { focus_case(lines) }
     if table == "popups" { popups_case(lines) }
     if table == "title" { title_case(lines) }
+    if table == "halves" { halves_case(lines) }
     if table == "edges" { edges_case(lines) }
     if table == "switch" { switch_case(lines) }
     if table == "double_click" { double_click_case(lines) }
