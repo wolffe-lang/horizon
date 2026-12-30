@@ -1,0 +1,425 @@
+// A window that is sized by the hand: a screen of 1200 by 900 with a bar of 30
+// at its top, a border of 2 and strips of 40. Times are in milliseconds.
+use desk
+use dress
+use effect
+use input
+use layout.floating
+use layout.panels
+use pool
+use surface
+use zone
+
+const MS: int = 1000000
+
+const SUPER: int = 227
+
+const ESCAPE: int = 41
+
+// The cursors over edges.
+const ACROSS: int = 8
+
+const DOWN: int = 9
+
+const FALLING: int = 10
+
+const RISING: int = 11
+
+struct World {
+    d: desk.Desk,
+    o: effect.Out,
+    bar: int,
+    ms: int,
+}
+
+fn world() -> World {
+    var o = effect.out()
+    var d = desk.desk(1200, 900, 20 * MS)
+    d.dress = dress.usual()
+    desk.turn(mut d, mut o, 0)
+    let _a = desk.hear(mut d, mut o, 0, input.Input.KeyboardCame(1))
+    let _b = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
+    let bar = desk.make_surface(mut d, 9, 50)
+    desk.make_panel(mut d, bar, 51)
+    let spot = desk.Spot {
+        layer: desk.ABOVE,
+        p: panels.Panel {
+            edge: panels.TOP,
+            align: panels.START,
+            gap: 0,
+            inset: 0,
+            w: 0,
+            h: 30,
+            keep: 30,
+        },
+    }
+    assert(desk.place_panel(mut d, mut o, bar, spot) == 0)
+    assert(desk.open_panel(mut d, mut o, bar) == 0)
+    var w = World { d: d, o: o, bar: bar, ms: 1000 }
+    say(mut w, bar, 1200, 30)
+    assert(w.d.layout.area.y == 30)
+    w
+}
+
+// The end of a turn at the time it is.
+fn turn(mut w: World) {
+    desk.rest(mut w.d, mut w.o, w.ms * MS)
+    desk.settle(mut w.d, mut w.o)
+}
+
+// The client's next picture, of this size. It answers what it was asked for,
+// if it was asked for anything.
+fn say(mut w: World, at: int, width: int, height: int) {
+    let client = w.d.faces[at].s.client
+    let id = effect.next(mut w.o) * 10 + 100000
+    let p = pool.ask(mut w.d.book, mut w.o, client, id, width * height * 4 + 4096, 0)
+    while pool.piece(w.d.book).pool >= 0 { pool.wrote(mut w.d.book, mut w.o, pool.piece(w.d.book)) }
+    let b = pool.describe(mut w.d.book, p, id + 1, 0, width, height, width * 4, 0)
+    assert(p >= 0 && b >= 0)
+    pool.end_pool(mut w.d.book, mut w.o, p)
+    if w.d.faces[at].s.asked.serial > 0 {
+        assert(surface.accept(mut w.d.faces[at].s, w.d.faces[at].s.asked.serial) == 0)
+    }
+    desk.attach(mut w.d, mut w.o, at, b)
+    assert(desk.commit(mut w.d, mut w.o, at) == 0)
+    pool.end_buffer(mut w.d.book, mut w.o, b)
+    turn(mut w)
+}
+
+// The client does as it is asked until nothing is asked any more.
+fn obey(mut w: World, at: int) {
+    while w.d.faces[at].s.asked.serial > 0 {
+        let a = copy w.d.faces[at].s.asked.wanted
+        say(mut w, at, a.w, a.h)
+    }
+}
+
+fn plain(mut w: World, client: int) -> int {
+    let at = desk.make_surface(mut w.d, client, 5)
+    desk.make_window(mut w.d, at, 6)
+    at
+}
+
+// A window with content of 400 by 300 whose frame begins at x, y.
+fn window(mut w: World, client: int, x: int, y: int) -> int {
+    let at = plain(mut w, client)
+    desk.open_window(mut w.d, mut w.o, at)
+    say(mut w, at, 400, 300)
+    obey(mut w, at)
+    w.d.layout.spots[w.d.layout.spots.len - 1].frame = zone.rect(x, y, 404, 344)
+    at
+}
+
+fn spell(r: zone.Rect) -> str {
+    "{r.x},{r.y} {r.w}x{r.h}"
+}
+
+fn frame(w: World, at: int) -> str {
+    spell(desk.frame_of(w.d, at))
+}
+
+// What the client has to answer: size, and whether an edge is in the hand.
+fn asked(w: World, at: int) -> str {
+    if w.d.faces[at].s.asked.serial == 0 then return "nothing"
+    let a = copy w.d.faces[at].s.asked.wanted
+    "{a.w}x{a.h} {if a.state & 16 != 0 then "held" else "free"}"
+}
+
+fn move_to(mut w: World, x: int, y: int) {
+    let _a = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.Moved(0, 2, x - w.d.x, y - w.d.y))
+    turn(mut w)
+}
+
+fn button(mut w: World, n: int, down: bool) {
+    let _b = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.ButtonChanged(0, 2, n, down))
+    turn(mut w)
+}
+
+fn key(mut w: World, code: int, down: bool) {
+    let _k = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.KeyChanged(0, 1, code, down))
+    turn(mut w)
+}
+
+// The next frame, 20 ms later.
+fn draw(mut w: World) {
+    w.ms += 20
+    turn(mut w)
+    let _f = desk.draw(mut w.d, mut w.o, w.ms * MS)
+}
+
+fn test_the_cursor_over_the_edges() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    for one in [
+        (300, 98, DOWN),
+        (300, 445, DOWN),
+        (97, 300, ACROSS),
+        (505, 300, ACROSS),
+        (100, 100, FALLING),
+        (504, 444, FALLING),
+        (504, 100, RISING),
+        (100, 444, RISING),
+    ] {
+        let (x, y, shape) = one
+        move_to(mut w, x, y)
+        assert(w.d.shape == shape && w.d.over == -1)
+    }
+    move_to(mut w, 300, 300)
+    assert(w.d.shape == desk.ARROW && w.d.over == at)
+    move_to(mut w, 600, 600)
+    assert(w.d.shape == desk.ARROW && w.d.over == -1)
+    // Nothing of it moves the window or asks anything.
+    assert(frame(w, at) == "100,100 404x344" && asked(w, at) == "nothing")
+}
+
+fn test_the_frame_goes_with_the_hand_and_not_with_the_client() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    move_to(mut w, 503, 443)
+    button(mut w, 0, true)
+    assert(asked(w, at) == "400x300 held" && w.d.shape == FALLING)
+    for n in 1..50 {
+        move_to(mut w, 503 + 3 * n, 443 + 2 * n)
+        // The client says nothing at all.
+        let f = desk.frame_of(w.d, at)
+        assert(f.w == 404 + 3 * n && f.h == 344 + 2 * n && f.x == 100 && f.y == 100)
+    }
+    assert(spell(desk.content_of(w.d, at)) == "102,142 400x300")
+    // An old answer changes the picture and not the frame.
+    say(mut w, at, 400, 300)
+    assert(frame(w, at) == "100,100 551x442")
+    draw(mut w)
+    assert(asked(w, at) == "547x398 held")
+    button(mut w, 0, false)
+    say(mut w, at, 547, 398)
+    assert(asked(w, at) == "547x398 free" && frame(w, at) == "100,100 551x442")
+    // A terminal has whole letters: the frame takes what it makes of it.
+    say(mut w, at, 544, 384)
+    assert(asked(w, at) == "nothing" && frame(w, at) == "100,100 548x428")
+}
+
+fn test_the_edge_across_stands_still() {
+    var w = world()
+    let at = window(mut w, 1, 300, 300)
+    move_to(mut w, 301, 301)
+    button(mut w, 0, true)
+    move_to(mut w, 251, 281)
+    assert(frame(w, at) == "250,280 454x364")
+    button(mut w, 0, false)
+    obey_less(mut w, at, 10, 8)
+    // The corner across was at 704, 644 and is there still.
+    assert(frame(w, at) == "260,288 444x356")
+}
+
+// The client answers everything, always so much smaller.
+fn obey_less(mut w: World, at: int, less_w: int, less_h: int) {
+    while w.d.faces[at].s.asked.serial > 0 {
+        let a = copy w.d.faces[at].s.asked.wanted
+        say(mut w, at, a.w - less_w, a.h - less_h)
+    }
+}
+
+fn test_one_question_for_each_frame() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    move_to(mut w, 503, 300)
+    button(mut w, 0, true)
+    obey(mut w, at)
+    let _t = effect.drain(mut w.o)
+    // A mouse of 1000 movements a second, and a client that answers at once.
+    for n in 1..21 {
+        move_to(mut w, 503 + n, 300)
+        obey(mut w, at)
+    }
+    assert(!effect.drain(mut w.o).contains("configure"))
+    draw(mut w)
+    assert(asked(w, at) == "420x300 held")
+    // And a slow one is asked nothing new before it has answered.
+    let _u = effect.drain(mut w.o)
+    for n in 21..41 {
+        move_to(mut w, 503 + n, 300)
+        draw(mut w)
+    }
+    assert(!effect.drain(mut w.o).contains("configure"))
+    say(mut w, at, 420, 300)
+    assert(asked(w, at) == "440x300 held" && frame(w, at) == "100,100 444x344")
+    // Held still, it costs nothing.
+    say(mut w, at, 440, 300)
+    draw(mut w)
+    assert(w.d.pace.due == false && asked(w, at) == "nothing" && w.d.aim_until == -1)
+}
+
+fn test_escape_puts_it_back() {
+    var w = world()
+    let at = window(mut w, 1, 300, 300)
+    move_to(mut w, 301, 500)
+    button(mut w, 0, true)
+    move_to(mut w, 101, 500)
+    draw(mut w)
+    obey(mut w, at)
+    assert(frame(w, at) == "100,300 604x344")
+    key(mut w, ESCAPE, true)
+    key(mut w, ESCAPE, false)
+    assert(frame(w, at) == "300,300 404x344" && w.d.layout.dragged == 0)
+    obey(mut w, at)
+    button(mut w, 0, false)
+    assert(frame(w, at) == "300,300 404x344" && w.d.faces[at].s.now.w == 400)
+    assert(asked(w, at) == "nothing")
+}
+
+fn test_super_and_the_right_button_from_inside() {
+    var w = world()
+    let one = window(mut w, 1, 100, 100)
+    let two = window(mut w, 2, 600, 300)
+    key(mut w, SUPER, true)
+    move_to(mut w, 450, 400)
+    button(mut w, 1, true)
+    move_to(mut w, 460, 420)
+    // It comes to the front, as with any press.
+    assert(frame(w, one) == "100,100 414x364" && w.d.focused == one)
+    // The other button does not end it.
+    button(mut w, 0, true)
+    button(mut w, 0, false)
+    assert(w.d.layout.dragged == one + 1)
+    button(mut w, 1, false)
+    assert(w.d.layout.dragged == 0)
+    key(mut w, SUPER, false)
+    obey(mut w, one)
+    // Without Super it is the client's.
+    move_to(mut w, 800, 500)
+    button(mut w, 1, true)
+    assert(w.d.layout.dragged == 0 && w.d.grabbed == two)
+    button(mut w, 1, false)
+}
+
+fn test_what_lies_in_front_keeps_its_place() {
+    var w = world()
+    let one = window(mut w, 1, 100, 100)
+    let two = window(mut w, 2, 450, 200)
+    // The right edge of the first is under the second.
+    move_to(mut w, 503, 300)
+    assert(w.d.shape == desk.ARROW && w.d.over == two)
+    // Just beside the second is its edge, though the first lies there.
+    move_to(mut w, 447, 300)
+    assert(w.d.shape == ACROSS && w.d.over == -1)
+    button(mut w, 0, true)
+    assert(w.d.focused == two && w.d.layout.dragged == two + 1)
+    button(mut w, 0, false)
+    // The bar is met, and not the edge under it.
+    w.d.layout.spots[floating.find(w.d.layout, one + 1)].frame = zone.rect(100, 28, 404, 344)
+    move_to(mut w, 300, 27)
+    assert(w.d.over == w.bar && w.d.shape == desk.ARROW)
+}
+
+fn test_the_limits_of_the_client() {
+    var w = world()
+    let at = plain(mut w, 1)
+    assert(desk.limit(mut w.d, at, 300, 300, 500, 300) == 0)
+    desk.open_window(mut w.d, mut w.o, at)
+    say(mut w, at, 400, 300)
+    obey(mut w, at)
+    w.d.layout.spots[0].frame = zone.rect(100, 100, 404, 344)
+    // The lower edge cannot move, so it is none.
+    move_to(mut w, 300, 443)
+    assert(w.d.shape == desk.ARROW)
+    move_to(mut w, 503, 443)
+    assert(w.d.shape == ACROSS)
+    button(mut w, 0, true)
+    move_to(mut w, 1100, 800)
+    assert(frame(w, at) == "100,100 504x344")
+    move_to(mut w, 0, 0)
+    assert(frame(w, at) == "100,100 304x344")
+    button(mut w, 0, false)
+}
+
+fn test_the_upper_edge_stays_in_the_room() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    move_to(mut w, 300, 100)
+    button(mut w, 0, true)
+    move_to(mut w, 300, 0)
+    assert(frame(w, at) == "100,30 404x414")
+    move_to(mut w, 300, 800)
+    // The strip is always there.
+    assert(frame(w, at) == "100,399 404x45")
+    button(mut w, 0, false)
+}
+
+fn test_it_ends_in_the_hand() {
+    var w = world()
+    let one = window(mut w, 1, 100, 100)
+    move_to(mut w, 503, 300)
+    button(mut w, 0, true)
+    move_to(mut w, 603, 300)
+    desk.client_gone(mut w.d, mut w.o, 1)
+    turn(mut w)
+    assert(w.d.layout.dragged == 0 && w.d.shape == desk.ARROW)
+    button(mut w, 0, false)
+    let two = window(mut w, 2, 100, 100)
+    move_to(mut w, 503, 300)
+    button(mut w, 0, true)
+    desk.end_window(mut w.d, mut w.o, two)
+    turn(mut w)
+    assert(w.d.layout.dragged == 0 && one == two)
+    button(mut w, 0, false)
+}
+
+fn test_a_filling_window_by_its_edge() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    desk.fill(mut w.d, mut w.o, at)
+    turn(mut w)
+    obey(mut w, at)
+    assert(frame(w, at) == "0,30 1200x870")
+    move_to(mut w, 1199, 500)
+    button(mut w, 0, true)
+    move_to(mut w, 999, 500)
+    assert(frame(w, at) == "0,30 1000x870")
+    button(mut w, 0, false)
+    obey(mut w, at)
+    assert(frame(w, at) == "0,30 1000x870" && w.d.faces[at].s.now.w == 996)
+    // It was free from then on, and this is where it goes back to.
+    desk.fill(mut w.d, mut w.o, at)
+    obey(mut w, at)
+    desk.fill(mut w.d, mut w.o, at)
+    obey(mut w, at)
+    assert(frame(w, at) == "0,30 1000x870")
+    // What covers the screen has no edges.
+    desk.cover(mut w.d, mut w.o, at)
+    turn(mut w)
+    obey(mut w, at)
+    move_to(mut w, 1199, 500)
+    assert(w.d.shape == desk.ARROW && w.d.over == at)
+}
+
+// What is under the frame of a slow client is all its own: every place in it
+// is the picture or the window's colour, and none is left out.
+fn test_no_gap() {
+    var w = world()
+    let at = window(mut w, 1, 300, 300)
+    desk.background(mut w.d, at, 0x112233)
+    for corner in [(301, 301, -200, -100), (703, 643, 150, 90), (703, 643, -250, -200)] {
+        let (x, y, dx, dy) = corner
+        w.d.layout.spots[0].frame = zone.rect(300, 300, 404, 344)
+        move_to(mut w, x, y)
+        button(mut w, 0, true)
+        move_to(mut w, x + dx, y + dy)
+        w.ms += 20
+        turn(mut w)
+        let f = desk.draw(mut w.d, mut w.o, w.ms * MS)
+        let frame = desk.frame_of(w.d, at)
+        assert(f.damage.rects.len > 0 && zone.holds(f.damage, frame.x, frame.y))
+        var left = zone.empty()
+        zone.add(mut left, zone.rect(frame.x + 2, frame.y + 2, frame.w - 4, frame.h - 4))
+        for l in f.layers {
+            match l {
+                desk.Layer.Plain(r, _rgb) => zone.cut(mut left, r),
+                desk.Layer.Picture(r, _of, _opaque) => zone.cut(mut left, r),
+                _ => {},
+            }
+        }
+        assert(zone.is_clear(left))
+        button(mut w, 0, false)
+        obey(mut w, at)
+    }
+}

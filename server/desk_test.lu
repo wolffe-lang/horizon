@@ -1229,11 +1229,11 @@ fn test_what_is_not_a_drag() {
     assert(effect.drain(mut o).contains("button 1 #{o.serial} t=13 0 down=true mods=72"))
     button(mut d, mut o, 14, 0, false)
     button(mut d, mut o, 15, 1, false)
-    // The right button with Super is the client's; Super alone on the empty
+    // The middle button with Super is the client's; Super alone on the empty
     // desk does nothing.
-    button(mut d, mut o, 16, 1, true)
-    button(mut d, mut o, 17, 1, false)
-    assert(effect.drain(mut o).contains("t=16 1 down=true"))
+    button(mut d, mut o, 16, 2, true)
+    button(mut d, mut o, 17, 2, false)
+    assert(effect.drain(mut o).contains("t=16 2 down=true"))
     point(mut d, mut o, 20, 900, 800)
     button(mut d, mut o, 21, 0, true)
     assert(d.layout.dragged == 0)

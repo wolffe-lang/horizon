@@ -761,6 +761,17 @@ fn story(round: bool, strips: bool) {
         if what == 6 && held {
             let _b = desk.hear(mut d, mut o, now, input.Input.ButtonChanged(now, 2, 0, false))
         }
+        if what == 7 {
+            // Every client keeps the size that it has, whatever it is asked
+            // for: so a window that was pulled is as large as before.
+            for i in 0..3 {
+                let serial = d.faces[i].s.asked.serial
+                if serial > 0 {
+                    assert(surface.accept(mut d.faces[i].s, serial) == 0)
+                    assert(desk.commit(mut d, mut o, i) == 0)
+                }
+            }
+        }
         if what == 8 { desk.hide(mut d, mut o, at, next(mut seed, 4) == 0) }
         if what == 9 {
             // The same picture again, a part of it said to be new, and

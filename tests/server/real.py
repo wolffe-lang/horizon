@@ -341,7 +341,7 @@ wait size 50 40
 save {at("resized")}
 key super+enter
 wait windows 2
-screen 30 100
+screen 30 112
 save {at("covered")}
 """)
         assert (code, out, last) == (0, "", ""), (code, out, last)
@@ -353,7 +353,7 @@ save {at("covered")}
             "dragged": "window 62 22 106 36 glass 3 focused\ncursor move 135 50\n",
             "dropped": "window 62 22 106 36 glass 3 focused\ncursor arrow 135 50\n",
             "resized": "window 62 22 50 40 glass 3 focused\ncursor arrow 135 50\n",
-            "covered": "window 62 22 50 40 glass 3\nwindow 27 62 106 36 glass 3 focused\ncursor arrow 30 100\n",
+            "covered": "window 62 22 50 40 glass 3\nwindow 27 62 106 36 glass 3 focused\ncursor arrow 30 112\n",
         }
         compare(scenes, there)
 
@@ -514,6 +514,50 @@ save {at("waits")}
                  "fills-again": fills + "115 55\n", "back": "window 55 75 209 89 tiles 3 focused\ncursor arrow 62 22\n",
                  "asked": "window 0 0 320 200 tiles 4 focused covers\ncursor arrow 160 100\n",
                  "waits": "window 2 2 209 129 tiles 3 focused own in 316 196\ncursor arrow 115 55\n"}, there, screen="320 200")
+
+
+def pull():
+    """A real window by its corner, larger and smaller, and one whose program has stopped: its frame is at the hand all the same, and
+    what the old picture does not reach has the window's own colour."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+        got = play("", STEADY, "pattern", "tiles", "3", screen="320x200", text=f"""
+wait windows 1
+screen 265 165
+press left
+move 20 10
+wait size 229 99
+save {at("larger")}
+move -50 -30
+wait size 179 69
+release left
+save {at("smaller")}
+""")
+        assert got == (0, "", ""), got
+        try:
+            got = play("", STEADY, "stuck", "tiles", "3", at("pid"), screen="320x200", text=f"""
+wait windows 1
+screen 170 50
+click left
+screen 265 165
+press left
+move -30 -20
+save {at("cut")}
+move 60 40
+save {at("free")}
+release left
+pause 300
+save {at("stays")}
+""")
+        finally:
+            ended_here(at("pid"))
+        assert got[:2] == (0, ""), got
+        own = "window 55 35 209 129 tiles 3 focused own in "
+        compare({"larger": "window 55 75 229 99 tiles 3 focused\ncursor resize_falling 285 175\n",
+                 "smaller": "window 55 75 179 69 tiles 3 focused\ncursor resize_falling 235 145\n",
+                 "cut": own + "179 109\ncursor resize_falling 235 145\n", "free": own + "239 149\ncursor resize_falling 295 185\n",
+                 "stays": own + "239 149\ncursor resize_falling 295 185\n"}, there, screen="320 200")
 
 
 def stuck():
@@ -910,7 +954,7 @@ def said_full():
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.large", large), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
+        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.pull", pull), ("real.large", large), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
         ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.manager_starts_and_reaps", manager_starts_and_reaps),
         ("real.said_costs_nothing", said_costs_nothing), ("real.said_full", said_full)]
 
