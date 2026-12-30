@@ -794,6 +794,14 @@ pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
     lay_out(mut d, mut o, false)
 }
 
+/// Whether any window is on the screen.
+pub fn has_window(d: Desk) -> bool {
+    for s in d.layout.spots {
+        if surface.is_shown(d.faces[s.window - 1].s) then return true
+    }
+    false
+}
+
 /// Whether the face can be seen: it was shown, and is not hidden. A popup
 /// never stays when what it stands on goes.
 pub fn is_visible(d: Desk, at: int) -> bool {

@@ -143,6 +143,7 @@ fn feel(mut d: conn.Door, did: List[input.Input]) {
 }
 
 fn main() -> int {
+    var firsts = start.firsts(time.monotonic_ns())
     var args = env.args()
     var scale = [1, 1]
     var look = desk.DARK
@@ -329,6 +330,10 @@ fn main() -> int {
                 if !pax.show(mut screen, mut glass, d.screen, f.damage) {
                     (mut wrongs).push("the screen was taken away")
                     going = false
+                } else {
+                    for what in start.seen(mut firsts, d.talk.desk, time.monotonic_ns()) {
+                        say(what)
+                    }
                 }
             }
             for what in start.part_with(mut d, mine) { say(what) }

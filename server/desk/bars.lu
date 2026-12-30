@@ -139,6 +139,14 @@ fn shown_panels(d: Desk) -> List[int] {
     all
 }
 
+/// Whether a panel that keeps a strip for itself is on the screen.
+pub fn has_strip(d: Desk) -> bool {
+    for i in shown_panels(d) {
+        if d.faces[i].spot.p.keep > 0 then return true
+    }
+    false
+}
+
 /// What is left of a shell that is gone, in the same order: its strips, and
 /// its pictures behind the windows.
 pub fn remains(d: Desk) -> List[int] {

@@ -18,6 +18,14 @@ pub fn firsts(now: int) -> Firsts {
 /// time, with the milliseconds since the server began. Each is said once.
 pub fn seen(mut f: Firsts, d: desk.Desk, now: int) -> List[str] {
     var lines = List[str]()
-    if f.began > now || d.faces.len < 0 { f.window = true }
+    let ms = (now - f.began) / 1000000
+    if !f.strip && desk.has_strip(d) {
+        f.strip = true
+        (mut lines).push("the first panel with a strip was on the screen after {ms} ms")
+    }
+    if !f.window && desk.has_window(d) {
+        f.window = true
+        (mut lines).push("the first window was on the screen after {ms} ms")
+    }
     lines
 }
