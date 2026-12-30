@@ -160,7 +160,7 @@ fn test_the_button_fills_the_room_and_back() {
     let at = window(mut w, 1, 100, 100)
     grow(mut w, at)
     // Nothing has changed on the screen before the client has answered.
-    assert(frame(w, at) == "100,100 404x344" && w.d.aim_until == 1110 * MS)
+    assert(frame(w, at) == "100,100 404x344" && w.d.aim_until == 1510 * MS)
     let round = w.d.dress.round - w.d.border
     assert(asked(w, at) == "1196x826 {FILLS} strip 0 box 0 round 0 {round}")
     say(mut w, at, 1196, 826)
@@ -177,9 +177,12 @@ fn test_who_answers_late_is_not_waited_for() {
     var w = world()
     let at = window(mut w, 1, 100, 100)
     grow(mut w, at)
-    w.ms += 109
-    turn(mut w)
-    assert(frame(w, at) == "100,100 404x344")
+    // 500, and one step of the clock more, which may be behind by that.
+    for more in [499, 10] {
+        w.ms += more
+        turn(mut w)
+        assert(frame(w, at) == "100,100 404x344" && w.d.faces[at].s.now.w == 400)
+    }
     w.ms += 1
     turn(mut w)
     assert(frame(w, at) == "0,30 1200x870" && w.d.aim_until == -1)
@@ -196,11 +199,11 @@ fn test_the_wait_begins_when_the_program_is_told() {
     let at = window(mut w, 1, 100, 100)
     grow(mut w, at)
     desk.told(mut w.d, (w.ms + 400) * MS)
-    assert(w.d.aim_until == 1510 * MS)
+    assert(w.d.aim_until == 1910 * MS)
     // What is told later is another matter.
     desk.told(mut w.d, (w.ms + 450) * MS)
-    assert(w.d.aim_until == 1510 * MS)
-    w.ms += 509
+    assert(w.d.aim_until == 1910 * MS)
+    w.ms += 909
     turn(mut w)
     assert(frame(w, at) == "100,100 404x344")
     w.ms += 1
@@ -214,7 +217,7 @@ fn test_the_hand_does_not_end_the_wait() {
     var w = world()
     let at = window(mut w, 1, 100, 100)
     grow(mut w, at)
-    w.ms += 300
+    w.ms += 600
     for down in [true, false] {
         let _k = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.KeyChanged(0, 1, F, down))
     }
@@ -232,6 +235,50 @@ fn test_pressed_again_before_the_answer_it_stays() {
     say(mut w, at, 1196, 826)
     obey(mut w, at)
     assert(frame(w, at) == "100,100 404x344" && w.d.faces[at].s.now.w == 400)
+}
+
+// The second press counts at once, and what the client makes of the first one
+// comes too late to change the place, however late it is. In both ways.
+fn test_a_second_press_wins() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    super_f(mut w)
+    assert(w.d.aim_until > 0)
+    w.ms += 200
+    super_f(mut w)
+    assert(w.d.aim_until == -1 && frame(w, at) == "100,100 404x344")
+    w.ms += 250
+    // Its picture is large, and its window is not: nothing beside it is hit.
+    say(mut w, at, 1200, 900)
+    assert(frame(w, at) == "100,100 404x344" && is_over(w, w.bar, at))
+    click(mut w, 900, 700)
+    assert(w.d.over == -1)
+    click(mut w, 300, 300)
+    assert(w.d.over == at)
+    obey(mut w, at)
+    w.ms += 1000
+    turn(mut w)
+    assert(frame(w, at) == "100,100 404x344" && w.d.faces[at].s.now.w == 400)
+    super_f(mut w)
+    obey(mut w, at)
+    assert(frame(w, at) == "0,0 1200x900")
+    super_f(mut w)
+    w.ms += 200
+    super_f(mut w)
+    assert(w.d.aim_until == -1 && frame(w, at) == "0,0 1200x900")
+    say(mut w, at, 400, 300)
+    assert(frame(w, at) == "0,0 1200x900" && is_over(w, at, w.bar))
+    obey(mut w, at)
+    assert(frame(w, at) == "0,0 1200x900" && w.d.faces[at].s.now.w == 1200)
+}
+
+// One that is known to hang is not waited for at all.
+fn test_a_client_that_hangs_is_not_waited_for() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    w.d.marked[1] = true
+    super_f(mut w)
+    assert(frame(w, at) == "0,0 1200x900" && w.d.aim_until == -1)
 }
 
 fn test_the_key_covers_the_screen_and_back() {

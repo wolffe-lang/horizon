@@ -634,9 +634,9 @@ fn test_the_shell_learns_which_window_covers_the_screen() {
     let _all = watch_windows(mut t, mut s)
     assert(shell.window_ask_state(mut one.peer.c, one.object, shell.WANTED_STATE_FULLSCREEN))
     let _ = hear(mut t, mut one.peer)
-    // These turns end at 0, so it is waited for until 110 ms.
-    assert(t.desk.aim_until == 110000000 && covering_seen(exchange_commands(mut t, mut s)) == 0)
-    talk.settle(mut t, 110000000)
+    // These turns end at 0, so it is waited for until 510 ms.
+    assert(t.desk.aim_until == 510000000 && covering_seen(exchange_commands(mut t, mut s)) == 0)
+    talk.settle(mut t, 510000000)
     assert(covering_seen(exchange_commands(mut t, mut s)) == 1 && t.desk.aim_until == -1)
 }
 

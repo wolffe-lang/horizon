@@ -503,7 +503,7 @@ screen 170 50
 click left
 screen 115 55
 click left
-pause 300
+pause 700
 save {at("waits")}
 """)
         finally:
