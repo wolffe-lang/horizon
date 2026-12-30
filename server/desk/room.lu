@@ -1,27 +1,215 @@
+use defaults
 use effect
+use layout.floating
+use surface
+use zone
 
-/// What the protocol says of a window.
+// The state bits of a window that covers the screen, and of one whose four
+// edges are at the edges of the room.
+const COVERING: int = 8
+
+const AT_EDGES: int = 480
+
+// Nothing is awaited.
+const STAYS: int = -1
+
+fn kind_at(d: Desk, at: int) -> int {
+    floating.kind_of(d.layout, at + 1)
+}
+
+// What the window is, or will be with its client's answer.
+fn aimed(d: Desk, at: int) -> int {
+    if d.faces[at].aim != STAYS then d.faces[at].aim else kind_at(d, at)
+}
+
+fn bits_of(kind: int) -> int {
+    if kind == floating.COVERS then COVERING else if kind == floating.FILLS then AT_EDGES else 0
+}
+
+/// What the protocol says of a window: whether it has the focus, and what
+/// kind of place.
 pub fn state_of(d: Desk, at: int) -> int {
-    FLOATING | (if d.focused == at then ACTIVATED else 0)
+    FLOATING | (if d.focused == at then ACTIVATED else 0) | bits_of(kind_at(d, at))
+}
+
+// What makes the window this from what it is.
+fn turn_to(d: Desk, at: int, kind: int) -> floating.Event {
+    if kind == floating.COVERS then return floating.Event.Covered(at + 1)
+    if kind == floating.FREE || kind_at(d, at) == floating.COVERS {
+        return floating.Event.Returned(at + 1)
+    }
+    let l = copy d.faces[at].limits
+    let w = if l[2] > 0 then frame_w(d, l[2]) else 0
+    let h = if l[3] > 0 then frame_h(d, at, l[3]) else 0
+    floating.Event.Filled(at + 1, w, h)
+}
+
+// The size of the content in a frame of the server's.
+fn size_in(d: Desk, at: int, f: zone.Rect, kind: int) -> (int, int) {
+    let l = copy d.faces[at].limits
+    let b = if kind == floating.COVERS then 0 else d.border
+    let above = if kind == floating.COVERS || d.faces[at].own then 0 else d.strip
+    let w = f.w - 2 * b
+    let h = f.h - 2 * b - above
+    (within(if w < 1 then 1 else w, l[0], l[2]), within(if h < 1 then 1 else h, l[1], l[3]))
+}
+
+// The size that the client is asked for.
+fn size_for(d: Desk, at: int) -> (int, int) {
+    let kind = aimed(d, at)
+    if d.faces[at].aim != STAYS {
+        return size_in(d, at, floating.after(d.layout, turn_to(d, at, kind)), kind)
+    }
+    if kind != floating.FREE then return size_in(d, at, frame_of(d, at), kind)
+    let now = content_of(d, at)
+    let w = d.faces[at].wish_w
+    let h = d.faces[at].wish_h
+    (if w > 0 then w else now.w, if h > 0 then h else now.h)
+}
+
+// The window is to be this from its client's answer on: its place, what is
+// around it and its picture change in one frame. Who takes too long gets
+// the place without the picture.
+fn head_for(mut d: Desk, mut o: effect.Out, at: int, kind: int) {
+    let on = standing_on(d, at)
+    dismiss_all(mut d, mut o, on)
+    d.faces[at].wish_w = 0
+    d.faces[at].wish_h = 0
+    d.faces[at].aim = if kind == kind_at(d, at) then STAYS else kind
+    let waits = is_visible(d, at) && !is_marked(d, d.faces[at].s.client)
+    if d.faces[at].aim != STAYS && waits {
+        // The end of the turn knows what time it is.
+        if d.aim_until < 0 { d.aim_until = 0 }
+    } else {
+        arrive(mut d, at)
+    }
+    ask_size(mut d, mut o, at)
+}
+
+// The place that was awaited takes effect.
+fn arrive(mut d: Desk, at: int) {
+    let to = d.faces[at].aim
+    if to == STAYS then return
+    d.faces[at].aim = STAYS
+    harm_window(mut d, at)
+    floating.step(mut d.layout, turn_to(d, at, to))
+    harm_window(mut d, at)
+    for f in d.faces { if f.used && f.aim != STAYS then return }
+    d.aim_until = -1
+}
+
+// Whoever has not answered by now is not waited for.
+fn end_aims(mut d: Desk, now: int) {
+    if d.aim_until <= 0 || now < d.aim_until then return
+    d.aim_until = -1
+    for i in 0..d.faces.len { if d.faces[i].used { arrive(mut d, i) } }
+}
+
+// The user takes the window in the hand: it is free from now on, and stays
+// as large as it is.
+fn loosen(mut d: Desk, at: int) {
+    d.faces[at].aim = STAYS
+    if kind_at(d, at) == floating.FREE then return
+    harm_window(mut d, at)
+    floating.step(mut d.layout, floating.Event.Loosened(at + 1))
+    let now = copy d.faces[at].s.now
+    floating.step(
+        mut d.layout,
+        floating.Event.Sized(at + 1, frame_w(d, now.w), frame_h(d, at, now.h)),
+    )
+    harm_window(mut d, at)
+    d.faces[at].owes = true
 }
 
 /// Whether the button that lets a window grow does anything for this one.
 pub fn can_grow(d: Desk, at: int) -> bool {
-    at < d.on_top
+    let l = copy d.faces[at].limits
+    !(l[2] > 0 && l[2] <= l[0] && l[3] > 0 && l[3] <= l[1])
 }
 
 /// The window fills the room between the panels, or goes back.
 pub fn fill(mut d: Desk, mut o: effect.Out, at: int) {
-    d.on_top = -1
-    if can_grow(d, at) { effect.push(mut o, effect.Effect.StartProgram) }
+    if !can_grow(d, at) then return
+    let to = if aimed(d, at) == floating.FILLS then floating.FREE else floating.FILLS
+    head_for(mut d, mut o, at, to)
 }
 
 /// The window comes to the front and covers the screen, or goes back.
 pub fn cover(mut d: Desk, mut o: effect.Out, at: int) {
-    fill(mut d, mut o, at)
+    d.faces[at].asks_cover = false
+    if aimed(d, at) == floating.COVERS {
+        uncover(mut d, mut o, at)
+        return
+    }
+    raise_window(mut d, mut o, at)
+    head_for(mut d, mut o, at, floating.COVERS)
 }
 
-/// The program asks to cover the screen, or not to.
+fn uncover(mut d: Desk, mut o: effect.Out, at: int) {
+    let spot = floating.find(d.layout, at + 1)
+    if spot < 0 then return
+    let kind = d.layout.spots[spot].kind
+    head_for(mut d, mut o, at, if kind == floating.COVERS then d.layout.spots[spot].under else kind)
+}
+
+/// The program asks to cover the screen, or not to. From behind another
+/// window it has to wait until it is in front: nobody takes the screen from
+/// under the user's hands.
 pub fn ask_state(mut d: Desk, mut o: effect.Out, at: int, covers: bool) {
-    if covers { fill(mut d, mut o, at) }
+    d.faces[at].asks_cover = covers && aimed(d, at) != floating.COVERS
+    if !covers && aimed(d, at) == floating.COVERS { uncover(mut d, mut o, at) }
+    if covers && !surface.is_shown(d.faces[at].s) { grant(mut d, mut o, at) }
+}
+
+fn grant(mut d: Desk, mut o: effect.Out, at: int) {
+    if !d.faces[at].asks_cover then return
+    d.faces[at].asks_cover = false
+    head_for(mut d, mut o, at, floating.COVERS)
+}
+
+// The window in front, if it covers the screen, or -1. The panels over the
+// windows are under this one.
+fn covering(d: Desk) -> int {
+    let at = front(d, -1)
+    if at >= 0 && kind_at(d, at) == floating.COVERS then at else -1
+}
+
+// The end of a turn: who came to the front may have asked for the screen,
+// bar and dock go under what covers it or come back, and each window whose
+// room has changed is asked for its size once.
+fn settle_rooms(mut d: Desk, mut o: effect.Out) {
+    let first = front(d, -1)
+    if first >= 0 { grant(mut d, mut o, first) }
+    let top = covering(d)
+    if top != d.on_top {
+        d.on_top = top
+        let all = copy d.screen
+        harm(mut d, all)
+    }
+    for i in 0..d.faces.len {
+        if d.faces[i].used && d.faces[i].owes {
+            d.faces[i].owes = false
+            if d.faces[i].opened then ask_size(mut d, mut o, i)
+        }
+    }
+    if d.aim_until == 0 { d.aim_until = d.now + defaults.LOOK_WAIT + defaults.STEP }
+}
+
+// All inside the border of a window. A picture is seen only there.
+fn inner_of(d: Desk, at: int) -> zone.Rect {
+    let f = frame_of(d, at)
+    let b = if kind_at(d, at) == floating.COVERS then 0 else d.border
+    zone.rect(f.x + b, f.y + b, f.w - 2 * b, f.h - 2 * b)
+}
+
+// Where the picture of a window that covers the screen begins: in the
+// middle, if it can never be as large.
+fn centred(d: Desk, at: int) -> (int, int) {
+    let f = frame_of(d, at)
+    let w = d.faces[at].limits[2]
+    let h = d.faces[at].limits[3]
+    (
+        f.x + (if w > 0 && w < f.w then (f.w - w) / 2 else 0),
+        f.y + (if h > 0 && h < f.h then (f.h - h) / 2 else 0),
+    )
 }

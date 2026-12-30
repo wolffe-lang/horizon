@@ -144,7 +144,7 @@ fn view(t: Talk, at: int, watching_windows: bool) -> View {
     View {
         id: id,
         frame: if watching_windows then copy t.window_feed.frames[at] else zone.rect(0, 0, 0, 0),
-        state: wire.STATE_FLOATING | (if t.desk.focused == at then wire.STATE_ACTIVATED else 0),
+        state: desk.state_of(t.desk, at),
         condition: if marked then wire.CONDITION_NOT_RESPONDING else 0,
         shown: desk.is_visible(t.desk, at),
         title_revision: revision,

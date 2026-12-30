@@ -163,6 +163,7 @@ pub fn patience(d: Door, now: int) -> int {
         d.talk.desk.follow.due,
         d.talk.desk.kept_until,
         d.talk.desk.look_until,
+        d.talk.desk.aim_until,
         talk.next_due(d.talk),
     ] {
         if due >= 0 && (at < 0 || due < at) { at = due }

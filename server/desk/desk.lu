@@ -138,6 +138,12 @@ pub struct Face {
     /// The width and height the user wants, until the client answers; or 0.
     wish_w: int,
     wish_h: int,
+    /// The kind of place that comes with the client's answer, or STAYS.
+    aim: int,
+    /// The client wants to cover the screen once it is in front.
+    asks_cover: bool,
+    /// Its room has changed, and it is asked for its size in this turn.
+    owes: bool,
     opened: bool,
     hidden: bool,
     /// Least width and height, greatest width and height; 0 for no limit.
@@ -185,9 +191,11 @@ pub struct Desk {
     /// that is awaited, or -1.
     scheme: int,
     look_until: int,
-    /// Until when an answer to another place is awaited, or -1, and the
-    /// window that covers the screen in front, or -1.
+    /// Until when an answer to another place is awaited, or -1; the time as
+    /// it was told last; and the window that covers the screen in front, or
+    /// -1.
     aim_until: int,
+    now: int,
     on_top: int,
     /// The theme, and what of it is on the screen: that changes together
     /// with the programs' pictures. The border and the strip are in pixels
@@ -254,6 +262,7 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
     keys.bind(mut k, keymap.SUPER, 'q' as int, CLOSE)
     keys.bind(mut k, keymap.SUPER, ' ' as int, SHOW_SEARCH)
     keys.bind(mut k, keymap.SUPER, 'm' as int, SHOW_MENUS)
+    keys.bind(mut k, keymap.SUPER, 'f' as int, COVER)
     // Black and white and without strips, until it is given a theme.
     let plain = Paint {
         behind: 0,
@@ -291,6 +300,7 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         scheme: DARK,
         look_until: -1,
         aim_until: -1,
+        now: 0,
         on_top: -1,
         dress: copy bare,
         worn: bare,
@@ -388,6 +398,9 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
             pictures: 0,
             wish_w: 0,
             wish_h: 0,
+            aim: STAYS,
+            asks_cover: false,
+            owes: false,
             opened: false,
             hidden: false,
             limits: no_limits(),
@@ -425,6 +438,9 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
     d.faces[at].number = 0
     d.faces[at].wish_w = 0
     d.faces[at].wish_h = 0
+    d.faces[at].aim = STAYS
+    d.faces[at].asks_cover = false
+    d.faces[at].owes = false
     d.faces[at].opened = false
     d.faces[at].hidden = false
     d.faces[at].has_limits = false
@@ -526,12 +542,8 @@ pub fn open_window(mut d: Desk, mut o: effect.Out, at: int) {
 fn ask_size(mut d: Desk, mut o: effect.Out, at: int) {
     let spot = floating.find(d.layout, at + 1)
     if spot < 0 then return
-    let now = copy content_of(d, at)
     let active = if d.focused == at then ACTIVATED else 0
-    let wish_w = d.faces[at].wish_w
-    let wish_h = d.faces[at].wish_h
-    let w = if wish_w > 0 then wish_w else now.w
-    let h = if wish_h > 0 then wish_h else now.h
+    let (w, h) = size_for(d, at)
     let wanted = surface.Wanted {
         w: w,
         h: h,
@@ -539,7 +551,7 @@ fn ask_size(mut d: Desk, mut o: effect.Out, at: int) {
         round_bottom: told_round(d, at, w, h),
         scale_num: d.scale_num,
         scale_den: d.scale_den,
-        state: FLOATING | active,
+        state: FLOATING | active | bits_of(aimed(d, at)),
         strip: told_strip(d, at),
         box: told_box(d, at),
     }
@@ -554,6 +566,7 @@ fn within(n: int, low: int, high: int) -> int {
 /// Ask a window for a size, as near as the client's limits let it. The
 /// window changes when the client answers.
 pub fn resize(mut d: Desk, mut o: effect.Out, at: int, w: int, h: int) {
+    loosen(mut d, at)
     let l = copy d.faces[at].limits
     d.faces[at].wish_w = within(w, l[0], l[2])
     d.faces[at].wish_h = within(h, l[1], l[3])
@@ -667,6 +680,9 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
         d.windows += 1
         d.faces[at].number = d.windows
     }
+    let to = d.faces[at].aim
+    let turns = to != STAYS && answers && asked.state & (COVERING | AT_EDGES) == bits_of(to)
+    if turns { arrive(mut d, at) }
     if d.faces[at].has_limits {
         for i in 0..4 { d.faces[at].limits[i] = d.faces[at].next_limits[i] }
         d.faces[at].has_limits = false
@@ -682,7 +698,7 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
     if d.faces[at].held && (next.w != old.w || next.h != old.h) {
         let_all_go(mut d)
     }
-    if first || next.w != old.w || next.h != old.h {
+    if first || turns || next.w != old.w || next.h != old.h {
         if !first then harm_window(mut d, at)
         floating.step(
             mut d.layout,
@@ -715,6 +731,7 @@ pub fn end_window(mut d: Desk, mut o: effect.Out, at: int) {
     withdraw(mut d, mut o, at)
     drop_picture(mut d, mut o, at)
     d.faces[at].window = 0
+    d.faces[at].aim = STAYS
     d.faces[at].opened = false
 }
 
@@ -898,6 +915,7 @@ pub fn set_screen(mut d: Desk, mut o: effect.Out, w: int, h: int, scale_num: int
     d.screen = zone.rect(0, 0, w, h)
     d.scale_num = scale_num
     d.scale_den = scale_den
+    floating.step(mut d.layout, floating.Event.ScreenChanged(zone.rect(0, 0, w, h)))
     if d.look_until < 0 then put_on(mut d)
     lay_out(mut d, mut o, true)
     zone.clear(mut d.damage)

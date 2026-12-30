@@ -18,22 +18,32 @@ pub fn content_of(d: Desk, at: int) -> zone.Rect {
         let under = content_of(d, d.faces[at].parent)
         return zone.moved(d.faces[at].place, under.x, under.y)
     }
-    let f = frame_of(d, at)
-    let x = f.x + d.border
-    let above = if d.faces[at].own then 0 else d.strip
-    let y = f.y + d.border + above
+    let f = inner_of(d, at)
     let now = copy d.faces[at].s.now
-    if surface.is_shown(d.faces[at].s) then return zone.rect(x, y, now.w, now.h)
+    if kind_at(d, at) == floating.COVERS {
+        let (left, top) = centred(d, at)
+        return zone.rect(left, top, now.w, now.h)
+    }
+    let above = if d.faces[at].own then 0 else d.strip
+    let y = f.y + above
+    if surface.is_shown(d.faces[at].s) then return zone.rect(f.x, y, now.w, now.h)
     // What it may have. The frame can be wider than its limits let it be.
     let most = d.faces[at].limits[2]
-    let room = f.w - 2 * d.border
-    zone.rect(x, y, if most > 0 && most < room then most else room, f.h - 2 * d.border - above)
+    zone.rect(f.x, y, if most > 0 && most < f.w then most else f.w, f.h - above)
+}
+
+// The part of a face's place in which its picture is seen. While the frame
+// is the server's, the picture may be larger.
+fn shown_of(d: Desk, at: int) -> zone.Rect {
+    let c = content_of(d, at)
+    if d.faces[at].popup != 0 || d.faces[at].panel != 0 || kind_at(d, at) == floating.FREE then return c
+    zone.overlap(c, inner_of(d, at))
 }
 
 /// The strip of a window: above its content, or the upper part of it.
 pub fn strip_of(d: Desk, at: int) -> zone.Rect {
-    let f = frame_of(d, at)
-    zone.rect(f.x + d.border, f.y + d.border, f.w - 2 * d.border, d.strip)
+    let f = inner_of(d, at)
+    zone.rect(f.x, f.y, f.w, if kind_at(d, at) == floating.COVERS then 0 else d.strip)
 }
 
 // The frame around a content of this width. No window is narrower than its
@@ -103,6 +113,7 @@ fn softness(d: Desk) -> int {
 /// The end of a turn: whatever changed, the pointer is in the right window,
 /// and a frame is asked for if there is something to draw or to answer.
 pub fn settle(mut d: Desk, mut o: effect.Out) {
+    settle_rooms(mut d, mut o)
     find_pointer(mut d, mut o)
     var due = !zone.is_clear(d.damage)
     for i in 0..d.faces.len {
@@ -230,10 +241,13 @@ pub fn stack(d: Desk) -> List[int] {
     for i in shown_panels(d) { (mut bars).push(i) }
     pile_layer(d, mut all, hints, bars, BACKGROUND)
     pile_layer(d, mut all, hints, bars, BELOW)
+    let top = covering(d)
     for spot in d.layout.spots {
-        if is_visible(d, spot.window - 1) { pile(d, mut all, hints, spot.window - 1) }
+        let at = spot.window - 1
+        if at == top { pile_layer(d, mut all, hints, bars, ABOVE) }
+        if is_visible(d, at) { pile(d, mut all, hints, at) }
     }
-    pile_layer(d, mut all, hints, bars, ABOVE)
+    if top < 0 { pile_layer(d, mut all, hints, bars, ABOVE) }
     let menus = chain(d)
     let last = is_chain_over_all(d, menus)
     if last { pile_layer(d, mut all, hints, bars, OVERLAY) }
@@ -252,8 +266,20 @@ fn pile_layer(d: Desk, mut all: List[int], hints: List[int], bars: List[int], la
 
 // What the picture hides that is on the screen now.
 fn hidden_by(d: Desk, at: int) -> List[zone.Rect] {
-    if d.faces[at].held then return copy d.faces[at].held_opaque.rects
-    copy d.faces[at].s.opaque.rects
+    let all = if d.faces[at].held {
+        copy d.faces[at].held_opaque.rects
+    } else {
+        copy d.faces[at].s.opaque.rects
+    }
+    let c = content_of(d, at)
+    let seen = shown_of(d, at)
+    if zone.same(c, seen) then return all
+    var some = List[zone.Rect]()
+    for r in all {
+        let part = zone.overlap(zone.moved(r, c.x, c.y), seen)
+        if !zone.is_empty(part) { (mut some).push(zone.moved(part, 0 - c.x, 0 - c.y)) }
+    }
+    some
 }
 
 // The radius that a shape of this size can have.
@@ -362,10 +388,6 @@ fn pile_strip(d: Desk, mut all: List[Layer], at: int) {
     let active = at == d.focused
     let s = strip_of(d, at)
     (mut all).push(Layer.Plain(copy s, ground))
-    let c = content_of(d, at)
-    if c.w < s.w {
-        (mut all).push(Layer.Plain(zone.rect(c.x + c.w, c.y, s.w - c.w, c.h), ground))
-    }
     let num = d.scale_num
     let den = d.scale_den
     let (from, room) = title.title_room(s.w, title.box_width(s.h, num, den), num, den)
@@ -374,28 +396,37 @@ fn pile_strip(d: Desk, mut all: List[Layer], at: int) {
         let rgb = if active then ink.body else ink.quiet
         (mut all).push(Layer.Title(copy s, from, room, text, rgb))
     }
-    pile_buttons(d, mut all, s, ink, active)
+    pile_buttons(d, mut all, at, ink, active)
     pile_sign(d, mut all, at, if active then ink.body else ink.quiet)
+}
+
+// The window's own colour where its picture does not reach.
+fn pile_ground(d: Desk, mut all: List[Layer], at: int) {
+    let f = inner_of(d, at)
+    let covers = kind_at(d, at) == floating.COVERS
+    let above = if covers || d.faces[at].own then 0 else d.strip
+    var free = zone.empty()
+    zone.add(mut free, zone.rect(f.x, f.y + above, f.w, f.h - above))
+    zone.cut(mut free, content_of(d, at))
+    let (ground, _ink) = inks(d, at)
+    for r in free.rects { (mut all).push(Layer.Plain(copy r, ground)) }
 }
 
 // A window that has the strip in its own picture: that picture, the colour
 // where it does not reach, and over both the server's box.
 fn pile_own(d: Desk, mut all: List[Layer], at: int) {
     let (ground, ink) = inks(d, at)
-    let f = frame_of(d, at)
     let c = content_of(d, at)
-    let w = f.w - 2 * d.border
-    let h = f.h - 2 * d.border
-    if c.w < w { (mut all).push(Layer.Plain(zone.rect(c.x + c.w, c.y, w - c.w, h), ground)) }
-    if c.h < h { (mut all).push(Layer.Plain(zone.rect(c.x, c.y + c.h, w, h - c.h), ground)) }
+    pile_ground(d, mut all, at)
     (mut all).push(Layer.Picture(c, at, hidden_by(d, at)))
     (mut all).push(Layer.Plain(box_of(d, at), ground))
     let active = at == d.focused
-    pile_buttons(d, mut all, strip_of(d, at), ink, active)
+    pile_buttons(d, mut all, at, ink, active)
     pile_sign(d, mut all, at, if active then ink.body else ink.quiet)
 }
 
-fn pile_buttons(d: Desk, mut all: List[Layer], s: zone.Rect, ink: Paint, active: bool) {
+fn pile_buttons(d: Desk, mut all: List[Layer], at: int, ink: Paint, active: bool) {
+    let s = strip_of(d, at)
     let num = d.scale_num
     let den = d.scale_den
     let side = title.button_side(num, den)
@@ -403,13 +434,14 @@ fn pile_buttons(d: Desk, mut all: List[Layer], s: zone.Rect, ink: Paint, active:
         let left = title.button_left(which, num, den)
         // A button that has no room is not there.
         if left + side > s.w || side > s.h { break }
-        let works = active && which == title.CLOSE
+        let closes = active && which == title.CLOSE
+        let grows = active && which == title.GROW && can_grow(d, at)
         let place = zone.rect(s.x + left, s.y + (s.h - side) / 2, side, side)
         (mut all).push(
             Layer.Button(
                 place,
-                if works then ink.close else ink.off,
-                if works then ink.close_edge else ink.off,
+                if closes then ink.close else if grows then ink.grow else ink.off,
+                if closes then ink.close_edge else if grows then ink.grow_edge else ink.off,
                 title.button_edge(num, den),
             ),
         )
@@ -452,11 +484,13 @@ fn pile_sign(d: Desk, mut all: List[Layer], at: int, rgb: int) {
 
 // What is inside a window's border.
 fn pile_inside(d: Desk, mut all: List[Layer], at: int) {
-    if d.strip > 0 && d.faces[at].own {
+    let has_strip = d.strip > 0 && kind_at(d, at) != floating.COVERS
+    if has_strip && d.faces[at].own {
         pile_own(d, mut all, at)
         return
     }
-    if d.strip > 0 then pile_strip(d, mut all, at)
+    if has_strip then pile_strip(d, mut all, at)
+    pile_ground(d, mut all, at)
     (mut all).push(Layer.Picture(content_of(d, at), at, hidden_by(d, at)))
 }
 
@@ -488,6 +522,15 @@ fn pile_face(d: Desk, mut all: List[Layer], at: int) {
         if is_round { (mut all).push(Layer.Inside(zone.rect(0, 0, 0, 0), 0)) }
         return
     }
+    let inner = inner_of(d, at)
+    // Where nothing else cuts what is larger than its place.
+    let cuts = !zone.same(c, shown_of(d, at))
+    if kind_at(d, at) == floating.COVERS {
+        if cuts { (mut all).push(Layer.Inside(copy inner, 0)) }
+        pile_inside(d, mut all, at)
+        if cuts { (mut all).push(Layer.Inside(zone.rect(0, 0, 0, 0), 0)) }
+        return
+    }
     let f = frame_of(d, at)
     let rgb = if at == d.focused then d.paint.focused else d.paint.other
     let b = d.border
@@ -495,7 +538,6 @@ fn pile_face(d: Desk, mut all: List[Layer], at: int) {
     let strength = if at == d.focused then d.paint.strong else d.paint.faint
     if strength > 0 { pile_shadow(d, mut all, f, radius, strength) }
     if radius > 0 {
-        let inner = zone.rect(f.x + b, f.y + b, f.w - 2 * b, f.h - 2 * b)
         let less = if radius > b then radius - b else 0
         if b > 0 {
             (mut all).push(Layer.Border(copy f, radius, copy inner, less, rgb))
@@ -513,5 +555,7 @@ fn pile_face(d: Desk, mut all: List[Layer], at: int) {
     ] {
         (mut all).push(Layer.Plain(side, rgb))
     }
+    if cuts { (mut all).push(Layer.Inside(inner, 0)) }
     pile_inside(d, mut all, at)
+    if cuts { (mut all).push(Layer.Inside(zone.rect(0, 0, 0, 0), 0)) }
 }

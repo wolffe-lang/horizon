@@ -584,7 +584,10 @@ fn act(mut r: Run, mut t: talk.Talk, s: Step, now: int) -> str {
 
 // What is so instead of what a step waits for, or "" when that is so.
 fn missing(r: Run, t: talk.Talk, s: Step) -> str {
-    if s.what == SAVE then return if t.desk.pace.due || t.desk.look_until >= 0 then "there is still something to draw" else ""
+    if s.what == SAVE {
+        let more = t.desk.pace.due || t.desk.look_until >= 0 || t.desk.aim_until >= 0
+        return if more then "there is still something to draw" else ""
+    }
     if s.what == WINDOWS || s.what == PANELS || s.what == POPUPS {
         var count: int = 0
         for i in 0..t.desk.faces.len {

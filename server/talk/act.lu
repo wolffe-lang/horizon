@@ -374,7 +374,12 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.PasteEnd(m) => clip.end_paste(mut t.clip, slot, m.object),
         // Accepted, and nothing done about them yet.
         wire.Request.WindowParent(_m) => {},
-        wire.Request.WindowAskState(_m) => {},
+        wire.Request.WindowAskState(m) => {
+            let at = desk.find_window(t.desk, slot, m.object)
+            if at >= 0 {
+                desk.ask_state(mut t.desk, mut o, at, m.state == wire.WANTED_STATE_FULLSCREEN)
+            }
+        },
         wire.Request.WindowAskAttention(_m) => {},
         // Answered already, or nothing to answer.
         wire.Request.LinkSync(_m) => {},

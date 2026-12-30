@@ -57,6 +57,7 @@ fn radius_of(d: Desk, points: int) -> int {
 fn told_round(d: Desk, at: int, w: int, h: int) -> int {
     if d.faces[at].panel != 0 then return 0
     if d.faces[at].popup != 0 then return bent(radius_of(d, d.dress.menu_round), zone.rect(0, 0, w, h))
+    if aimed(d, at) == floating.COVERS then return 0
     let b = border_of(d)
     let strip = strip_height(d)
     let high = if !d.faces[at].own then h + strip else if h < strip then strip else h
@@ -73,7 +74,7 @@ fn told_top(d: Desk, at: int, w: int, h: int) -> int {
 // How high the strip is in a program's picture, and how much of its left
 // end is the server's, by the same theme.
 fn told_strip(d: Desk, at: int) -> int {
-    if d.faces[at].own then strip_height(d) else 0
+    if d.faces[at].own && aimed(d, at) != floating.COVERS then strip_height(d) else 0
 }
 
 fn told_box(d: Desk, at: int) -> int {
@@ -110,6 +111,8 @@ pub fn is_painted_so(a: Paint, b: Paint) -> bool {
         a.off == b.off &&
         a.close == b.close &&
         a.close_edge == b.close_edge &&
+        a.grow == b.grow &&
+        a.grow_edge == b.grow_edge &&
         a.strong == b.strong &&
         a.faint == b.faint
 }
@@ -135,6 +138,11 @@ fn put_on(mut d: Desk) {
     d.menu_round = menu_round
     for i in 0..d.faces.len {
         if floating.find(d.layout, i + 1) >= 0 && surface.is_shown(d.faces[i].s) {
+            if kind_at(d, i) != floating.FREE {
+                // Its frame stays, and there is more or less in it.
+                d.faces[i].owes = true
+                continue
+            }
             let now = copy d.faces[i].s.now
             floating.reframe(mut d.layout, i + 1, frame_w(d, now.w), frame_h(d, i, now.h))
         }
@@ -146,13 +154,13 @@ fn put_on(mut d: Desk) {
 // Whether any of its pixels are on the screen, for all that is known.
 fn is_seen(d: Desk, at: int) -> bool {
     var left = zone.empty()
-    zone.add(mut left, zone.overlap(content_of(d, at), d.screen))
+    zone.add(mut left, zone.overlap(shown_of(d, at), d.screen))
     var above = false
     for i in stack(d) {
         if above {
             let c = content_of(d, i)
             for r in d.faces[i].s.opaque.rects {
-                zone.cut(mut left, zone.overlap(zone.moved(r, c.x, c.y), c))
+                zone.cut(mut left, zone.overlap(zone.moved(r, c.x, c.y), shown_of(d, i)))
             }
         }
         if i == at { above = true }

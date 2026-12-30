@@ -1,5 +1,6 @@
 use defaults
 use effect
+use layout.floating
 use layout.follow
 use layout.popup
 use surface
@@ -135,9 +136,15 @@ fn menu_at(d: Desk, menus: List[int], x: int, y: int) -> int {
     -1
 }
 
-// Where popups may stand.
-fn room(d: Desk) -> zone.Rect {
-    copy d.layout.area
+// Where the popups on this face may stand: beside the panels, or anywhere if
+// the window covers those.
+fn room(d: Desk, on: int) -> zone.Rect {
+    let window = root_of(d, on)
+    if window >= 0 && kind_at(d, window) == floating.COVERS {
+        copy d.screen
+    } else {
+        copy d.layout.area
+    }
 }
 
 /// The client wants its popup elsewhere, or in another size. It always gets
@@ -147,7 +154,7 @@ pub fn place_popup(mut d: Desk, mut o: effect.Out, at: int, wish: popup.Wish) {
     let c = content_of(d, d.faces[at].parent)
     var there = copy wish
     there.anchor = zone.moved(wish.anchor, c.x, c.y)
-    let found = popup.place(room(d), there)
+    let found = popup.place(room(d, d.faces[at].parent), there)
     d.faces[at].next_side = found.side
     d.faces[at].next_place = zone.moved(found.at, 0 - c.x, 0 - c.y)
     d.faces[at].waits = true

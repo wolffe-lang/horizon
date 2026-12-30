@@ -337,7 +337,10 @@ fn change_room(mut d: Desk, mut o: effect.Out, room: zone.Rect) {
     floating.step(mut d.layout, floating.Event.RoomChanged(room))
     for i in 0..before.len {
         let to = copy d.layout.spots[i].frame
-        if zone.same(before[i].frame, to) || !is_visible(d, before[i].window - 1) { continue }
+        let at = before[i].window - 1
+        if zone.same(before[i].frame, to) { continue }
+        if before[i].kind == floating.FILLS { d.faces[at].owes = true }
+        if !is_visible(d, at) { continue }
         harm_around(mut d, before[i].frame)
         harm_around(mut d, to)
     }
