@@ -46,6 +46,12 @@ pub const PONG_WAIT: int = 3000000000
 /// painted anew in that time, and to the user it is still at once.
 pub const LOOK_WAIT: int = 100000000
 
+/// So long, in nanoseconds, a window that is to fill the room or to cover the
+/// screen stays where it is, with the picture that it has, if its program
+/// does not send the new one. Nothing on the screen is wrong until then.
+/// Later the user must see that he was heard, or he presses once more.
+pub const PLACE_WAIT: int = 500000000
+
 /// The clock may move in steps of 10 ms (wolffe-lang/pax#299), so a time
 /// that is read from it may seem to have passed up to one step early. Each
 /// of the two waits above gets one step more.

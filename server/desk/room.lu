@@ -94,15 +94,20 @@ fn arrive(mut d: Desk, at: int) {
     harm_window(mut d, at)
     floating.step(mut d.layout, turn_to(d, at, to))
     harm_window(mut d, at)
-    for f in d.faces { if f.used && f.aim != STAYS then return }
-    d.aim_until = -1
+    if !is_awaited(d) { d.aim_until = -1 }
+}
+
+// Whether any window waits for its picture before it takes another place.
+fn is_awaited(d: Desk) -> bool {
+    for f in d.faces { if f.used && f.aim != STAYS then return true }
+    false
 }
 
 /// Everything that the programs are to know has gone out to them.
 /// What they are waited for begins to count now: the frame before may have
 /// taken long.
 pub fn told(mut d: Desk, now: int) {
-    if d.aim_new && d.aim_until > 0 { d.aim_until = now + defaults.LOOK_WAIT + defaults.STEP }
+    if d.aim_new && d.aim_until > 0 { d.aim_until = now + defaults.PLACE_WAIT + defaults.STEP }
     if d.look_new && d.look_until >= 0 { d.look_until = now + defaults.LOOK_WAIT }
     d.aim_new = false
     d.look_new = false
@@ -202,8 +207,10 @@ fn settle_rooms(mut d: Desk, mut o: effect.Out) {
             if d.faces[i].opened then ask_size(mut d, mut o, i)
         }
     }
+    // The user may have taken it back, or its client may be gone.
+    if d.aim_until >= 0 && !is_awaited(d) { d.aim_until = -1 }
     if d.aim_until == 0 {
-        d.aim_until = d.now + defaults.LOOK_WAIT + defaults.STEP
+        d.aim_until = d.now + defaults.PLACE_WAIT + defaults.STEP
         d.aim_new = true
     }
 }

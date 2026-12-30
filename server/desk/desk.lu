@@ -140,6 +140,9 @@ pub struct Face {
     wish_h: int,
     /// The kind of place that comes with the client's answer, or STAYS.
     aim: int,
+    /// Its picture is an answer to a place that was taken back meanwhile: the
+    /// frame stays as it is, and the picture ends there.
+    cut: bool,
     /// The client wants to cover the screen once it is in front.
     asks_cover: bool,
     /// Its room has changed, and it is asked for its size in this turn.
@@ -404,6 +407,7 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
             wish_w: 0,
             wish_h: 0,
             aim: STAYS,
+            cut: false,
             asks_cover: false,
             owes: false,
             opened: false,
@@ -688,6 +692,10 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
     let to = d.faces[at].aim
     let turns = to != STAYS && answers && asked.state & (COVERING | AT_EDGES) == bits_of(to)
     if turns { arrive(mut d, at) }
+    if answers {
+        let late = asked.state & (COVERING | AT_EDGES) != bits_of(kind_at(d, at))
+        d.faces[at].cut = late && !first && kind_at(d, at) == floating.FREE
+    }
     if d.faces[at].has_limits {
         for i in 0..4 { d.faces[at].limits[i] = d.faces[at].next_limits[i] }
         d.faces[at].has_limits = false
@@ -705,10 +713,12 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
     }
     if first || turns || next.w != old.w || next.h != old.h {
         if !first then harm_window(mut d, at)
-        floating.step(
-            mut d.layout,
-            floating.Event.Sized(at + 1, frame_w(d, next.w), frame_h(d, at, next.h)),
-        )
+        if !d.faces[at].cut {
+            floating.step(
+                mut d.layout,
+                floating.Event.Sized(at + 1, frame_w(d, next.w), frame_h(d, at, next.h)),
+            )
+        }
         harm_window(mut d, at)
         if first then focus(mut d, mut o, at)
     } else {

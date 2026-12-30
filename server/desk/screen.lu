@@ -36,7 +36,8 @@ pub fn content_of(d: Desk, at: int) -> zone.Rect {
 // is the server's, the picture may be larger.
 fn shown_of(d: Desk, at: int) -> zone.Rect {
     let c = content_of(d, at)
-    if d.faces[at].popup != 0 || d.faces[at].panel != 0 || kind_at(d, at) == floating.FREE then return c
+    if d.faces[at].popup != 0 || d.faces[at].panel != 0 then return c
+    if kind_at(d, at) == floating.FREE && !d.faces[at].cut then return c
     zone.overlap(c, inner_of(d, at))
 }
 
