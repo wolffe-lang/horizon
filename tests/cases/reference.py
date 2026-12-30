@@ -416,8 +416,34 @@ def double_click(lines):
             current = None
 
 
+def halves(lines):
+    for line in lines:
+        op, *args = line.split()
+        if op == "output":
+            width, height, num, den = map(int, args)
+            scale = lambda n: (n * num + den // 2) // den
+            under_strip = scale(2) + scale(40)
+        elif op == "room":
+            x, y, w, h = map(int, args)
+            spans = {"left": (x, w // 2), "right": (x + w // 2, (w + 1) // 2)}
+        elif op == "at":
+            side = {0: "left", width - 1: "right"}.get(int(args[0]))
+            if side is None or w < 2:
+                yield "none"
+            else:
+                start, size = spans[side]
+                yield f"{side} {start} {y} {size} {h}"
+        elif op == "back":
+            free_w, free_h = map(int, args)
+        elif op == "take":
+            dx, dy = map(int, args[1:])
+            across = divmod(free_w * dx, spans[args[0]][1])[0]
+            down = dy if dy < under_strip else divmod(free_h * dy, h)[0]
+            yield f"{across} {min(down, free_h - 1)}"
+
+
 def main():
-    rule = {f.__name__: f for f in (spots, panels, sizes, changes, choices, popups, focus, title, edges, switch, double_click)}[sys.argv[1]]
+    rule = {f.__name__: f for f in (spots, panels, sizes, changes, choices, popups, focus, title, edges, switch, double_click, halves)}[sys.argv[1]]
     cases, lines = [], []
     with open(sys.argv[2]) as f:
         for l in f.read().split("\n"):

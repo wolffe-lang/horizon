@@ -126,3 +126,12 @@ selection and makes it most recent; `escape` restores the original focus and sta
 `scale NUM DEN`, then `press MS DEVICE WINDOW X Y`, `move`, `cancel`, or `release DEVICE`. Window 0 means the press did not land in a drag area of a title.
 The next press is paired if it was on the same window and device, within 400 ms and within a radius of four points after scaling. A move or cancel breaks the pair.
 `release` answers `nothing` or `toggle WINDOW` for a completed pair. A completed pair cannot be used again for a third click.
+
+## halves: a window moved to a side of the screen
+`output WIDTH HEIGHT NUM DEN` gives the screen and its scale. `room X Y WIDTH HEIGHT` is what the panels leave, in pixels.
+
+- `at X`: the pointer's column during a move. Answer `left X Y WIDTH HEIGHT` or `right X Y WIDTH HEIGHT` for the frame there, or `none`.
+  Only the first and last columns of the screen count. A room less than two pixels wide has no pair of halves. The right gets the spare pixel.
+- `back WIDTH HEIGHT` gives the free frame's size. `take SIDE X Y` gives where the hand took that half, from its top left.
+  Answer `X Y` for where it holds the free frame. Keep the same fraction across and down, rounded down, except that a press on the strip
+  keeps its distance from the top. In this table the strip is 40 points and the border 2, each scaled to the nearest pixel, halves up.

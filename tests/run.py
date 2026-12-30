@@ -1662,7 +1662,7 @@ def _():
 
 
 CASES = os.path.join(ROOT, "tests", "cases")
-TABLES = ["spots", "panels", "sizes", "changes", "choices", "popups", "focus", "title", "edges", "switch", "double_click"]
+TABLES = ["halves", "spots", "panels", "sizes", "changes", "choices", "popups", "focus", "title", "edges", "switch", "double_click"]
 
 
 def against(table, program, *more):
@@ -1687,6 +1687,15 @@ def _():
 
 # One mistake each in the reference, and the table that must find it with the cases worked out by hand alone.
 MISTAKES = [
+    ("halves", 'width - 1: "right"', 'width - 2: "right"'),
+    ("halves", 'side = {0: "left"', 'side = {1: "left"'),
+    ("halves", 'if side is None or w < 2:', 'if side is None:'),
+    ("halves", '"left": (x, w // 2)', '"left": (0, width // 2)'),
+    ("halves", '"right": (x + w // 2, (w + 1) // 2)', '"right": (x + w // 2, w // 2)'),
+    ("halves", 'divmod(free_w * dx, spans[args[0]][1])[0]', 'dx'),
+    ("halves", 'dy if dy < under_strip else', 'dy if dy <= under_strip else'),
+    ("halves", 'under_strip = scale(2) + scale(40)', 'under_strip = 42'),
+    ("halves", 'divmod(free_h * dy, h)[0]', 'dy'),
     ("spots", 'keep > 0 and edge not in', 'keep > 9 and edge not in'),
     ("spots", "good = w > 0 and h > 0", "good = w > 0"),
     ("panels", "if p.keep:", "if False:"),

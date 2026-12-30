@@ -263,6 +263,17 @@ def made_up(table, count, seed=1):
             out = [" ".join(map(str, ["stack", *live])), " ".join(map(str, ["recent", *recent])),
                    f"focus {pick([0, *recent])}"]
             out += r.choices(["next", "previous", "escape", "release"], [4, 3, 1, 1], k=15)
+        elif table == "halves":
+            width, height = [(800, 600), (3840, 2160)][n % 2]
+            num, den = [(1, 1), (3, 2), (2, 1)][n // 2 % 3]
+            x, y = r.randrange(width // 4), r.randrange(height // 4)
+            w, h = width - x - r.randrange(width // 4), height - y - r.randrange(height // 4)
+            out = [f"output {width} {height} {num} {den}", f"room {x} {y} {w} {h}", "at 0", f"at {width - 1}",
+                   f"at {pick([1, width - 2, x, x + w - 1, r.randrange(width)])}", f"back {r.randint(1, width)} {r.randint(1, height)}"]
+            for side in ("left", "right"):
+                dx = r.randrange(w // 2)
+                dy = pick([r.randrange(h), 42 * num // den - 1, 42 * num // den])
+                out.append(f"take {side} {dx} {dy}")
         elif table == "edges":
             x, y, w, h = r.randint(-200, 900), r.randint(-50, 900), r.randint(1, 900), r.randint(1, 700)
             least = lambda size: pick([0, r.randint(0, size), r.randint(0, 2 * size)])
