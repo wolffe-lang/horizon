@@ -86,6 +86,8 @@ def faults(files):
             found.append(f"{path}: only {', '.join(sorted(MAY_GRANT_MANAGER))} may admit the manager")
         if "/" not in path and not path.endswith("_test.lu") and SERVES.search(body) and not PARTS.search(body):
             found.append(f"{path}: it serves clients and never calls start.part_with")
+        if "std.os.random" in uses:
+            found.append(f"{path}: std.os.random refuses every draw on PAX (wolffe-lang/wolf-std#257), start.secret does not")
         if any(u == "pigment.rows" or u.startswith("pigment.rows.") for u in uses):
             found.append(f"{path}: pigment.rows is private to pigment")
         if path.startswith(WORLD) or path.endswith("_test.lu"):
@@ -179,6 +181,8 @@ def self_test():
         ("headless.lu", "use pigment", "only pixels/ may use pigment"),
         ("scene/scene.lu", "use pixels", "may not use pixels"),
         ("headless.lu", "use backend.pax", "must not reach backend.pax"),
+        ("headless.lu", "use std.os.random", "refuses every draw on PAX"),
+        ("start/start.lu", "use std.os.random", "refuses every draw on PAX"),
         ("backend/backend.lu", "use backend.pax", "scene_test.lu must not reach backend.pax, which backend/backend.lu uses"),
         ("steady.lu", "use backend.pax", "steady.lu must not reach backend.pax"),
         ("trial_test.lu", "use backend.pax", "trial_test.lu must not reach backend.pax"),
