@@ -311,12 +311,15 @@ fn main() -> int {
     var panel = start.panel(shell.len > 0)
     start_if_due(mut panel, mut d, shell)
     var going = true
+    // The first step of a scenario waits for nothing.
+    var begun = false
     var status: int = 0
     while going {
         // Whatever a turn makes for itself is given back at its end.
         region turn {
             var others = List[int]()
-            let most = if playing then until(script) else -1
+            let most = if !playing then -1 else if begun then until(script) else 0
+            begun = true
             let came = conn.wait(mut d, ends | signal.child(), most, mut others)
             if came & ends != 0 { going = false }
             if came == signal.child() {
