@@ -379,6 +379,7 @@ fn mind(mut d: Door, slot: int, room: bool) {
 /// One that reads no more goes when all it wrote has been read.
 pub fn send(mut d: Door) {
     for slot in 0..d.plugs.len { offer(mut d, slot) }
+    desk.told(mut d.talk.desk, time.monotonic_ns())
 }
 
 fn offer(mut d: Door, slot: int) {

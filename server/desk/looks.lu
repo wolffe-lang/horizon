@@ -27,7 +27,10 @@ pub fn turn(mut d: Desk, mut o: effect.Out, now: int) {
         awaited = true
     }
     // A second change does not make the first one wait longer.
-    if awaited && d.look_until < 0 { d.look_until = now + defaults.LOOK_WAIT }
+    if awaited && d.look_until < 0 {
+        d.look_until = now + defaults.LOOK_WAIT
+        d.look_new = true
+    }
     if d.look_until < 0 then put_on(mut d)
 }
 

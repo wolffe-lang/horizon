@@ -46,7 +46,7 @@ pub const NOTCH: int = 48
 /// One thing an input device did. Answers the number of a keyboard that
 /// must be asked which keys are down, or -1.
 pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int {
-    rest(mut d, mut o, now)
+    mind(mut d, mut o, now)
     match what {
         input.Input.KeyChanged(time, device, key, down) => {
             if d.asked > 0 {
@@ -157,15 +157,21 @@ fn turn_key(
 /// The time is `now`: a window that the pointer has rested on long enough
 /// gets the focus, and the keys that were kept for the shell go to whoever
 /// has the keyboard, if it has answered or taken too long.
+/// Whoever was asked for a picture and has not answered is not waited for
+/// any longer: so this comes after everything that the clients have said.
 pub fn rest(mut d: Desk, mut o: effect.Out, now: int) {
-    d.now = now
+    mind(mut d, mut o, now)
     end_aims(mut d, now)
+    end_look(mut d, now)
+}
+
+fn mind(mut d: Desk, mut o: effect.Out, now: int) {
+    d.now = now
     if d.kept_until >= 0 && now >= d.kept_until {
         if d.asked > 0 { effect.push(mut o, effect.Effect.Silent(d.shell)) }
         stop_asking(mut d, mut o, now)
     }
     if follow.tick(mut d.follow, now) then focus(mut d, mut o, d.follow.focused - 1)
-    end_look(mut d, now)
 }
 
 /// Which keys one keyboard says are down.

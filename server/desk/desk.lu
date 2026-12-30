@@ -195,6 +195,9 @@ pub struct Desk {
     /// it was told last; and the window that covers the screen in front, or
     /// -1.
     aim_until: int,
+    /// The clients have not been told yet that they are waited for.
+    aim_new: bool,
+    look_new: bool,
     now: int,
     on_top: int,
     /// The theme, and what of it is on the screen: that changes together
@@ -300,6 +303,8 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         scheme: DARK,
         look_until: -1,
         aim_until: -1,
+        aim_new: false,
+        look_new: false,
         now: 0,
         on_top: -1,
         dress: copy bare,

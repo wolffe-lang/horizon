@@ -99,9 +99,13 @@ fn arrive(mut d: Desk, at: int) {
 }
 
 /// Everything that the programs are to know has gone out to them.
-#[allow(w1002)]
+/// What they are waited for begins to count now: the frame before may have
+/// taken long.
 pub fn told(mut d: Desk, now: int) {
-    if now < d.now then return
+    if d.aim_new && d.aim_until > 0 { d.aim_until = now + defaults.LOOK_WAIT + defaults.STEP }
+    if d.look_new && d.look_until >= 0 { d.look_until = now + defaults.LOOK_WAIT }
+    d.aim_new = false
+    d.look_new = false
 }
 
 // Whoever has not answered by now is not waited for.
@@ -198,7 +202,10 @@ fn settle_rooms(mut d: Desk, mut o: effect.Out) {
             if d.faces[i].opened then ask_size(mut d, mut o, i)
         }
     }
-    if d.aim_until == 0 { d.aim_until = d.now + defaults.LOOK_WAIT + defaults.STEP }
+    if d.aim_until == 0 {
+        d.aim_until = d.now + defaults.LOOK_WAIT + defaults.STEP
+        d.aim_new = true
+    }
 }
 
 // All inside the border of a window. A picture is seen only there.
