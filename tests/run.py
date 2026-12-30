@@ -1662,7 +1662,7 @@ def _():
 
 
 CASES = os.path.join(ROOT, "tests", "cases")
-TABLES = ["spots", "panels", "sizes", "changes", "choices", "popups", "focus", "title", "edges"]
+TABLES = ["spots", "panels", "sizes", "changes", "choices", "popups", "focus", "title", "edges", "switch"]
 
 
 def against(table, program, *more):

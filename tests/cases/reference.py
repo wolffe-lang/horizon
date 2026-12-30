@@ -353,8 +353,39 @@ def edges(lines):
             yield f"{spans[0][0]} {spans[1][0]} {spans[0][1]} {spans[1][1]}"
 
 
+def switch(lines):
+    """Cycle without changing history until release; promote only the selection."""
+    frozen = None
+    for line in lines:
+        verb, *args = line.split()
+        if verb == "stack":
+            stack = [int(w) for w in args]
+        elif verb == "recent":
+            recent = [int(w) for w in args]
+        elif verb == "focus":
+            focus = int(args[0])
+        else:
+            if verb in ("next", "previous") and len(recent) > 1:
+                if frozen is None:
+                    frozen = (focus, stack[:])
+                if focus in recent:
+                    forward = verb == "next"
+                    focus = recent[(recent.index(focus) + (1 if forward else -1)) % len(recent)]
+                else:
+                    focus = recent[0 if verb == "next" else -1]
+                stack = [w for w in frozen[1] if w != focus] + [focus]
+            elif verb == "escape" and frozen is not None:
+                focus, stack = frozen
+                frozen = None
+            elif verb == "release" and frozen is not None:
+                recent.remove(focus)
+                recent.insert(0, focus)
+                frozen = None
+            yield " ".join(map(str, [focus, ":", *stack]))
+
+
 def main():
-    rule = {f.__name__: f for f in (spots, panels, sizes, changes, choices, popups, focus, title, edges)}[sys.argv[1]]
+    rule = {f.__name__: f for f in (spots, panels, sizes, changes, choices, popups, focus, title, edges, switch)}[sys.argv[1]]
     cases, lines = [], []
     with open(sys.argv[2]) as f:
         for l in f.read().split("\n"):

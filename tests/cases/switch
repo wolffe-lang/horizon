@@ -1,0 +1,73 @@
+case wraps-in-both-directions
+stack 1 2 3
+recent 3 2 1
+focus 3
+next
+want 2 : 1 3 2
+next
+want 1 : 2 3 1
+next
+want 3 : 1 2 3
+previous
+want 1 : 2 3 1
+
+case recency-is-not-stacking
+stack 1 2 3
+recent 1 3 2
+focus 1
+next
+want 3 : 1 2 3
+next
+want 2 : 1 3 2
+escape
+want 1 : 1 2 3
+previous
+want 2 : 1 3 2
+
+case only-the-last-stop-is-kept
+stack 1 2 3 4
+recent 4 3 2 1
+focus 4
+next
+want 3 : 1 2 4 3
+next
+want 2 : 1 3 4 2
+release
+want 2 : 1 3 4 2
+next
+want 4 : 1 3 2 4
+next
+want 3 : 1 4 2 3
+
+case only-one
+stack 17
+recent 17
+focus 17
+next
+want 17 : 17
+previous
+want 17 : 17
+escape
+want 17 : 17
+
+case none
+stack
+recent
+focus 0
+next
+want 0 :
+previous
+want 0 :
+release
+want 0 :
+
+case no-focus
+stack 14 7
+recent 7 14
+focus 0
+next
+want 7 : 14 7
+escape
+want 0 : 14 7
+previous
+want 14 : 7 14

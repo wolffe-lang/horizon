@@ -113,3 +113,10 @@ Edges are written `left`, `right`, `top`, `bottom`, two of them as `left+top`, o
 3. An edge that no size within the limits could move is not taken.
 4. The edge that was taken moves as far as the pointer, and the others stand still. The least size comes before the greatest, and both before the place of the upper edge,
    which goes no higher than TOP, or than it was if it was higher.
+
+## switch: which window comes forward by key
+
+`stack WINDOW...` is from back to front, `recent WINDOW...` is from newest to least recent, and `focus WINDOW` gives the current focus (0 for none).
+`next` and `previous` go around the frozen order, starting at the focus. Each brings just the selection to the top of the original stack. `release` keeps that
+selection and makes it most recent; `escape` restores the original focus and stack. With fewer than two windows nothing moves. Each action answers
+`FOCUS : WINDOW...` with the stacking order from back to front.

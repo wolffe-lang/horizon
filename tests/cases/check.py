@@ -247,6 +247,12 @@ def made_up(table, count, seed=1):
                 more = {"control": lambda: f" {r.randint(-50, w)} {r.randint(-10, 50)} {r.randint(0, w)} {r.randint(0, 60)}", "at": lambda: " " + where(),
                         "drag": lambda: f" {where()} {where()}"}.get(what, str)
                 out.append(what + more())
+        elif table == "switch":
+            live = r.sample(range(1, 100), r.randint(0, 10))
+            recent = r.sample(live, len(live))
+            out = [" ".join(map(str, ["stack", *live])), " ".join(map(str, ["recent", *recent])),
+                   f"focus {pick([0, *recent])}"]
+            out += r.choices(["next", "previous", "escape", "release"], [4, 3, 1, 1], k=15)
         elif table == "edges":
             x, y, w, h = r.randint(-200, 900), r.randint(-50, 900), r.randint(1, 900), r.randint(1, 700)
             least = lambda size: pick([0, r.randint(0, size), r.randint(0, 2 * size)])
