@@ -11,15 +11,18 @@ use store
 // compare it with. Those that still go on are kept besides.
 const KEPT: int = 2
 
-/// Whether a file system in memory, of so many blocks and with so many left,
-/// is short of space.
-pub fn is_short(kind: int, blocks: int, left: int) -> bool {
-    kind < 0 && 2 * left < blocks
-}
+// The number of a file system in memory.
+const IN_MEMORY: int = 0x01021994
 
-/// Cut the files of all runs that have ended to their last words.
-pub fn give_back(dir: str) {
-    let _all = fs.entries(dir) else |_| return
+// So much of a run that has ended stays when space is short, in bytes: its
+// first line and its last words.
+const LAST: int = 65536
+
+/// Whether a file system in memory, of so many blocks and with so many left,
+/// is short of space: more than half full. The memory of the windows lies in
+/// it too. On a disk only the disk is at stake, and that is the user's.
+pub fn is_short(kind: int, blocks: int, left: int) -> bool {
+    kind == IN_MEMORY && 2 * left < blocks
 }
 
 // A run that goes on. While `file` is open here or in the program it is
@@ -121,7 +124,9 @@ pub fn ended(mut s: Shelf, slot: int, code: int, killed: bool) {
         let tenths = (time.monotonic_ns() - s.runs[i].began) / 100000000
         let how = if killed then "by signal {code - 128}" else "with {code}"
         finish(s.runs[i].file, "\n-- ended {how} after {tenths / 10}.{tenths % 10} s\n")
-        thin(place(s.home), s.runs[i].stem)
+        let dir = place(s.home)
+        thin(dir, s.runs[i].stem)
+        if short_at(dir) { give_back(dir) }
         // The last one takes its place.
         s.runs[i] = copy s.runs[s.runs.len - 1]
         let _gone = (mut s.runs).pop() else return
@@ -196,6 +201,10 @@ fn make(s: Shelf, stem: str, program: str) -> Made {
     if unfit != "" then return none("what programs say is not kept: {unfit}")
     let dir = place(s.home)
     thin(dir, stem)
+    if short_at(dir) {
+        give_back(dir)
+        if short_at(dir) then return none("what {program} says is not kept: the memory for files is more than half full")
+    }
     move_on(dir, stem)
     let path = path_of(dir, stem, 0)
     // Only a new name: never a link, and never what another has just made.
@@ -217,6 +226,56 @@ fn make(s: Shelf, stem: str, program: str) -> Made {
         return none("what {program} says is not kept: {path}: {wrong}")
     }
     Made { file: f.fd, wrong: "" }
+}
+
+fn short_at(dir: str) -> bool {
+    let v = fs.statfs(dir) else |_| return false
+    is_short(v.type_number, v.blocks, v.available)
+}
+
+/// Cut the files of all runs that have ended to their last words. One that
+/// goes on is left alone: its program may write at any moment. Nobody looks
+/// in between either, so a program that never ends can still fill the rest.
+pub fn give_back(dir: str) {
+    let all = fs.entries(dir) else |_| return
+    for e in all {
+        let name = str_from_utf8(e.name) else ""
+        if !name.ends_with(".log") then continue
+        let path = fs.join(dir, name)
+        let i = fs.lstat(path) else |_| continue
+        if i.kind == 0 && i.size > 2 * LAST { shorten(path, i) }
+    }
+}
+
+fn shorten(path: str, i: fs.Info) {
+    var f = fs.open_mode(path, 3 + fs.NOFOLLOW) else |_| return
+    var mine = true
+    fs.lock(mut f, fs.LOCK_EXCLUSIVE) else |_| { mine = false }
+    if mine {
+        let from = i.size - LAST
+        let head = fs.read_at(mut f, 0, 4096) else |_| List[byte]()
+        let tail = fs.read_at(mut f, from, LAST) else |_| List[byte]()
+        if tail.len > 0 {
+            let first = line_end(head)
+            let on = line_end(tail)
+            // Of a line that is cut the rest goes as well.
+            let left_out = from + on - first
+            let note = "-- {left_out} bytes are left out here: the memory for files was short\n"
+            fs.truncate(mut f, 0) else |_| {}
+            fs.write_chunk(mut f, head[0..first]) else |_| {}
+            fs.write(mut f, note) else |_| {}
+            fs.write_chunk(mut f, tail[on..tail.len]) else |_| {}
+        }
+    }
+    fs.close(take f) else |_| {}
+    // When it was written to last says when it ended.
+    fs.set_times(path, fs.time_keep(), fs.time(i.mtime_s, i.mtime_ns)) else |_| {}
+}
+
+// Where the first line is over, or 0 if it is not.
+fn line_end(text: List[byte]) -> int {
+    for n in 0..text.len { if text[n] as int == 10 then return n + 1 }
+    0
 }
 
 // The newest name becomes free: each older run up to the first gap goes one

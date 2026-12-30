@@ -88,7 +88,10 @@ ended. The program writes straight into the file, and nothing is ever cut out
 of it. `NAME.log` is the newest run and `NAME~1.log` the one before. Of the
 runs that have ended the last two are kept, and every run that still goes on.
 Only the user may read them. Where no such file can be made, the program starts
-all the same and the server says why.
+all the same and the server says why. Where the home directory is in memory
+and more than half of that is used, runs that have ended are cut to their last
+64 KiB, and a program that starts then has no file if that was not enough. A
+program that goes on and never stops printing can still fill the rest.
 
 Window events use the connection's existing 1 MiB unread-output allowance,
 announced in `link.ready`. When the allowance is exceeded the server closes
