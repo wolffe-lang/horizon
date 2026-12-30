@@ -456,6 +456,15 @@ def ended_here(path):
     return True
 
 
+def large():
+    """A window that covers a very large screen and goes back. One whose own memory is too small for that says so."""
+    text = "limit 30000\nwait windows 1\nkey super+f\nwait size 3840 2160\nkey super+f\nwait size 2556 1396\n"
+    got = play("", STEADY, "look", str(3840 * 2160 * 4), screen="3840x2160", text=text)
+    assert got == (0, "", ""), got
+    got = play("", STEADY, "look", screen="3840x2160", text=text.replace("30000", "3000"))
+    assert got[0] == 1 and got[1] == "look: 2556 by 1396 is more than 4194304 bytes\n" and "ended with 3" in got[2], got
+
+
 def fill():
     """A real window fills the room by its third button and covers the screen by the chord, each time in one step, and goes back both
     ways. Then one that asks for the whole screen itself, and one whose program has stopped: its frame does not wait for it."""
@@ -901,7 +910,7 @@ def said_full():
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
+        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.large", large), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
         ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.manager_starts_and_reaps", manager_starts_and_reaps),
         ("real.said_costs_nothing", said_costs_nothing), ("real.said_full", said_full)]
 

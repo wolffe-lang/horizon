@@ -25,8 +25,8 @@
 //!                     cell of it new, and where it can be hit and hides
 //! steady scale         says what it is told of the screen and of its window,
 //!                     in pixels and with the scale, and ends
-//! steady look         one window in one colour, dark or light as the desktop
-//!                     is, until the server ends
+//! steady look [BYTES] one window in one colour, dark or light as the desktop
+//!                     is, until the server ends; with so much memory for it
 //! steady told FILE    writes what it is told of the look and the theme into
 //!                     FILE, then what is in the theme's file, and ends
 //! steady hold         one client with a window, until its input ends
@@ -208,14 +208,14 @@ fn theme(into: str) -> int {
 }
 
 // One window that is all dark or all light.
-fn colours() -> int {
+fn colours(room: int) -> int {
     var f = dial()
     let first = app.as_desk_look(until(mut f, app.DESK_LOOK)) else return 1
     var dark = first.scheme == app.SCHEME_DARK
     let d = app.root_desk(f.c)
     let s = app.desk_make_surface(mut f.c, d)
     let w = app.desk_make_window(mut f.c, d, s)
-    let p = app.desk_make_pool(mut f.c, d, 4194304)
+    let p = app.desk_make_pool(mut f.c, d, room)
     let ready = app.as_pool_ready(until(mut f, app.POOL_READY)) else return 1
     // The memory has its name only until the server hears that it is open.
     var file = fs.open_mode(ready.memory.path, 3) else |_| return 1
@@ -224,19 +224,25 @@ fn colours() -> int {
     speak(mut f)
     loop {
         let e = until_any(mut f)
-        if e.kind == app.BROKEN || e.kind == app.LINK_GOODBYE || e.kind == app.LINK_FAULT then return 0
+        if e.kind == app.LINK_FAULT {
+            print("look: the server has sent this program away")
+            return 3
+        }
+        if e.kind == app.BROKEN || e.kind == app.LINK_GOODBYE then return 0
         if e.kind == app.DESK_LOOK {
             let m = app.as_desk_look(e) else return 1
             dark = m.scheme == app.SCHEME_DARK
         }
         if e.kind == app.SURFACE_CONFIGURE {
             let m = app.as_surface_configure(e) else return 1
-            var all = List[byte]()
-            for _ in 0..m.width * m.height * 4 {
-                (mut all).push((if dark then 32 else 224) as byte)
+            if m.width * m.height * 4 > room {
+                print("look: {m.width} by {m.height} is more than {room} bytes")
+                return 3
             }
+            var row = List[byte]()
+            for _ in 0..m.width * 4 { (mut row).push((if dark then 32 else 224) as byte) }
             let _at = fs.seek(mut file, 0) else |_| return 1
-            fs.write_chunk(mut file, all) else |_| return 1
+            for _ in 0..m.height { fs.write_chunk(mut file, row) else |_| return 1 }
             let b = app.pool_make_buffer(
                 mut f.c,
                 p,
@@ -453,7 +459,11 @@ fn main() -> int {
     let what = if args.len > 0 then args[0] else ""
     if what == "echo" then return echo()
     if what == "scale" then return scale()
-    if what == "look" then return colours()
+    if what == "look" {
+        // Enough for a screen of 1280 by 800, if nothing else is said.
+        let room = if args.len == 2 then (args[1].to_int() else 0) else 4194304
+        return colours(room)
+    }
     if what == "told" && args.len > 1 then return theme(args[1])
     if what == "tabs" && args.len == 3 then return tabs(what)
     if what == "stubborn" && args.len == 3 then return tabs(what)
