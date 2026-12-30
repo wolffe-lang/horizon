@@ -507,6 +507,7 @@ fn layers(d: Desk) -> (List[Layer], List[int]) {
     var all = List[Layer]()
     var families = List[int]()
     for at in stack(d) {
+        if at + 1 == d.layout.dragged && floating.is_half(d.side) { pile_side(d, mut all) }
         pile_face(d, mut all, at)
         let family = if d.faces[at].popup != 0 then family_of(d, at) else -1
         while families.len < all.len { (mut families).push(family) }

@@ -72,3 +72,10 @@ pub const PLACE_WAIT: int = 500000000
 /// that is read from it may seem to have passed up to one step early. Each
 /// of the two waits above gets one step more.
 pub const STEP: int = 10000000
+
+/// Moving a window to the very left or right of the screen offers it that
+/// half of the room, to take when the hand lets go.
+pub const SNAP_SIDES: bool = true
+
+/// How many points thick the outline of that half is.
+pub const SIDE_STROKE: int = 2

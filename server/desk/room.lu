@@ -28,6 +28,8 @@ fn aimed(d: Desk, at: int) -> int {
 }
 
 fn bits_of(kind: int) -> int {
+    if kind == floating.LEFT_HALF then return AT_LEFT
+    if kind == floating.RIGHT_HALF then return AT_RIGHT
     if kind == floating.COVERS then COVERING else if kind == floating.FILLS then AT_EDGES else 0
 }
 
@@ -43,6 +45,7 @@ fn turn_to(d: Desk, at: int, kind: int) -> floating.Event {
     if kind == floating.FREE || kind_at(d, at) == floating.COVERS {
         return floating.Event.Returned(at + 1)
     }
+    if floating.is_half(kind) then return floating.Event.Halved(at + 1, kind)
     let l = copy d.faces[at].limits
     let w = if l[2] > 0 then frame_w(d, l[2]) else 0
     let h = if l[3] > 0 then frame_h(d, at, l[3]) else 0
@@ -62,6 +65,9 @@ fn size_in(d: Desk, at: int, f: zone.Rect, kind: int) -> (int, int) {
 // The size that the client is asked for.
 fn size_for(d: Desk, at: int) -> (int, int) {
     let kind = aimed(d, at)
+    if floating.is_half(kind) {
+        return size_in(d, at, floating.half(d.layout.area, kind), kind)
+    }
     if d.faces[at].aim != STAYS {
         return size_in(d, at, floating.after(d.layout, turn_to(d, at, kind)), kind)
     }
@@ -215,12 +221,16 @@ pub fn can_grow(d: Desk, at: int) -> bool {
 /// The window fills the room between the panels, or goes back.
 pub fn fill(mut d: Desk, mut o: effect.Out, at: int) {
     if !can_grow(d, at) then return
-    let to = if aimed(d, at) == floating.FILLS then floating.FREE else floating.FILLS
-    head_for(mut d, mut o, at, to)
+    let i = floating.find(d.layout, at + 1)
+    if i < 0 then return
+    let kind = kind_at(d, at)
+    let back = if kind == floating.FILLS then d.layout.spots[i].before_fill else kind
+    head_for(mut d, mut o, at, if aimed(d, at) == floating.FILLS then back else floating.FILLS)
 }
 
 /// The window comes to the front and covers the screen, or goes back.
 pub fn cover(mut d: Desk, mut o: effect.Out, at: int) {
+    if d.layout.dragged == at + 1 then return
     d.faces[at].asks_cover = false
     if aimed(d, at) == floating.COVERS {
         uncover(mut d, mut o, at)
@@ -247,7 +257,7 @@ pub fn ask_state(mut d: Desk, mut o: effect.Out, at: int, covers: bool) {
 }
 
 fn grant(mut d: Desk, mut o: effect.Out, at: int) {
-    if !d.faces[at].asks_cover then return
+    if !d.faces[at].asks_cover || d.layout.dragged == at + 1 then return
     d.faces[at].asks_cover = false
     head_for(mut d, mut o, at, floating.COVERS)
 }

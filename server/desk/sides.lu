@@ -1,0 +1,146 @@
+use defaults
+use effect
+use layout.edges
+use layout.floating
+use layout.title
+use zone
+
+// A half keeps the edge on its side and both horizontal edges. The edge
+// in the middle of the room is not joined to another window.
+const AT_LEFT: int = 32 | 128 | 256
+
+const AT_RIGHT: int = 64 | 128 | 256
+
+// The ring follows the theme's corners. Its outside is the proposed frame.
+fn stroke(d: Desk) -> int {
+    let n = title.pixels(defaults.SIDE_STROKE, d.scale_num, d.scale_den)
+    if n > 0 then n else 1
+}
+
+// Only the four bands that the outline can touch. Where it stays, ordinary
+// damage (a moving shadow, for example) draws it again only where needed.
+fn harm_side(mut d: Desk, r: zone.Rect) {
+    if zone.is_empty(r) then return
+    let radius = bent(d.round, r)
+    let b = stroke(d)
+    let size = if radius > b then radius else b
+    if r.w <= 2 * size || r.h <= 2 * size {
+        harm(mut d, r)
+        return
+    }
+    harm(mut d, zone.rect(r.x, r.y, r.w, size))
+    harm(mut d, zone.rect(r.x, r.y + r.h - size, r.w, size))
+    harm(mut d, zone.rect(r.x, r.y + size, size, r.h - 2 * size))
+    harm(mut d, zone.rect(r.x + r.w - size, r.y + size, size, r.h - 2 * size))
+}
+
+fn offer(mut d: Desk, side: int) {
+    let r = if floating.is_half(side) {
+        floating.half(d.layout.area, side)
+    } else {
+        zone.rect(0, 0, 0, 0)
+    }
+    if zone.same(d.outline, r) then return
+    let before = copy d.outline
+    harm_side(mut d, before)
+    d.outline = copy r
+    d.side = side
+    harm_side(mut d, r)
+}
+
+fn show_side(mut d: Desk) {
+    if !defaults.SNAP_SIDES then return
+    let side = floating.side_at(d.screen.w, d.layout.area, d.x)
+    if floating.is_half(side) {
+        let r = floating.half(d.layout.area, side)
+        if r.w <= 2 * d.border || r.h <= 2 * d.border + d.strip {
+            offer(mut d, floating.FREE)
+            return
+        }
+    }
+    offer(mut d, side)
+}
+
+fn pile_side(d: Desk, mut all: List[Layer]) {
+    let r = copy d.outline
+    let b = stroke(d)
+    let radius = bent(d.round, r)
+    let inner = zone.rect(r.x + b, r.y + b, r.w - 2 * b, r.h - 2 * b)
+    let less = if radius > b then radius - b else 0
+    (mut all).push(Layer.Border(r, radius, inner, less, d.paint.focused))
+}
+
+// A grab supersedes a pending place. The hand takes what is visible now.
+fn begin_move(mut d: Desk, at: int) {
+    if d.faces[at].aim != STAYS {
+        d.faces[at].aim = STAYS
+        d.faces[at].owes = true
+    }
+    floating.step(mut d.layout, floating.Event.DragBegan(at + 1, d.x, d.y))
+}
+
+// The side is offered only for a move, and only after actual motion.
+fn move_side(mut d: Desk) {
+    if d.layout.pulls != edges.NONE then return
+    if d.layout.original == floating.FILLS && kind_at(d, d.layout.dragged - 1) == floating.FILLS {
+        d.faces[d.layout.dragged - 1].owes = true
+    }
+    if floating.is_half(d.layout.original) {
+        let at = d.layout.dragged - 1
+        if floating.is_half(kind_at(d, at)) {
+            floating.take_back(mut d.layout, d.border + d.strip)
+            d.faces[at].owes = true
+        }
+    }
+    show_side(mut d)
+}
+
+// A release by the button that began the drag is the only way to accept.
+fn let_go_here(mut d: Desk, mut o: effect.Out) {
+    let at = d.layout.dragged - 1
+    let side = d.side
+    let moved = d.layout.pulls == edges.NONE
+    stop_drag(mut d, mut o)
+    if floating.is_half(side) {
+        head_for(mut d, mut o, at, side)
+    } else if moved && kind_at(d, at) == floating.HELD {
+        // Motion and release can arrive together, before the end of the
+        // turn asks for the old free size. Do not settle on the half's
+        // picture instead. A matching answer may already be there.
+        if d.faces[at].owes {
+            d.faces[at].owes = false
+            ask_size(mut d, mut o, at)
+        }
+        let now = copy d.faces[at].s.now
+        settle_pull(mut d, at, now.w, now.h)
+    }
+}
+
+fn cancel_drag(mut d: Desk, mut o: effect.Out) {
+    let window = d.layout.dragged
+    if window == 0 then return
+    let at = window - 1
+    let again = is_pulled(d, at) ||
+        d.layout.original == floating.FILLS ||
+        floating.is_half(d.layout.original)
+    harm_window(mut d, at)
+    floating.step(mut d.layout, floating.Event.DragCancelled)
+    stop_drag(mut d, mut o)
+    harm_window(mut d, at)
+    if again { ask_last(mut d, mut o, at) }
+}
+
+// There can be no release from a pointer which has gone. In particular,
+// never count its disappearance on a screen edge as a drop.
+fn lose_buttons(mut d: Desk, mut o: effect.Out, device: int) {
+    var i = d.pressed.len
+    while i > 0 {
+        i -= 1
+        if d.pressed[i].device != device { continue }
+        d.pressed[i] = copy d.pressed[d.pressed.len - 1]
+        let _gone = (mut d.pressed).pop() else Pressed { device: 0, button: 0, serial: 0 }
+    }
+    if d.layout.dragged != 0 && !is_pressed(d, d.dragging) { cancel_drag(mut d, mut o) }
+    if !is_pressed(d, LEFT) { d.armed = -1 }
+    if d.pressed.len == 0 { d.grabbed = -1 }
+}

@@ -231,6 +231,9 @@ pub struct Desk {
     drag_claim: int,
     title_clicks: clicks.Clicks,
     title_drag: int,
+    /// The side offered during a move and the frame it would take.
+    side: int,
+    outline: zone.Rect,
     /// It was pressed with Super.
     armed_super: bool,
     screen: zone.Rect,
@@ -344,6 +347,8 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         drag_claim: 0,
         title_clicks: clicks.clicks(),
         title_drag: 0,
+        side: floating.FREE,
+        outline: zone.rect(0, 0, 0, 0),
         armed_super: false,
         screen: zone.rect(0, 0, w, h),
         scale_num: 1,
@@ -731,6 +736,7 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
     if d.faces[at].has_limits {
         for i in 0..4 { d.faces[at].limits[i] = d.faces[at].next_limits[i] }
         d.faces[at].has_limits = false
+        if floating.is_half(aimed(d, at)) { d.faces[at].owes = true }
     }
     if d.faces[at].rgb != d.faces[at].next_rgb {
         d.faces[at].rgb = d.faces[at].next_rgb
@@ -915,6 +921,7 @@ fn front(d: Desk, but: int) -> int {
 pub fn hide(mut d: Desk, mut o: effect.Out, at: int, hidden: bool) {
     finish_switch(mut d, mut o, false)
     if hidden {
+        if d.layout.dragged == at + 1 { cancel_drag(mut d, mut o) }
         let on = standing_on(d, at)
         dismiss_all(mut d, mut o, on)
     }
@@ -995,6 +1002,7 @@ pub fn set_screen(mut d: Desk, mut o: effect.Out, w: int, h: int, scale_num: int
     zone.add(mut d.damage, zone.rect(0, 0, w, h))
     d.x = clamp(d.x, w)
     d.y = clamp(d.y, h)
+    if floating.is_half(d.side) { show_side(mut d) }
     for i in 0..d.faces.len {
         if d.faces[i].used && d.faces[i].opened then ask_size(mut d, mut o, i)
     }

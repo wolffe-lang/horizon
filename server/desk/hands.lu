@@ -101,10 +101,14 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
             }
             join(mut d.pointers, device)
         },
-        input.Input.PointerRemoving(device) => { clicks.device_gone(mut d.title_clicks, device) },
-        input.Input.PointerLeft(time, device) => {
-            forget_title_pointer(mut d, mut o, time, device)
+        input.Input.PointerRemoving(device) => {
+            clicks.device_gone(mut d.title_clicks, device)
+            if d.layout.dragged > 0 { lose_buttons(mut d, mut o, device) }
+        },
+        input.Input.PointerLeft(_time, device) => {
+            clicks.device_gone(mut d.title_clicks, device)
             part(mut d.pointers, device)
+            lose_buttons(mut d, mut o, device)
             if is_carrying(d) && device == d.carry.device { cancel_carry(mut d, mut o) }
             if d.pointers.len == 0 {
                 leave(mut d, mut o)
@@ -286,16 +290,9 @@ fn act(mut d: Desk, mut o: effect.Out, action: int) {
     // While the user types into a panel, no window is meant.
     if action == COVER && d.focused >= 0 && typed_panel(d) < 0 { cover(mut d, mut o, d.focused) }
     if action == CANCEL && is_carrying(d) { cancel_carry(mut d, mut o) }
-    let window = d.layout.dragged
-    if action == CANCEL && window > 0 {
+    if action == CANCEL && d.layout.dragged > 0 {
         clicks.cancel(mut d.title_clicks)
-        let pulled = is_pulled(d, window - 1)
-        harm_window(mut d, window - 1)
-        floating.step(mut d.layout, floating.Event.DragCancelled)
-        stop_drag(mut d, mut o)
-        harm_window(mut d, window - 1)
-        // Its client may have drawn other sizes meanwhile.
-        if pulled { ask_last(mut d, mut o, window - 1) }
+        cancel_drag(mut d, mut o)
     }
 }
 
@@ -432,17 +429,18 @@ fn aim_pointer(mut d: Desk, mut o: effect.Out, now: int, time: int, x: int, y: i
     } else if d.title_drag == TITLE_STILL {
         return
     }
-    point(mut d, mut o, time, x, y)
+    point(mut d, mut o, time, x, y, moves)
     if moves { wander(mut d, now) }
 }
 
-fn point(mut d: Desk, mut o: effect.Out, time: int, x: int, y: int) {
+fn point(mut d: Desk, mut o: effect.Out, time: int, x: int, y: int, moves: bool) {
     harm_cursor(mut d)
     d.x = clamp(x, d.screen.w)
     d.y = clamp(y, d.screen.h)
     harm_cursor(mut d)
     if d.layout.dragged > 0 {
         harm_dragged(mut d)
+        if moves { move_side(mut d) }
         floating.step(mut d.layout, floating.Event.DragMoved(d.x, d.y))
         harm_dragged(mut d)
         if d.layout.pulls != edges.NONE { d.faces[d.layout.dragged - 1].pulled = true }
@@ -685,6 +683,7 @@ fn push_button(mut d: Desk, mut o: effect.Out, at: int, which: int, super: bool)
 // was pulled, its client is asked for that size once more, as the last.
 fn stop_drag(mut d: Desk, mut o: effect.Out) {
     d.title_drag = 0
+    if floating.is_half(d.side) { offer(mut d, floating.FREE) }
     let pulled = if d.layout.pulls != edges.NONE then d.layout.dragged - 1 else -1
     floating.step(mut d.layout, floating.Event.DragEnded)
     keys.drop_claim(mut d.keys, d.drag_claim)
