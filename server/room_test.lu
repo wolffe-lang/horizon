@@ -665,3 +665,615 @@ fn test_a_size_for_a_filling_window() {
     obey(mut w, at)
     assert(frame(w, at) == "0,30 644x524")
 }
+
+fn point(mut w: World, x: int, y: int) {
+    let _m = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.Moved(0, 2, x - w.d.x, y - w.d.y))
+    turn(mut w)
+}
+
+fn hold(mut w: World, down: bool) {
+    let _b = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.ButtonChanged(0, 2, 0, down))
+    turn(mut w)
+}
+
+fn drop_at(mut w: World, at: int, x: int, super: bool) {
+    let f = desk.frame_of(w.d, at)
+    point(mut w, f.x + 260, f.y + (if super then 150 else 20))
+    if super {
+        let _k = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.KeyChanged(0, 1, SUPER, true))
+    }
+    hold(mut w, true)
+    assert(w.d.layout.dragged == at + 1 && w.d.layout.pulls == 0)
+    point(mut w, x, 240)
+    assert(asked(w, at) == "nothing")
+    hold(mut w, false)
+    if super {
+        let _k = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.KeyChanged(0, 1, SUPER, false))
+    }
+}
+
+// The bar keeps the first 30 rows. In a room of odd width the right has
+// the spare pixel. Until the answer comes only the ordinary move is seen.
+fn test_half_left_by_the_strip() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    drop_at(mut w, at, 0, false)
+    assert(frame(w, at) == "-260,220 404x344")
+    assert(asked(w, at) == "596x826 420 strip 0 box 0 round 0 8")
+    obey(mut w, at)
+    assert(frame(w, at) == "0,30 600x870")
+    assert(desk.state_of(w.d, at) == 421)
+}
+
+fn test_half_right_with_super() {
+    var w = world()
+    desk.set_screen(mut w.d, mut w.o, 1201, 900, 1, 1)
+    turn(mut w)
+    let at = window(mut w, 1, 100, 100)
+    drop_at(mut w, at, 1200, true)
+    assert(frame(w, at) == "940,90 404x344")
+    assert(asked(w, at) == "597x826 452 strip 0 box 0 round 0 8")
+    obey(mut w, at)
+    assert(frame(w, at) == "600,30 601x870")
+    assert(desk.state_of(w.d, at) == 453)
+}
+
+fn test_half_stays_between_the_panels_despite_the_limits() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    assert(desk.limit(mut w.d, at, 650, 100, 0, 240) == 0)
+    assert(desk.commit(mut w.d, mut w.o, at) == 0)
+    drop_at(mut w, at, 0, false)
+    obey(mut w, at)
+    assert(frame(w, at) == "0,30 600x870")
+    assert(spell(desk.content_of(w.d, at)) == "2,72 650x240")
+}
+
+// What the server paints over the picture must survive a minimum larger
+// than the room left for the picture. The box is never the client's.
+fn test_half_keeps_the_strip_and_every_button() {
+    for own in [false, true] {
+        var w = world()
+        let at = plain(mut w, 1)
+        if own { desk.own_strip(mut w.d, at) }
+        assert(desk.limit(mut w.d, at, 750, 900, 0, 0) == 0)
+        desk.open_window(mut w.d, mut w.o, at)
+        obey(mut w, at)
+        drop_at(mut w, at, 1199, false)
+        obey(mut w, at)
+        assert(spell(desk.strip_of(w.d, at)) == "602,32 596x40")
+        let p = desk.draw(mut w.d, mut w.o, w.ms * MS)
+        var buttons = ""
+        var strip = false
+        var cut = false
+        for l in p.layers {
+            match l {
+                desk.Layer.Inside(r, _) => {
+                    if spell(r) == "602,32 596x866" { cut = true }
+                },
+                desk.Layer.Plain(r, _) => {
+                    let size = if own then "106x40" else "596x40"
+                    if spell(r) == "602,32 {size}" { strip = true }
+                },
+                desk.Layer.Button(r, _, _, _) => { buttons += "{spell(r)};" },
+                _ => {},
+            }
+        }
+        assert(strip && cut)
+        assert(buttons == "616,46 12x12;636,46 12x12;656,46 12x12;")
+        assert(w.d.faces[at].s.now.w == 750 && w.d.faces[at].s.now.h == 900)
+        grow(mut w, at)
+        obey(mut w, at)
+        assert(frame(w, at) == "0,30 1200x870")
+    }
+}
+
+fn escape(mut w: World) {
+    for down in [true, false] {
+        let _k = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.KeyChanged(0, 1, 41, down))
+    }
+    turn(mut w)
+}
+
+// A side can be filled and covered in turn. Each has its own way back.
+fn test_half_both_toggles_restore_the_side() {
+    for x in [0, 1199] {
+        var w = world()
+        let at = window(mut w, 1, 100, 100)
+        drop_at(mut w, at, x, false)
+        obey(mut w, at)
+        let side = if x == 0 then "0,30 600x870" else "600,30 600x870"
+        let state = if x == 0 then 421 else 453
+        assert(frame(w, at) == side && desk.state_of(w.d, at) == state)
+        for fills in [false, true] {
+            if fills {
+                grow(mut w, at)
+                obey(mut w, at)
+                assert(frame(w, at) == "0,30 1200x870" && desk.state_of(w.d, at) == 485)
+            }
+            super_f(mut w)
+            obey(mut w, at)
+            assert(frame(w, at) == "0,0 1200x900" && desk.state_of(w.d, at) == 13)
+            super_f(mut w)
+            obey(mut w, at)
+            if fills {
+                assert(frame(w, at) == "0,30 1200x870")
+                grow(mut w, at)
+                obey(mut w, at)
+            }
+            assert(frame(w, at) == side && desk.state_of(w.d, at) == state)
+        }
+        // Just pressing and letting go has not taken it out of its half.
+        let start = if x == 0 then 300 else 900
+        click(mut w, start, 50)
+        assert(frame(w, at) == side && asked(w, at) == "nothing")
+        point(mut w, start, 50)
+        hold(mut w, true)
+        point(mut w, 501, 210)
+        assert(frame(w, at) == "299,190 404x344")
+        hold(mut w, false)
+        obey(mut w, at)
+        assert(frame(w, at) == "299,190 404x344" && desk.state_of(w.d, at) == 5)
+    }
+}
+
+fn test_half_pulls_from_here_not_from_the_free_size() {
+    for x in [0, 1199] {
+        var w = world()
+        let at = window(mut w, 1, 100, 100)
+        drop_at(mut w, at, x, false)
+        obey(mut w, at)
+        point(mut w, 600, 400)
+        hold(mut w, true)
+        assert(w.d.layout.pulls != 0)
+        point(mut w, 550, 400)
+        hold(mut w, false)
+        obey(mut w, at)
+        let end = if x == 0 then "0,30 550x870" else "550,30 650x870"
+        assert(frame(w, at) == end && desk.state_of(w.d, at) == 5)
+    }
+}
+
+fn test_half_escape_restores_both_kind_and_frame() {
+    for x in [0, 1199] {
+        var w = world()
+        let at = window(mut w, 1, 100, 100)
+        drop_at(mut w, at, x, false)
+        obey(mut w, at)
+        let side = if x == 0 then "0,30 600x870" else "600,30 600x870"
+        for pull in [false, true] {
+            let start = if x == 0 then 300 else 900
+            point(mut w, if pull then 600 else start, if pull then 400 else 50)
+            hold(mut w, true)
+            point(mut w, 1199 - x, 220)
+            assert(frame(w, at) != side)
+            escape(mut w)
+            hold(mut w, false)
+            obey(mut w, at)
+            assert(frame(w, at) == side)
+            assert(desk.state_of(w.d, at) == (if x == 0 then 421 else 453))
+        }
+    }
+}
+
+fn test_half_uses_the_room_that_is_there_now() {
+    for settled in [false, true] {
+        var w = world()
+        let at = window(mut w, 1, 100, 100)
+        drop_at(mut w, at, 1199, false)
+        if settled { obey(mut w, at) }
+        desk.end_panel(mut w.d, mut w.o, w.bar)
+        turn(mut w)
+        obey(mut w, at)
+        assert(frame(w, at) == "600,0 600x900")
+        assert(spell(desk.content_of(w.d, at)) == "602,42 596x856")
+        desk.set_screen(mut w.d, mut w.o, 801, 600, 3, 2)
+        turn(mut w)
+        obey(mut w, at)
+        assert(frame(w, at) == "400,0 401x600")
+        assert(spell(desk.content_of(w.d, at)) == "403,63 395x534")
+    }
+}
+
+fn test_half_waits_for_one_answer_or_the_end_of_the_wait() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    drop_at(mut w, at, 0, false)
+    desk.told(mut w.d, (w.ms + 100) * MS)
+    w.ms += 609
+    turn(mut w)
+    assert(frame(w, at) == "-260,220 404x344")
+    w.ms += 1
+    turn(mut w)
+    assert(frame(w, at) == "0,30 600x870" && w.d.aim_until == -1)
+    assert(spell(desk.content_of(w.d, at)) == "2,72 400x300")
+    say(mut w, at, 540, 805)
+    assert(frame(w, at) == "0,30 600x870")
+    assert(spell(desk.content_of(w.d, at)) == "2,72 540x805")
+}
+
+// The outline is immediately behind what is dragged, not behind the
+// other window and not on top of the hand. Only a change damages it.
+fn preview(mut w: World, at: int, side: int, changed: bool) {
+    w.ms += 20
+    turn(mut w)
+    let f = desk.draw(mut w.d, mut w.o, w.ms * MS)
+    var outlines = 0
+    var seen = false
+    for l in f.layers {
+        match l {
+            desk.Layer.Picture(_, i, _) => {
+                if i == at { assert(outlines == (if side < 0 then 0 else 1)) }
+                if i != at && i != w.bar { seen = true }
+            },
+            desk.Layer.Border(r, radius, inner, less, rgb) => {
+                if r.w == 600 && r.h == 870 {
+                    assert(seen && r.x == side && r.y == 30)
+                    assert(zone.same(inner, zone.rect(side + 2, 32, 596, 866)))
+                    assert(radius == 10 && less == 8 && rgb == w.d.paint.focused)
+                    outlines += 1
+                }
+            },
+            _ => {},
+        }
+    }
+    assert(outlines == (if side < 0 then 0 else 1))
+    assert(zone.holds(f.damage, 599, 780) == changed)
+    turn(mut w)
+    assert(!w.d.pace.due && w.d.aim_until == -1)
+}
+
+fn test_half_only_while_the_pointer_is_at_the_side() {
+    var w = world()
+    let _other = window(mut w, 2, 400, 400)
+    let at = window(mut w, 1, 100, 100)
+    point(mut w, 360, 120)
+    hold(mut w, true)
+    let _start = desk.draw(mut w.d, mut w.o, w.ms * MS)
+    point(mut w, 1, 220)
+    preview(mut w, at, -1, false)
+    point(mut w, 0, 220)
+    preview(mut w, at, 0, true)
+    point(mut w, 0, 240)
+    preview(mut w, at, 0, false)
+    point(mut w, 1199, 200)
+    preview(mut w, at, 600, true)
+    point(mut w, 1198, 200)
+    preview(mut w, at, -1, false)
+    hold(mut w, false)
+    assert(asked(w, at) == "nothing" && frame(w, at) == "938,180 404x344")
+}
+
+fn test_half_goes_with_the_window_or_pointer() {
+    for ending in [0, 1, 2, 3] {
+        var w = world()
+        let at = window(mut w, 1, 100, 100)
+        point(mut w, 360, 120)
+        hold(mut w, true)
+        point(mut w, 0, 260)
+        let _start = desk.draw(mut w.d, mut w.o, w.ms * MS)
+        if ending == 0 { desk.end_window(mut w.d, mut w.o, at) }
+        if ending == 1 { desk.client_gone(mut w.d, mut w.o, 1) }
+        if ending == 2 { desk.hide(mut w.d, mut w.o, at, true) }
+        if ending == 3 {
+            let _p = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.PointerLeft(0, 2))
+        }
+        turn(mut w)
+        assert(w.d.layout.dragged == 0 && w.d.aim_until == -1)
+        assert(zone.holds(w.d.damage, 599, 780))
+        hold(mut w, false)
+        assert(w.d.aim_until == -1)
+    }
+}
+
+// Move away from either half, to either half, even before the program has
+// answered the size from before the first drop. A late answer cannot break
+// the next offer or supply the size kept for the next move away.
+fn test_half_again_on_either_side() {
+    for first in [0, 1199] {
+        for last in [0, 1199] {
+            var w = world()
+            let at = window(mut w, 1, 100, 100)
+            drop_at(mut w, at, first, false)
+            obey(mut w, at)
+            let start = if first == 0 then 300 else 900
+            point(mut w, start, 50)
+            hold(mut w, true)
+            point(mut w, last, 200)
+            hold(mut w, false)
+            let before = if last == 0 then "-202,180 404x344" else "997,180 404x344"
+            assert(frame(w, at) == before)
+            say(mut w, at, 400, 300)
+            assert(frame(w, at) == before)
+            obey(mut w, at)
+            let side = if last == 0 then "0,30 600x870" else "600,30 600x870"
+            assert(frame(w, at) == side)
+            point(mut w, if last == 0 then 300 else 900, 50)
+            hold(mut w, true)
+            point(mut w, 502, 150)
+            hold(mut w, false)
+            obey(mut w, at)
+            assert(frame(w, at) == "300,130 404x344")
+        }
+    }
+}
+
+fn test_half_held_button_and_edge_cannot_drop_a_window() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    point(mut w, 300, 120)
+    hold(mut w, true)
+    point(mut w, 1199, 140)
+    for down in [true, false] {
+        let _b = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.ButtonChanged(0, 2, 1, down))
+    }
+    assert(w.d.layout.dragged == at + 1 && asked(w, at) == "nothing")
+    super_f(mut w)
+    assert(w.d.layout.dragged == at + 1 && asked(w, at) == "nothing")
+    escape(mut w)
+    hold(mut w, false)
+    assert(frame(w, at) == "100,100 404x344" && asked(w, at) == "nothing")
+    point(mut w, 100, 220)
+    hold(mut w, true)
+    point(mut w, 0, 220)
+    hold(mut w, false)
+    obey(mut w, at)
+    assert(frame(w, at) == "0,100 504x344" && desk.state_of(w.d, at) == 5)
+}
+
+fn test_half_two_halves_and_one_independent_edge() {
+    var w = world()
+    let one = window(mut w, 1, 100, 100)
+    drop_at(mut w, one, 0, false)
+    obey(mut w, one)
+    let two = window(mut w, 2, 480, 240)
+    drop_at(mut w, two, 1199, false)
+    obey(mut w, two)
+    obey(mut w, one)
+    assert(frame(w, one) == "0,30 600x870" && frame(w, two) == "600,30 600x870")
+    assert(desk.state_of(w.d, one) == 420 && desk.state_of(w.d, two) == 453)
+    point(mut w, 600, 300)
+    hold(mut w, true)
+    point(mut w, 700, 300)
+    hold(mut w, false)
+    obey(mut w, two)
+    assert(frame(w, one) == "0,30 600x870" && frame(w, two) == "700,30 500x870")
+}
+
+fn test_half_a_new_grab_wins_over_a_late_answer() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    drop_at(mut w, at, 0, false)
+    point(mut w, 100, 240)
+    hold(mut w, true)
+    point(mut w, 660, 140)
+    hold(mut w, false)
+    assert(frame(w, at) == "300,120 404x344")
+    say(mut w, at, 596, 826)
+    assert(frame(w, at) == "300,120 404x344")
+    obey(mut w, at)
+    assert(frame(w, at) == "300,120 404x344" && w.d.faces[at].s.now.w == 400)
+}
+
+fn test_half_stays_on_the_hand_when_the_program_asks_to_cover() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    point(mut w, 300, 120)
+    hold(mut w, true)
+    point(mut w, 0, 120)
+    desk.ask_state(mut w.d, mut w.o, at, true)
+    turn(mut w)
+    assert(asked(w, at) == "nothing")
+    point(mut w, 500, 160)
+    hold(mut w, false)
+    obey(mut w, at)
+    assert(frame(w, at) == "0,0 1200x900")
+    desk.ask_state(mut w.d, mut w.o, at, false)
+    obey(mut w, at)
+    assert(frame(w, at) == "300,140 404x344")
+}
+
+// One packet can move and release before the end of the turn. The last
+// half-sized picture must not supply the free size in between.
+fn test_half_released_in_one_turn() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    drop_at(mut w, at, 0, false)
+    obey(mut w, at)
+    point(mut w, 300, 50)
+    hold(mut w, true)
+    let _m = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.Moved(0, 2, 200, 80))
+    let _b = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.ButtonChanged(0, 2, 0, false))
+    turn(mut w)
+    assert(frame(w, at) == "298,110 404x344")
+    obey(mut w, at)
+    assert(frame(w, at) == "298,110 404x344" && desk.state_of(w.d, at) == 5)
+}
+
+// Even if the half stays the same size when the program changes its
+// limits, the size it is asked to draw can change.
+fn test_half_limits_change_without_the_frame_changing() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    drop_at(mut w, at, 1199, false)
+    obey(mut w, at)
+    assert(desk.limit(mut w.d, at, 500, 200, 500, 200) == 0)
+    assert(desk.commit(mut w.d, mut w.o, at) == 0)
+    turn(mut w)
+    assert(asked(w, at) == "500x200 452 strip 0 box 0 round 0 8")
+    obey(mut w, at)
+    grow(mut w, at)
+    assert(frame(w, at) == "600,30 600x870" && asked(w, at) == "nothing")
+    assert(spell(desk.content_of(w.d, at)) == "602,72 500x200")
+}
+
+fn test_half_dragging_a_whole_window_to_either_side() {
+    for x in [0, 1199] {
+        var w = world()
+        let at = window(mut w, 1, 100, 100)
+        grow(mut w, at)
+        obey(mut w, at)
+        point(mut w, 320, 50)
+        hold(mut w, true)
+        point(mut w, x, 160)
+        hold(mut w, false)
+        obey(mut w, at)
+        assert(frame(w, at) == (if x == 0 then "0,30 600x870" else "600,30 600x870"))
+    }
+}
+
+fn test_half_below_a_cover_that_cannot_be_moved() {
+    for x in [0, 1199] {
+        var w = world()
+        let at = window(mut w, 1, 100, 100)
+        drop_at(mut w, at, x, false)
+        obey(mut w, at)
+        desk.ask_state(mut w.d, mut w.o, at, true)
+        turn(mut w)
+        obey(mut w, at)
+        assert(frame(w, at) == "0,0 1200x900")
+        for start in [0, 160, 1199] {
+            point(mut w, start, 60)
+            hold(mut w, true)
+            point(mut w, 1199 - x, 250)
+            hold(mut w, false)
+            assert(w.d.layout.dragged == 0 && asked(w, at) == "nothing")
+        }
+        desk.ask_state(mut w.d, mut w.o, at, false)
+        turn(mut w)
+        obey(mut w, at)
+        assert(frame(w, at) == (if x == 0 then "0,30 600x870" else "600,30 600x870"))
+    }
+}
+
+// Let the first pull end without answering. All the actions below begin
+// before the hand's last request has its picture.
+fn test_half_while_the_last_size_is_unanswered() {
+    for action in ["move", "left", "right", "pull", "grow", "cover", "cancel"] {
+        var w = world()
+        let at = window(mut w, 1, 100, 100)
+        point(mut w, 503, 300)
+        hold(mut w, true)
+        point(mut w, 543, 300)
+        hold(mut w, false)
+        assert(frame(w, at) == "100,100 444x344" && asked(w, at) != "nothing")
+        if action == "grow" {
+            grow(mut w, at)
+        } else if action == "cover" {
+            super_f(mut w)
+        } else if action == "pull" {
+            point(mut w, 543, 300)
+            hold(mut w, true)
+            point(mut w, 553, 300)
+            hold(mut w, false)
+        } else {
+            point(mut w, 300, 120)
+            hold(mut w, true)
+            point(
+                mut w,
+                if action == "right" then 1199 else if action == "move" then 500 else 0,
+                170,
+            )
+            if action == "cancel" { escape(mut w) }
+            hold(mut w, false)
+        }
+        obey(mut w, at)
+        if action == "left" { assert(frame(w, at) == "0,30 600x870") }
+        if action == "right" { assert(frame(w, at) == "600,30 600x870") }
+        if action == "move" { assert(frame(w, at) == "300,150 444x344") }
+        if action == "pull" { assert(frame(w, at) == "100,100 454x344") }
+        if action == "grow" {
+            assert(frame(w, at) == "0,30 1200x870")
+            grow(mut w, at)
+            obey(mut w, at)
+        }
+        if action == "cover" {
+            assert(frame(w, at) == "0,0 1200x900")
+            super_f(mut w)
+            obey(mut w, at)
+        }
+        if action == "grow" || action == "cover" || action == "cancel" {
+            assert(frame(w, at) == "100,100 444x344" && desk.state_of(w.d, at) == 5)
+        }
+    }
+}
+
+fn test_half_escape_from_what_fills_keeps_its_way_back() {
+    for pull in [false, true] {
+        for x in [0, 1199] {
+            var w = world()
+            let at = window(mut w, 1, 100, 100)
+            drop_at(mut w, at, x, false)
+            obey(mut w, at)
+            grow(mut w, at)
+            obey(mut w, at)
+            point(mut w, if pull then 0 else 430, if pull then 300 else 50)
+            hold(mut w, true)
+            point(mut w, 550, 200)
+            escape(mut w)
+            hold(mut w, false)
+            obey(mut w, at)
+            assert(frame(w, at) == "0,30 1200x870" && desk.state_of(w.d, at) == 485)
+            grow(mut w, at)
+            obey(mut w, at)
+            assert(frame(w, at) == (if x == 0 then "0,30 600x870" else "600,30 600x870"))
+        }
+    }
+}
+
+// The title's second press may be a drag. It cannot both offer a side
+// and toggle the window. A motionless pair toggles with the side intact.
+fn test_title_pair_on_a_half_and_a_second_press_that_moves() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    drop_at(mut w, at, 0, false)
+    obey(mut w, at)
+    for pair in [0, 1] {
+        title_click(mut w, 300, 50, 2)
+        w.ms += 100
+        title_click(mut w, 300, 50, 2)
+        obey(mut w, at)
+        assert(frame(w, at) == (if pair == 0 then "0,30 1200x870" else "0,30 600x870"))
+        w.ms += 100
+    }
+    title_click(mut w, 300, 50, 2)
+    w.ms += 100
+    title_button(mut w, 0, true, 2)
+    title_point(mut w, 1199, 200)
+    title_button(mut w, 0, false, 2)
+    obey(mut w, at)
+    assert(frame(w, at) == "600,30 600x870" && desk.state_of(w.d, at) == 453)
+}
+
+fn test_an_unplugged_pointer_does_not_drop_the_window() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    point(mut w, 300, 120)
+    hold(mut w, true)
+    point(mut w, 0, 240)
+    let _a = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.PointerRemoving(2))
+    hold(mut w, false)
+    let _b = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.PointerLeft(0, 2))
+    turn(mut w)
+    assert(frame(w, at) == "100,100 404x344" && asked(w, at) == "nothing")
+    assert(w.d.layout.dragged == 0 && w.d.aim_until == -1)
+}
+
+fn test_a_switch_cannot_take_escape_from_an_offered_side() {
+    var w = world()
+    let _other = window(mut w, 2, 400, 400)
+    let at = window(mut w, 1, 100, 100)
+    point(mut w, 300, 120)
+    hold(mut w, true)
+    point(mut w, 0, 240)
+    for down in [true, false] {
+        for key in [SUPER, 43] {
+            let _k = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.KeyChanged(0, 1, key, down))
+        }
+    }
+    assert(w.d.layout.dragged == at + 1 && w.d.focused == at)
+    escape(mut w)
+    hold(mut w, false)
+    assert(frame(w, at) == "100,100 404x344" && asked(w, at) == "nothing")
+    assert(w.d.layout.dragged == 0 && w.d.aim_until == -1)
+}
