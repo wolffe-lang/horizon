@@ -358,6 +358,50 @@ save {at("covered")}
         compare(scenes, there)
 
 
+def window_switch():
+    """Two connected programs: cycle, cancel, and keep a selection, checking the whole screen."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+
+        code, out, last = play("", STEADY, "pattern", "glass", "3", screen="160x120", text=f"""
+wait windows 1
+screen 100 90
+down super
+press left
+move 35 -40
+release left
+up super
+resize 50 40
+wait size 50 40
+key super+enter
+wait windows 2
+screen 30 112
+save {at('before')}
+down super
+key tab
+save {at('next')}
+key shift+tab
+save {at('previous')}
+key tab
+key escape
+save {at('escaped')}
+key tab
+up super
+save {at('kept')}
+key super+tab
+save {at('back')}
+""")
+        assert (code, out, last) == (0, "", ""), (code, out, last)
+        lower = "window 62 22 50 40 glass 3"
+        upper = "window 27 62 106 36 glass 3"
+        cursor = "cursor arrow 30 112\n"
+        before = f"{lower}\n{upper} focused\n{cursor}"
+        after = f"{upper}\n{lower} focused\n{cursor}"
+        compare({"before": before, "next": after, "previous": before,
+                 "escaped": before, "kept": after, "back": before}, there)
+
+
 def save_is_lean():
     """A saved screen is as large as its text, and what the server needs on the way is given back row by row."""
     with tempfile.TemporaryDirectory(prefix="hz-") as there:
@@ -997,7 +1041,8 @@ def said_full():
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
         ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.pull", pull), ("real.drag", drag), ("real.large", large), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
-        ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.manager_starts_and_reaps", manager_starts_and_reaps),
+        ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.window_switch", window_switch),
+        ("real.manager_starts_and_reaps", manager_starts_and_reaps),
         ("real.said_costs_nothing", said_costs_nothing), ("real.said_full", said_full)]
 
 

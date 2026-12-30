@@ -1482,6 +1482,175 @@ fn rest(mut t: Three, now: int) {
     desk.settle(mut t.d, mut t.o)
 }
 
+const TAB: int = 43
+
+const SHIFT: int = 225
+
+fn stroke(mut t: Three, at: int, code: int) {
+    key(mut t.d, mut t.o, at, code, true)
+    key(mut t.d, mut t.o, at + 1, code, false)
+}
+
+fn stack(t: Three, a: int, b: int, c: int) -> bool {
+    let s = t.d.layout.spots
+    s.len == 3 && s[0].window == t.at[a] + 1 && s[1].window == t.at[b] + 1 &&
+        s[2].window == t.at[c] + 1
+}
+
+fn test_window_switch_freezes_order_and_escape_restores_the_stack() {
+    var t = three()
+    key(mut t.d, mut t.o, 1, SUPER, true)
+    stroke(mut t, 3, TAB)
+    assert(t.d.focused == t.at[1] && stack(t, 0, 2, 1))
+    stroke(mut t, 5, TAB)
+    assert(t.d.focused == t.at[0] && stack(t, 1, 2, 0))
+    stroke(mut t, 7, TAB)
+    assert(t.d.focused == t.at[2] && stack(t, 0, 1, 2))
+    key(mut t.d, mut t.o, 9, SHIFT, true)
+    stroke(mut t, 11, TAB)
+    assert(t.d.focused == t.at[0] && stack(t, 1, 2, 0))
+    key(mut t.d, mut t.o, 13, SHIFT, false)
+    stroke(mut t, 15, ESCAPE)
+    assert(t.d.focused == t.at[2] && stack(t, 0, 1, 2))
+    stroke(mut t, 17, TAB)
+    assert(t.d.focused == t.at[1] && stack(t, 0, 2, 1))
+}
+
+fn test_window_switch_uses_focus_not_stack_and_only_commits_the_last_stop() {
+    var t = three()
+    onto(mut t, 1000 * MS, 0)
+    rest(mut t, 1100 * MS)
+    assert(t.d.focused == t.at[0] && stack(t, 0, 1, 2))
+    key(mut t.d, mut t.o, 1200 * MS, SUPER, true)
+    stroke(mut t, 1201 * MS, TAB)
+    assert(t.d.focused == t.at[2])
+    stroke(mut t, 1202 * MS, TAB)
+    assert(t.d.focused == t.at[1])
+    key(mut t.d, mut t.o, 1203 * MS, SUPER, false)
+    for want in [0, 1] {
+        key(mut t.d, mut t.o, 1204 * MS, SUPER, true)
+        stroke(mut t, 1205 * MS, TAB)
+        key(mut t.d, mut t.o, 1206 * MS, SUPER, false)
+        assert(t.d.focused == t.at[want])
+    }
+}
+
+fn test_window_switch_keeps_the_chord_keys_but_not_other_releases() {
+    var t = three()
+    key(mut t.d, mut t.o, 1, 4, true)
+    key(mut t.d, mut t.o, 2, SUPER, true)
+    key(mut t.d, mut t.o, 3, TAB, true)
+    key(mut t.d, mut t.o, 4, TAB, true)
+    let switched = effect.drain(mut t.o)
+    assert(switched.contains("modifiers 3 72") && switched.contains("keyboard-leave 3/5"))
+    assert(switched.contains("keyboard-enter 2/5") && switched.contains("held=[4] mods=72"))
+    assert(!switched.contains("key=43") && keys.due(t.d.keys) == -1)
+    key(mut t.d, mut t.o, 5, SUPER, false)
+    key(mut t.d, mut t.o, 6, TAB, false)
+    key(mut t.d, mut t.o, 7, 4, false)
+    let released = effect.drain(mut t.o)
+    assert(released.contains("modifiers 2 64") && released.contains("key=4 97/65 press=0"))
+    assert(!released.contains("key=43"))
+    key(mut t.d, mut t.o, 8, TAB, true)
+    key(mut t.d, mut t.o, 9, SUPER, true)
+    key(mut t.d, mut t.o, 10, TAB, false)
+    let plain = effect.drain(mut t.o)
+    assert(plain.count("key=43") == 2 && !plain.contains("keyboard-leave"))
+}
+
+fn test_window_switch_with_zero_or_one_never_starts_a_repeat() {
+    var o = effect.out()
+    var d = start(mut o)
+    for n in 0..2 {
+        let was = d.focused
+        key(mut d, mut o, 1, SUPER, true)
+        let _modifier = effect.drain(mut o)
+        key(mut d, mut o, 2, TAB, true)
+        assert(d.focused == was && keys.due(d.keys) == -1)
+        expect(mut o, "")
+        key(mut d, mut o, 3, TAB, false)
+        expect(mut o, "")
+        key(mut d, mut o, 4, SUPER, false)
+        if n == 0 { let _one = window(mut d, mut o, 1, 100, 80) }
+    }
+}
+
+fn test_window_switch_keeps_focus_until_the_pointer_really_moves() {
+    var t = three()
+    onto(mut t, 1000 * MS, 0)
+    rest(mut t, 1100 * MS)
+    key(mut t.d, mut t.o, 1200 * MS, SUPER, true)
+    stroke(mut t, 1201 * MS, TAB)
+    key(mut t.d, mut t.o, 1202 * MS, SUPER, false)
+    assert(t.d.focused == t.at[2])
+    onto(mut t, 1300 * MS, 0)
+    rest(mut t, 1400 * MS)
+    assert(t.d.focused == t.at[2] && t.d.follow.due == -1)
+    point(mut t.d, mut t.o, 1500 * MS, t.d.x + 1, t.d.y)
+    rest(mut t, 1600 * MS)
+    assert(t.d.focused == t.at[0])
+}
+
+fn test_window_switch_lifecycle_uses_a_fresh_order() {
+    var t = three()
+    key(mut t.d, mut t.o, 1, SUPER, true)
+    stroke(mut t, 3, TAB)
+    assert(t.d.focused == t.at[1])
+    let four = window(mut t.d, mut t.o, 4, 100, 80)
+    assert(t.d.focused == four)
+    stroke(mut t, 5, TAB)
+    assert(t.d.focused == t.at[1])
+    desk.end_window(mut t.d, mut t.o, t.at[1])
+    desk.end_surface(mut t.d, t.at[1])
+    assert(t.d.focused == four)
+    stroke(mut t, 7, TAB)
+    assert(t.d.focused == t.at[2])
+    desk.client_gone(mut t.d, mut t.o, 3)
+    assert(t.d.focused == four)
+    stroke(mut t, 9, TAB)
+    assert(t.d.focused == t.at[0])
+    stroke(mut t, 11, ESCAPE)
+    assert(t.d.focused == four)
+    let five = window(mut t.d, mut t.o, 5, 100, 80)
+    assert(t.d.focused == five)
+    stroke(mut t, 13, TAB)
+    assert(t.d.focused == four)
+}
+
+fn test_window_switch_cancels_on_keyboard_loss() {
+    for unplugged in [true, false] {
+        var t = three()
+        key(mut t.d, mut t.o, 1, SUPER, true)
+        key(mut t.d, mut t.o, 2, 4, true)
+        key(mut t.d, mut t.o, 3, TAB, true)
+        assert(t.d.focused == t.at[1])
+        let _sent = effect.drain(mut t.o)
+        let event = if unplugged then input.Input.KeyboardLeft(4, 1) else input.Input.KeysLost(1)
+        let _a = desk.hear(mut t.d, mut t.o, 4, event)
+        if !unplugged { desk.keys_down(mut t.d, mut t.o, 4, 1, []) }
+        assert(t.d.focused == t.at[2] && stack(t, 0, 1, 2))
+        let released = effect.drain(mut t.o)
+        assert(!keys.is_down(t.d.keys, TAB) && !keys.is_down(t.d.keys, 4))
+        assert(released.contains("key=4 97/65 press=0") && !released.contains("key=43"))
+    }
+}
+
+fn test_window_switch_does_not_take_a_pointer_grab() {
+    for n in [0, 1] {
+        var t = three()
+        onto(mut t, 1, 2)
+        key(mut t.d, mut t.o, 3, SUPER, true)
+        button(mut t.d, mut t.o, 5, n, true)
+        let _pressed = effect.drain(mut t.o)
+        assert(t.d.layout.dragged == t.at[2] + 1)
+        stroke(mut t, 7, TAB)
+        assert(t.d.layout.dragged == t.at[2] + 1 && t.d.focused == t.at[2])
+        assert(!effect.drain(mut t.o).contains("key=43"))
+        stroke(mut t, 9, ESCAPE)
+        assert(t.d.layout.dragged == 0)
+    }
+}
+
 fn test_a_window_the_pointer_rests_on_gets_the_focus() {
     var t = three()
     onto(mut t, 1000 * MS, 0)
