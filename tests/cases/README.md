@@ -120,3 +120,9 @@ Edges are written `left`, `right`, `top`, `bottom`, two of them as `left+top`, o
 `next` and `previous` go around the frozen order, starting at the focus. Each brings just the selection to the top of the original stack. `release` keeps that
 selection and makes it most recent; `escape` restores the original focus and stack. With fewer than two windows nothing moves. Each action answers
 `FOCUS : WINDOW...` with the stacking order from back to front.
+
+## double_click: whether two title clicks fill or restore
+
+`scale NUM DEN`, then `press MS DEVICE WINDOW X Y`, `move`, `cancel`, or `release DEVICE`. Window 0 means the press did not land in a drag area of a title.
+The next press is paired if it was on the same window and device, within 400 ms and within a radius of four points after scaling. A move or cancel breaks the pair.
+`release` answers `nothing` or `toggle WINDOW` for a completed pair. A completed pair cannot be used again for a third click.

@@ -135,6 +135,25 @@ fn test_what_it_is_told() {
     }
 }
 
+fn test_title_double_click_counts_only_the_move_area_of_an_own_strip() {
+    var w = world()
+    let at = window(mut w, 1, true, 300, 200)
+    // A coordinate just beside a control is still the server's drag area.
+    name(mut w, at, [zone.rect(120, 0, 45, 40)])
+    point(mut w, 250, 120)
+    for _ in [1, 2] {
+        button(mut w, 0, true)
+        button(mut w, 0, false)
+    }
+    assert(w.d.aim_until == -1 && told(mut w).count("button") == 4)
+    point(mut w, 310, 120)
+    for _ in [1, 2] {
+        button(mut w, 0, true)
+        button(mut w, 0, false)
+    }
+    assert(w.d.aim_until > 0 && !told(mut w).contains("button"))
+}
+
 // A menu on it is a picture of its own, without a strip.
 fn test_its_menu_is_told_of_no_strip() {
     var w = world()

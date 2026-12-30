@@ -247,6 +247,16 @@ def made_up(table, count, seed=1):
                 more = {"control": lambda: f" {r.randint(-50, w)} {r.randint(-10, 50)} {r.randint(0, w)} {r.randint(0, 60)}", "at": lambda: " " + where(),
                         "drag": lambda: f" {where()} {where()}"}.get(what, str)
                 out.append(what + more())
+        elif table == "double_click":
+            out, t = [f"scale {r.randint(1, 4)} {r.randint(1, 4)}"], 1000
+            for _ in range(12):
+                t += pick([-1, 0, 1, 10, 399, 400, 401])
+                device, window = pick([2, 2, 3]), pick([1, 1, 1, 2, 0])
+                x, y = r.randint(10, 20), r.randint(10, 20)
+                out.append(f"press {t} {device} {window} {x} {y}")
+                if r.random() < 0.12:
+                    out.append(pick(["move", "cancel"]))
+                out.append(f"release {pick([device, device, device, 4])}")
         elif table == "switch":
             live = r.sample(range(1, 100), r.randint(0, 10))
             recent = r.sample(live, len(live))

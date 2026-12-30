@@ -1,0 +1,88 @@
+case inclusive-bounds
+scale 1 1
+press 10 2 1 10 20
+release 2
+want nothing
+press 410 2 1 14 20
+release 2
+want toggle 1
+press 411 2 1 14 20
+release 2
+want nothing
+
+case late-then-reversed-time
+scale 1 1
+press 10 2 1 10 20
+release 2
+want nothing
+press 411 2 1 10 20
+release 2
+want nothing
+press 410 2 1 10 20
+release 2
+want nothing
+press 510 2 1 10 20
+release 2
+want toggle 1
+
+case scale-is-exact-and-distance-is-radial
+scale 3 2
+press 1 2 1 10 20
+release 2
+want nothing
+press 2 2 1 14 24
+release 2
+want toggle 1
+press 3 2 1 10 20
+release 2
+want nothing
+press 4 2 1 15 24
+release 2
+want nothing
+
+case what-is-another-click
+scale 1 1
+press 1 2 1 10 20
+release 2
+want nothing
+press 2 3 1 10 20
+release 3
+want nothing
+press 3 3 2 10 20
+release 3
+want nothing
+press 4 3 0 10 20
+release 3
+want nothing
+press 5 3 2 10 20
+release 3
+want nothing
+press 6 3 2 10 20
+release 2
+want nothing
+release 3
+want nothing
+
+case drag-breaks-the-pair
+scale 1 1
+press 1 2 1 10 20
+move
+release 2
+want nothing
+press 2 2 1 10 20
+release 2
+want nothing
+press 3 2 1 10 20
+move
+release 2
+want nothing
+press 4 2 1 10 20
+release 2
+want nothing
+press 5 2 1 10 20
+cancel
+release 2
+want nothing
+press 6 2 1 10 20
+release 2
+want nothing

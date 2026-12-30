@@ -318,6 +318,100 @@ fn test_a_client_that_hangs_is_not_waited_for() {
     assert(frame(w, at) == "0,0 1200x900" && w.d.aim_until == -1)
 }
 
+fn title_point(mut w: World, x: int, y: int) {
+    let now = w.ms * MS
+    let _a = desk.hear(mut w.d, mut w.o, now, input.Input.Moved(now, 2, x - w.d.x, y - w.d.y))
+    turn(mut w)
+}
+
+fn title_button(mut w: World, button: int, down: bool, device: int) {
+    let now = w.ms * MS
+    let _a = desk.hear(mut w.d, mut w.o, now, input.Input.ButtonChanged(now, device, button, down))
+    turn(mut w)
+}
+
+fn title_click(mut w: World, x: int, y: int, device: int) {
+    title_point(mut w, x, y)
+    title_button(mut w, 0, true, device)
+    title_button(mut w, 0, false, device)
+}
+
+fn test_title_double_click_toggles_on_release_and_restores_the_original_frame() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    title_click(mut w, 315, 120, 2)
+    assert(w.d.aim_until == -1)
+    w.ms += 400
+    title_point(mut w, 319, 120)
+    title_button(mut w, 0, true, 2)
+    assert(w.d.layout.dragged == at + 1 && w.d.aim_until == -1)
+    title_button(mut w, 0, false, 2)
+    assert(w.d.aim_until > 0)
+    obey(mut w, at)
+    assert(frame(w, at) == "0,30 1200x870")
+    w.ms += 1
+    title_click(mut w, 315, 50, 2)
+    assert(frame(w, at) == "0,30 1200x870" && w.d.aim_until == -1)
+    w.ms += 399
+    title_click(mut w, 315, 50, 2)
+    obey(mut w, at)
+    assert(frame(w, at) == "100,100 404x344")
+    assert(w.d.aim_until == -1)
+}
+
+fn test_title_double_click_rejects_an_intervening_press_or_motion() {
+    for event in [0, 1, 2, 3, 4, 5] {
+        var w = world()
+        let at = window(mut w, 1, 100, 100)
+        title_click(mut w, 315, 120, 2)
+        w.ms += 50
+        if event == 0 {
+            title_button(mut w, 1, true, 2)
+            title_button(mut w, 1, false, 2)
+        }
+        if event == 1 {
+            title_button(mut w, 0, true, 2)
+            title_point(mut w, 325, 123)
+            title_point(mut w, 315, 120)
+            title_button(mut w, 0, false, 2)
+        }
+        if event == 2 { w.ms += 351 }
+        if event == 3 { title_point(mut w, 320, 120) }
+        if event == 4 {
+            let _gone = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.PointerLeft(w.ms * MS, 2))
+            let _back = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.PointerCame(2))
+        }
+        title_click(mut w, w.d.x, w.d.y, if event == 5 then 3 else 2)
+        assert(w.d.aim_until == -1 && frame(w, at) == "100,100 404x344")
+    }
+}
+
+fn test_title_double_click_moves_a_filling_window_only_if_the_pointer_moves() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    grow(mut w, at)
+    obey(mut w, at)
+    assert(frame(w, at) == "0,30 1200x870")
+    title_point(mut w, 315, 50)
+    title_button(mut w, 0, true, 2)
+    assert(frame(w, at) == "0,30 1200x870" && w.d.layout.dragged == at + 1)
+    title_point(mut w, 325, 60)
+    title_button(mut w, 0, false, 2)
+    obey(mut w, at)
+    assert(frame(w, at) == "10,40 1200x870")
+}
+
+fn test_title_double_click_has_no_strip_in_fullscreen() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    super_f(mut w)
+    obey(mut w, at)
+    title_click(mut w, 315, 50, 2)
+    w.ms += 100
+    title_click(mut w, 315, 50, 2)
+    assert(frame(w, at) == "0,0 1200x900" && w.d.aim_until == -1)
+}
+
 fn test_the_key_covers_the_screen_and_back() {
     var w = world()
     let at = window(mut w, 1, 100, 100)

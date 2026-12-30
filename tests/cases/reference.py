@@ -384,8 +384,40 @@ def switch(lines):
             yield " ".join(map(str, [focus, ":", *stack]))
 
 
+def double_click(lines):
+    from math import dist
+
+    prior = current = None
+    for line in lines:
+        verb, *args = line.split()
+        args = list(map(int, args))
+        if verb == "scale":
+            numerator, denominator = args
+            radius = 4 * numerator / denominator
+            prior = current = None
+        elif verb == "press":
+            current = args if args[2] else None
+            if current is None:
+                prior = None
+        elif verb in ("move", "cancel"):
+            prior = current = None
+        else:
+            if current is None or args != current[1:2]:
+                prior = current = None
+                yield "nothing"
+                continue
+            match = prior is not None and prior[1:3] == current[1:3] and 0 <= current[0] - prior[0] <= 400
+            if match and dist(prior[3:], current[3:]) <= radius:
+                yield f"toggle {current[2]}"
+                prior = None
+            else:
+                yield "nothing"
+                prior = current
+            current = None
+
+
 def main():
-    rule = {f.__name__: f for f in (spots, panels, sizes, changes, choices, popups, focus, title, edges, switch)}[sys.argv[1]]
+    rule = {f.__name__: f for f in (spots, panels, sizes, changes, choices, popups, focus, title, edges, switch, double_click)}[sys.argv[1]]
     cases, lines = [], []
     with open(sys.argv[2]) as f:
         for l in f.read().split("\n"):

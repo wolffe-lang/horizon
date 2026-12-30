@@ -560,6 +560,47 @@ save {at("waits")}
                  "waits": "window 2 2 209 129 tiles 3 focused own in 316 196\ncursor arrow 115 55\n"}, there, screen="320 200")
 
 
+def title_double_click():
+    """The title and third button fill and restore the same whole pictures."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+
+        text = f"""
+limit 1200
+wait windows 1
+wait size 209 89
+screen 180 55
+click left
+click left
+wait size 316 156
+save {at('from-title')}
+screen 62 22
+click left
+wait size 209 89
+screen 180 55
+save {at('from-button-back')}
+screen 115 55
+click left
+wait size 316 156
+screen 180 55
+save {at('from-button')}
+screen 180 22
+click left
+click left
+wait size 209 89
+screen 180 55
+save {at('from-title-back')}
+"""
+        got = play("", STEADY, "pattern", "tiles", "3", screen="320x200", text=text)
+        assert got == (0, "", ""), got
+        cursor = "cursor arrow 180 55\n"
+        fills = "window 2 42 316 156 tiles 3 focused\n" + cursor
+        back = "window 55 75 209 89 tiles 3 focused\n" + cursor
+        compare({"from-title": fills, "from-button": fills, "from-button-back": back,
+                 "from-title-back": back}, there, screen="320 200")
+
+
 def pull():
     """A real window by its corner, larger and smaller, and one whose program has stopped: its frame is at the hand all the same, and
     what the old picture does not reach has the window's own colour."""
@@ -1042,6 +1083,7 @@ def said_full():
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
         ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.pull", pull), ("real.drag", drag), ("real.large", large), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
         ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.window_switch", window_switch),
+        ("real.title_double_click", title_double_click),
         ("real.manager_starts_and_reaps", manager_starts_and_reaps),
         ("real.said_costs_nothing", said_costs_nothing), ("real.said_full", said_full)]
 
