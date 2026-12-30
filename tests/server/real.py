@@ -270,6 +270,13 @@ def scenario():
     assert got == (0, "", ""), got
 
 
+def scenario_alone():
+    """A scenario needs no program: it begins at once, and not with the first thing that happens. Neither does an empty one wait."""
+    for text, said in (("say alone\nsay over\n", "alone\nover\n"), ("# nothing\n", "")):
+        got = play("", text=text)
+        assert got == (0, said, ""), got
+
+
 def scenario_fails():
     got = play("late", STEADY, "echo")
     assert got == (1, "", "horizon-headless: scenario: line 5: it is abc"), got
@@ -817,7 +824,7 @@ def said_full():
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
+        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
         ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.manager_starts_and_reaps", manager_starts_and_reaps),
         ("real.said_costs_nothing", said_costs_nothing), ("real.said_full", said_full)]
 
