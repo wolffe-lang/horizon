@@ -37,6 +37,9 @@ pub const EDGE_CORNER: int = 16
 /// panels. Otherwise it lets it cover the screen, as Super+F does.
 pub const GROW_FILLS: bool = true
 
+/// The key that selects a window with Super, and goes back with Shift too.
+pub const WINDOW_SWITCH: int = 43
+
 /// So long, in nanoseconds, the keys are kept while the shell has not said
 /// which panel they are for.
 pub const KEY_HOLD: int = 250000000

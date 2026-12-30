@@ -127,7 +127,8 @@ fn unkeep(mut k: Keys, key: int) -> bool {
     false
 }
 
-fn chord(k: Keys, key: int) -> int {
+/// The action of the key if pressed now; 0 if the program gets it.
+pub fn action_for(k: Keys, key: int) -> int {
     let bits = modifiers(k) & !(keymap.CAPS | keymap.NUM)
     let symbol = keymap.symbol(k.map, key)
     if symbol == k.also_symbol then return k.also_action
@@ -190,7 +191,7 @@ pub fn change(
         stop_repeat(mut k)
         k.locks = k.locks ^ keymap.lock(k.map, key)
         say_modifiers(k, mut o, before)
-        let action = chord(k, key)
+        let action = action_for(k, key)
         if action > 0 {
             (mut k.kept).push(key)
             return action

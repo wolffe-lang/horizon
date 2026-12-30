@@ -1,0 +1,88 @@
+//! Window selection is independent of drawing and input. A cycle keeps its
+//! starting order, focus and stack; only accepting it changes recency.
+
+pub struct Switch {
+    recent: List[int],
+    original: List[int],
+    ring: List[int],
+    origin: int,
+    selected: int,
+}
+
+pub fn switcher() -> Switch {
+    Switch { recent: List[int](), original: List[int](), ring: List[int](), origin: 0, selected: 0 }
+}
+
+pub fn active(s: Switch) -> bool {
+    s.ring.len > 1
+}
+
+fn find(order: List[int], id: int) -> int {
+    for i in 0..order.len {
+        if order[i] == id then return i
+    }
+    -1
+}
+
+pub fn forget(mut s: Switch, id: int) {
+    let pos = find(s.recent, id)
+    if pos < 0 then return
+    for i in pos + 1..s.recent.len { s.recent[i - 1] = s.recent[i] }
+    let _last = (mut s.recent).pop() else 0
+}
+
+pub fn remember(mut s: Switch, id: int) {
+    if id <= 0 then return
+    forget(mut s, id)
+    (mut s.recent).push(id)
+    var i = s.recent.len - 1
+    while i > 0 {
+        s.recent[i] = s.recent[i - 1]
+        i -= 1
+    }
+    s.recent[0] = id
+}
+
+/// `eligible` is already ordered most recent first. `stack` includes even
+/// windows that cannot be selected, and runs from back to front.
+pub fn begin(mut s: Switch, eligible: List[int], stack: List[int], focus: int) {
+    if eligible.len < 2 then return
+    s.ring = copy eligible
+    s.original = copy stack
+    s.origin = focus
+    s.selected = focus
+}
+
+/// 0 if there is no cycle. Otherwise move one step from the current selection.
+pub fn step(mut s: Switch, back: bool) -> int {
+    if !active(s) then return 0
+    let n = s.ring.len
+    let at = find(s.ring, s.selected)
+    let i = if at < 0 {
+        if back then n - 1 else 0
+    } else {
+        (at + (if back then n - 1 else 1)) % n
+    }
+    s.selected = s.ring[i]
+    s.selected
+}
+
+/// The cycle's stack, with only the selected window brought forward. On
+/// Escape the original stack is returned instead.
+pub fn stack(s: Switch, cancel: bool) -> List[int] {
+    if cancel then return copy s.original
+    var order = List[int]()
+    for id in s.original {
+        if id != s.selected then (mut order).push(id)
+    }
+    (mut order).push(s.selected)
+    order
+}
+
+pub fn finish(mut s: Switch, cancel: bool) -> int {
+    let toward = if cancel then s.origin else s.selected
+    if !cancel then remember(mut s, toward)
+    (mut s.ring).reset()
+    (mut s.original).reset()
+    toward
+}

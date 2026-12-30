@@ -264,7 +264,7 @@ fn covering(d: Desk) -> int {
 // room has changed is asked for its size once.
 fn settle_rooms(mut d: Desk, mut o: effect.Out) {
     let first = front(d, -1)
-    if first >= 0 { grant(mut d, mut o, first) }
+    if first >= 0 && !switching(d) { grant(mut d, mut o, first) }
     let top = covering(d)
     if top != d.on_top {
         d.on_top = top

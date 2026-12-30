@@ -75,6 +75,7 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
             }
         },
         input.Input.KeysLost(device) => {
+            finish_switch(mut d, mut o, true)
             stop_asking(mut d, mut o, now)
             return device
         },
@@ -86,6 +87,7 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
             join(mut d.keyboards, device)
         },
         input.Input.KeyboardLeft(time, device) => {
+            finish_switch(mut d, mut o, true)
             stop_asking(mut d, mut o, now)
             keys.settle(mut d.keys, mut o, time, device, [])
             part(mut d.keyboards, device)
@@ -109,14 +111,13 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
             }
         },
         input.Input.Moved(time, _device, dx, dy) => {
-            point(mut d, mut o, time, d.x + dx, d.y + dy)
-            wander(mut d, now)
+            aim_pointer(mut d, mut o, now, time, d.x + dx, d.y + dy)
         },
         input.Input.Placed(time, _device, x, y) => {
-            point(mut d, mut o, time, x * d.screen.w / 32768, y * d.screen.h / 32768)
-            wander(mut d, now)
+            aim_pointer(mut d, mut o, now, time, x * d.screen.w / 32768, y * d.screen.h / 32768)
         },
         input.Input.ButtonChanged(time, device, button, down) => {
+            if down { finish_switch(mut d, mut o, false) }
             if down && defaults.PRESS_ENDS_SHOW { stop_asking(mut d, mut o, now) }
             click(mut d, mut o, time, device, button, down)
             // Where the pointer was taken with the button down counts from
@@ -160,19 +161,21 @@ fn turn_key(
     key: int,
     down: bool,
 ) -> int {
-    // The window under the pointer gets the focus first, and then the key.
-    if down && follow.press(mut d.follow) {
+    // An ordinary key still takes the pending pointer focus first. The
+    // switch chord uses the current keyboard focus, not a pending crossing.
+    if down && !switch_command(keys.action_for(d.keys, key)) && follow.press(mut d.follow) {
         focus(mut d, mut o, d.follow.focused - 1)
     }
     let fresh = down && !keys.is_down(d.keys, key)
     let before = o.serial
     let mods = keys.modifiers(d.keys)
     let action = keys.change(mut d.keys, mut o, now, time, device, key, down)
-    if is_carrying(d) && keys.modifiers(d.keys) != mods { move_carry(mut d, mut o, time) }
     // Only a client that is told of a key gives it a serial.
     if fresh {
         note_press(mut d, if o.serial > before then d.keys.client else -1, o.serial)
     }
+    if !down && keys.modifiers(d.keys) & keymap.SUPER == 0 { finish_switch(mut d, mut o, false) }
+    if is_carrying(d) && keys.modifiers(d.keys) != mods { move_carry(mut d, mut o, time) }
     action
 }
 
@@ -242,6 +245,10 @@ fn typed_panel(d: Desk) -> int {
 }
 
 fn act(mut d: Desk, mut o: effect.Out, action: int) {
+    if switch_command(action) {
+        switch_key(mut d, mut o, action)
+        return
+    }
     if action == START then effect.push(mut o, effect.Effect.StartProgram)
     if action == CLOSE {
         let panel = typed_panel(d)
@@ -397,6 +404,13 @@ fn find_pointer(mut d: Desk, mut o: effect.Out) -> bool {
         ),
     )
     true
+}
+
+fn aim_pointer(mut d: Desk, mut o: effect.Out, now: int, time: int, x: int, y: int) {
+    let moves = clamp(x, d.screen.w) != d.x || clamp(y, d.screen.h) != d.y
+    if moves { finish_switch(mut d, mut o, false) }
+    point(mut d, mut o, time, x, y)
+    if moves { wander(mut d, now) }
 }
 
 fn point(mut d: Desk, mut o: effect.Out, time: int, x: int, y: int) {

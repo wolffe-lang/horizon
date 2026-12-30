@@ -41,6 +41,7 @@ pub fn make_popup(
     let wanted = kind == HINT || is_wanted(d, d.faces[at].s.client, serial)
     let refused = crossed || !is_visible(d, parent) || !wanted
     if !refused && kind == MENU && d.faces[parent].popup == 0 {
+        finish_switch(mut d, mut o, false)
         // There is one chain. This is how one menu follows another in a bar.
         close_chain(mut d, mut o)
         d.opened_with = serial

@@ -4,13 +4,14 @@
 //! prints ours.
 //!
 //! ```text
-//! horizon-cases spots|panels|sizes|changes|choices|focus|popups|title|edges PATH
+//! horizon-cases spots|panels|sizes|changes|choices|focus|popups|title|edges|switch PATH
 //! ```
 
 use layout.edges
 use layout.follow
 use layout.panels
 use layout.popup
+use layout.switcher
 use layout.title
 use menu
 use std.env
@@ -317,6 +318,49 @@ fn edges_case(lines: List[str]) {
     }
 }
 
+fn switch_case(lines: List[str]) {
+    var s = switcher.switcher()
+    var stack = List[int]()
+    var focused = 0
+    for l in lines {
+        let w = l.split(" ")
+        if w[0] == "stack" {
+            for id in w[1..] { (mut stack).push(number(id)) }
+            continue
+        }
+        if w[0] == "recent" {
+            var i = w.len - 1
+            while i >= 1 {
+                switcher.remember(mut s, number(w[i]))
+                i -= 1
+            }
+            continue
+        }
+        if w[0] == "focus" {
+            focused = number(w[1])
+            continue
+        }
+        if w[0] == "next" || w[0] == "previous" {
+            if !switcher.active(s) {
+                let recent = copy s.recent
+                switcher.begin(mut s, recent, stack, focused)
+            }
+            let at = switcher.step(mut s, w[0] == "previous")
+            if at != 0 {
+                focused = at
+                stack = switcher.stack(s, false)
+            }
+        } else if switcher.active(s) {
+            let back = w[0] == "escape"
+            if back { stack = switcher.stack(s, true) }
+            focused = switcher.finish(mut s, back)
+        }
+        var said = "{focused} :"
+        for id in stack { said += " {id}" }
+        print(said)
+    }
+}
+
 fn answer(table: str, lines: List[str]) {
     if table == "spots" {
         for l in lines {
@@ -333,6 +377,7 @@ fn answer(table: str, lines: List[str]) {
     if table == "popups" { popups_case(lines) }
     if table == "title" { title_case(lines) }
     if table == "edges" { edges_case(lines) }
+    if table == "switch" { switch_case(lines) }
 }
 
 fn main() -> int {

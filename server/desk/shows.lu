@@ -28,6 +28,7 @@ pub fn lose_shell(mut d: Desk) {
 // happens.
 fn ask_shell(mut d: Desk, mut o: effect.Out, now: int, part: int) {
     if d.shell < 0 then return
+    finish_switch(mut d, mut o, false)
     d.asked = effect.next(mut o)
     d.kept_until = now + defaults.KEY_HOLD + defaults.STEP
     effect.push(mut o, effect.Effect.ShowWanted(d.shell, d.asked, part))
@@ -70,6 +71,6 @@ fn stop_asking(mut d: Desk, mut o: effect.Out, now: int) {
     (mut d.kept).reset()
     for k in all {
         let action = turn_key(mut d, mut o, now, k.time, k.device, k.key, k.down)
-        act(mut d, mut o, action)
+        if !switch_command(action) { act(mut d, mut o, action) }
     }
 }
