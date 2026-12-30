@@ -1,0 +1,23 @@
+//! When a session's first strip and its first window could be seen.
+
+use desk
+
+/// What was said already.
+pub struct Firsts {
+    began: int,
+    strip: bool,
+    window: bool,
+}
+
+/// Nothing has been seen. `now` is when the server began.
+pub fn firsts(now: int) -> Firsts {
+    Firsts { began: now, strip: false, window: false }
+}
+
+/// To be asked when a picture is on the screen: what is there for the first
+/// time, with the milliseconds since the server began. Each is said once.
+pub fn seen(mut f: Firsts, d: desk.Desk, now: int) -> List[str] {
+    var lines = List[str]()
+    if f.began > now || d.faces.len < 0 { f.window = true }
+    lines
+}

@@ -7,6 +7,7 @@ use layout.floating
 use layout.panels
 use layout.popup
 use pool
+use start
 use surface
 use zone
 
@@ -14,7 +15,7 @@ const MS: int = 1000000
 
 const SHELL: int = 7
 
-fn start(mut o: effect.Out) -> desk.Desk {
+fn begin(mut o: effect.Out) -> desk.Desk {
     var d = desk.desk(1200, 900, 20 * MS)
     let _a = desk.hear(mut d, mut o, 0, input.Input.KeyboardCame(1))
     let _b = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
@@ -128,7 +129,7 @@ fn stand(mut d: desk.Desk, at: int, x: int, y: int) {
 
 fn test_a_bar_is_opened_and_drawn() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let one = window(mut d, mut o, 10, 100, 80)
     let _f = desk.draw(mut d, mut o, 100 * MS)
     let b = opened(mut d, mut o, 20, bar())
@@ -147,7 +148,7 @@ fn test_a_bar_is_opened_and_drawn() {
 // panel.place: what does not go together, and a panel that was never placed.
 fn test_bad_spots() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let bad = [
         at_edge(desk.ABOVE, panels.TOP, 0, 0, 0),
         at_edge(desk.ABOVE, panels.LEFT, 0, 40, 0),
@@ -166,7 +167,7 @@ fn test_bad_spots() {
 // panel.grow: a dock that chooses its length needs no answer to change it.
 fn test_a_dock_grows_in_one_commit() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     var spot = at_edge(desk.ABOVE, panels.BOTTOM, 300, 50, 0)
     spot.p.align = panels.CENTRE
     let at = panel(mut d, mut o, 20, spot)
@@ -188,7 +189,7 @@ fn test_a_dock_grows_in_one_commit() {
 fn test_wrong_lengths() {
     for which in 0..5 {
         var o = effect.out()
-        var d = start(mut o)
+        var d = begin(mut o)
         let at = opened(mut d, mut o, 20, bar())
         if which == 0 { assert(commit(mut d, mut o, at, 1199, 28) == surface.BAD_SIZE) }
         if which == 1 { assert(commit(mut d, mut o, at, 1200, 29) == surface.BAD_SIZE) }
@@ -208,7 +209,7 @@ fn test_wrong_lengths() {
 fn test_strips_in_the_order_of_opening() {
     for bar_first in [true, false] {
         var o = effect.out()
-        var d = start(mut o)
+        var d = begin(mut o)
         let a = opened(mut d, mut o, 20, if bar_first then bar() else dock())
         let b = opened(mut d, mut o, 22, if bar_first then dock() else bar())
         // The second is drawn first, and still gives way to the first.
@@ -236,7 +237,7 @@ fn test_strips_in_the_order_of_opening() {
 // Half of the screen stays for windows, whatever is asked.
 fn test_half_of_the_screen_stays() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let _a = panel(mut d, mut o, 20, at_edge(desk.ABOVE, panels.TOP, 0, 28, 4096))
     let _b = panel(mut d, mut o, 22, at_edge(desk.ABOVE, panels.LEFT, 50, 0, 4096))
     assert(spell(d.layout.area) == "600,450 600x450")
@@ -248,7 +249,7 @@ fn test_half_of_the_screen_stays() {
 // with the panel's picture.
 fn test_windows_give_way_with_the_picture() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let low = window(mut d, mut o, 10, 100, 80)
     let high = window(mut d, mut o, 12, 100, 80)
     stand(mut d, low, 300, 300)
@@ -288,7 +289,7 @@ fn test_windows_give_way_with_the_picture() {
 // panel.layers, as they are drawn.
 fn test_the_order_of_layers() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let over = panel(mut d, mut o, 20, at_edge(desk.OVERLAY, panels.MIDDLE, 40, 40, 0))
     let above = panel(mut d, mut o, 22, bar())
     let later = panel(mut d, mut o, 24, dock())
@@ -319,7 +320,7 @@ fn test_the_order_of_layers() {
 // does so again, with a border that is twice as wide in pixels.
 fn test_the_screen_changes_under_panels() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let b = panel(mut d, mut o, 20, bar())
     let chosen = panel(mut d, mut o, 22, at_edge(desk.ABOVE, panels.BOTTOM, 300, 50, 0))
     let one = window(mut d, mut o, 10, 100, 80)
@@ -363,7 +364,7 @@ fn dies(mut d: desk.Desk, mut o: effect.Out) {
 // one frame, and no window moves.
 fn test_a_dead_shell_moves_no_window() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let s = shell(mut d, mut o)
     let over = panel(mut d, mut o, 26, at_edge(desk.OVERLAY, panels.EVERYWHERE, 0, 0, 0))
     let one = window(mut d, mut o, 10, 100, 80)
@@ -385,7 +386,7 @@ fn test_a_dead_shell_moves_no_window() {
 // Nothing of it can be seen before the first picture, so nothing stays.
 fn test_a_shell_that_dies_before_it_shows() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let _b = opened(mut d, mut o, 20, bar())
     dies(mut d, mut o)
     assert(desk.remains(d).len == 0 && spell(d.layout.area) == "0,0 1200x900")
@@ -394,7 +395,7 @@ fn test_a_shell_that_dies_before_it_shows() {
 // A wallpaper that was committed and never drawn leaves its strip alone.
 fn test_a_shell_that_dies_before_it_is_drawn() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let _s = shell(mut d, mut o)
     dies(mut d, mut o)
     assert(desk.stack(d).len == 0 && spell(d.layout.area) == "60,30 1140x870")
@@ -405,7 +406,7 @@ fn test_a_shell_that_dies_before_it_is_drawn() {
 // that was read. What was read before is there, and no larger than it is.
 fn test_a_wallpaper_that_was_not_read_again() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let p = panel(mut d, mut o, 24, paper())
     let _f = desk.draw(mut d, mut o, 100 * MS)
     desk.set_screen(mut d, mut o, 1600, 1000, 1, 1)
@@ -420,7 +421,7 @@ fn test_a_wallpaper_that_was_not_read_again() {
 fn test_the_next_shell_takes_over_in_one_frame() {
     for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
         var o = effect.out()
-        var d = start(mut o)
+        var d = begin(mut o)
         let one = window(mut d, mut o, 10, 100, 80)
         let s = shell(mut d, mut o)
         stand(mut d, one, 60, 30)
@@ -453,7 +454,7 @@ fn test_the_next_shell_takes_over_in_one_frame() {
 // The damage of the change covers all of it: old and new, in that one frame.
 fn test_the_change_is_drawn_whole() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let one = window(mut d, mut o, 10, 100, 80)
     let _s = shell(mut d, mut o)
     stand(mut d, one, 60, 30)
@@ -473,7 +474,7 @@ fn test_the_change_is_drawn_whole() {
 // One that goes half way leaves the first one's remains, and none itself.
 fn test_a_next_shell_that_goes_half_way() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let s = shell(mut d, mut o)
     let _f = desk.draw(mut d, mut o, 100 * MS)
     dies(mut d, mut o)
@@ -500,7 +501,7 @@ fn test_a_next_shell_that_goes_half_way() {
 // old room, the others are seen, and ending that panel ends the wait.
 fn test_a_panel_that_is_never_drawn() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let one = window(mut d, mut o, 10, 100, 80)
     let s = shell(mut d, mut o)
     stand(mut d, one, 60, 30)
@@ -525,7 +526,7 @@ fn test_a_panel_that_is_never_drawn() {
 // take the old one's place.
 fn test_a_next_shell_that_ends_its_only_panel() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let s = shell(mut d, mut o)
     let _f = desk.draw(mut d, mut o, 100 * MS)
     dies(mut d, mut o)
@@ -578,7 +579,7 @@ const A_KEY: int = 4
 // whole screen, with every layer and two windows on it.
 fn test_the_pointer_goes_to_what_is_seen() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let one = window(mut d, mut o, 10, 300, 200)
     let two = window(mut d, mut o, 12, 200, 300)
     stand(mut d, one, 0, 0)
@@ -622,7 +623,7 @@ fn test_the_pointer_goes_to_what_is_seen() {
 // shadow out. There the pointer and a press reach what is beneath.
 fn test_where_a_panel_wants_nothing() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let one = window(mut d, mut o, 10, 100, 80)
     stand(mut d, one, 300, 816)
     let b = panel(mut d, mut o, 20, at_edge(desk.ABOVE, panels.BOTTOM, 0, 50, 0))
@@ -644,7 +645,7 @@ fn test_where_a_panel_wants_nothing() {
 // with Super it is the server's own and does nothing.
 fn test_a_press_on_a_panel() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let one = window(mut d, mut o, 10, 100, 80)
     let two = window(mut d, mut o, 12, 100, 80)
     stand(mut d, one, 0, 0)
@@ -675,7 +676,7 @@ fn test_a_press_on_a_panel() {
 // elsewhere, which counts where it lands. The window stays the focused one.
 fn test_a_panel_that_is_typed_into_when_clicked() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let one = window(mut d, mut o, 10, 100, 80)
     let two = window(mut d, mut o, 12, 100, 80)
     stand(mut d, one, 100, 100)
@@ -720,7 +721,7 @@ fn test_a_panel_that_is_typed_into_when_clicked() {
 // asked has it, and then the one before; a new window does not take it.
 fn test_panels_that_are_typed_into_while_shown() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let one = window(mut d, mut o, 10, 100, 80)
     var spots = [
         at_edge(desk.OVERLAY, panels.MIDDLE, 300, 40, 0),
@@ -757,7 +758,7 @@ fn test_panels_that_are_typed_into_while_shown() {
 // would have it, and the user went to a window.
 fn test_a_press_elsewhere_ends_all_typing() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let one = window(mut d, mut o, 10, 100, 80)
     stand(mut d, one, 100, 700)
     for n in 0..2 {
@@ -776,7 +777,7 @@ fn test_a_press_elsewhere_ends_all_typing() {
 // panel.still: while a panel is typed into, the pointer moves no focus.
 fn test_the_focus_is_still_while_a_panel_is_typed_into() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let one = window(mut d, mut o, 10, 100, 80)
     let two = window(mut d, mut o, 12, 100, 80)
     stand(mut d, one, 100, 700)
@@ -803,7 +804,7 @@ fn test_the_focus_is_still_while_a_panel_is_typed_into() {
 // panel.close_key: it means what the user types into.
 fn test_the_close_chord_and_panels() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let one = window(mut d, mut o, 10, 100, 80)
     let at = opened(mut d, mut o, 20, at_edge(desk.OVERLAY, panels.MIDDLE, 200, 40, 0))
     desk.type_into(mut d, at, desk.WHILE_SHOWN)
@@ -842,7 +843,7 @@ fn bar_menu(mut d: desk.Desk, mut o: effect.Out, on: int, object: int) -> int {
 fn test_losing_a_shell_during_a_drag_or_its_menu_gives_room_back() {
     for menu in [false, true] {
         var o = effect.out()
-        var d = start(mut o)
+        var d = begin(mut o)
         let one = window(mut d, mut o, 10, 100, 80)
         let top = panel(mut d, mut o, 20, bar())
         stand(mut d, one, 80, 90)
@@ -876,7 +877,7 @@ fn test_losing_a_shell_during_a_drag_or_its_menu_gives_room_back() {
 // menu open, and the close chord is the panel's.
 fn test_a_menu_of_the_bar() {
     var o = effect.out()
-    var d = start(mut o)
+    var d = begin(mut o)
     let one = window(mut d, mut o, 10, 100, 80)
     let b = panel(mut d, mut o, 20, bar())
     let m = bar_menu(mut d, mut o, b, 30)
@@ -905,7 +906,7 @@ fn test_a_menu_of_the_bar() {
 fn test_menus_and_the_panels_over_everything() {
     for own in [false, true] {
         var o = effect.out()
-        var d = start(mut o)
+        var d = begin(mut o)
         let b = panel(mut d, mut o, 20, bar())
         let over = panel(mut d, mut o, 22, at_edge(desk.OVERLAY, panels.TOP, 200, 200, 0))
         let on = if own then over else b
@@ -942,7 +943,7 @@ fn test_menus_and_the_panels_over_everything() {
 fn test_a_panel_that_goes_under_the_pointer() {
     for which in 0..3 {
         var o = effect.out()
-        var d = start(mut o)
+        var d = begin(mut o)
         let one = window(mut d, mut o, 10, 100, 80)
         let keep = if which == 2 then 28 else 0
         let b = opened(mut d, mut o, 20, at_edge(desk.ABOVE, panels.TOP, 0, 28, keep))
@@ -965,4 +966,41 @@ fn test_a_panel_that_goes_under_the_pointer() {
         let told = effect.drain(mut o)
         assert(!told.contains("button") && told.contains("pointer-enter 1/10 ") && d.over == one)
     }
+}
+
+fn told(mut f: start.Firsts, d: desk.Desk, ms: int) -> str {
+    var all = ""
+    for line in start.seen(mut f, d, (1000 + ms) * MS) { all += "{line}; " }
+    all
+}
+
+fn test_the_first_strip_and_the_first_window_are_told_once() {
+    var o = effect.out()
+    var d = begin(mut o)
+    var f = start.firsts(1000 * MS)
+    assert(told(mut f, d, 1) == "")
+    // A picture behind the windows takes no room from them.
+    let _p = panel(mut d, mut o, 10, paper())
+    // Open is not yet seen.
+    let above = opened(mut d, mut o, 20, bar())
+    let at = desk.make_surface(mut d, 1, 30)
+    desk.make_window(mut d, at, 31)
+    desk.open_window(mut d, mut o, at)
+    assert(told(mut f, d, 2) == "")
+    assert(commit(mut d, mut o, at, 300, 200) == 0)
+    assert(told(mut f, d, 41) == "the first window was on the screen after 41 ms; ")
+    assert(told(mut f, d, 42) == "")
+    paint(mut d, mut o, above)
+    assert(told(mut f, d, 530) == "the first panel with a strip was on the screen after 530 ms; ")
+    // Neither others nor the same once more.
+    let _d = panel(mut d, mut o, 40, dock())
+    let _w = window(mut d, mut o, 50, 100, 100)
+    desk.end_panel(mut d, mut o, above)
+    assert(told(mut f, d, 600) == "")
+    // Both at once are two lines.
+    var g = start.firsts(1000 * MS)
+    assert(
+        told(mut g, d, 7) ==
+            "the first panel with a strip was on the screen after 7 ms; the first window was on the screen after 7 ms; ",
+    )
 }
