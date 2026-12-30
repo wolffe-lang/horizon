@@ -36,6 +36,10 @@ pub struct Line {
     used: bool,
     /// It is told its last words, and nothing more is heard from it.
     leaves: bool,
+    /// The user has ended it. From the end of that turn on it has nothing any
+    /// more, and only says whether it is alive.
+    ended: bool,
+    empty: bool,
     watch: Watch,
     /// What it calls itself, in storage that is used again.
     name: List[byte],
@@ -146,6 +150,8 @@ pub fn join(mut t: Talk) -> int {
             forget_all(mut t.lines[i].slots)
             t.lines[i].used = true
             t.lines[i].leaves = false
+            t.lines[i].ended = false
+            t.lines[i].empty = false
             t.lines[i].watch = watch()
             (mut t.lines[i].name).reset()
             t.lines[i].surfaces = 0
@@ -160,6 +166,8 @@ pub fn join(mut t: Talk) -> int {
     let line = Line {
         used: true,
         leaves: false,
+        ended: false,
+        empty: false,
         watch: watch(),
         name: List[byte](),
         wire: wire.open(room(), ["core", "shell", "clipboard", "commands", "launch"], []),
@@ -178,6 +186,11 @@ pub fn join(mut t: Talk) -> int {
 pub fn part(mut t: Talk, slot: int) {
     if !t.lines[slot].used then return
     t.lines[slot].used = false
+    if !t.lines[slot].empty { take_all(mut t, slot) }
+}
+
+// Everything that this client has goes.
+fn take_all(mut t: Talk, slot: int) {
     if t.launch.manager == slot { lose_manager(mut t) }
     if t.shell == slot {
         forget_start(mut t.launch)
@@ -206,6 +219,9 @@ pub fn serve(mut t: Talk, slot: int, most: int) -> bool {
             wire.Request.Broken(_b) => { return false },
             _ => {},
         }
+        // Whom the user has ended cannot know it, so what it asks for is no
+        // mistake, and is not done.
+        if t.lines[slot].ended && !is_answer(r) { continue }
         var o = begin(t)
         let wrong = act(mut t, mut o, slot, r)
         carry(mut t, o)
@@ -215,6 +231,13 @@ pub fn serve(mut t: Talk, slot: int, most: int) -> bool {
         }
     }
     true
+}
+
+fn is_answer(r: wire.Request) -> bool {
+    match r {
+        wire.Request.LinkPong(_m) => true,
+        _ => false,
+    }
 }
 
 /// The bytes the client should get.
@@ -353,6 +376,7 @@ pub fn keys_down(mut t: Talk, now: int, device: int, held: List[int]) {
 /// put out who has left too much unread.
 pub fn settle(mut t: Talk, now: int) {
     launch_time(mut t, now)
+    empty_ended(mut t, now)
     var o = begin(t)
     desk.rest(mut t.desk, mut o, now)
     let to = t.desk.keys.client

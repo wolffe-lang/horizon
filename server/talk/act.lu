@@ -613,7 +613,8 @@ pub fn change_theme(mut t: Talk, now: int, dress: desk.Dress, path: str, revisio
 
 fn tell_look(mut t: Talk, now: int) {
     for slot in 0..t.lines.len {
-        if t.lines[slot].used && !is_over(t, slot) then say_look(mut t, slot)
+        let told = t.lines[slot].used && !t.lines[slot].ended && !is_over(t, slot)
+        if told { say_look(mut t, slot) }
     }
     var o = begin(t)
     desk.turn(mut t.desk, mut o, now)

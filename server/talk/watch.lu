@@ -45,11 +45,16 @@ fn ask(mut t: Talk, now: int) {
     for i in 0..t.lines.len {
         let w = copy t.lines[i].watch
         if !t.lines[i].used || !w.given || w.due >= 0 || w.marked || is_over(t, i) { continue }
-        t.lines[i].watch.given = false
-        t.lines[i].watch.token += 1
-        t.lines[i].watch.due = now + defaults.PONG_WAIT + defaults.STEP
-        let _ = wire.send_link_ping(mut t.lines[i].wire, 1, t.lines[i].watch.token as u64)
+        if t.lines[i].ended { continue }
+        question(mut t, i, now)
     }
+}
+
+fn question(mut t: Talk, slot: int, now: int) {
+    t.lines[slot].watch.given = false
+    t.lines[slot].watch.token += 1
+    t.lines[slot].watch.due = now + defaults.PONG_WAIT + defaults.STEP
+    let _ = wire.send_link_ping(mut t.lines[slot].wire, 1, t.lines[slot].watch.token as u64)
 }
 
 // The client says that it is alive. Only the number it was asked with
@@ -57,6 +62,11 @@ fn ask(mut t: Talk, now: int) {
 fn answered(mut t: Talk, slot: int, token: u64) {
     if token != t.lines[slot].watch.token as u64 then return
     t.lines[slot].watch.due = -1
+    if t.lines[slot].ended {
+        // It lives, and has its time to end by itself.
+        let_go(mut t, slot, false)
+        return
+    }
     if t.lines[slot].watch.marked { mark(mut t, slot, false) }
 }
 
@@ -72,6 +82,10 @@ pub fn judge(mut t: Talk, slot: int, now: int) {
     let due = t.lines[slot].watch.due
     if !t.lines[slot].used || due < 0 || now < due || is_over(t, slot) then return
     t.lines[slot].watch.due = -1
+    if t.lines[slot].ended {
+        let_go(mut t, slot, true)
+        return
+    }
     if slot != t.shell {
         mark(mut t, slot, true)
         return
@@ -90,11 +104,36 @@ pub fn next_due(t: Talk) -> int {
     first
 }
 
-// The user ends this client.
+// The user ends this client. One that is known to hang goes with its process.
+// Of any other nobody knows yet whether it hangs: it is asked once more, and
+// its connection stays until then.
 fn end(mut t: Talk, slot: int) {
-    if !t.lines[slot].used || t.lines[slot].leaves then return
+    if !t.lines[slot].used || t.lines[slot].leaves || t.lines[slot].ended then return
+    if t.lines[slot].watch.marked || slot == t.shell || slot == t.launch.manager {
+        let_go(mut t, slot, t.lines[slot].watch.marked)
+        return
+    }
+    t.lines[slot].ended = true
+}
+
+fn let_go(mut t: Talk, slot: int, marked: bool) {
     t.lines[slot].leaves = true
-    (mut t.chores.ended).push(Ended { slot: slot, marked: t.lines[slot].watch.marked })
+    (mut t.chores.ended).push(Ended { slot: slot, marked: marked })
+}
+
+// Whoever was ended in this turn has nothing at its end. A question that is
+// open already keeps its time.
+fn empty_ended(mut t: Talk, now: int) {
+    for i in 0..t.lines.len {
+        if !t.lines[i].used || !t.lines[i].ended || t.lines[i].empty || is_over(t, i) { continue }
+        take_all(mut t, i)
+        t.lines[i].empty = true
+        t.lines[i].seat = 0
+        t.lines[i].pointer = 0
+        t.lines[i].keyboard = 0
+        t.lines[i].output = 0
+        if t.lines[i].watch.due < 0 { question(mut t, i, now) }
+    }
 }
 
 /// The name that a client gave when it came, for the log: one line of visible
