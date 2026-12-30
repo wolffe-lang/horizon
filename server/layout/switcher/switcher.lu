@@ -1,6 +1,7 @@
 //! Window selection is independent of drawing and input. A cycle keeps its
 //! starting order, focus and stack; only accepting it changes recency.
 
+/// Recent window identities and the snapshot for an in-progress cycle.
 pub struct Switch {
     recent: List[int],
     original: List[int],
@@ -9,10 +10,12 @@ pub struct Switch {
     selected: int,
 }
 
+/// Make an empty history and no cycle.
 pub fn switcher() -> Switch {
     Switch { recent: List[int](), original: List[int](), ring: List[int](), origin: 0, selected: 0 }
 }
 
+/// Whether a cycle with at least two eligible windows is in progress.
 pub fn active(s: Switch) -> bool {
     s.ring.len > 1
 }
@@ -24,6 +27,7 @@ fn find(order: List[int], id: int) -> int {
     -1
 }
 
+/// Remove a window from history before its identity can be reused.
 pub fn forget(mut s: Switch, id: int) {
     let pos = find(s.recent, id)
     if pos < 0 then return
@@ -31,6 +35,7 @@ pub fn forget(mut s: Switch, id: int) {
     let _last = (mut s.recent).pop() else 0
 }
 
+/// Make this window the most recent, or do nothing for identity 0.
 pub fn remember(mut s: Switch, id: int) {
     if id <= 0 then return
     forget(mut s, id)
@@ -79,6 +84,7 @@ pub fn stack(s: Switch, cancel: bool) -> List[int] {
     order
 }
 
+/// End an active cycle, returning the window to focus; 0 means no window.
 pub fn finish(mut s: Switch, cancel: bool) -> int {
     let toward = if cancel then s.origin else s.selected
     if !cancel then remember(mut s, toward)

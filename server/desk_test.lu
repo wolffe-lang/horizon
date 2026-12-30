@@ -1493,7 +1493,9 @@ fn stroke(mut t: Three, at: int, code: int) {
 
 fn stack(t: Three, a: int, b: int, c: int) -> bool {
     let s = t.d.layout.spots
-    s.len == 3 && s[0].window == t.at[a] + 1 && s[1].window == t.at[b] + 1 &&
+    s.len == 3 &&
+        s[0].window == t.at[a] + 1 &&
+        s[1].window == t.at[b] + 1 &&
         s[2].window == t.at[c] + 1
 }
 

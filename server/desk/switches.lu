@@ -2,8 +2,8 @@ use defaults
 use effect
 use keymap
 use keys
-use layout.follow
 use layout.floating
+use layout.follow
 use layout.switcher
 
 const SWITCH_NEXT: int = 7
@@ -14,7 +14,12 @@ const SWITCH_ESCAPE: int = 9
 
 fn bind_switch(mut k: keys.Keys) {
     keys.bind(mut k, keymap.SUPER, keymap.NAMED + defaults.WINDOW_SWITCH, SWITCH_NEXT)
-    keys.bind(mut k, keymap.SUPER | keymap.SHIFT, keymap.NAMED + defaults.WINDOW_SWITCH, SWITCH_PREVIOUS)
+    keys.bind(
+        mut k,
+        keymap.SUPER | keymap.SHIFT,
+        keymap.NAMED + defaults.WINDOW_SWITCH,
+        SWITCH_PREVIOUS,
+    )
 }
 
 fn switch_command(action: int) -> bool {
@@ -26,7 +31,10 @@ fn switching(d: Desk) -> bool {
 }
 
 fn taken(d: Desk) -> bool {
-    d.asked > 0 || d.typists.len > 0 || chain(d).len > 0 || d.pressed.len > 0 ||
+    d.asked > 0 ||
+        d.typists.len > 0 ||
+        chain(d).len > 0 ||
+        d.pressed.len > 0 ||
         d.layout.dragged > 0
 }
 
