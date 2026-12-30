@@ -1272,6 +1272,7 @@ fn test_a_switch_cannot_take_escape_from_an_offered_side() {
         }
     }
     assert(w.d.layout.dragged == at + 1 && w.d.focused == at)
+    preview(mut w, at, 0, true)
     escape(mut w)
     hold(mut w, false)
     assert(frame(w, at) == "100,100 404x344" && asked(w, at) == "nothing")
