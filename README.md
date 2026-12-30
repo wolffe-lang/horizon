@@ -70,6 +70,10 @@ window's lifetime, not the client object's lifetime after it closes. The
 subscription sends a snapshot before its completion event, then sends only
 changes.
 
+Super+Tab goes to the next window by most recent use; add Shift to go
+back. While Super stays down, each Tab previews another window without
+changing the order. Release Super to keep it or press Escape to go back.
+
 When the session includes `/usr/bin/horizon-manager`, opt in with
 `--manager /usr/bin/horizon-manager` before `--`. The server hands that owned
 child a separate inherited connection after it is running as the selected
