@@ -33,6 +33,8 @@
 //! wait title TEXT    the focused window has this title
 //! wait app TEXT      it has this application id
 //! wait size W H      its content is this large
+//! wait answered [N]  its program has answered every time the server asked whether it
+//!                    is alive, and was given nothing since that it must be asked about
 //! wait picture       it showed a new picture after the last step that did something
 //! wait clipboard TEXT  the clipboard holds exactly this, or without a text nothing
 //! wait files PATH... the clipboard holds exactly these, in this order, or
@@ -124,6 +126,8 @@ const CLIPBOARD: int = 31
 const FILES: int = 32
 
 const FILES_CUT: int = 33
+
+const ANSWERED: int = 34
 
 // One line. Keys and buttons are each twice their number, and one more
 // when they go down.
@@ -408,6 +412,7 @@ fn kind(map: keymap.Keymap, w: List[str], rest: str, mut n: List[int]) -> int {
     if what == "popups" then return if numbers(w, 2, 1, 1, 0, mut n) then POPUPS else 0
     if what == "shell" then return if numbers(w, 2, 1, 1, 0, mut n) then SHELLS else 0
     if what == "size" then return if numbers(w, 2, 2, 2, 1, mut n) then SIZE else 0
+    if what == "answered" then return if numbers(w, 2, 0, 1, 1, mut n) then ANSWERED else 0
     if what == "picture" then return if w.len == 2 then PICTURE else 0
     if what == "exit" then return if numbers(w, 2, 1, 1, 0, mut n) then EXIT else 0
     0
@@ -619,6 +624,15 @@ fn missing(r: Run, t: talk.Talk, s: Step) -> str {
     if s.what == EXIT {
         if r.exited < 0 then return "it runs"
         return if r.exited == s.n[0] then "" else "it was {r.exited}"
+    }
+    if s.what == ANSWERED {
+        let number = if s.n.len > 0 then s.n[0] else 0
+        let of = target(t, number)
+        if of < 0 then return no_target(number)
+        let w = copy t.lines[t.desk.faces[of].s.client].watch
+        if w.marked then return "it does not answer"
+        if w.due >= 0 then return "it has not answered yet"
+        return if w.given then "it still has to be asked" else ""
     }
     let at = t.desk.focused
     if at < 0 then return no_target(0)
