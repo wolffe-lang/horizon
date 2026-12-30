@@ -1,0 +1,243 @@
+use effect
+use keymap
+use keys
+use layout.edges
+
+/// It is there and here.
+pub const COPIED: int = 1
+
+/// It is there and no longer here.
+pub const MOVED: int = 2
+
+const COPYING: int = 12
+
+const NO_DROP: int = 7
+
+// What the window under the pointer has said.
+const UNKNOWN: int = -1
+
+const NO: int = 0
+
+/// What is dragged from one place to another.
+struct Carry {
+    /// The client it came from and the number of its drag, or -1 when
+    /// nothing is carried.
+    client: int,
+    object: int,
+    /// The button that holds it.
+    device: int,
+    button: int,
+    /// What it is, and what may become of it, by the protocol's numbers.
+    kind: int,
+    ways: int,
+    /// The face it is over, or -1; the serial of that `enter`, and what a
+    /// drop there would do: `UNKNOWN`, `NO` or a way.
+    over: int,
+    entered: int,
+    answer: int,
+}
+
+fn no_carry() -> Carry {
+    Carry {
+        client: -1,
+        object: 0,
+        device: 0,
+        button: 0,
+        kind: 0,
+        ways: 0,
+        over: -1,
+        entered: 0,
+        answer: UNKNOWN,
+    }
+}
+
+fn is_carrying(d: Desk) -> bool {
+    d.carry.client >= 0
+}
+
+// Which of the buttons that are down has this serial, or -1.
+fn pressed_with(d: Desk, serial: int) -> int {
+    for i in 0..d.pressed.len {
+        if serial > 0 && d.pressed[i].serial == serial then return i
+    }
+    -1
+}
+
+/// Whether the user can drag something from this surface now: the client
+/// has the pointer there, by the button with this serial, and nothing is
+/// carried yet.
+pub fn may_carry(d: Desk, client: int, from: int, serial: int) -> bool {
+    if is_carrying(d) || d.grabbed < 0 || d.grabbed != from then return false
+    d.faces[from].s.client == client && pressed_with(d, serial) >= 0
+}
+
+/// The user drags this, as `may_carry` has said that he can. The pointer is
+/// the drag's from now on.
+pub fn begin_carry(
+    mut d: Desk,
+    mut o: effect.Out,
+    client: int,
+    object: int,
+    serial: int,
+    kind: int,
+    ways: int,
+) {
+    let held = copy d.pressed[pressed_with(d, serial)]
+    close_chain(mut d, mut o)
+    d.grabbed = -1
+    leave(mut d, mut o)
+    d.carry = no_carry()
+    d.carry.client = client
+    d.carry.object = object
+    d.carry.device = held.device
+    d.carry.button = held.button
+    d.carry.kind = kind
+    d.carry.ways = ways
+    set_shape(mut d, MOVE)
+    keys.also(mut d.keys, keymap.NAMED + ESCAPE, CANCEL)
+    let _other = find_target(mut d, mut o)
+}
+
+// Bring the face that is under it up to date. Answers whether that is
+// another one now.
+fn find_target(mut d: Desk, mut o: effect.Out) -> bool {
+    let (_window, grip) = edge_at(d, d.x, d.y)
+    let to = if grip != edges.NONE then -1 else surface_at(d, d.x, d.y)
+    if to == d.carry.over {
+        // At the beginning over nothing at all.
+        if to < 0 { set_shape(mut d, NO_DROP) }
+        return false
+    }
+    leave_target(mut d, mut o)
+    if to < 0 {
+        set_shape(mut d, NO_DROP)
+        return true
+    }
+    d.carry.over = to
+    d.carry.entered = effect.next(mut o)
+    let c = content_of(d, to)
+    effect.push(
+        mut o,
+        effect.Effect.DragEnter(
+            d.faces[to].s.client,
+            d.faces[to].s.object,
+            d.carry.entered,
+            (d.x - c.x) * 256,
+            (d.y - c.y) * 256,
+            d.carry.kind,
+            d.carry.ways,
+            keys.modifiers(d.keys),
+        ),
+    )
+    true
+}
+
+fn leave_target(mut d: Desk, mut o: effect.Out) {
+    if d.carry.over >= 0 {
+        effect.push(mut o, effect.Effect.DragLeave(d.faces[d.carry.over].s.client))
+    }
+    d.carry.over = -1
+    d.carry.entered = 0
+    d.carry.answer = UNKNOWN
+}
+
+// It moved, or a modifier changed.
+fn move_carry(mut d: Desk, mut o: effect.Out, time: int) {
+    if find_target(mut d, mut o) || d.carry.over < 0 then return
+    let to = d.carry.over
+    let c = content_of(d, to)
+    effect.push(
+        mut o,
+        effect.Effect.DragMotion(
+            d.faces[to].s.client,
+            time,
+            (d.x - c.x) * 256,
+            (d.y - c.y) * 256,
+            keys.modifiers(d.keys),
+        ),
+    )
+}
+
+/// What a drop would do, as the client under it says. It counts only for the
+/// latest `enter`, and only a way that the source allows. Of two ways it is
+/// the one that loses nothing.
+pub fn would(mut d: Desk, client: int, serial: int, way: int) {
+    if !is_carrying(d) || d.carry.over < 0 || serial != d.carry.entered then return
+    if d.faces[d.carry.over].s.client != client then return
+    let may = way & d.carry.ways
+    d.carry.answer = if may & COPIED != 0 then COPIED else may & MOVED
+    let shape = if d.carry.answer == COPIED {
+        COPYING
+    } else if d.carry.answer == MOVED {
+        MOVE
+    } else {
+        NO_DROP
+    }
+    set_shape(mut d, shape)
+}
+
+/// What would come of what is dragged if it was let go now: `copy`, `move`
+/// or `nothing`; `unknown` until the program under it has said that, and ""
+/// when nothing is dragged.
+pub fn drop_now(d: Desk) -> str {
+    if !is_carrying(d) then return ""
+    if d.carry.over < 0 then return "nothing"
+    if d.carry.answer == UNKNOWN then return "unknown"
+    if d.carry.answer == COPIED then return "copy"
+    if d.carry.answer == MOVED then "move" else "nothing"
+}
+
+/// The client under it knows nothing of drags.
+pub fn cannot_drop(mut d: Desk) {
+    d.carry.answer = NO
+    set_shape(mut d, NO_DROP)
+}
+
+// The button is up: whoever is under it gets it, if there is a way.
+fn drop_carry(mut d: Desk, mut o: effect.Out) {
+    let to = d.carry.over
+    let way = d.carry.answer
+    if to < 0 || way <= NO || is_marked(d, d.faces[to].s.client) {
+        cancel_carry(mut d, mut o)
+        return
+    }
+    let c = content_of(d, to)
+    let serial = effect.next(mut o)
+    effect.push(
+        mut o,
+        effect.Effect.DragDrop(
+            d.faces[to].s.client,
+            serial,
+            (d.x - c.x) * 256,
+            (d.y - c.y) * 256,
+            way,
+        ),
+    )
+    effect.push(mut o, effect.Effect.DragFinished(d.carry.client, d.carry.object, way))
+    stop_carry(mut d, mut o)
+}
+
+// Nothing comes of it.
+fn cancel_carry(mut d: Desk, mut o: effect.Out) {
+    leave_target(mut d, mut o)
+    if d.carry.object != 0 {
+        effect.push(mut o, effect.Effect.DragFinished(d.carry.client, d.carry.object, NO))
+    }
+    effect.push(mut o, effect.Effect.DragNothing)
+    stop_carry(mut d, mut o)
+}
+
+fn stop_carry(mut d: Desk, mut o: effect.Out) {
+    d.carry = no_carry()
+    keys.also(mut d.keys, -1, 0)
+    set_shape(mut d, own_shape(d))
+    // If all buttons are up, the pointer is somebody's again.
+    let _entered = find_pointer(mut d, mut o)
+}
+
+/// The client ends its drag. It knows that, and is told nothing.
+pub fn end_carry(mut d: Desk, mut o: effect.Out, client: int, object: int) {
+    if d.carry.client != client || d.carry.object != object then return
+    d.carry.object = 0
+    cancel_carry(mut d, mut o)
+}

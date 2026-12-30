@@ -25,6 +25,9 @@ const CURSOR: int = 256
 
 const BAD_CURSOR: int = 100
 
+// And the drags' for the picture.
+const BAD_PICTURE: int = 100
+
 // The largest serial that is compared as a number of ours.
 const SERIALS: u64 = 4611686018427387904
 
@@ -370,6 +373,33 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
                 wire.send_paste_ended(mut t.lines[slot].wire, m.paste, why)
             }
         },
+        wire.Request.DragsBegin(m) => {
+            let b = if m.picture != 0 then find(t, slot, m.picture) else -1
+            if b >= 0 {
+                let w = t.desk.book.buffers[b].w
+                let h = t.desk.book.buffers[b].h
+                if m.hot_x >= w || m.hot_y >= h then return wrong(m.object, BAD_PICTURE)
+                // Not drawn yet: the client may write to it again.
+                pool.hold(mut t.desk.book, b)
+                pool.let_go(mut t.desk.book, mut o, b)
+            }
+            let from = find(t, slot, m.from)
+            let serial = if m.serial < SERIALS then m.serial as int else 0
+            // What is dropped and not read yet goes only when another drag
+            // does begin.
+            let may = from >= 0 && desk.may_carry(t.desk, slot, from, serial)
+            let kind = if may then clip.carry(mut t.clip, slot, m.what) else 0
+            if kind == 0 {
+                let _ = wire.send_drag_finished(mut t.lines[slot].wire, m.drag, 0)
+            } else {
+                desk.begin_carry(mut t.desk, mut o, slot, m.drag, serial, kind, m.ways)
+            }
+        },
+        wire.Request.DragsWould(m) => {
+            let serial = if m.serial < SERIALS then m.serial as int else 0
+            desk.would(mut t.desk, slot, serial, m.way)
+        },
+        wire.Request.DragEnd(m) => desk.end_carry(mut t.desk, mut o, slot, m.object),
         wire.Request.PasteMore(m) => clip.more(mut t.clip, slot, m.object),
         wire.Request.PasteEnd(m) => clip.end_paste(mut t.clip, slot, m.object),
         // Accepted, and nothing done about them yet.
@@ -405,9 +435,6 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         },
         // Of groups that this server does not serve: a client that has none
         // of their roots cannot send these.
-        wire.Request.DragsBegin(_m) => {},
-        wire.Request.DragsWould(_m) => {},
-        wire.Request.DragEnd(_m) => {},
         wire.Request.MenuCommit(_m) => {},
         wire.Request.MenuEnd(_m) => {},
         wire.Request.MenuPut(_m) => {},
@@ -786,6 +813,49 @@ fn tell(mut t: Talk, e: effect.Effect) {
                 )
             }
         },
+        effect.Effect.DragEnter(c, s, n, x, y, kind, ways, m) => {
+            let root = if listens(t, c) then wire.root(t.lines[c].wire, "drag") else 0
+            if root == 0 {
+                desk.cannot_drop(mut t.desk)
+            } else {
+                let _ = wire.send_drags_enter(
+                    mut t.lines[c].wire,
+                    root,
+                    n as u64,
+                    s,
+                    x,
+                    y,
+                    kind,
+                    ways,
+                    m,
+                )
+            }
+        },
+        effect.Effect.DragMotion(c, time, x, y, m) => {
+            let root = if listens(t, c) then wire.root(t.lines[c].wire, "drag") else 0
+            // One that was not sent yet is replaced, as the pointer's.
+            if root != 0 &&
+                !wire.replace_drags_motion(mut t.lines[c].wire, root, time as u64, x, y, m) {
+                let _ = wire.send_drags_motion(mut t.lines[c].wire, root, time as u64, x, y, m)
+            }
+        },
+        effect.Effect.DragLeave(c) => {
+            let root = if listens(t, c) then wire.root(t.lines[c].wire, "drag") else 0
+            if root != 0 { let _ = wire.send_drags_leave(mut t.lines[c].wire, root) }
+        },
+        effect.Effect.DragDrop(c, n, x, y, way) => {
+            // It has said what it would do, so it knows the group.
+            if listens(t, c) {
+                let root = wire.root(t.lines[c].wire, "drag")
+                gave(mut t, c)
+                clip.open_to(mut t.clip, c, n)
+                let _ = wire.send_drags_drop(mut t.lines[c].wire, root, n as u64, x, y, way)
+            }
+        },
+        effect.Effect.DragFinished(c, g, way) => {
+            if listens(t, c) { let _ = wire.send_drag_finished(mut t.lines[c].wire, g, way) }
+        },
+        effect.Effect.DragNothing => clip.drop_carried(mut t.clip),
         effect.Effect.Configure(c, s, n, w, h, num, den, state, top, bottom, strip, box) => {
             if listens(t, c) {
                 let _ = wire.send_surface_configure(

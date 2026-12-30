@@ -177,6 +177,8 @@ pub struct Face {
 struct Pressed {
     device: int,
     button: int,
+    /// What the client that has it was told, or 0 when none was.
+    serial: int,
 }
 
 /// Everything the server knows.
@@ -241,6 +243,8 @@ pub struct Desk {
     pressed: List[Pressed],
     /// The face that has the pointer while a button is down, or -1.
     grabbed: int,
+    /// What the user drags from one place to another.
+    carry: Carry,
     /// Which window the pointer rests on. Windows are faces, counted from 1.
     follow: follow.Follow,
     /// The pointer moved while a button was down.
@@ -342,6 +346,7 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         shape: ARROW,
         pressed: List[Pressed](),
         grabbed: -1,
+        carry: no_carry(),
         follow: follow.follow(0),
         strayed: false,
         windows: 0,
@@ -818,6 +823,7 @@ fn has_menu_of(d: Desk, client: int) -> bool {
 /// is said to it.
 pub fn client_gone(mut d: Desk, mut o: effect.Out, client: int) {
     var quiet = effect.out()
+    if d.carry.client == client { end_carry(mut d, mut o, client, d.carry.object) }
     let was_panel = saw_panel_of(d, client)
     let give_room_back = was_panel && (d.layout.dragged > 0 || has_menu_of(d, client))
     forget_popups(mut d, client)

@@ -39,6 +39,8 @@
 //! wait clipboard TEXT  the clipboard holds exactly this, or without a text nothing
 //! wait files PATH... the clipboard holds exactly these, in this order, or
 //!                    without a path no files; `wait cut-files` if they were cut
+//! wait drop WAY      what is dragged now would be copied, moved or nothing if it
+//!                    was let go: `copy`, `move` or `nothing`
 //! wait exit CODE     the program ended with this code
 //! ```
 //!
@@ -128,6 +130,8 @@ const FILES: int = 32
 const FILES_CUT: int = 33
 
 const ANSWERED: int = 34
+
+const DROP: int = 35
 
 // One line. Keys and buttons are each twice their number, and one more
 // when they go down.
@@ -414,6 +418,10 @@ fn kind(map: keymap.Keymap, w: List[str], rest: str, mut n: List[int]) -> int {
     if what == "size" then return if numbers(w, 2, 2, 2, 1, mut n) then SIZE else 0
     if what == "answered" then return if numbers(w, 2, 0, 1, 1, mut n) then ANSWERED else 0
     if what == "picture" then return if w.len == 2 then PICTURE else 0
+    if what == "drop" {
+        let is_way = w.len == 3 && (w[2] == "copy" || w[2] == "move" || w[2] == "nothing")
+        return if is_way then DROP else 0
+    }
     if what == "exit" then return if numbers(w, 2, 1, 1, 0, mut n) then EXIT else 0
     0
 }
@@ -636,6 +644,12 @@ fn missing(r: Run, t: talk.Talk, s: Step) -> str {
         if w.marked then return "it does not answer"
         if w.due >= 0 then return "it has not answered yet"
         return if w.given then "it still has to be asked" else ""
+    }
+    if s.what == DROP {
+        let way = desk.drop_now(t.desk)
+        if way == "" then return "nothing is dragged"
+        if way == "unknown" then return "it has not answered yet"
+        return if way == s.text then "" else "it is {way}"
     }
     let at = t.desk.focused
     if at < 0 then return no_target(0)

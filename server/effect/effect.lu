@@ -27,6 +27,19 @@ pub enum Effect {
     Button(int, int, int, int, bool, int),
     /// client, time, y in 1/256 pixels, notches
     Wheel(int, int, int, int),
+    /// client, surface, serial, x, y in 1/256 pixels, what it is, what may
+    /// become of it, modifiers: something is dragged over this surface
+    DragEnter(int, int, int, int, int, int, int, int),
+    /// client, time, x, y in 1/256 pixels, modifiers
+    DragMotion(int, int, int, int, int),
+    /// client
+    DragLeave(int),
+    /// client, serial, x, y in 1/256 pixels, way: it may read it
+    DragDrop(int, int, int, int, int),
+    /// client, drag, way, or 0 when nothing came of it
+    DragFinished(int, int, int),
+    /// what is dragged goes to nobody
+    DragNothing,
     /// client, surface, serial, width, height, scale as a fraction, state,
     /// the radii of the upper and of the lower corners, the strip's height
     /// and the width of the box at its left

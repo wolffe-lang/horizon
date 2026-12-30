@@ -170,7 +170,7 @@ pub fn join(mut t: Talk) -> int {
         empty: false,
         watch: watch(),
         name: List[byte](),
-        wire: wire.open(room(), ["core", "shell", "clipboard", "commands", "launch"], []),
+        wire: wire.open(room(), ["core", "shell", "clipboard", "drag", "commands", "launch"], []),
         slots: Map[int, int](),
         surfaces: 0,
         seat: 0,

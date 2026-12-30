@@ -100,6 +100,7 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
         },
         input.Input.PointerLeft(_time, device) => {
             part(mut d.pointers, device)
+            if is_carrying(d) && device == d.carry.device { cancel_carry(mut d, mut o) }
             if d.pointers.len == 0 {
                 leave(mut d, mut o)
                 follow.over(mut d.follow, now, 0)
@@ -125,7 +126,13 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
             }
         },
         input.Input.Wheeled(time, _device, notches) => {
-            let to = if d.grabbed >= 0 then d.grabbed else d.over
+            let to = if is_carrying(d) {
+                d.carry.over
+            } else if d.grabbed >= 0 {
+                d.grabbed
+            } else {
+                d.over
+            }
             if to >= 0 && d.layout.dragged == 0 {
                 effect.push(
                     mut o,
@@ -159,7 +166,9 @@ fn turn_key(
     }
     let fresh = down && !keys.is_down(d.keys, key)
     let before = o.serial
+    let mods = keys.modifiers(d.keys)
     let action = keys.change(mut d.keys, mut o, now, time, device, key, down)
+    if is_carrying(d) && keys.modifiers(d.keys) != mods { move_carry(mut d, mut o, time) }
     // Only a client that is told of a key gives it a serial.
     if fresh {
         note_press(mut d, if o.serial > before then d.keys.client else -1, o.serial)
@@ -252,6 +261,7 @@ fn act(mut d: Desk, mut o: effect.Out, action: int) {
     }
     // While the user types into a panel, no window is meant.
     if action == COVER && d.focused >= 0 && typed_panel(d) < 0 { cover(mut d, mut o, d.focused) }
+    if action == CANCEL && is_carrying(d) { cancel_carry(mut d, mut o) }
     let window = d.layout.dragged
     if action == CANCEL && window > 0 {
         let pulled = is_pulled(d, window - 1)
@@ -358,6 +368,10 @@ fn set_shape(mut d: Desk, shape: int) {
 // Bring `over` up to date. While a button is down or a window is dragged,
 // the pointer belongs where it is. Answers whether it entered a surface.
 fn find_pointer(mut d: Desk, mut o: effect.Out) -> bool {
+    if is_carrying(d) {
+        find_target(mut d, mut o)
+        return false
+    }
     if d.pointers.len == 0 || d.layout.dragged > 0 || d.pressed.len > 0 then return false
     let (_window, grip) = edge_at(d, d.x, d.y)
     // Over an edge the pointer is nobody else's, not that of what is behind.
@@ -395,6 +409,10 @@ fn point(mut d: Desk, mut o: effect.Out, time: int, x: int, y: int) {
         floating.step(mut d.layout, floating.Event.DragMoved(d.x, d.y))
         harm_dragged(mut d)
         if d.layout.pulls != edges.NONE { d.faces[d.layout.dragged - 1].pulled = true }
+        return
+    }
+    if is_carrying(d) {
+        move_carry(mut d, mut o, time)
         return
     }
     if find_pointer(mut d, mut o) then return
@@ -440,11 +458,11 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
         let _entered = find_pointer(mut d, mut o)
         let first = d.pressed.len == 0
         if first && take_edge(mut d, mut o, time, device, button) then return
-        (mut d.pressed).push(Pressed { device: device, button: button })
+        (mut d.pressed).push(Pressed { device: device, button: button, serial: 0 })
         if already then return
         // Until it turns out that a client is told of it.
         note_press(mut d, -1, 0)
-        if d.layout.dragged > 0 then return
+        if d.layout.dragged > 0 || is_carrying(d) then return
         let menus = chain(d)
         let at = hit(d, menus, d.x, d.y)
         let menu = if at >= 0 && d.faces[at].popup != 0 then at else -1
@@ -513,7 +531,7 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
         for i in 0..d.pressed.len {
             if d.pressed[i].device == device && d.pressed[i].button == button {
                 d.pressed[i] = copy d.pressed[d.pressed.len - 1]
-                let _gone = (mut d.pressed).pop() else Pressed { device: 0, button: 0 }
+                let _gone = (mut d.pressed).pop() else Pressed { device: 0, button: 0, serial: 0 }
                 break
             }
         }
@@ -529,10 +547,17 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
             if button == d.dragging then stop_drag(mut d, mut o)
             return
         }
+        if is_carrying(d) {
+            if button == d.carry.button then drop_carry(mut d, mut o)
+            return
+        }
     }
     if d.grabbed >= 0 {
         let serial = effect.next(mut o)
-        if down then note_press(mut d, d.faces[d.grabbed].s.client, serial)
+        if down {
+            note_press(mut d, d.faces[d.grabbed].s.client, serial)
+            d.pressed[d.pressed.len - 1].serial = serial
+        }
         effect.push(
             mut o,
             effect.Effect.Button(
@@ -566,7 +591,7 @@ fn take_edge(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int
         if which != edges.NONE && menus.len > 0 { close_chain(mut d, mut o) }
     }
     if at < 0 || which == edges.NONE then return false
-    (mut d.pressed).push(Pressed { device: device, button: button })
+    (mut d.pressed).push(Pressed { device: device, button: button, serial: 0 })
     note_press(mut d, -1, 0)
     press_panel(mut d, -1)
     focus(mut d, mut o, at)
@@ -642,6 +667,7 @@ fn ask_last(mut d: Desk, mut o: effect.Out, at: int) {
 fn lose_pointer(mut d: Desk, mut o: effect.Out, at: int) {
     if d.grabbed == at { d.grabbed = -1 }
     if d.armed == at { d.armed = -1 }
+    if d.carry.over == at then leave_target(mut d, mut o)
     if d.over == at then leave(mut d, mut o)
     follow.gone(mut d.follow, at + 1)
 }
