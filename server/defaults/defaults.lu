@@ -26,6 +26,10 @@ pub const WINDOWS_GIVE_WAY: bool = true
 /// pointer is still on it, and not when it goes down.
 pub const BUTTONS_AT_RELEASE: bool = true
 
+/// The third button of a strip lets the window fill the room between the
+/// panels. Otherwise it lets it cover the screen, as Super+F does.
+pub const GROW_FILLS: bool = true
+
 /// So long, in nanoseconds, the keys are kept while the shell has not said
 /// which panel they are for.
 pub const KEY_HOLD: int = 250000000

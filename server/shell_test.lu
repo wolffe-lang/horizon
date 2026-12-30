@@ -614,6 +614,32 @@ fn test_window_snapshot_fence_follows_titles_and_keyboard_focus() {
     assert(exchange_commands(mut t, mut s).len == 0)
 }
 
+// How often it was told of a window that covers the screen.
+fn covering_seen(events: List[shell.Event]) -> int {
+    var n = 0
+    for e in events {
+        let m = shell.as_control_window(e) else |_| continue
+        if m.facts.state & shell.STATE_FULLSCREEN != 0 { n += 1 }
+    }
+    n
+}
+
+// It learns that a window covers the screen when that is so, and not when it
+// is only asked for.
+fn test_the_shell_learns_which_window_covers_the_screen() {
+    var t = start()
+    hands(mut t)
+    var one = named_window(mut t, "one")
+    var s = joins_for(mut t, true, ["core", "shell", "commands"])
+    let _all = watch_windows(mut t, mut s)
+    assert(shell.window_ask_state(mut one.peer.c, one.object, shell.WANTED_STATE_FULLSCREEN))
+    let _ = hear(mut t, mut one.peer)
+    // These turns end at 0, so it is waited for until 110 ms.
+    assert(t.desk.aim_until == 110000000 && covering_seen(exchange_commands(mut t, mut s)) == 0)
+    talk.settle(mut t, 110000000)
+    assert(covering_seen(exchange_commands(mut t, mut s)) == 1 && t.desk.aim_until == -1)
+}
+
 fn choose_window(mut t: talk.Talk, mut s: Peer, wanted: u64, tag: int) -> List[shell.Event] {
     let root = shell.root_control(s.c)
     let steps = shell.control_make_steps(mut s.c, root)

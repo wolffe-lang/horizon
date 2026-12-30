@@ -136,6 +136,8 @@ pub fn screen(w: int, h: int) -> Screen ! {no_memory} {
             off: -1,
             close: -1,
             close_edge: -1,
+            grow: -1,
+            grow_edge: -1,
             strong: -1,
             faint: -1,
         },

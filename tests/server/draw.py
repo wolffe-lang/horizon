@@ -14,10 +14,14 @@ of its own window is drawn, nor their shadow. Values are blended as they are sto
     screen W H [light] [strip] [round] [scale N D]
                                         first line; dark, if it does not say light; windows have a strip only if it says so, and
                                         windows and popups have round corners and a shadow only if it says that
-    window X Y W H PATTERN SEED [focused] [opaque X Y W H] [own] [hung] [colour RRGGBB] [title WORDS]
+    window X Y W H PATTERN SEED [focused] [opaque X Y W H] [own] [hung] [in W H | covers]
+                                        [colour RRGGBB] [title WORDS]
                                         X Y W H is the content; the strip stands above it and the border around both. With `own` the
                                         strip is the upper part of the content, and only the buttons' box is drawn over that
                                         With `hung` its program does not answer, and an hourglass stands beside the buttons
+                                        With `in` the window is W H inside its border, whatever its picture is: what that does not
+                                        reach has the strip's colour, and what is larger is not seen. With `covers` it has the whole
+                                        screen, without border, strip, corners and shadow
     popup KIND ON X Y W H PATTERN SEED  a menu or a hint, without a border, on the ON-th window or popup of the scene, counted
                                         from 1; X Y is from the corner of that one's content
     panel LAYER X Y W H PATTERN SEED    a panel, without a border, where it stands on the screen
@@ -57,6 +61,7 @@ class Look:
         self.ink = {"#": 0xFF000000 | rgb("sheet"), "o": 0xFF000000 | rgb("text")}
         self.text, self.quiet, self.off = rgb("text"), rgb("quiet"), rgb("off")
         self.close, self.close_edge = rgb("label1"), rgb("close_edge")
+        self.grow, self.grow_edge = rgb("label4"), rgb("grow_edge")
         self.border, self.strip = int(of["window.border"]), int(of["window.strip"])
         self.round, self.menu_round = int(of["window.round"]), int(of["window.menu_round"])
         self.strength = STRENGTH[look]
@@ -227,8 +232,9 @@ def strip(put, left, top, wide, high, scale, look, own, focused, title, hung=Fal
         # A button that has no room is not there.
         if points(FIRST + which * NEXT, scale) + side > wide or side > high:
             break
-        works = focused and which == 0
-        for y, row in enumerate(button(side, thick, ink.close if works else ink.off, ink.close_edge if works else ink.off)):
+        # The one that closes the window, and the one that lets it grow.
+        inside, edge = {0: (ink.close, ink.close_edge), 2: (ink.grow, ink.grow_edge)}.get(which if focused else 1, (ink.off, ink.off))
+        for y, row in enumerate(button(side, thick, inside, edge)):
             for x, pixel in enumerate(row):
                 put(left + points(FIRST + which * NEXT, scale) + x, top + (high - side) // 2 + y, pixel)
     size = points(len(HUNG), scale)
@@ -313,7 +319,12 @@ def in_order(lines):
         return found
 
     # A menu stands on the one before it, so the scene has them in order.
-    layers = ("background", "below", "window", "above", "menu", "overlay")
+    layers = ["background", "below", "window", "above", "menu", "overlay"]
+    windows = [face for face in faces if face[0] == "window"]
+    if windows and "covers" in windows[-1][2][:(windows[-1][2] + ["title"]).index("title")]:
+        # The one in front has the screen, and the panels over windows are under it.
+        windows[-1][0] = "covering"
+        layers.insert(4, "covering")
     return [words for layer in layers for i, face in enumerate(faces) if face[0] == layer for words in with_hints(i)]
 
 
@@ -353,6 +364,10 @@ def draw(scene):
                 solid, rest = [int(n) for n in rest[1:5]], rest[5:]
             has_own, rest = rest[:1] == ["own"], rest[rest[:1] == ["own"]:]
             hung, rest = rest[:1] == ["hung"], rest[rest[:1] == ["hung"]:]
+            covers, rest = rest[:1] == ["covers"], rest[rest[:1] == ["covers"]:]
+            given = None
+            if rest[:1] == ["in"]:
+                given, rest = (int(rest[1]), int(rest[2])), rest[3:]
             own, title = None, ""
             if rest[:1] == ["colour"]:
                 own, rest = int(rest[1], 16), rest[2:]
@@ -360,10 +375,22 @@ def draw(scene):
                 title, rest = " ".join(rest[1:]), []
             if rest:
                 raise SystemExit(f"draw: what is {rest}?")
+            if covers:
+                for y in range(height):
+                    for x in range(width):
+                        boxes.pop((x, y), None)
+                        dx, dy = x - left, y - top
+                        argb = pattern(words[5], seed, dx, dy) if 0 <= dx < w and 0 <= dy < h else 0xFF000000 | (look.desk if own is None else own)
+                        if solid and solid[0] <= dx < solid[0] + solid[2] and solid[1] <= dy < solid[1] + solid[3]:
+                            argb |= 0xFF000000
+                        put(x, y, argb)
+                continue
             # A window is as wide as its buttons need, up to two thirds of the screen, and what the content leaves free has the strip's colour.
             wide = max(w, min(points(BUTTONS, scale) + high, width * 2 // 3)) if high else w
             # What stands above the content, and how high the window is from there: no lower than a strip of its own.
             above, full = (0, max(h, high)) if has_own and high else (high, h)
+            if given:
+                wide, full = given[0], given[1] - above
             for y in range(top - above - border, top + full + border):
                 for x in range(left - border, left + wide + border):
                     if popup_of is None or boxes.get((x, y)) != root:
@@ -397,7 +424,7 @@ def draw(scene):
                     if 0 <= x < wide and 0 <= y < full and (x >= w or y >= h):
                         draw_on(left + x, top + y, 0xFF000000 | (look.desk if own is None else own))
                         continue
-                    if 0 <= x < w and 0 <= y < h:
+                    if 0 <= x < min(w, wide) and 0 <= y < min(h, full):
                         argb = pattern(words[5], seed, x, y)
                         if solid and solid[0] <= x < solid[0] + solid[2] and solid[1] <= y < solid[1] + solid[3]:
                             argb |= 0xFF000000
@@ -450,7 +477,7 @@ def self_test():
     assert over(0x10000090, 0xFFFFFF) == 0xEFF07F
     # The theme's file, by its own words.
     small = Look("# x = 1\n[dark]\nstrip = #010203\nring = #040506\nline = #070809\nsheet = #0a0b0c\ntext = #0d0e0f\n"
-                 "quiet = #101112\noff = #131415\nlabel1 = #161718\nclose_edge = #191a1b\n"
+                 "quiet = #101112\noff = #131415\nlabel1 = #161718\nclose_edge = #191a1b\nlabel4 = #1c1d1e\ngrow_edge = #1f2021\n"
                  "[light]\nstrip = #ffffff\n[window]\nborder = 3\nstrip = 30\nround = 9\nmenu_round = 8\n", "dark")
     assert (small.round, small.menu_round) == (9, 8)
     assert (small.quiet, small.off, small.close, small.close_edge, small.strip) == (0x101112, 0x131415, 0x161718, 0x191A1B, 30)

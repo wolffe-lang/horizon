@@ -1,0 +1,423 @@
+// A window that fills the room or covers the screen: a screen of 1200 by 900
+// with a bar of 30 at its top, a border of 2 and strips of 40. Times are in
+// milliseconds.
+use desk
+use dress
+use effect
+use input
+use layout.panels
+use layout.title
+use pool
+use surface
+use zone
+
+const MS: int = 1000000
+
+const SUPER: int = 227
+
+const F: int = 9
+
+const FILLS: int = 4 + 480
+
+const COVERS: int = 4 + 8
+
+struct World {
+    d: desk.Desk,
+    o: effect.Out,
+    bar: int,
+    ms: int,
+}
+
+fn world() -> World {
+    var o = effect.out()
+    var d = desk.desk(1200, 900, 20 * MS)
+    d.dress = dress.usual()
+    desk.turn(mut d, mut o, 0)
+    let _a = desk.hear(mut d, mut o, 0, input.Input.KeyboardCame(1))
+    let _b = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
+    let bar = desk.make_surface(mut d, 9, 50)
+    desk.make_panel(mut d, bar, 51)
+    let spot = desk.Spot {
+        layer: desk.ABOVE,
+        p: panels.Panel {
+            edge: panels.TOP,
+            align: panels.START,
+            gap: 0,
+            inset: 0,
+            w: 0,
+            h: 30,
+            keep: 30,
+        },
+    }
+    assert(desk.place_panel(mut d, mut o, bar, spot) == 0)
+    assert(desk.open_panel(mut d, mut o, bar) == 0)
+    var w = World { d: d, o: o, bar: bar, ms: 1000 }
+    say(mut w, bar, 1200, 30)
+    assert(w.d.layout.area.y == 30)
+    w
+}
+
+// The end of a turn at the time it is.
+fn turn(mut w: World) {
+    desk.rest(mut w.d, mut w.o, w.ms * MS)
+    desk.settle(mut w.d, mut w.o)
+}
+
+// The client's next picture, of this size. It answers what it was asked for,
+// if it was asked for anything.
+fn say(mut w: World, at: int, width: int, height: int) {
+    let client = w.d.faces[at].s.client
+    let id = effect.next(mut w.o) * 10 + 100000
+    let p = pool.ask(mut w.d.book, mut w.o, client, id, width * height * 4 + 4096, 0)
+    while pool.piece(w.d.book).pool >= 0 { pool.wrote(mut w.d.book, mut w.o, pool.piece(w.d.book)) }
+    let b = pool.describe(mut w.d.book, p, id + 1, 0, width, height, width * 4, 0)
+    assert(p >= 0 && b >= 0)
+    pool.end_pool(mut w.d.book, mut w.o, p)
+    if w.d.faces[at].s.asked.serial > 0 {
+        assert(surface.accept(mut w.d.faces[at].s, w.d.faces[at].s.asked.serial) == 0)
+    }
+    desk.attach(mut w.d, mut w.o, at, b)
+    assert(desk.commit(mut w.d, mut w.o, at) == 0)
+    pool.end_buffer(mut w.d.book, mut w.o, b)
+    turn(mut w)
+}
+
+// The client does as it is asked until nothing is asked any more.
+fn obey(mut w: World, at: int) {
+    while w.d.faces[at].s.asked.serial > 0 {
+        let a = copy w.d.faces[at].s.asked.wanted
+        say(mut w, at, a.w, a.h)
+    }
+}
+
+fn plain(mut w: World, client: int) -> int {
+    let at = desk.make_surface(mut w.d, client, 5)
+    desk.make_window(mut w.d, at, 6)
+    at
+}
+
+// A window with content of 400 by 300 whose frame begins at x, y.
+fn window(mut w: World, client: int, x: int, y: int) -> int {
+    let at = plain(mut w, client)
+    desk.open_window(mut w.d, mut w.o, at)
+    say(mut w, at, 400, 300)
+    obey(mut w, at)
+    w.d.layout.spots[w.d.layout.spots.len - 1].frame = zone.rect(x, y, 404, 344)
+    at
+}
+
+fn spell(r: zone.Rect) -> str {
+    "{r.x},{r.y} {r.w}x{r.h}"
+}
+
+fn frame(w: World, at: int) -> str {
+    spell(desk.frame_of(w.d, at))
+}
+
+// What the client has to answer: size and state.
+fn asked(w: World, at: int) -> str {
+    if w.d.faces[at].s.asked.serial == 0 then return "nothing"
+    let a = copy w.d.faces[at].s.asked.wanted
+    // Whether it has the focus is not what is asked here.
+    "{a.w}x{a.h} {a.state & !1} strip {a.strip} box {a.box} round {a.round_top} {a.round_bottom}"
+}
+
+fn click(mut w: World, x: int, y: int) {
+    let _a = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.Moved(0, 2, x - w.d.x, y - w.d.y))
+    let _b = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.ButtonChanged(0, 2, 0, true))
+    let _c = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.ButtonChanged(0, 2, 0, false))
+    turn(mut w)
+}
+
+fn grow(mut w: World, at: int) {
+    let s = desk.strip_of(w.d, at)
+    click(mut w, s.x + title.button_left(title.GROW, 1, 1) + 6, s.y + 20)
+}
+
+fn super_f(mut w: World) {
+    for down in [true, false] {
+        for key in [SUPER, F] {
+            let _k = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.KeyChanged(0, 1, key, down))
+        }
+    }
+    turn(mut w)
+}
+
+fn is_over(w: World, a: int, b: int) -> bool {
+    let all = desk.stack(w.d)
+    var x = -1
+    var y = -1
+    for i in 0..all.len {
+        if all[i] == a { x = i }
+        if all[i] == b { y = i }
+    }
+    assert(x >= 0 && y >= 0)
+    x > y
+}
+
+fn test_the_button_fills_the_room_and_back() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    grow(mut w, at)
+    // Nothing has changed on the screen before the client has answered.
+    assert(frame(w, at) == "100,100 404x344" && w.d.aim_until == 1110 * MS)
+    let round = w.d.dress.round - w.d.border
+    assert(asked(w, at) == "1196x826 {FILLS} strip 0 box 0 round 0 {round}")
+    say(mut w, at, 1196, 826)
+    assert(frame(w, at) == "0,30 1200x870" && w.d.aim_until == -1)
+    assert(spell(desk.content_of(w.d, at)) == "2,72 1196x826" && asked(w, at) == "nothing")
+    grow(mut w, at)
+    assert(frame(w, at) == "0,30 1200x870")
+    assert(asked(w, at) == "400x300 4 strip 0 box 0 round 0 {round}")
+    say(mut w, at, 400, 300)
+    assert(frame(w, at) == "100,100 404x344" && w.d.aim_until == -1)
+}
+
+fn test_who_answers_late_is_not_waited_for() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    grow(mut w, at)
+    w.ms += 109
+    turn(mut w)
+    assert(frame(w, at) == "100,100 404x344")
+    w.ms += 1
+    turn(mut w)
+    assert(frame(w, at) == "0,30 1200x870" && w.d.aim_until == -1)
+    // A picture that has nothing to do with it changes nothing.
+    assert(spell(desk.content_of(w.d, at)) == "2,72 400x300")
+    say(mut w, at, 1000, 700)
+    assert(frame(w, at) == "0,30 1200x870" && spell(desk.content_of(w.d, at)) == "2,72 1000x700")
+}
+
+fn test_pressed_again_before_the_answer_it_stays() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    grow(mut w, at)
+    grow(mut w, at)
+    say(mut w, at, 1196, 826)
+    obey(mut w, at)
+    assert(frame(w, at) == "100,100 404x344" && w.d.faces[at].s.now.w == 400)
+}
+
+fn test_the_key_covers_the_screen_and_back() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    assert(is_over(w, w.bar, at))
+    super_f(mut w)
+    assert(asked(w, at) == "1200x900 {COVERS} strip 0 box 0 round 0 0")
+    assert(frame(w, at) == "100,100 404x344" && is_over(w, w.bar, at))
+    say(mut w, at, 1200, 900)
+    assert(frame(w, at) == "0,0 1200x900" && spell(desk.content_of(w.d, at)) == "0,0 1200x900")
+    assert(is_over(w, at, w.bar) && desk.strip_of(w.d, at).h == 0)
+    // The bar is not met either.
+    click(mut w, 600, 10)
+    assert(w.d.over == at)
+    super_f(mut w)
+    obey(mut w, at)
+    assert(frame(w, at) == "100,100 404x344" && is_over(w, w.bar, at))
+}
+
+fn test_from_covering_a_filling_window_fills_again() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    grow(mut w, at)
+    obey(mut w, at)
+    super_f(mut w)
+    obey(mut w, at)
+    assert(frame(w, at) == "0,0 1200x900")
+    super_f(mut w)
+    obey(mut w, at)
+    assert(frame(w, at) == "0,30 1200x870")
+    grow(mut w, at)
+    obey(mut w, at)
+    assert(frame(w, at) == "100,100 404x344")
+}
+
+fn test_a_strip_of_the_programs_own() {
+    var w = world()
+    let at = plain(mut w, 1)
+    desk.own_strip(mut w.d, at)
+    desk.open_window(mut w.d, mut w.o, at)
+    say(mut w, at, 400, 300)
+    obey(mut w, at)
+    grow(mut w, at)
+    let round = w.d.dress.round - w.d.border
+    assert(asked(w, at) == "1196x866 {FILLS} strip 40 box 106 round {round} {round}")
+    obey(mut w, at)
+    assert(spell(desk.content_of(w.d, at)) == "2,32 1196x866")
+    super_f(mut w)
+    assert(asked(w, at) == "1200x900 {COVERS} strip 0 box 0 round 0 0")
+}
+
+fn test_a_program_asks_before_its_first_picture() {
+    var w = world()
+    let at = plain(mut w, 1)
+    desk.open_window(mut w.d, mut w.o, at)
+    desk.ask_state(mut w.d, mut w.o, at, true)
+    say(mut w, at, 400, 300)
+    assert(
+        frame(w, at) == "0,0 1200x900" &&
+            asked(w, at) == "1200x900 {COVERS} strip 0 box 0 round 0 0",
+    )
+    obey(mut w, at)
+    desk.ask_state(mut w.d, mut w.o, at, false)
+    turn(mut w)
+    obey(mut w, at)
+    let f = desk.frame_of(w.d, at)
+    assert(f.w < 1200 && f.y >= 30)
+}
+
+fn test_a_program_behind_waits_for_the_screen() {
+    var w = world()
+    let one = window(mut w, 1, 100, 100)
+    let two = window(mut w, 2, 300, 300)
+    // It is told that it has lost the focus.
+    obey(mut w, one)
+    desk.ask_state(mut w.d, mut w.o, one, true)
+    turn(mut w)
+    assert(asked(w, one) == "nothing" && frame(w, one) == "100,100 404x344")
+    click(mut w, 110, 200)
+    // The focus is told first, and then the screen is its.
+    say(mut w, one, 400, 300)
+    assert(asked(w, one) == "1200x900 {COVERS} strip 0 box 0 round 0 0")
+    obey(mut w, one)
+    assert(frame(w, one) == "0,0 1200x900" && is_over(w, one, two))
+    // What it takes back is forgotten.
+    desk.ask_state(mut w.d, mut w.o, two, true)
+    desk.ask_state(mut w.d, mut w.o, two, false)
+    desk.raise_window(mut w.d, mut w.o, two)
+    turn(mut w)
+    assert(frame(w, two) == "300,300 404x344" && w.d.aim_until == -1)
+}
+
+fn test_a_window_in_front_brings_the_bar_back() {
+    var w = world()
+    let one = window(mut w, 1, 100, 100)
+    super_f(mut w)
+    obey(mut w, one)
+    let two = window(mut w, 2, 300, 300)
+    assert(is_over(w, two, one) && is_over(w, w.bar, one) && w.d.on_top == -1)
+    let _f = desk.draw(mut w.d, mut w.o, w.ms * MS)
+    assert(zone.is_clear(w.d.damage))
+    desk.raise_window(mut w.d, mut w.o, one)
+    turn(mut w)
+    assert(is_over(w, one, w.bar) && w.d.on_top == one && zone.holds(w.d.damage, 5, 5))
+}
+
+fn test_the_hand_makes_it_free() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    grow(mut w, at)
+    obey(mut w, at)
+    let _a = desk.hear(mut w.d, mut w.o, 0, input.Input.Moved(0, 2, 600 - w.d.x, 50 - w.d.y))
+    let _b = desk.hear(mut w.d, mut w.o, 0, input.Input.ButtonChanged(0, 2, 0, true))
+    let _c = desk.hear(mut w.d, mut w.o, 0, input.Input.Moved(0, 2, 40, 60))
+    let _d = desk.hear(mut w.d, mut w.o, 0, input.Input.ButtonChanged(0, 2, 0, false))
+    turn(mut w)
+    let round = w.d.dress.round - w.d.border
+    assert(frame(w, at) == "40,90 1200x870")
+    assert(asked(w, at) == "1196x826 4 strip 0 box 0 round 0 {round}")
+}
+
+fn test_what_covers_the_screen_cannot_be_moved() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    super_f(mut w)
+    obey(mut w, at)
+    let _k = desk.hear(mut w.d, mut w.o, 0, input.Input.KeyChanged(0, 1, SUPER, true))
+    click(mut w, 600, 400)
+    let _b = desk.hear(mut w.d, mut w.o, 0, input.Input.ButtonChanged(0, 2, 0, true))
+    let _c = desk.hear(mut w.d, mut w.o, 0, input.Input.Moved(0, 2, 40, 60))
+    assert(w.d.layout.dragged == 0 && frame(w, at) == "0,0 1200x900" && w.d.grabbed == at)
+}
+
+fn test_the_room_and_the_screen_change() {
+    var w = world()
+    let at = window(mut w, 1, 100, 700)
+    grow(mut w, at)
+    obey(mut w, at)
+    desk.end_panel(mut w.d, mut w.o, w.bar)
+    turn(mut w)
+    assert(frame(w, at) == "0,0 1200x900")
+    obey(mut w, at)
+    assert(spell(desk.content_of(w.d, at)) == "2,42 1196x856")
+    desk.set_screen(mut w.d, mut w.o, 800, 600, 1, 1)
+    turn(mut w)
+    assert(frame(w, at) == "0,0 800x600")
+    obey(mut w, at)
+    assert(w.d.faces[at].s.now.w == 796 && w.d.faces[at].s.now.h == 556)
+    super_f(mut w)
+    obey(mut w, at)
+    desk.set_screen(mut w.d, mut w.o, 3840, 2160, 2, 1)
+    turn(mut w)
+    assert(frame(w, at) == "0,0 3840x2160")
+    obey(mut w, at)
+    assert(w.d.faces[at].s.now.w == 3840)
+    super_f(mut w)
+    obey(mut w, at)
+    grow(mut w, at)
+}
+
+// Back in a smaller room, all of it is seen that can be.
+fn test_back_into_a_smaller_room() {
+    var w = world()
+    let at = window(mut w, 1, 700, 500)
+    grow(mut w, at)
+    obey(mut w, at)
+    desk.set_screen(mut w.d, mut w.o, 800, 600, 1, 1)
+    turn(mut w)
+    obey(mut w, at)
+    grow(mut w, at)
+    obey(mut w, at)
+    assert(frame(w, at) == "396,256 404x344")
+}
+
+fn test_limits() {
+    var w = world()
+    let at = plain(mut w, 1)
+    assert(desk.limit(mut w.d, at, 100, 100, 500, 0) == 0)
+    desk.open_window(mut w.d, mut w.o, at)
+    say(mut w, at, 400, 300)
+    obey(mut w, at)
+    grow(mut w, at)
+    obey(mut w, at)
+    // As wide as it may be, in the middle of the room.
+    assert(frame(w, at) == "348,30 504x870" && w.d.faces[at].s.now.w == 500)
+    super_f(mut w)
+    obey(mut w, at)
+    assert(frame(w, at) == "0,0 1200x900" && spell(desk.content_of(w.d, at)) == "350,0 500x900")
+    let two = plain(mut w, 2)
+    assert(desk.limit(mut w.d, two, 300, 200, 300, 200) == 0)
+    desk.open_window(mut w.d, mut w.o, two)
+    say(mut w, two, 300, 200)
+    obey(mut w, two)
+    let before = frame(w, two)
+    assert(!desk.can_grow(w.d, two) && desk.can_grow(w.d, at))
+    grow(mut w, two)
+    assert(frame(w, two) == before && asked(w, two) == "nothing" && w.d.aim_until == -1)
+}
+
+fn test_it_ends_while_it_is_waited_for() {
+    var w = world()
+    let one = window(mut w, 1, 100, 100)
+    grow(mut w, one)
+    desk.client_gone(mut w.d, mut w.o, 1)
+    turn(mut w)
+    w.ms += 111
+    turn(mut w)
+    assert(w.d.aim_until == -1)
+    let two = window(mut w, 2, 100, 100)
+    assert(frame(w, two) == "100,100 404x344")
+}
+
+// Another size that somebody asks for makes it free as well.
+fn test_a_size_for_a_filling_window() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    grow(mut w, at)
+    obey(mut w, at)
+    desk.resize(mut w.d, mut w.o, at, 640, 480)
+    turn(mut w)
+    obey(mut w, at)
+    assert(frame(w, at) == "0,30 644x524")
+}

@@ -1,0 +1,4 @@
+# The frame is smaller than the picture, which is cut there, also what it says of hiding all that is behind it.
+screen 320 200 strip round
+window 6 48 200 120 tiles 2
+window 60 70 220 110 glass 5 focused opaque 0 0 220 110 in 150 100 title cut

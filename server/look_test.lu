@@ -320,6 +320,8 @@ fn painted(n: int) -> desk.Paint {
         off: n + 6,
         close: n + 7,
         close_edge: n + 8,
+        grow: n + 9,
+        grow_edge: n + 10,
         strong: 0,
         faint: 0,
     }

@@ -6,6 +6,7 @@ use desk
 use dress
 use effect
 use input
+use layout.floating
 use layout.panels
 use layout.popup
 use patterns
@@ -147,9 +148,13 @@ fn window(mut d: desk.Desk, mut o: effect.Out, mut s: pixels.Screen, w: List[str
             )
         }
     }
+    var given = zone.rect(0, 0, 0, 0)
+    var covers = false
     var i = 7
     while i < w.len {
         if w[i] == "colour" { desk.background(mut d, at, hex(w[i + 1])) }
+        if w[i] == "in" { given = zone.rect(0, 0, number(w[i + 1]), number(w[i + 2])) }
+        if w[i] == "covers" { covers = true }
         if w[i] == "title" {
             var text = copy w[i + 1]
             for word in w[i + 2..] { text += " " + word }
@@ -163,8 +168,23 @@ fn window(mut d: desk.Desk, mut o: effect.Out, mut s: pixels.Screen, w: List[str
     // The newest window is the last one. Its frame moves so far that the
     // content is where it is wanted.
     let top = d.layout.spots.len - 1
+    if covers {
+        // One that can be no larger stands in the middle.
+        assert(desk.limit(mut d, at, 0, 0, width, height) == 0)
+        d.faces[at].has_limits = false
+        d.faces[at].limits[2] = width
+        d.faces[at].limits[3] = height
+        floating.step(mut d.layout, floating.Event.Covered(at + 1))
+        let c = desk.content_of(d, at)
+        assert(c.x == number(w[1]) && c.y == number(w[2]))
+        return
+    }
     let c = desk.content_of(d, at)
-    let f = desk.frame_of(d, at)
+    var f = desk.frame_of(d, at)
+    if given.w > 0 {
+        floating.step(mut d.layout, floating.Event.Filled(at + 1, 0, 0))
+        f = zone.rect(f.x, f.y, given.w + 2 * d.border, given.h + 2 * d.border)
+    }
     d.layout.spots[top].frame = zone.moved(f, number(w[1]) - c.x, number(w[2]) - c.y)
 }
 
@@ -419,7 +439,7 @@ fn test_the_pictures() {
         if play(n) > 0 { bad += 1 }
     }
     if bad > 0 { print("{bad} of {names.len} pictures are wrong") }
-    assert(bad == 0 && names.len == 52)
+    assert(bad == 0 && names.len == 59)
 }
 
 // The sign comes and goes with the mark: only in the boxes of that client,
@@ -895,6 +915,8 @@ fn test_another_theme_has_another_cursor() {
             off: 0,
             close: 0,
             close_edge: 0,
+            grow: 0,
+            grow_edge: 0,
             strong: 0,
             faint: 0,
         }

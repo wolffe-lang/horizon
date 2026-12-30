@@ -456,6 +456,57 @@ def ended_here(path):
     return True
 
 
+def fill():
+    """A real window fills the room by its third button and covers the screen by the chord, each time in one step, and goes back both
+    ways. Then one that asks for the whole screen itself, and one whose program has stopped: its frame does not wait for it."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+        got = play("", STEADY, "pattern", "tiles", "3", screen="320x200", text=f"""
+wait windows 1
+wait size 209 89
+screen 115 55
+click left
+wait size 316 156
+save {at("fills")}
+key super+f
+wait size 320 200
+save {at("covers")}
+key super+f
+wait size 316 156
+save {at("fills-again")}
+screen 62 22
+click left
+wait size 209 89
+save {at("back")}
+""")
+        assert got == (0, "", ""), got
+        got = play("", STEADY, "covers", "tiles", "4", screen="320x200", text=f"""
+wait windows 1
+wait size 320 200
+save {at("asked")}
+""")
+        assert got == (0, "", ""), got
+        try:
+            got = play("", STEADY, "stuck", "tiles", "3", at("pid"), screen="320x200", text=f"""
+wait windows 1
+screen 170 50
+click left
+screen 115 55
+click left
+pause 300
+save {at("waits")}
+""")
+        finally:
+            ended_here(at("pid"))
+        assert got[:2] == (0, ""), got
+        fills = "window 2 42 316 156 tiles 3 focused\ncursor arrow "
+        compare({"fills": fills + "115 55\n", "covers": "window 0 0 320 200 tiles 3 focused covers\ncursor arrow 115 55\n",
+                 "fills-again": fills + "115 55\n", "back": "window 55 75 209 89 tiles 3 focused\ncursor arrow 62 22\n",
+                 "asked": "window 0 0 320 200 tiles 4 focused covers\ncursor arrow 160 100\n",
+                 "waits": "window 2 2 209 129 tiles 3 focused own in 316 196\ncursor arrow 115 55\n"}, there, screen="320 200")
+
+
 def stuck():
     """A real program that stops at a press. After three seconds it is marked, so its own control moves the window, and its button
     ends it: the connection with its windows, and its process, which would not notice."""
@@ -850,7 +901,7 @@ def said_full():
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
+        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
         ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.manager_starts_and_reaps", manager_starts_and_reaps),
         ("real.said_costs_nothing", said_costs_nothing), ("real.said_full", said_full)]
 

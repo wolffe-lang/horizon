@@ -224,7 +224,7 @@ fn test_what_is_drawn() {
     }
     expect(
         text,
-        "plain 152,102 56x40\nplain 102,112 106x30\npicture 102,102 50x10\nplain 102,102 106x40\n" +
+        "plain 102,112 106x30\nplain 152,102 56x10\npicture 102,102 50x10\nplain 102,102 106x40\n" +
             "button 116,116 12x12\nbutton 136,116 12x12\nbutton 156,116 12x12\n",
     )
 }

@@ -47,6 +47,9 @@ pub struct Paint {
     /// The button that closes a window, and its edge.
     close: int,
     close_edge: int,
+    /// The button that lets it grow, and its edge.
+    grow: int,
+    grow_edge: int,
     /// How strong the shadow of the window with the keyboard and of a menu
     /// is, and that of any other window, of 255; 0 is none.
     strong: int,
@@ -182,6 +185,10 @@ pub struct Desk {
     /// that is awaited, or -1.
     scheme: int,
     look_until: int,
+    /// Until when an answer to another place is awaited, or -1, and the
+    /// window that covers the screen in front, or -1.
+    aim_until: int,
+    on_top: int,
     /// The theme, and what of it is on the screen: that changes together
     /// with the programs' pictures. The border and the strip are in pixels
     /// here.
@@ -258,6 +265,8 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         off: 0x808080,
         close: 0xFFFFFF,
         close_edge: 0xFFFFFF,
+        grow: 0xFFFFFF,
+        grow_edge: 0xFFFFFF,
         strong: 0,
         faint: 0,
     }
@@ -281,6 +290,8 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         pace: pace.pace(interval),
         scheme: DARK,
         look_until: -1,
+        aim_until: -1,
+        on_top: -1,
         dress: copy bare,
         worn: bare,
         paint: plain,

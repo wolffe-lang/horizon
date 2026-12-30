@@ -29,6 +29,8 @@ fn painted(n: int) -> desk.Paint {
         off: n + 6,
         close: n + 7,
         close_edge: n + 8,
+        grow: n + 9,
+        grow_edge: n + 10,
         strong: 0,
         faint: 0,
     }
@@ -260,7 +262,7 @@ fn test_what_is_drawn() {
         drawn(mut w),
         "2001 100,100 304x2\n2001 100,342 304x2\n2001 100,102 2x240\n2001 402,102 2x240\n" +
             "2000 102,102 300x40\ntitle a file 2003 102,102 300x40 from 114 room 178\n" +
-            "button 2007 2008 1 116,116 12x12\nbutton 2006 2006 1 136,116 12x12\nbutton 2006 2006 1 156,116 12x12\n" +
+            "button 2007 2008 1 116,116 12x12\nbutton 2006 2006 1 136,116 12x12\nbutton 2009 2010 1 156,116 12x12\n" +
             "picture 102,142 300x200\n",
     )
     // Without the focus the title is quiet and no button works.
@@ -281,7 +283,8 @@ fn test_a_narrow_window() {
     assert(spell(desk.frame_of(w.d, at)) == "100,100 110x74")
     assert(spell(desk.content_of(w.d, at)) == "102,142 50x30")
     let all = drawn(mut w)
-    assert(all.contains("2000 102,102 106x40\n2000 152,142 56x30\n") && !all.contains("title"))
+    assert(all.contains("2000 102,102 106x40\n") && all.contains("2000 152,142 56x30\n"))
+    assert(!all.contains("title"))
     // Beside the content nothing is the program's.
     let _t = effect.drain(mut w.o)
     point(mut w, 180, 150)

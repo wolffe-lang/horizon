@@ -57,6 +57,8 @@ fn paint(t: theme.Theme, dark: bool) -> desk.Paint {
         off: theme.colour(t, dark, theme.OFF) & 0xFFFFFF,
         close: theme.colour(t, dark, theme.LABEL_1) & 0xFFFFFF,
         close_edge: theme.colour(t, dark, theme.CLOSE_EDGE) & 0xFFFFFF,
+        grow: theme.colour(t, dark, theme.LABEL_1 + 3) & 0xFFFFFF,
+        grow_edge: theme.colour(t, dark, theme.GROW_EDGE) & 0xFFFFFF,
         // On what is dark already black shows less.
         strong: if !has_shadow then 0 else if dark then 0xB0 else 0x60,
         faint: if !has_shadow then 0 else if dark then 0x70 else 0x38,

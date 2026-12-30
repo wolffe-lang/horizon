@@ -1,0 +1,5 @@
+# Another window is in front of the one that covers the screen, so the panel is seen again.
+screen 160 120 strip round
+panel above 0 0 160 24 tiles 7
+window 0 0 160 120 tiles 4 own covers
+window 20 70 126 30 tiles 5 focused

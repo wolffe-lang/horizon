@@ -811,7 +811,8 @@ fn test_the_server_wakes_for_kept_keys() {
     stop(take d, name)
 }
 
-// It wakes when a change of the look has waited long enough, and not before.
+// It wakes when a change of the look has waited long enough, and not before;
+// and in the same way for a window whose client has been asked to fill.
 fn test_the_server_wakes_for_a_change_of_the_look() {
     let name = "look"
     var d = start(name) else |_| {
@@ -826,6 +827,11 @@ fn test_the_server_wakes_for_a_change_of_the_look() {
     let ms = conn.patience(d, now)
     if ms < 90 || ms > 100 { print("{ms} ms") }
     assert(ms >= 90 && ms <= 100)
+    d.talk.desk.look_until = -1
+    d.talk.desk.aim_until = now + 50000000
+    let less = conn.patience(d, now)
+    if less < 40 || less > 50 { print("{less} ms") }
+    assert(less >= 40 && less <= 50)
     stop(take d, name)
 }
 

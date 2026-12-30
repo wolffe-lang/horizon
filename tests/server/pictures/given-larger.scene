@@ -1,0 +1,4 @@
+# The frame is the server's and larger than the picture: beside and below that the window has its own colour.
+screen 320 200 strip round
+window 12 52 120 60 tiles 3 in 180 130 colour f0e0c0
+window 90 72 100 50 glass 5 focused in 200 110 title waits

@@ -1,0 +1,4 @@
+# A window covers the screen, and the panel over the windows is under it. Its picture can be no larger.
+screen 160 120 strip round
+panel above 0 0 160 24 tiles 7
+window 30 20 100 80 glass 4 focused covers colour f0e0c0

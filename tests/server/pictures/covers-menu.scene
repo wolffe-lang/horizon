@@ -1,0 +1,6 @@
+# A menu and a panel over everything are over a window that covers the screen.
+screen 160 120 strip round
+panel overlay 60 80 60 30 tiles 7
+panel above 0 0 160 24 tiles 8
+window 0 0 160 120 tiles 4 focused covers
+popup menu 3 10 6 80 60 glass 2

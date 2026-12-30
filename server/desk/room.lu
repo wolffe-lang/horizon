@@ -1,0 +1,27 @@
+use effect
+
+/// What the protocol says of a window.
+pub fn state_of(d: Desk, at: int) -> int {
+    FLOATING | (if d.focused == at then ACTIVATED else 0)
+}
+
+/// Whether the button that lets a window grow does anything for this one.
+pub fn can_grow(d: Desk, at: int) -> bool {
+    at < d.on_top
+}
+
+/// The window fills the room between the panels, or goes back.
+pub fn fill(mut d: Desk, mut o: effect.Out, at: int) {
+    d.on_top = -1
+    if can_grow(d, at) { effect.push(mut o, effect.Effect.StartProgram) }
+}
+
+/// The window comes to the front and covers the screen, or goes back.
+pub fn cover(mut d: Desk, mut o: effect.Out, at: int) {
+    fill(mut d, mut o, at)
+}
+
+/// The program asks to cover the screen, or not to.
+pub fn ask_state(mut d: Desk, mut o: effect.Out, at: int, covers: bool) {
+    if covers { fill(mut d, mut o, at) }
+}

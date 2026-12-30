@@ -1,0 +1,4 @@
+# Programs that draw their strips: one picture too small and one too large. The box is always the server's.
+screen 320 200 strip round
+window 8 8 120 90 tiles 3 own in 200 120
+window 70 50 260 180 tiles 6 focused own in 200 130 colour 203040

@@ -1,0 +1,4 @@
+# The same without strips and with square corners.
+screen 160 120
+window 6 6 60 30 tiles 3 in 90 70
+window 50 40 100 70 glass 4 focused opaque 0 0 100 70 in 60 40
