@@ -48,7 +48,8 @@ fn switch_stack(mut d: Desk, order: List[int]) {
         let i = slots[id] else -1
         if i >= 0 then (mut next).push(copy d.layout.spots[i])
     }
-    if next.len == d.layout.spots.len { d.layout.spots = next }
+    if next.len != d.layout.spots.len then return
+    for i in 0..next.len { d.layout.spots[i] = copy next[i] }
 }
 
 // The pointer cannot take back this focus until it moves. The normal

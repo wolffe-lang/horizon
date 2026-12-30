@@ -52,8 +52,10 @@ pub fn remember(mut s: Switch, id: int) {
 /// windows that cannot be selected, and runs from back to front.
 pub fn begin(mut s: Switch, eligible: List[int], stack: List[int], focus: int) {
     if eligible.len < 2 then return
-    s.ring = copy eligible
-    s.original = copy stack
+    (mut s.ring).reset()
+    for id in eligible { (mut s.ring).push(id) }
+    (mut s.original).reset()
+    for id in stack { (mut s.original).push(id) }
     s.origin = focus
     s.selected = focus
 }
