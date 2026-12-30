@@ -34,6 +34,7 @@ use conn
 use desk
 use dress
 use input
+use said
 use session
 use start
 use talk
@@ -269,8 +270,11 @@ fn main() -> int {
     }
     var first: int = -1
     var mine = start.started()
+    var shelf = said.shelf(env.get("HOME") else "", env.euid() else -1)
     if going {
-        let got = start.launch(asked.program)
+        let got = said.start(mut shelf, asked.program)
+        let news = said.news(mut shelf)
+        if news != "" { say(news) }
         first = got.slot
         start.count(mut mine, first)
         if first < 0 {
@@ -300,6 +304,7 @@ fn main() -> int {
             if came == signal.child() {
                 for one in start.reap() {
                     start.forget(mut mine, one.slot)
+                    said.ended(mut shelf, one.slot, one.code, one.killed)
                     if one.slot == manager_child {
                         manager_child = -1
                         talk.give_up_manager(mut d.talk)
@@ -347,7 +352,9 @@ fn main() -> int {
             dress.settle(mut closet)
             for what in talk.look(mut d.talk) { say(what) }
             for _ in 0..d.talk.chores.starts {
-                let more = start.launch(asked.program)
+                let more = said.start(mut shelf, asked.program)
+                let news = said.news(mut shelf)
+                if news != "" { say(news) }
                 if more.wrong != "" { say(more.wrong) }
                 start.count(mut mine, more.slot)
             }

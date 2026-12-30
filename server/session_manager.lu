@@ -4,6 +4,7 @@
 
 use app_table
 use manager
+use said
 use std.env
 use std.poll
 use std.signal
@@ -24,7 +25,12 @@ fn absolute(path: str) -> bool {
 }
 
 // Return -1 while the owner still speaks, or this program's exit status.
-fn requests(mut k: manager.Connection, table: app_table.Table, mut last: u64) -> int {
+fn requests(
+    mut k: manager.Connection,
+    table: app_table.Table,
+    mut shelf: said.Shelf,
+    mut last: u64,
+) -> int {
     loop {
         let event = manager.next(mut k.client)
         if event.kind == manager.NOTHING {
@@ -37,7 +43,9 @@ fn requests(mut k: manager.Connection, table: app_table.Table, mut last: u64) ->
         let asked = manager.as_launch_start_wanted(event) else |_| return 1
         if asked.serial <= last then continue
         last = asked.serial
-        let result = app_table.start(table, asked.unit)
+        let result = app_table.start(mut shelf, table, asked.unit)
+        let news = said.news(mut shelf)
+        if news != "" { print("horizon-manager: {news}") }
         let root = manager.root_launch(k.client)
         if !manager.launch_start_finished(mut k.client, root, asked.serial, result) then return 1
     }
@@ -48,6 +56,7 @@ fn serve(
     mut waiter: poll.Waiter,
     key: int,
     table: app_table.Table,
+    mut shelf: said.Shelf,
     ends: int,
 ) -> int {
     let children = signal.child()
@@ -55,7 +64,7 @@ fn serve(
     var last: u64 = 0
     loop {
         region turn {
-            let code = requests(mut k, table, mut last)
+            let code = requests(mut k, table, mut shelf, mut last)
             if code >= 0 then return code
             manager.write_ready(mut k)
             let want = if manager.wants_write(k) then poll.READ | poll.WRITE else poll.READ
@@ -65,7 +74,7 @@ fn serve(
             }
             let events = poll.wait(mut waiter, ends | children, -1) else |_| return 1
             if events.meaning & ends != 0 then return 0
-            if events.meaning & children != 0 { let _ended = app_table.reap() }
+            if events.meaning & children != 0 { let _ended = app_table.reap(mut shelf) }
             for ready in events.ready {
                 if ready.key != key then continue
                 if ready.facts & (poll.READ | poll.HANGUP | poll.ERROR) != 0 {
@@ -124,10 +133,11 @@ fn main() -> int {
         return error("cannot wait for the manager connection")
     }
     print("horizon-manager: ready")
-    let status = serve(mut k, mut waiter, key, table, ends)
+    var shelf = said.shelf(env.get("HOME") else "", uid)
+    let status = serve(mut k, mut waiter, key, table, mut shelf, ends)
     poll.close(take waiter) else |_| {}
     manager.close(take k)
-    let _ended = app_table.reap()
+    let _ended = app_table.reap(mut shelf)
     // Living applications keep their own session, just as with Super+Enter.
     status
 }

@@ -695,7 +695,7 @@ def manager_starts_and_reaps():
         os.mkdir(at("apps"))
         os.mkdir(at("bin"))
         shutil.copy(os.path.join(ROOT, "server", "app_table", "hollow.aurora-app"), at("apps"))
-        script(at("bin/hollow"), f"printf '%s\\n' $$ >> {shlex.quote(at('app-pid'))}\nexit 23")
+        script(at("bin/hollow"), f"printf '%s\\n' $$ >> {shlex.quote(at('app-pid'))}\necho heard\necho wrong >&2\nexit 23")
         script(at("manager"), f"printf '%s\\n' $$ > {shlex.quote(at('manager-pid'))}\n"
                f"exec {shlex.join([MANAGER, '--catalogue', at('apps'), '--programs', at('bin')])}")
         with open(at("out"), "x") as out, open(at("err"), "x") as err:
@@ -716,6 +716,9 @@ def manager_starts_and_reaps():
                 pids = contents(at("app-pid")).splitlines()
                 assert len(pids) == 1, pids
                 await_value(lambda: gone(int(pids[0])), "manager did not reap the immediate child")
+                kept = at(".local/state/aurora/programs/hollow.log")
+                await_value(lambda: "\nheard\nwrong\n\n-- ended with 23 after " in contents(kept), "its words are not kept")
+                assert "heard" not in contents(at("out")), contents(at("out"))
                 owned = int(contents(at("manager-pid")))
                 assert not gone(owned), "manager exited before the server"
             finally:
@@ -730,9 +733,93 @@ def manager_starts_and_reaps():
             await_value(lambda: gone(owned), "manager outlived its server")
 
 
+@contextlib.contextmanager
+def managed(program, before=""):
+    """A desktop whose manager, after the shell line `before`, was asked to start Hollow, which is `program` here. Gives the directory,
+    which is the home as well, the processes of server and manager, and what the manager has said so far."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        at = lambda name: os.path.join(there, name)
+        os.mkdir(at("apps"))
+        os.mkdir(at("bin"))
+        shutil.copy(os.path.join(ROOT, "server", "app_table", "hollow.aurora-app"), at("apps"))
+        for name, text in (("bin/hollow", f"cd {there}\n{program}"),
+                           ("manager", f"echo $$ > {at('pid')}\n{before}\n"
+                                       f"exec {shlex.join([MANAGER, '--catalogue', at('apps'), '--programs', at('bin')])} > {at('words')} 2>&1")):
+            with open(at(name), "x") as f:
+                f.write(f"#!/bin/sh\n{text}\n")
+            os.chmod(at(name), 0o700)
+        # No file: the manager may be one that can write none.
+        os.mkfifo(at("words"))
+        words, heard = os.open(at("words"), os.O_RDWR | os.O_NONBLOCK), []
+
+        def said():
+            with contextlib.suppress(BlockingIOError):
+                heard.append(os.read(words, 65536).decode())
+            return "".join(heard)
+        child = subprocess.Popen([SERVER, "--manager", at("manager"), "--shell", f"{BAR} start-unit hollow {at('ready')}", at("screen")],
+                                 env={"PATH": os.environ["PATH"], "HOME": there}, stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            until(lambda: "horizon-manager: ready\n" in said(), "the manager is not ready")
+            open(at("ready"), "x").close()
+            with open(at("pid")) as f:
+                yield there, child.pid, int(f.read()), said
+            assert child.poll() is None, "the desktop has ended"
+        finally:
+            child.terminate()
+            child.wait(timeout=8)
+            os.close(words)
+
+
+def until(check, failure, seconds=20):
+    limit = time.monotonic() + seconds
+    while not check():
+        assert time.monotonic() < limit, failure
+        time.sleep(0.02)
+
+
+def said_costs_nothing():
+    """A program writes 20,000 lines. All are in its file, and neither the manager nor the server has woken for one of them."""
+    lines = 20000
+    with managed(f"mkdir begun; until [ -e go ]; do sleep 0.02; done\ni=0; while [ $i -lt {lines} ]; do echo line $i; i=$((i+1)); done\n"
+                 "mkdir done; until [ -e stop ]; do sleep 0.02; done") as (there, server, manager, _):
+        def waits():
+            if sys.platform != "linux":
+                return None
+            return [int(re.search(r"^voluntary_ctxt_switches:\s+(\d+)", open(f"/proc/{n}/status").read(), re.M)[1]) for n in (server, manager)]
+        until(lambda: os.path.exists(os.path.join(there, "begun")), "the program does not run")
+        time.sleep(1)
+        before = waits()
+        os.mkdir(os.path.join(there, "go"))
+        until(lambda: os.path.exists(os.path.join(there, "done")), "the program does not come to its end", 60)
+        after = waits()
+        with open(os.path.join(there, ".local/state/aurora/programs/hollow.log")) as f:
+            text = f.read().split("\n")
+        assert text[1:-1] == [f"line {i}" for i in range(lines)], (len(text), text[:3])
+        assert before == after, ("waits of the server and the manager", before, after)
+        os.mkdir(os.path.join(there, "stop"))
+        # Its end is what the manager does wake for, so the count can be believed.
+        until(lambda: after is None or waits()[1] != after[1], "the count of the manager never moves")
+
+
+def said_full():
+    """No file can grow, or none beyond its first block: the program runs to its end, and the manager and the desktop go on."""
+    for blocks, told in ((0, 1), (1, 0)):
+        with managed("i=0; while [ $i -lt 100 ]; do echo a line of some length; i=$((i+1)); done 2>/dev/null\nmkdir ran; exit 3",
+                     f"ulimit -f {blocks}; trap '' XFSZ") as (there, _, manager, said):
+            until(lambda: os.path.exists(os.path.join(there, "ran")), f"{blocks}: the program does not run")
+            time.sleep(0.5)
+            assert "horizon-manager" in command_of(manager), f"{blocks}: the manager has ended"
+            assert said().count("not kept") == told, (blocks, said())
+            logs = os.path.join(there, ".local/state/aurora/programs")
+            sizes = [os.path.getsize(os.path.join(logs, n)) for n in os.listdir(logs)]
+            assert len(sizes) == blocks and all(0 < n <= 1024 for n in sizes), (blocks, sizes)
+
+
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
         ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
-        ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.manager_starts_and_reaps", manager_starts_and_reaps)]
+        ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.manager_starts_and_reaps", manager_starts_and_reaps),
+        ("real.said_costs_nothing", said_costs_nothing), ("real.said_full", said_full)]
 
 
 def main():

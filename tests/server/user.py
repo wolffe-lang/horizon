@@ -92,7 +92,8 @@ class Seat:
     def clear(self):
         """Forget what the programs of an earlier session wrote."""
         for name in os.listdir(self.home):
-            os.remove(os.path.join(self.home, name))
+            path = os.path.join(self.home, name)
+            shutil.rmtree(path) if os.path.isdir(path) else os.remove(path)
 
     def left(self, name):
         """What a program of this row wrote there, or None."""
@@ -312,6 +313,21 @@ def whole(seat):
     session(seat, end="exit 3")
 
 
+def said(seat):
+    """What the first program says is in the user's own file, not at the console. Without a file it starts all the same."""
+    is_(seat.play("/bin/sh", "-c", "echo heard; echo wrong >&2; exit 3"), (0, "", ""))
+    name = ".local/state/aurora/programs/sh.log"
+    text = seat.left(name) or ""
+    assert text.startswith("-- /bin/sh, started 20") and "Z\nheard\nwrong\n\n-- ended with 3 after " in text, text
+    about = os.stat(os.path.join(seat.home, name))
+    is_((about.st_uid, about.st_gid, about.st_mode & 0o777), (USER, OWN, 0o600))
+    seat.clear()
+    os.chmod(seat.home, 0o500)
+    seat.file("display0", screen())
+    got, out, err = seat.play("/bin/sh", "-c", "echo heard; exit 3")
+    is_((got, "heard\n" in out, (out + err).count("not kept"), os.listdir(seat.home)), (0, True, 1, []))
+
+
 def no_mouse(seat):
     os.remove(seat.path("mouse0"))
     session(seat)
@@ -400,7 +416,7 @@ def program_killed(seat):
 ANY = [("user.no-screen", no_screen), ("user.screen-denied", screen_denied), ("user.screen-busy", screen_busy), ("user.screen-odd", screen_odd),
        ("user.no-keyboard", no_keyboard), ("user.keyboard-denied", keyboard_denied), ("user.keyboard-strange", keyboard_strange),
        ("user.other-failure", other_failure), ("hold.busy", hold_busy), ("hold.denied", hold_denied)]
-AS_ROOT = [*ANY, ("user.number", number), ("user.whole", whole), ("user.no-mouse", no_mouse), ("user.hold-busy", user_hold_busy),
+AS_ROOT = [*ANY, ("user.number", number), ("user.whole", whole), ("user.said", said), ("user.no-mouse", no_mouse), ("user.hold-busy", user_hold_busy),
            ("user.hold-denied", user_hold_denied), ("user.map-denied", map_denied), ("user.session-fails", session_fails), ("user.signals", signals),
            ("user.program-killed", program_killed), ("root.whole", as_root)]
 

@@ -3,6 +3,7 @@ use std.fs
 use std.time
 use app_table
 use manager
+use said
 
 struct Fixture {
     dir: str,
@@ -41,9 +42,19 @@ fn remove_fixture(f: Fixture) {
     fs.remove_dir_all(f.dir) else |_| assert(false)
 }
 
+fn begin(table: app_table.Table, unit: str) -> int {
+    var shelf = said.nowhere()
+    app_table.start(mut shelf, table, unit)
+}
+
+fn reap() -> int {
+    var shelf = said.nowhere()
+    app_table.reap(mut shelf)
+}
+
 fn wait_for_one_child() -> bool {
     for _ in 0..100 {
-        if app_table.reap() == 1 { return true }
+        if reap() == 1 { return true }
         time.sleep(time.millis(10))
     }
     false
@@ -69,9 +80,9 @@ fn test_manager_refuses_paths_and_arguments_even_with_a_valid_snapshot() {
     let f = fixture("invalid")
     descriptor(f, "hollow.aurora-app", "hollow")
     let table = app_table.load(f.apps, f.programs)
-    let first = app_table.start(table, "/bin/hollow")
-    let second = app_table.start(table, "hollow --argument")
-    let third = app_table.start(table, "../hollow")
+    let first = begin(table, "/bin/hollow")
+    let second = begin(table, "hollow --argument")
+    let third = begin(table, "../hollow")
     remove_fixture(f)
     assert(first == manager.START_RESULT_REFUSED && second == manager.START_RESULT_REFUSED)
     assert(third == manager.START_RESULT_REFUSED)
@@ -81,9 +92,9 @@ fn test_a_binary_without_an_offered_unit_is_gone() {
     let f = fixture("gone")
     executable(f, "hollow", "#!/bin/sh\nexit 0\n")
     let table = app_table.load(f.apps, f.programs)
-    let result = app_table.start(table, "hollow")
+    let result = begin(table, "hollow")
     remove_fixture(f)
-    assert(result == manager.START_RESULT_GONE && app_table.reap() == 0)
+    assert(result == manager.START_RESULT_GONE && reap() == 0)
 }
 
 fn test_a_program_that_exits_at_once_is_started_and_reaped_once() {
@@ -91,11 +102,11 @@ fn test_a_program_that_exits_at_once_is_started_and_reaped_once() {
     descriptor(f, "hollow.aurora-app", "hollow")
     executable(f, "hollow", "#!/bin/sh\nexit 23\n")
     let table = app_table.load(f.apps, f.programs)
-    let result = app_table.start(table, "hollow")
+    let result = begin(table, "hollow")
     let reaped = result == manager.START_RESULT_STARTED && wait_for_one_child()
     remove_fixture(f)
     assert(result == manager.START_RESULT_STARTED)
-    assert(reaped && app_table.reap() == 0)
+    assert(reaped && reap() == 0)
 }
 
 fn test_a_failed_exec_is_not_reported_as_a_started_child() {
@@ -103,9 +114,9 @@ fn test_a_failed_exec_is_not_reported_as_a_started_child() {
     descriptor(f, "hollow.aurora-app", "hollow")
     executable(f, "hollow", "#!/aurora-manager-no-such-interpreter\nexit 0\n")
     let table = app_table.load(f.apps, f.programs)
-    let result = app_table.start(table, "hollow")
+    let result = begin(table, "hollow")
     remove_fixture(f)
-    assert(result == manager.START_RESULT_FAILED && app_table.reap() == 0)
+    assert(result == manager.START_RESULT_FAILED && reap() == 0)
 }
 
 fn test_the_started_program_inherits_the_session_and_leads_its_group() {
@@ -120,7 +131,7 @@ fn test_the_started_program_inherits_the_session_and_leads_its_group() {
     env.set("AURORA_MANAGER_TEST", "from the current session") else |_| assert(false)
     env.set("AURORA_MANAGER_LOG", log) else |_| assert(false)
     let table = app_table.load(f.apps, f.programs)
-    let result = app_table.start(table, "hollow")
+    let result = begin(table, "hollow")
     env.unset("AURORA_MANAGER_TEST") else |_| {}
     env.unset("AURORA_MANAGER_LOG") else |_| {}
     if result != manager.START_RESULT_STARTED {
@@ -143,10 +154,10 @@ fn test_second_program_directory_is_used_only_when_the_first_is_absent() {
     descriptor(f, "hollow.aurora-app", "hollow")
     executable(second, "hollow", "#!/bin/sh\nexit 0\n")
     let table = app_table.load_from(f.apps, f.programs, second.programs)
-    assert(app_table.start(table, "hollow") == manager.START_RESULT_STARTED)
+    assert(begin(table, "hollow") == manager.START_RESULT_STARTED)
     assert(wait_for_one_child())
     executable(f, "hollow", "#!/aurora-manager-no-such-interpreter\nexit 0\n")
-    let broken = app_table.start(table, "hollow")
+    let broken = begin(table, "hollow")
     remove_fixture(f)
-    assert(broken == manager.START_RESULT_FAILED && app_table.reap() == 0)
+    assert(broken == manager.START_RESULT_FAILED && reap() == 0)
 }

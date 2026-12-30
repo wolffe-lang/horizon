@@ -1,0 +1,323 @@
+// What started programs say, with real programs in a home of their own.
+use std.env
+use std.fs
+use std.time
+use said
+use start
+
+struct Home {
+    dir: str,
+    logs: str,
+}
+
+fn home(name: str) -> Home {
+    let dir = fs.join(env.get("TMPDIR") else "/tmp", "hz-said-{env.pid()}-{name}")
+    fs.remove_dir_all(dir) else |_| {}
+    fs.create_dir_all(dir) else |_| assert(false)
+    Home { dir: dir, logs: fs.join(dir, ".local/state/aurora/programs") }
+}
+
+fn shelf(h: Home) -> said.Shelf {
+    said.shelf(h.dir, env.euid() else -1)
+}
+
+fn program(h: Home, name: str, text: str) -> str {
+    let path = fs.join(h.dir, name)
+    var f = fs.create_new_with_mode(path, 0o755) else |_| {
+        assert(false)
+        return path
+    }
+    fs.write(mut f, "#!/bin/sh\n{text}\n") else |_| assert(false)
+    fs.close(take f) else |_| assert(false)
+    path
+}
+
+// One that goes on until there is the file `name` in the home.
+fn lasting(h: Home, name: str) -> str {
+    "while [ ! -e '{h.dir}/{name}' ]; do sleep 0.02; done"
+}
+
+fn mark(h: Home, name: str) {
+    fs.write_text(fs.join(h.dir, name), "") else |_| assert(false)
+}
+
+fn is_marked(h: Home, name: str) -> bool {
+    fs.exists(fs.join(h.dir, name))
+}
+
+// Tell the shelf of the next program that ends, within ten seconds.
+fn wait_end(mut s: said.Shelf) -> bool {
+    for _ in 0..1000 {
+        let all = start.reap()
+        for one in all { said.ended(mut s, one.slot, one.code, one.killed) }
+        if all.len > 0 then return true
+        time.sleep(time.millis(10))
+    }
+    false
+}
+
+fn whole(mut s: said.Shelf, path: str) -> bool {
+    said.start(mut s, [path]).slot >= 0 && wait_end(mut s)
+}
+
+fn words(h: Home, name: str) -> str {
+    fs.read_text(fs.join(h.logs, name)) else ""
+}
+
+fn names(h: Home) -> List[str] {
+    fs.read_dir(h.logs) else List[str]()
+}
+
+// How many files have these words.
+fn with(h: Home, text: str) -> int {
+    var n: int = 0
+    for name in names(h) { if words(h, name).contains(text) { n += 1 } }
+    n
+}
+
+fn clear(h: Home) {
+    fs.remove_dir_all(h.dir) else |_| assert(false)
+}
+
+fn test_words_and_errors_lie_in_their_order_between_two_lines() {
+    let h = home("order")
+    var s = shelf(h)
+    let p = program(h, "tree", "echo one; echo two >&2; echo three; exit 3")
+    let ran = whole(mut s, p)
+    let lines = words(h, "tree.log").split("\n")
+    let news = said.news(mut s)
+    clear(h)
+    assert(ran && news == "" && lines.len == 7)
+    assert(lines[0].starts_with("-- {p}, started 20") && lines[0].ends_with("Z"))
+    assert(lines[1] == "one" && lines[2] == "two" && lines[3] == "three" && lines[4] == "")
+    assert(lines[5].starts_with("-- ended with 3 after ") && lines[5].ends_with(" s"))
+    assert(lines[6] == "")
+}
+
+fn test_a_signal_is_named_and_half_a_line_stays_whole() {
+    let h = home("signal")
+    var s = shelf(h)
+    let p = program(h, "tree", "printf half; kill -9 $$")
+    let ran = whole(mut s, p)
+    let text = words(h, "tree.log")
+    clear(h)
+    assert(ran && text.contains("\nhalf\n-- ended by signal 9 after "))
+}
+
+fn test_a_program_that_the_system_refuses_leaves_the_reason() {
+    let h = home("refused")
+    var s = shelf(h)
+    let got = said.start(mut s, [fs.join(h.dir, "nothing")])
+    let text = words(h, "nothing.log")
+    clear(h)
+    assert(got.slot < 0 && got.wrong.starts_with("cannot start "))
+    assert(text.contains("\n-- not started: "))
+}
+
+fn test_of_those_that_ended_the_last_two_are_kept() {
+    let h = home("two")
+    var s = shelf(h)
+    let p = program(h, "tree", "echo run $(ls '{h.dir}/runs' | wc -l)\nmkdir '{h.dir}/runs/'$$")
+    let other = program(h, "tree.log", "echo other")
+    fs.create_dir(fs.join(h.dir, "runs")) else |_| assert(false)
+    var ran = whole(mut s, other)
+    for _ in 0..4 { ran = ran && whole(mut s, p) }
+    let now = words(h, "tree.log")
+    let before = words(h, "tree~1.log")
+    let n = names(h).len
+    let kept = with(h, "other")
+    clear(h)
+    assert(ran && n == 3 && kept == 1)
+    assert(now.contains("3\n\n-- ended") && before.contains("2\n\n-- ended"))
+}
+
+fn test_a_long_run_that_ends_last_is_kept() {
+    let h = home("last")
+    var s = shelf(h)
+    let long = lasting(h, "stop")
+    let p = program(
+        h,
+        "tree",
+        "if mkdir '{h.dir}/first' 2>/dev/null; then echo long; {long}; exit 7; fi; echo short",
+    )
+    var ran = said.start(mut s, [p]).slot >= 0
+    for _ in 0..500 {
+        if is_marked(h, "first") then break
+        time.sleep(time.millis(10))
+    }
+    for _ in 0..4 { ran = ran && whole(mut s, p) }
+    let during = names(h).len
+    let goes_on = with(h, "long")
+    mark(h, "stop")
+    ran = ran && wait_end(mut s)
+    let after = names(h).len
+    let kept = with(h, "long\n\n-- ended with 7")
+    clear(h)
+    assert(ran && during == 3 && goes_on == 1)
+    assert(after == 2 && kept == 1)
+}
+
+fn test_a_new_starter_leaves_what_still_goes_on() {
+    let h = home("anew")
+    var s = shelf(h)
+    let long = lasting(h, "stop")
+    let p = program(
+        h,
+        "tree",
+        "if mkdir '{h.dir}/first' 2>/dev/null; then echo long; {long}; fi; echo short",
+    )
+    var ran = said.start(mut s, [p]).slot >= 0
+    for _ in 0..500 {
+        if is_marked(h, "first") then break
+        time.sleep(time.millis(10))
+    }
+    var next = shelf(h)
+    for _ in 0..4 { ran = ran && whole(mut next, p) }
+    let goes_on = with(h, "long")
+    let n = names(h).len
+    mark(h, "stop")
+    ran = ran && wait_end(mut s)
+    clear(h)
+    assert(ran && goes_on == 1 && n == 3)
+}
+
+fn test_a_process_left_behind_goes_on_and_writes_after_the_last_line() {
+    let h = home("behind")
+    var s = shelf(h)
+    let long = lasting(h, "stop")
+    let p = program(
+        h,
+        "tree",
+        "if mkdir '{h.dir}/first' 2>/dev/null; then echo parent; ({long}; echo late; : > '{h.dir}/late') & fi",
+    )
+    var ran = whole(mut s, p)
+    for _ in 0..4 { ran = ran && whole(mut s, p) }
+    mark(h, "stop")
+    for _ in 0..500 {
+        if is_marked(h, "late") then break
+        time.sleep(time.millis(10))
+    }
+    var text = ""
+    for name in names(h) { if words(h, name).contains("parent") { text = words(h, name) } }
+    clear(h)
+    assert(ran && text.contains("parent\n\n-- ended with 0 after ") && text.ends_with(" s\nlate\n"))
+}
+
+fn test_a_program_started_later_does_not_hold_the_file_of_another() {
+    let h = home("others")
+    var s = shelf(h)
+    let p = program(h, "tree", "sleep 0.2; echo short")
+    let q = program(h, "leaf", lasting(h, "stop"))
+    var ran = said.start(mut s, [p]).slot >= 0
+    ran = ran && said.start(mut s, [q]).slot >= 0 && wait_end(mut s)
+    for _ in 0..3 { ran = ran && whole(mut s, p) }
+    let n = with(h, "short")
+    mark(h, "stop")
+    ran = ran && wait_end(mut s)
+    clear(h)
+    assert(ran && n == 2)
+}
+
+fn test_the_user_alone_may_read_it() {
+    let h = home("private")
+    var s = shelf(h)
+    let p = program(h, "tree", "echo one")
+    let before = env.umask(0) else 0o022
+    let ran = whole(mut s, p)
+    let _mask = env.umask(before) else 0
+    var modes = List[int]()
+    for at in [fs.join(h.dir, ".local/state/aurora"), copy h.logs, fs.join(h.logs, "tree.log")] {
+        let i = fs.lstat(at) else |_| continue
+        (mut modes).push(i.mode & 0o777)
+    }
+    clear(h)
+    assert(ran && modes.len == 3)
+    assert(modes[0] == 0o700 && modes[1] == 0o700 && modes[2] == 0o600)
+}
+
+// Two starts with a directory that is not fit: both programs run, there is
+// no file, and the reason comes once.
+fn runs_without(h: Home, mut s: said.Shelf, reason: str) -> bool {
+    let p = program(h, "tree", "mkdir '{h.dir}/ran'$$ > /dev/null")
+    let first = whole(mut s, p)
+    let why = said.news(mut s)
+    let second = whole(mut s, p)
+    let again = said.news(mut s)
+    var ran: int = 0
+    for name in fs.read_dir(h.dir) else List[str]() { if name.starts_with("ran") { ran += 1 } }
+    first && second && ran == 2 && why.contains(reason) && again == ""
+}
+
+fn test_a_link_in_place_of_the_directory_gets_nothing() {
+    let h = home("link")
+    let other = fs.join(h.dir, "other")
+    fs.create_dir_mode(other, 0o700) else |_| assert(false)
+    fs.create_dir_all(fs.join(h.dir, ".local/state/aurora")) else |_| assert(false)
+    fs.symlink(other, h.logs) else |_| assert(false)
+    var s = shelf(h)
+    let ran = runs_without(h, mut s, "is a link")
+    let n = (fs.read_dir(other) else ["?"]).len
+    clear(h)
+    assert(ran && n == 0)
+}
+
+fn test_a_directory_open_to_others_gets_nothing() {
+    let h = home("open")
+    fs.create_dir_all(h.logs) else |_| assert(false)
+    fs.set_mode(h.logs, 0o755) else |_| assert(false)
+    var s = shelf(h)
+    let ran = runs_without(h, mut s, "is open to others")
+    let n = names(h).len
+    clear(h)
+    assert(ran && n == 0)
+}
+
+fn test_without_a_home_the_program_runs() {
+    let h = home("none")
+    var s = said.shelf("", env.euid() else -1)
+    let ran = runs_without(h, mut s, "there is no home directory")
+    clear(h)
+    assert(ran)
+}
+
+fn test_with_a_file_for_a_home_the_program_runs() {
+    let h = home("file")
+    mark(h, "plain")
+    var s = said.shelf(fs.join(h.dir, "plain"), env.euid() else -1)
+    let ran = runs_without(h, mut s, "cannot be made")
+    clear(h)
+    assert(ran)
+}
+
+fn test_nowhere_is_no_mistake() {
+    let h = home("nowhere")
+    var s = said.nowhere()
+    let ran = whole(mut s, program(h, "tree", "mkdir '{h.dir}/ran'"))
+    let made = is_marked(h, "ran") && !is_marked(h, ".local")
+    clear(h)
+    assert(ran && made && said.news(mut s) == "")
+}
+
+fn test_a_link_in_place_of_a_log_is_never_followed() {
+    let h = home("target")
+    let target = fs.join(h.dir, "target")
+    fs.write_text(target, "mine") else |_| assert(false)
+    fs.create_dir_all(h.logs) else |_| assert(false)
+    fs.set_mode(h.logs, 0o700) else |_| assert(false)
+    fs.symlink(target, fs.join(h.logs, "tree.log")) else |_| assert(false)
+    var s = shelf(h)
+    let ran = whole(mut s, program(h, "tree", "echo one"))
+    let text = fs.read_text(target) else ""
+    let new = words(h, "tree.log")
+    clear(h)
+    assert(ran && text == "mine" && new.contains("\none\n"))
+}
+
+fn test_the_name_of_the_file_is_plain() {
+    let h = home("names")
+    var s = shelf(h)
+    let ran = whole(mut s, program(h, "a b~1", "echo one"))
+    let all = names(h)
+    clear(h)
+    assert(ran && all.len == 1 && all[0] == "a_b_1.log")
+}

@@ -1,0 +1,49 @@
+//! What the started programs say is kept.
+
+use std.process
+
+/// Where the files lie, and how many programs go on.
+pub struct Shelf {
+    home: str,
+    uid: int,
+    going: int,
+    told: bool,
+}
+
+/// The files of the user `uid`, whose home directory is `home`.
+pub fn shelf(home: str, uid: int) -> Shelf {
+    Shelf { home: copy home, uid: uid, going: 0, told: true }
+}
+
+/// No files at all: programs write where they always did.
+pub fn nowhere() -> Shelf {
+    Shelf { home: "", uid: -1, going: 0, told: true }
+}
+
+/// Why the last program has no file, or "". The same reason comes once.
+pub fn news(mut s: Shelf) -> str {
+    s.told = true
+    ""
+}
+
+/// A program that was started: its number, or -1 and why not.
+pub struct Started {
+    slot: int,
+    wrong: str,
+}
+
+/// Start a program in a session of its own.
+pub fn start(mut s: Shelf, argv: List[str]) -> Started {
+    var wrong = ""
+    let child = process.start_session(process.from_argv(argv), 0) else |e| {
+        wrong = "cannot start {argv[0]}: {e}"
+        process.Child { slot: -1 }
+    }
+    if child.slot >= 0 { s.going += 1 }
+    Started { slot: child.slot, wrong: wrong }
+}
+
+/// A program has ended with `code`, as a shell says it, or by a signal.
+pub fn ended(mut s: Shelf, slot: int, code: int, killed: bool) {
+    if slot >= 0 && (code >= 0 || killed) { s.going -= 1 }
+}

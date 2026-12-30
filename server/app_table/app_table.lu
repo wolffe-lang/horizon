@@ -2,6 +2,7 @@
 
 use catalogue
 use manager
+use said
 use std.fs
 use std.process
 
@@ -53,36 +54,40 @@ fn valid(unit: str) -> bool {
     true
 }
 
-fn run(path: str) -> int {
+fn run(mut shelf: said.Shelf, path: str) -> int {
     // std reports exec failure synchronously. Even a child that exits
     // immediately after exec counts as started and is reaped later.
-    let _child = process.start_session(process.from_argv([path]), 0) else |_| return manager.
-        START_RESULT_FAILED
-    manager.START_RESULT_STARTED
+    let got = said.start(mut shelf, [path])
+    if got.slot < 0 then manager.START_RESULT_FAILED else manager.START_RESULT_STARTED
 }
 
-/// Start an offered unit or report why the OS did not create a program.
-pub fn start(table: Table, unit: str) -> int {
+/// Start an offered unit or report why the OS did not create a program. What
+/// it says goes into its file on the shelf.
+pub fn start(mut shelf: said.Shelf, table: Table, unit: str) -> int {
     if !valid(unit) then return manager.START_RESULT_REFUSED
     if !offers(table, unit) then return manager.START_RESULT_GONE
     let path = fs.join(table.primary, unit)
     let _info = fs.lstat(path) else |e| match e {
         not_found => {
             if table.secondary == "" then return manager.START_RESULT_FAILED
-            return run(fs.join(table.secondary, unit))
+            return run(mut shelf, fs.join(table.secondary, unit))
         },
         _ => { return manager.START_RESULT_FAILED },
     }
     // An installed but broken primary does not silently run another binary.
-    run(path)
+    run(mut shelf, path)
 }
 
 /// Reap any children already ended; never wait for a live child here.
-pub fn reap() -> int {
+pub fn reap(mut shelf: said.Shelf) -> int {
     var n = 0
     loop {
         let change = process.poll() else |_| return n
         if !change.changed then return n
-        if process.is_exited(change.status) || process.is_signalled(change.status) { n += 1 }
+        let killed = process.is_signalled(change.status)
+        if process.is_exited(change.status) || killed {
+            said.ended(mut shelf, change.child.slot, process.shell_code(change.status), killed)
+            n += 1
+        }
     }
 }
