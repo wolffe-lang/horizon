@@ -110,6 +110,19 @@ handles end of file as it does `not_reading`: drop the old view and request
 a fresh snapshot after reconnecting. This is a byte limit, not a limit on
 the number of windows or title changes.
 
+## Move a window or take half the room
+
+Drag the title strip, or hold Super and drag with the left button inside the
+window. Touch the left or right edge of the screen to see an outline. Let go
+there to take that half of the room between the panels. Move away first to
+keep moving the window, or press Escape to put it back.
+
+Drag a half away by its strip to get its former size back. Pulling its border
+instead starts at the size it has and leaves the other windows alone. The
+third button fills the room; Super+F covers the screen. Repeat either to go
+back to the half. A program that needs more room than its half is shown only
+up to the border. Drag it away to see the rest.
+
 ## Layout
 
 | Path | What |
