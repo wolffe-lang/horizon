@@ -98,6 +98,9 @@ fn read_pointer(mut r: Reader, b: List[byte], at: int, mut to: List[input.Input]
         (mut to).push(input.Input.Moved(time, device, x, y))
     }
     let before = r.pointers[i].buttons
+    if flags & GONE != 0 && before & 1 != 0 {
+        (mut to).push(input.Input.PointerRemoving(device))
+    }
     r.pointers[i] = Pointer { device: device, buttons: buttons }
     for i in 0..5 {
         let bit = 1 << i

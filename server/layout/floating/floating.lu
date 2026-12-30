@@ -296,7 +296,6 @@ pub fn step(mut f: Floating, e: Event) {
             if i >= 0 {
                 f.dragged = window
                 f.pulls = edges.NONE
-                if f.spots[i].kind != HELD { f.spots[i].kind = FREE }
                 f.home = copy f.spots[i].frame
                 f.from_x = x - f.home.x
                 f.from_y = y - f.home.y
@@ -324,6 +323,7 @@ pub fn step(mut f: Floating, e: Event) {
                 place(mut f, f.dragged, to)
             } else if i >= 0 {
                 let now = copy f.spots[i].frame
+                if f.spots[i].kind != HELD { f.spots[i].kind = FREE }
                 place(mut f, f.dragged, zone.rect(x - f.from_x, y - f.from_y, now.w, now.h))
             }
         },

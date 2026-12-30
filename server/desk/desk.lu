@@ -12,6 +12,7 @@ use areas
 use effect
 use keymap
 use keys
+use layout.clicks
 use layout.floating
 use layout.title
 use layout.follow
@@ -228,6 +229,8 @@ pub struct Desk {
     /// The button that holds what is dragged.
     dragging: int,
     drag_claim: int,
+    title_clicks: clicks.Clicks,
+    title_drag: int,
     /// It was pressed with Super.
     armed_super: bool,
     screen: zone.Rect,
@@ -339,6 +342,8 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         grip: 0,
         dragging: 0,
         drag_claim: 0,
+        title_clicks: clicks.clicks(),
+        title_drag: 0,
         armed_super: false,
         screen: zone.rect(0, 0, w, h),
         scale_num: 1,
@@ -977,6 +982,7 @@ fn give_keys(mut d: Desk, mut o: effect.Out) {
 
 /// The screen has another size or scale. No popup's place holds any more.
 pub fn set_screen(mut d: Desk, mut o: effect.Out, w: int, h: int, scale_num: int, scale_den: int) {
+    clicks.cancel(mut d.title_clicks)
     let all = popups(d)
     dismiss_all(mut d, mut o, all)
     d.screen = zone.rect(0, 0, w, h)

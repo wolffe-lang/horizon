@@ -1,0 +1,60 @@
+use defaults
+use effect
+use keymap
+use keys
+use layout.clicks
+use layout.floating
+use layout.title
+
+const TITLE_STILL: int = 1
+
+const TITLE_MOVED: int = 2
+
+// Taking the title starts the same grab as any move, but does not turn a
+// filling window loose until it moves. Otherwise a click would lose the
+// saved normal frame before another click can restore it.
+fn start_move(mut d: Desk, mut o: effect.Out, at: int, time: int, device: int, from_title: bool) {
+    d.dragging = LEFT
+    if from_title {
+        d.title_drag = TITLE_STILL
+        clicks.press(mut d.title_clicks, clicks.
+            Press { window: at + 1, device: device, time: time, x: d.x, y: d.y }, clicks.Limit {
+            time: defaults.TITLE_CLICK_TIME,
+            points: defaults.TITLE_CLICK_DISTANCE,
+            num: d.scale_num,
+            den: d.scale_den,
+        })
+    } else if kind_at(d, at) != floating.HELD {
+        loosen(mut d, at)
+    }
+    floating.step(mut d.layout, floating.Event.DragBegan(at + 1, d.x, d.y))
+    leave(mut d, mut o)
+    d.drag_claim = keys.borrow_key(mut d.keys, keymap.NAMED + ESCAPE, CANCEL)
+}
+
+fn move_title(mut d: Desk) {
+    if d.title_drag != TITLE_STILL then return
+    d.title_drag = TITLE_MOVED
+    clicks.moved(mut d.title_clicks)
+    let at = d.layout.dragged - 1
+    if at >= 0 && kind_at(d, at) != floating.HELD { loosen(mut d, at) }
+}
+
+fn release_move(mut d: Desk, mut o: effect.Out, device: int) {
+    let at = if d.title_drag > 0 then clicks.release(mut d.title_clicks, device) - 1 else -1
+    stop_drag(mut d, mut o)
+    if at >= 0 { push_button(mut d, mut o, at, title.GROW, false) }
+}
+
+fn forget_title_pointer(mut d: Desk, mut o: effect.Out, time: int, device: int) {
+    clicks.device_gone(mut d.title_clicks, device)
+    if d.title_drag == 0 then return
+    // A backend can report a disappearing pointer without any final button
+    // edges. End its title grab after discarding the click, as the real
+    // backend does before its synthetic release.
+    var held = false
+    for p in d.pressed {
+        if p.device == device && p.button == LEFT { held = true }
+    }
+    if held { click(mut d, mut o, time, device, LEFT, false) }
+}

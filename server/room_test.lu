@@ -379,7 +379,12 @@ fn test_title_double_click_rejects_an_intervening_press_or_motion() {
         if event == 2 { w.ms += 351 }
         if event == 3 { title_point(mut w, 320, 120) }
         if event == 4 {
-            let _gone = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.PointerLeft(w.ms * MS, 2))
+            let _gone = desk.hear(
+                mut w.d,
+                mut w.o,
+                w.ms * MS,
+                input.Input.PointerLeft(w.ms * MS, 2),
+            )
             let _back = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.PointerCame(2))
         }
         if event == 6 {

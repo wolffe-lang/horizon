@@ -24,6 +24,8 @@ pub enum Input {
     Wheeled(int, int, int),
     /// pointer
     PointerCame(int),
+    /// pointer: a synthetic primary-button release can follow
+    PointerRemoving(int),
     /// time, pointer
     PointerLeft(int, int),
 }

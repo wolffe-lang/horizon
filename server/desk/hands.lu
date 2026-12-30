@@ -3,6 +3,7 @@ use effect
 use input
 use keymap
 use keys
+use layout.clicks
 use layout.edges
 use layout.floating
 use layout.follow
@@ -100,7 +101,9 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
             }
             join(mut d.pointers, device)
         },
-        input.Input.PointerLeft(_time, device) => {
+        input.Input.PointerRemoving(device) => { clicks.device_gone(mut d.title_clicks, device) },
+        input.Input.PointerLeft(time, device) => {
+            forget_title_pointer(mut d, mut o, time, device)
             part(mut d.pointers, device)
             if is_carrying(d) && device == d.carry.device { cancel_carry(mut d, mut o) }
             if d.pointers.len == 0 {
@@ -285,6 +288,7 @@ fn act(mut d: Desk, mut o: effect.Out, action: int) {
     if action == CANCEL && is_carrying(d) { cancel_carry(mut d, mut o) }
     let window = d.layout.dragged
     if action == CANCEL && window > 0 {
+        clicks.cancel(mut d.title_clicks)
         let pulled = is_pulled(d, window - 1)
         harm_window(mut d, window - 1)
         floating.step(mut d.layout, floating.Event.DragCancelled)
@@ -422,7 +426,12 @@ fn find_pointer(mut d: Desk, mut o: effect.Out) -> bool {
 
 fn aim_pointer(mut d: Desk, mut o: effect.Out, now: int, time: int, x: int, y: int) {
     let moves = clamp(x, d.screen.w) != d.x || clamp(y, d.screen.h) != d.y
-    if moves { finish_switch(mut d, mut o, false) }
+    if moves {
+        finish_switch(mut d, mut o, false)
+        move_title(mut d)
+    } else if d.title_drag == TITLE_STILL {
+        return
+    }
     point(mut d, mut o, time, x, y)
     if moves { wander(mut d, now) }
 }
@@ -485,7 +494,11 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
     if down {
         let _entered = find_pointer(mut d, mut o)
         let first = d.pressed.len == 0
-        if first && take_edge(mut d, mut o, time, device, button) then return
+        if !first || button != LEFT { clicks.cancel(mut d.title_clicks) }
+        if first && take_edge(mut d, mut o, time, device, button) {
+            clicks.cancel(mut d.title_clicks)
+            return
+        }
         (mut d.pressed).push(Pressed { device: device, button: button, serial: 0 })
         if already then return
         // Until it turns out that a client is told of it.
@@ -502,6 +515,8 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
         // What covers the screen has no other place.
         let stands = at >= 0 && d.faces[at].window != 0 && kind_at(d, at) == floating.COVERS
         let drags = first && !stands && button == LEFT && (chord && mine != title.CLOSE || grip)
+        let from_title = drags && grip && part_at(d, at, d.x, d.y) == title.MOVE
+        if !from_title { clicks.cancel(mut d.title_clicks) }
         if menus.len > 0 && (menu < 0 || drags) {
             close_chain(mut d, mut o)
             if menu < 0 && mine < 0 && !grip && (!drags || !defaults.DRAG_BESIDE_MENUS) {
@@ -534,11 +549,7 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
                 harm_window(mut d, at)
                 follow.over(mut d.follow, time, at + 1)
                 if drags {
-                    d.dragging = LEFT
-                    if kind_at(d, at) != floating.HELD then loosen(mut d, at)
-                    floating.step(mut d.layout, floating.Event.DragBegan(at + 1, d.x, d.y))
-                    leave(mut d, mut o)
-                    d.drag_claim = keys.borrow_key(mut d.keys, keymap.NAMED + ESCAPE, CANCEL)
+                    start_move(mut d, mut o, at, time, device, from_title)
                     return
                 }
                 floating.step(mut d.layout, floating.Event.Raised(at + 1))
@@ -572,7 +583,7 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
             }
         }
         if d.layout.dragged > 0 {
-            if button == d.dragging then stop_drag(mut d, mut o)
+            if button == d.dragging then release_move(mut d, mut o, device)
             return
         }
         if is_carrying(d) {
@@ -673,6 +684,7 @@ fn push_button(mut d: Desk, mut o: effect.Out, at: int, which: int, super: bool)
 // The drag is over; the window stays where the layout has it. If its edge
 // was pulled, its client is asked for that size once more, as the last.
 fn stop_drag(mut d: Desk, mut o: effect.Out) {
+    d.title_drag = 0
     let pulled = if d.layout.pulls != edges.NONE then d.layout.dragged - 1 else -1
     floating.step(mut d.layout, floating.Event.DragEnded)
     keys.drop_claim(mut d.keys, d.drag_claim)
@@ -694,6 +706,7 @@ fn ask_last(mut d: Desk, mut o: effect.Out, at: int) {
 
 // A window is going: the pointer cannot stay in it.
 fn lose_pointer(mut d: Desk, mut o: effect.Out, at: int) {
+    clicks.window_gone(mut d.title_clicks, at + 1)
     if d.grabbed == at { d.grabbed = -1 }
     if d.armed == at { d.armed = -1 }
     if d.carry.over == at then leave_target(mut d, mut o)
