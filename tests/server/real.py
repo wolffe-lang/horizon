@@ -505,6 +505,32 @@ pause 300
         assert (got, stays) == ((0, "", "horizon-headless: steady does not answer and is ended"), False), (got, stays)
 
 
+def stuck_at_once():
+    """A real program that has only just stopped, closed with Super right away. Its window is gone at once, and its process as soon as it
+    has not answered in time: it would not notice that its connection is gone."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        where, begun = os.path.join(there, "pid"), time.monotonic()
+        try:
+            got = play("", STEADY, "stuck", "tiles", "3", where, screen="240x160", text=f"""
+wait windows 1
+screen 160 45
+click left
+pause 200
+down super
+screen 62 49
+click left
+up super
+wait windows 0
+save {os.path.join(there, "empty")}
+wait exit 137
+""")
+        finally:
+            stays = ended_here(where)
+        assert (got, stays) == ((0, "", "horizon-headless: steady does not answer and is ended"), False), (got, stays)
+        assert time.monotonic() - begun < 6
+        compare({"empty": "cursor arrow 62 49\n"}, there, screen="240 160")
+
+
 def stubborn():
     """A real program that answers but will not close: the plain press only asks, and Super and a press end it at once."""
     begun = time.monotonic()
@@ -824,7 +850,7 @@ def said_full():
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
+        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
         ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.manager_starts_and_reaps", manager_starts_and_reaps),
         ("real.said_costs_nothing", said_costs_nothing), ("real.said_full", said_full)]
 

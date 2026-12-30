@@ -364,9 +364,99 @@ fn test_super_and_the_close_button() {
         // Super counts at the press.
         if early { key(mut t, 0, SUPER, false) }
         button(mut t, 0, false)
-        assert(t.chores.ended.len == 1 && !t.chores.ended[0].marked && talk.is_over(t, p.slot))
+        // Its window is gone, and it is asked whether it lives.
+        assert(t.chores.ended.len == 0 && !talk.is_over(t, p.slot) && asked(t, p) > 0)
+        assert(t.desk.layout.spots.len == 0 && t.lines[p.slot].watch.due == 3010 * MS)
         assert(!listen(mut t, mut p).contains("close_wanted"))
     }
+}
+
+// Its window at 100, 100 is closed with Super at this time.
+fn ends(mut t: talk.Talk, p: Peer, now: int) {
+    key(mut t, now, SUPER, true)
+    click(mut t, now, 122, 122)
+    key(mut t, now, SUPER, false)
+    assert(t.desk.layout.spots.len == 0)
+}
+
+// ended.answers: it lives, so its connection goes and it has its time.
+fn test_one_that_was_ended_and_answers() {
+    var t = start()
+    var p = joins(mut t)
+    let _w = window(mut t, mut p, 100, 100)
+    ends(mut t, p, 100 * MS)
+    // It hears the question now, and its answer goes out with the next turn.
+    assert(!listen(mut t, mut p).contains("close_wanted"))
+    talk.judge(mut t, p.slot, 3109 * MS)
+    assert(!talk.is_over(t, p.slot) && t.chores.ended.len == 0)
+    let _i = hear(mut t, mut p)
+    assert(talk.is_over(t, p.slot) && t.chores.ended.len == 1 && !t.chores.ended[0].marked)
+    assert(talk.next_due(t) == -1)
+    talk.part(mut t, p.slot)
+    assert(!t.lines[p.slot].used)
+}
+
+// ended.silent: it hangs, and its process goes at the time of the question.
+fn test_one_that_was_ended_and_is_silent() {
+    var t = start()
+    var p = joins(mut t)
+    let _w = window(mut t, mut p, 100, 100)
+    ends(mut t, p, 100 * MS)
+    assert(talk.next_due(t) == 3110 * MS)
+    talk.judge(mut t, p.slot, 3109 * MS)
+    talk.settle(mut t, 3109 * MS)
+    assert(!talk.is_over(t, p.slot) && t.chores.ended.len == 0)
+    talk.judge(mut t, p.slot, 3110 * MS)
+    assert(talk.is_over(t, p.slot) && t.chores.ended.len == 1 && t.chores.ended[0].marked)
+    assert(talk.next_due(t) == -1)
+}
+
+// ended.open: a question that was open already keeps its time.
+fn test_one_that_was_asked_before_it_was_ended() {
+    var t = start()
+    var p = joins(mut t)
+    let _w = window(mut t, mut p, 100, 100)
+    t.lines[p.slot].watch.given = true
+    talk.settle(mut t, 100 * MS)
+    let token = asked(t, p)
+    ends(mut t, p, 2000 * MS)
+    assert(asked(t, p) == token && talk.next_due(t) == 3110 * MS)
+}
+
+// ended.asks: what it asks for afterwards is no mistake and is not done, it
+// is told nothing, and nobody else gets its place meanwhile.
+fn test_what_one_that_was_ended_still_asks_for() {
+    var t = start()
+    var p = joins(mut t)
+    let _w = window(mut t, mut p, 100, 100)
+    ends(mut t, p, 100 * MS)
+    // It has not heard the question yet.
+    let d = app.root_desk(p.c)
+    let s = app.desk_make_surface(mut p.c, d)
+    let w = app.desk_make_window(mut p.c, d, s)
+    let _o = app.window_open(mut p.c, w)
+    let _c = app.window_title(mut p.c, p.w, "still here")
+    let _h = hear(mut t, mut p)
+    talk.change_look(mut t, 200 * MS, desk.LIGHT)
+    let _m = talk.feel(mut t, 200 * MS, input.Input.PointerCame(3))
+    talk.settle(mut t, 200 * MS)
+    assert(!talk.is_over(t, p.slot) && talk.waiting(t, p.slot) == 0)
+    for f in t.desk.faces { assert(!f.used) }
+    var other = joins(mut t)
+    assert(other.slot != p.slot)
+    let _u = window(mut t, mut other, 300, 300)
+    assert(t.desk.layout.spots.len == 1)
+}
+
+// ended.gone: it closes its connection itself, and that is the end of it.
+fn test_one_that_was_ended_and_goes() {
+    var t = start()
+    var p = joins(mut t)
+    let _w = window(mut t, mut p, 100, 100)
+    ends(mut t, p, 100 * MS)
+    talk.part(mut t, p.slot)
+    talk.settle(mut t, 4000 * MS)
+    assert(t.chores.ended.len == 0 && talk.next_due(t) == -1)
 }
 
 // Pressed without Super it asks, whatever is held at the release.
