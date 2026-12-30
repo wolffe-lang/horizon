@@ -37,6 +37,12 @@ pub const EDGE_CORNER: int = 16
 /// panels. Otherwise it lets it cover the screen, as Super+F does.
 pub const GROW_FILLS: bool = true
 
+/// The most time between title presses that fill or restore a window.
+pub const TITLE_CLICK_TIME: int = 400000000
+
+/// The most distance, in points, between those presses.
+pub const TITLE_CLICK_DISTANCE: int = 4
+
 /// The key that selects a window with Super, and goes back with Shift too.
 pub const WINDOW_SWITCH: int = 43
 

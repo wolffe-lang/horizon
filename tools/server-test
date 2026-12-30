@@ -70,7 +70,7 @@ fi
 . tools/lib-toolchain.sh
 cases() {
     status=0
-    for table in spots panels sizes changes choices focus popups title edges switch; do
+    for table in spots panels sizes changes choices focus popups title edges switch double_click; do
         said=$(python3 -I tests/cases/check.py --random 3000 "tests/cases/$table" -- "target/${tier#--}/horizon-cases" "$table" 2>&1) && word=PASS || {
             word=FAIL
             status=1

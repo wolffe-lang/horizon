@@ -4,9 +4,11 @@
 //! prints ours.
 //!
 //! ```text
-//! horizon-cases spots|panels|sizes|changes|choices|focus|popups|title|edges|switch PATH
+//! horizon-cases spots|panels|sizes|changes|choices|focus|popups|title|edges|switch|double_click PATH
 //! ```
 
+use defaults
+use layout.clicks
 use layout.edges
 use layout.follow
 use layout.panels
@@ -361,6 +363,41 @@ fn switch_case(lines: List[str]) {
     }
 }
 
+fn double_click_case(lines: List[str]) {
+    var c = clicks.clicks()
+    var num = 1
+    var den = 1
+    for l in lines {
+        let w = l.split(" ")
+        if w[0] == "scale" {
+            num = number(w[1])
+            den = number(w[2])
+            clicks.cancel(mut c)
+        }
+        if w[0] == "press" {
+            let p = clicks.Press {
+                time: number(w[1]) * 1000000,
+                device: number(w[2]),
+                window: number(w[3]),
+                x: number(w[4]),
+                y: number(w[5]),
+            }
+            clicks.press(mut c, p, clicks.Limit {
+                time: defaults.TITLE_CLICK_TIME,
+                points: defaults.TITLE_CLICK_DISTANCE,
+                num: num,
+                den: den,
+            })
+        }
+        if w[0] == "move" { clicks.moved(mut c) }
+        if w[0] == "cancel" { clicks.cancel(mut c) }
+        if w[0] == "release" {
+            let id = clicks.release(mut c, number(w[1]))
+            print(if id > 0 then "toggle {id}" else "nothing")
+        }
+    }
+}
+
 fn answer(table: str, lines: List[str]) {
     if table == "spots" {
         for l in lines {
@@ -378,6 +415,7 @@ fn answer(table: str, lines: List[str]) {
     if table == "title" { title_case(lines) }
     if table == "edges" { edges_case(lines) }
     if table == "switch" { switch_case(lines) }
+    if table == "double_click" { double_click_case(lines) }
 }
 
 fn main() -> int {

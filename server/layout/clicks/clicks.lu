@@ -1,0 +1,101 @@
+//! Two completed primary presses in the movable title. The clock and pointer
+//! are inputs; nothing has to wake while waiting for a second press.
+
+/// The place and time of a press; window 0 means it did not take a title.
+pub struct Press {
+    window: int,
+    device: int,
+    time: int,
+    x: int,
+    y: int,
+}
+
+/// The most time and distance between presses, with the output scale.
+pub struct Limit {
+    time: int,
+    points: int,
+    num: int,
+    den: int,
+}
+
+/// The completed first click and the press, if any, still in the hand.
+pub struct Clicks {
+    prior: Press,
+    down: Press,
+    pair: bool,
+}
+
+fn no_press() -> Press {
+    Press { window: 0, device: 0, time: 0, x: 0, y: 0 }
+}
+
+/// Start with nothing pressed or remembered.
+pub fn clicks() -> Clicks {
+    Clicks { prior: no_press(), down: no_press(), pair: false }
+}
+
+fn store(mut to: Press, from: Press) {
+    to.window = from.window
+    to.device = from.device
+    to.time = from.time
+    to.x = from.x
+    to.y = from.y
+}
+
+/// Nothing earlier can be the first or second click of a pair.
+pub fn cancel(mut c: Clicks) {
+    c.prior.window = 0
+    c.down.window = 0
+    c.pair = false
+}
+
+/// Movement while held makes this press a drag. Between clicks it is fine.
+pub fn moved(mut c: Clicks) {
+    if c.down.window > 0 { cancel(mut c) }
+}
+
+/// A window that is no longer there cannot complete either click.
+pub fn window_gone(mut c: Clicks, id: int) {
+    if c.prior.window == id || c.down.window == id { cancel(mut c) }
+}
+
+/// A disappearing pointer cannot complete either click.
+pub fn device_gone(mut c: Clicks, id: int) {
+    if c.prior.window > 0 && c.prior.device == id || c.down.window > 0 && c.down.device == id {
+        cancel(mut c)
+    }
+}
+
+fn near(a: Press, b: Press, l: Limit) -> bool {
+    if a.window != b.window || a.device != b.device then return false
+    if b.time < a.time || b.time - a.time > l.time then return false
+    // Compare in scaled points without rounding the radius to a pixel.
+    let dx = (b.x - a.x) * l.den
+    let dy = (b.y - a.y) * l.den
+    let radius = l.points * l.num
+    dx * dx + dy * dy <= radius * radius
+}
+
+/// Start the next press. The time and distance are measured here, not on
+/// release. Screen coordinates and scale are bounded by the output limits.
+pub fn press(mut c: Clicks, p: Press, limit: Limit) {
+    if p.window <= 0 || c.down.window > 0 {
+        cancel(mut c)
+        return
+    }
+    c.pair = c.prior.window > 0 && near(c.prior, p, limit)
+    store(mut c.down, p)
+}
+
+/// Finish a press. Return the window of a completed pair, otherwise 0.
+pub fn release(mut c: Clicks, device: int) -> int {
+    let id = c.down.window
+    if id == 0 || c.down.device != device || c.pair {
+        let toggle = id > 0 && c.down.device == device && c.pair
+        cancel(mut c)
+        return if toggle then id else 0
+    }
+    store(mut c.prior, c.down)
+    c.down.window = 0
+    0
+}
