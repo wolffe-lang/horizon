@@ -130,6 +130,38 @@ fn answer(mut d: desk.Desk, mut o: effect.Out, at: int, b: int) {
     assert(desk.commit(mut d, mut o, at) == 0)
 }
 
+// Whatever size a picture had before, it is as one that is new; and one that
+// cannot be read whole is none, so that nothing of the old one is ever taken
+// for it.
+fn test_a_picture_that_changes_its_size() {
+    var s = pixels.screen(60, 50) else |_| {
+        assert(false)
+        return
+    }
+    var d = desk.desk(60, 50, 20 * MS)
+    let nothing = zone.empty()
+    let sizes = [[20, 10], [40, 30], [8, 5], [41, 30], [1, 44], [40, 30]]
+    for n in 0..sizes.len {
+        let w = sizes[n][0]
+        let h = sizes[n][1]
+        let b = filled(mut d, mut s, 1, 100 + 10 * n, "tiles", n, w, h)
+        let from = copy d.book.buffers[b]
+        assert(pixels.fetch(mut s, 0, from, nothing) == pixels.READ)
+        assert(pixels.fetch(mut s, 1 + n, from, nothing) == pixels.READ)
+        for y in 0..h {
+            for x in 0..w {
+                assert(pixels.seen(mut s, 0, x, y) == pixels.seen(mut s, 1 + n, x, y))
+            }
+        }
+    }
+    let b = filled(mut d, mut s, 1, 900, "tiles", 9, 30, 20)
+    var from = copy d.book.buffers[b]
+    from.offset = 4096
+    assert(pixels.fetch(mut s, 0, from, nothing) == pixels.SHORT)
+    assert(s.pictures[0].image == 0 && pixels.seen(mut s, 0, 0, 0) == -1)
+    pixels.end(take s)
+}
+
 // A window of a client of its own, where the scene wants it.
 fn window(mut d: desk.Desk, mut o: effect.Out, mut s: pixels.Screen, w: List[str], client: int) {
     let width = number(w[3])

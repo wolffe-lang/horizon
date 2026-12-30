@@ -646,6 +646,53 @@ fn test_the_pixels_that_changed_are_read() {
     stop(take d, "pixels")
 }
 
+// The picture of another size: the same place in the renderer, so that its
+// memory can be used again, and all of it is read, whatever its client says
+// has changed. What it holds too much goes once it has rested, with one wake.
+fn test_a_picture_in_another_size() {
+    var d = start("resized") else {
+        assert(false)
+        return
+    }
+    var p = painter(mut d)
+    let one = paint(mut p, 0, 0)
+    shows(mut p, one, 0, 0, 1, 1)
+    frames(mut d, mut p.f)
+    // One that never had another size holds nothing too much.
+    let image = d.screen.pictures[0].image
+    assert(image > 0 && d.trim_at == -1)
+    let _two = paint(mut p, 1, 0)
+    let small = app.pool_make_buffer(mut p.f.c, p.pool, PICTURE, 60, 50, 400, 0)
+    shows(mut p, small, 0, 0, 1, 1)
+    frames(mut d, mut p.f)
+    assert(d.screen.pictures[0].image == image && d.screen.fetched == 8000 + 3000)
+    let three = paint(mut p, 2, 0)
+    shows(mut p, three, 0, 0, 1, 1)
+    frames(mut d, mut p.f)
+    assert(d.screen.pictures[0].image == image && d.screen.fetched == 8000 + 3000 + 8000)
+    shows(mut p, small, 0, 0, 1, 1)
+    frames(mut d, mut p.f)
+    let ms = conn.patience(d, time.monotonic_ns())
+    if ms < 4000 || ms > 5000 { print("{ms} ms") }
+    assert(ms >= 4000 && ms <= 5000)
+    // Not while the hand has a window.
+    d.talk.desk.layout.dragged = 1
+    d.trim_at = 1
+    turn(mut d)
+    assert(d.trim_at > time.monotonic_ns())
+    d.talk.desk.layout.dragged = 0
+    d.trim_at = 1
+    turn(mut d)
+    assert(d.trim_at == -1 && conn.patience(d, time.monotonic_ns()) == -1)
+    for y in 0..50 {
+        for x in 0..60 {
+            assert(pixels.seen(mut d.screen, 0, x, y) == colour(1, x, y) | 255 << 24)
+        }
+    }
+    fs.close(take p.file) else |_| {}
+    stop(take d, "resized")
+}
+
 // A picture that can be seen through keeps its alpha. The same size without
 // alpha is another picture, and all of it is read.
 fn test_a_picture_that_can_be_seen_through() {

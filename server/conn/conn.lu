@@ -69,6 +69,8 @@ pub struct Door {
     wakes: int,
     /// How often bytes were offered to a socket.
     writes: int,
+    /// When pictures that were larger give their memory back, or -1.
+    trim_at: int,
 }
 
 /// What is wrong with the directories in `dir`, or "".
@@ -125,6 +127,7 @@ pub fn open(
         step: step,
         wakes: 0,
         writes: 0,
+        trim_at: -1,
     }
 }
 
