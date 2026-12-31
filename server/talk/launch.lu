@@ -181,8 +181,16 @@ pub fn ask_unit(mut t: Talk, own: List[int], program: str) {
 
 // The connection may be gone, and its slot another's: the serial tells.
 fn manager_knows(mut t: Talk, serial: u64, unit: str) {
-    let _word = unit.len
-    if serial == t.launch.questions { t.launch.asking = false }
+    if !t.launch.asking || serial != t.launch.questions then return
+    t.launch.asking = false
+    for i in 0..t.lines.len {
+        if t.lines[i].origin.serial != serial { continue }
+        t.lines[i].origin.serial = 0
+        t.lines[i].origin.leader = 0
+        if start_unit(unit) {
+            for b in unit.bytes() { (mut t.lines[i].origin.unit).push(b) }
+        }
+    }
 }
 
 // Match the catalogue's unit tokens. No paths, whitespace, or arguments.

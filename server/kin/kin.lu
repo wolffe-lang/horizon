@@ -1,6 +1,8 @@
 //! Who belongs to whom, as the system knows it. It is asked by the one call
 //! into C here; a row for a machine without such calls has a stand-in.
 
+extern "c" fn getsid(pid: i32) -> i32
+
 /// Whom to ask.
 pub enum Kin {
     /// the system
@@ -21,6 +23,8 @@ pub fn leader(k: Kin, pid: int) -> int {
 }
 
 fn ask(pid: int) -> int {
-    let _asked = pid
-    0
+    if pid <= 0 then return 0
+    // # Safety: it takes a number and answers one, and touches no memory.
+    let n = unsafe { getsid(pid as i32) as int }
+    if n > 0 then n else 0
 }
