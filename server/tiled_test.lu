@@ -155,11 +155,17 @@ fn random_step(mut t: tiled.Tiles, mut r: rand.Rng, mut open: List[bool], kind: 
     if kind == 9 { tiled.even(mut t) }
     if kind == 10 { let _ = tiled.turn(mut t, w) }
     if kind == 11 { let _ = tiled.promote(mut t, w) }
-    if kind == 12 { let _ = tiled.gather(mut t, w) }
+    // Not often, or most windows are in stacks and hardly any step moves a tile.
+    if kind == 12 && way < 2 { let _ = tiled.gather(mut t, w) }
     if kind == 13 { let _ = tiled.spread(mut t, w) }
     if kind == 14 { let _ = tiled.turn_over(mut t, w, way < 2) }
     if kind == 15 { tiled.needs(mut t, w, low, x) }
-    if kind == 19 { tiled.change_form(mut t, rand.below(mut r, 3)) }
+    if kind == 19 {
+        tiled.change_form(
+            mut t,
+            if way == 0 then tiled.ONE else if way == 1 then tiled.MAIN else tiled.TREE,
+        )
+    }
     if kind == 20 { tiled.change_mains(mut t, 1 + rand.below(mut r, 4)) }
     if kind == 21 { tiled.change_side(mut t, way) }
     if kind == 18 { let _ = tiled.to_top(mut t, w) }
