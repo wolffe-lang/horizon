@@ -28,7 +28,8 @@ PARTS = {'default': 4, 'talk': 3, 'rest': 4}
 # more than half of it. Each row is compiled as a program of its own, and nearly all of the time is the compiler's: a row that needs
 # more of the server takes longer, whatever it does then. A file that is not named here counts as one of the slowest.
 SECONDS = {
-    'areas': (1, 2), 'box': (4, 12), 'carry': (9, 25), 'clip': (8, 29), 'conn': (10, 46), 'control': (7, 27), 'desk': (9, 16), 'dress': (4, 8),
+    'areas': (1, 2), 'box': (4, 12), 'carry': (9, 25), 'clip': (8, 29), 'closing': (10, 46), 'conn': (10, 46), 'control': (7, 27), 'desk': (9, 16),
+    'dress': (4, 8),
     'floating': (1, 1), 'hands': (1, 1), 'hung': (8, 36), 'keeper': (1, 1), 'keymap': (1, 1), 'keys': (1, 1), 'launch': (7, 31), 'look': (4, 8),
     'menu': (1, 1), 'own': (5, 18), 'pace': (1, 1), 'panels': (10, 52), 'pixels': (10, 20), 'pool': (1, 1), 'pull': (5, 14), 'record': (1, 1),
     'room': (6, 24), 'round': (4, 16), 'said': (1, 4), 'session': (1, 1), 'session_manager': (1, 5), 'shape': (1, 1), 'shell': (10, 32),
