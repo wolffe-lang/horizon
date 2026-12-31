@@ -100,8 +100,16 @@ pub struct Tiles {
     clock: int,
     /// One tile for all, whatever the tree under it is.
     one: bool,
+    /// The tree has the shape of the main form. `split` is then the split
+    /// between the two sides, or NONE.
+    main: bool,
     mains: int,
     side: int,
+    main_share: int,
+    split: int,
+    // The tree that the main form replaced, while it can come back.
+    old: List[Node],
+    old_root: int,
     // Every node, each before those under it.
     order: List[int],
     todo: List[int],
@@ -128,8 +136,13 @@ pub fn tiles(room: zone.Rect, gap: int, least_w: int, least_h: int) -> Tiles {
         root: NONE,
         clock: 0,
         one: false,
+        main: false,
         mains: 1,
         side: LEFT,
+        main_share: part(55, 100),
+        split: NONE,
+        old: List[Node](),
+        old_root: NONE,
         order: List[int](),
         todo: List[int](),
     }
@@ -326,7 +339,7 @@ fn arrange(mut t: Tiles) {
         }
         let one = if t.nodes[at].axis == BESIDE then t.least_w else t.least_h
         let length = length_of(t, at)
-        if is_leaf(t, at) || t.nodes[at].stacked || length < 2 * one {
+        if is_leaf(t, at) || t.nodes[at].stacked || up == NONE && t.one || length < 2 * one {
             t.nodes[at].shape = TILE
             continue
         }
@@ -479,7 +492,7 @@ pub fn open(mut t: Tiles, window: int, low_w: int, low_h: int) {
         let new = new_leaf(mut t, window, low_w, low_h)
         split(mut t, tile, new, axis, false)
     }
-    arrange(mut t)
+    changed(mut t)
 }
 
 /// A window opens at the pointer: in that half of the tile there.
@@ -490,7 +503,7 @@ pub fn open_at(mut t: Tiles, window: int, low_w: int, low_h: int, x: int, y: int
     }
     let new = new_leaf(mut t, window, low_w, low_h)
     enter(mut t, new, x, y)
-    arrange(mut t)
+    changed(mut t)
 }
 
 fn enter(mut t: Tiles, new: int, x: int, y: int) {
@@ -504,19 +517,164 @@ fn enter(mut t: Tiles, new: int, x: int, y: int) {
     split(mut t, tile, new, axis, before)
 }
 
-/// The form of this workspace from now on.
+// A window came, went or changed places, or a stack did.
+fn changed(mut t: Tiles) {
+    forget_old(mut t)
+    if t.main { shape(mut t) }
+    arrange(mut t)
+}
+
+fn forget_old(mut t: Tiles) {
+    (mut t.old).reset()
+    t.old_root = NONE
+}
+
+fn keep_share(mut t: Tiles) {
+    if t.split == NONE then return
+    let share = t.nodes[t.split].share
+    t.main_share = if t.side == LEFT || t.side == UP then share else WHOLE - share
+}
+
+// The windows and stacks in their order, the main side first. Every split
+// that is not in a stack is given back.
+fn loosen(mut t: Tiles) -> List[int] {
+    var row = List[int]()
+    (mut t.todo).reset()
+    if t.root != NONE { (mut t.todo).push(t.root) }
+    while t.todo.len > 0 {
+        let at = (mut t.todo).pop() else NONE
+        if is_leaf(t, at) || t.nodes[at].stacked {
+            (mut row).push(at)
+            continue
+        }
+        let a = t.nodes[at].first
+        let b = t.nodes[at].second
+        let turned = at == t.split && (t.side == RIGHT || t.side == DOWN)
+        (mut t.todo).push(if turned then a else b)
+        (mut t.todo).push(if turned then b else a)
+        (mut t.free).push(at)
+    }
+    row
+}
+
+fn join(mut t: Tiles, a: int, b: int, axis: int, share: int) -> int {
+    var n = blank()
+    n.axis = axis
+    n.share = share
+    n.first = a
+    n.second = b
+    let at = take_node(mut t, n)
+    t.nodes[a].parent = at
+    t.nodes[b].parent = at
+    at
+}
+
+// One row of even tiles from these, from `from` to before `to`.
+fn even_row(mut t: Tiles, row: List[int], from: int, to: int, axis: int) -> int {
+    var i = to - 1
+    var at = row[i]
+    while i > from {
+        i -= 1
+        at = join(mut t, row[i], at, axis, part(1, to - i))
+    }
+    at
+}
+
+// The tree of the main form, from the windows in their order.
+fn shape(mut t: Tiles) {
+    keep_share(mut t)
+    let row = loosen(mut t)
+    t.split = NONE
+    if row.len == 0 then return
+    let axis = axis_of(t.side)
+    let mains = least(t.mains, row.len)
+    let main = even_row(mut t, row, 0, mains, 1 - axis)
+    t.root = main
+    if mains < row.len {
+        let rest = even_row(mut t, row, mains, row.len, 1 - axis)
+        let back = t.side == RIGHT || t.side == DOWN
+        t.root = if back {
+            join(mut t, rest, main, axis, WHOLE - t.main_share)
+        } else {
+            join(mut t, main, rest, axis, t.main_share)
+        }
+        t.split = t.root
+    }
+    t.nodes[t.root].parent = NONE
+}
+
+/// The form of this workspace from now on. The tree that the main form
+/// replaced comes back if no window came, went or changed places since.
 pub fn change_form(mut t: Tiles, form: int) {
-    if form != TREE { arrange(mut t) }
+    t.one = form == ONE
+    if form == MAIN && !t.main {
+        t.old = copy t.nodes
+        t.old_root = t.root
+        t.main = true
+        shape(mut t)
+    }
+    if form == TREE && t.main {
+        keep_share(mut t)
+        t.main = false
+        t.split = NONE
+        if t.old_root != NONE { bring_back(mut t) }
+    }
+    arrange(mut t)
+}
+
+// The windows are the same as in the old tree, but may have been seen since,
+// and their programs may need another size.
+fn bring_back(mut t: Tiles) {
+    let now = copy t.nodes
+    let was = copy t.leaf_of
+    t.nodes = copy t.old
+    t.root = t.old_root
+    (mut t.old).reset()
+    t.old_root = NONE
+    var used = List[bool]()
+    for _ in t.nodes { (mut used).push(false) }
+    (mut t.todo).reset()
+    (mut t.todo).push(t.root)
+    while t.todo.len > 0 {
+        let at = (mut t.todo).pop() else NONE
+        used[at] = true
+        if !is_leaf(t, at) {
+            (mut t.todo).push(t.nodes[at].first)
+            (mut t.todo).push(t.nodes[at].second)
+            continue
+        }
+        let window = t.nodes[at].window
+        let from = map.get_or(was, window, NONE)
+        t.nodes[at].seen = now[from].seen
+        t.nodes[at].low_w = now[from].low_w
+        t.nodes[at].low_h = now[from].low_h
+        t.leaf_of[window] = at
+    }
+    (mut t.free).reset()
+    for at in 0..used.len { if !used[at] { (mut t.free).push(at) } }
 }
 
 /// How many windows are main ones, at least one.
 pub fn change_mains(mut t: Tiles, mains: int) {
     t.mains = most(mains, 1)
+    if t.main { shape(mut t) }
+    arrange(mut t)
 }
 
 /// On which side of the room the main windows are.
 pub fn change_side(mut t: Tiles, side: int) {
+    if t.main {
+        // The old side says how the tree is read, and the new one how it is
+        // made: read it first.
+        keep_share(mut t)
+        let row = loosen(mut t)
+        t.split = NONE
+        t.root = if row.len > 0 then even_row(mut t, row, 0, row.len, BELOW) else NONE
+        if t.root != NONE { t.nodes[t.root].parent = NONE }
+    }
     t.side = side
+    if t.main { shape(mut t) }
+    arrange(mut t)
 }
 
 // The other side takes the place of the split above a leaf. A stack that
@@ -531,6 +689,10 @@ fn take_out(mut t: Tiles, at: int) {
     if t.nodes[up].stacked && !is_leaf(t, other) { t.nodes[other].stacked = true }
     hang(mut t, up, other)
     t.nodes[at].parent = NONE
+    if up == t.split {
+        keep_share(mut t)
+        t.split = NONE
+    }
     (mut t.free).push(up)
 }
 
@@ -541,7 +703,7 @@ pub fn close(mut t: Tiles, window: int) {
     take_out(mut t, at)
     let _ = map.remove(mut t.leaf_of, window) else NONE
     (mut t.free).push(at)
-    arrange(mut t)
+    changed(mut t)
 }
 
 /// The window is the newest one from now on, and seen.
@@ -641,6 +803,7 @@ pub fn swap(mut t: Tiles, window: int, direction: int) -> bool {
     let to = beside(t, tile, direction)
     if to == NONE then return false
     exchange(mut t, tile, to)
+    forget_old(mut t)
     arrange(mut t)
     true
 }
@@ -657,7 +820,7 @@ pub fn relocate(mut t: Tiles, window: int, direction: int) -> bool {
     // Two that divide a split between them only change sides.
     if tile == at && t.nodes[at].parent == t.nodes[to].parent {
         exchange(mut t, at, to)
-        arrange(mut t)
+        changed(mut t)
         return true
     }
     let axis = axis_of(direction)
@@ -681,7 +844,7 @@ pub fn relocate(mut t: Tiles, window: int, direction: int) -> bool {
         is_before(middle, start(t, goal, other), size(t, goal, other))
     }
     split(mut t, goal, at, way, before)
-    arrange(mut t)
+    changed(mut t)
     true
 }
 
@@ -729,10 +892,12 @@ pub fn shift(mut t: Tiles, window: int, direction: int) -> bool {
     let to = in_row(t, at, direction)
     if to != NONE {
         exchange(mut t, at, to)
+        forget_old(mut t)
     } else if tile == at || axis_of(direction) != BESIDE {
         if !swap(mut t, window, direction) then return false
     } else if t.nodes[tile].stacked && t.nodes[tile].w - t.gap >= 2 * t.least_w {
         step_out(mut t, at, direction == LEFT)
+        changed(mut t)
     } else {
         return relocate(mut t, window, direction)
     }
@@ -752,6 +917,7 @@ pub fn to_top(mut t: Tiles, window: int) -> bool {
         i -= 1
         exchange(mut t, at, leaf(t, row[i]))
     }
+    forget_old(mut t)
     arrange(mut t)
     true
 }
@@ -791,10 +957,26 @@ pub fn even(mut t: Tiles) {
     arrange(mut t)
 }
 
-/// The split at the window's tile lies the other way.
+/// The split at the window's tile lies the other way; in the main form the
+/// main side goes on to the next one.
 pub fn turn(mut t: Tiles, window: int) -> bool {
     let at = leaf(t, window)
     if at == NONE then return false
+    if t.main {
+        change_side(
+            mut t,
+            if t.side == LEFT {
+                UP
+            } else if t.side == UP {
+                RIGHT
+            } else if t.side == RIGHT {
+                DOWN
+            } else {
+                LEFT
+            },
+        )
+        return true
+    }
     let up = t.nodes[tile_of(t, at)].parent
     if up == NONE then return false
     t.nodes[up].axis = 1 - t.nodes[up].axis
@@ -817,7 +999,7 @@ pub fn promote(mut t: Tiles, window: int) -> bool {
     t.nodes[rest].parent = top
     t.root = top
     renew(mut t, at)
-    arrange(mut t)
+    changed(mut t)
     true
 }
 
@@ -829,6 +1011,7 @@ pub fn gather(mut t: Tiles, window: int) -> bool {
     if up == NONE then return false
     t.nodes[up].stacked = true
     renew(mut t, at)
+    forget_old(mut t)
     arrange(mut t)
     true
 }
@@ -841,7 +1024,7 @@ pub fn spread(mut t: Tiles, window: int) -> bool {
     let tile = tile_of(t, at)
     if !t.nodes[tile].stacked then return false
     t.nodes[tile].stacked = false
-    arrange(mut t)
+    changed(mut t)
     true
 }
 
