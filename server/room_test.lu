@@ -28,10 +28,14 @@ struct World {
     ms: int,
 }
 
-fn world() -> World {
+fn world() -> World { bent_world(dress.usual().round) }
+
+// With this radius of the windows' corners.
+fn bent_world(round: int) -> World {
     var o = effect.out()
     var d = desk.desk(1200, 900, 20 * MS)
     d.dress = dress.usual()
+    d.dress.round = round
     desk.turn(mut d, mut o, 0)
     let _a = desk.hear(mut d, mut o, 0, input.Input.KeyboardCame(1))
     let _b = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
@@ -270,6 +274,39 @@ fn test_a_second_press_wins() {
     assert(frame(w, at) == "0,0 1200x900" && is_over(w, at, w.bar))
     obey(mut w, at)
     assert(frame(w, at) == "0,0 1200x900" && w.d.faces[at].s.now.w == 1200)
+}
+
+// The late picture of a place that was taken back is larger than the frame. It
+// is seen only as far as the border goes, with round corners and with square
+// ones, which nothing else would cut.
+fn test_a_late_picture_ends_at_its_frame() {
+    for round in [10, 0] {
+        var w = bent_world(round)
+        assert(w.d.round == round)
+        let at = window(mut w, 1, 100, 100)
+        super_f(mut w)
+        w.ms += 200
+        super_f(mut w)
+        say(mut w, at, 1200, 900)
+        assert(frame(w, at) == "100,100 404x344" && w.d.faces[at].s.now.w == 1200)
+        let b = w.d.border
+        let hole = zone.rect(100 + b, 100 + b, 404 - 2 * b, 344 - 2 * b)
+        var seen: int = 0
+        var cut = zone.rect(0, 0, 0, 0)
+        for l in desk.draw(mut w.d, mut w.o, w.ms * MS).layers {
+            match l {
+                desk.Layer.Inside(r, _radius) => { cut = copy r },
+                desk.Layer.Picture(_r, of, _opaque) => {
+                    if of == at {
+                        assert(!zone.is_empty(cut) && zone.same(zone.overlap(cut, hole), cut))
+                        seen += 1
+                    }
+                },
+                _ => {},
+            }
+        }
+        assert(seen == 1)
+    }
 }
 
 // One that is known to hang is not waited for at all.
