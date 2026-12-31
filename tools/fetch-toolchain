@@ -1,9 +1,9 @@
 #!/bin/sh
-# fetch-toolchain — stage the pinned wolf, lupin, std and pigment into .wolf-bin/.
+# fetch-toolchain — stage the pinned wolf, lupin, std, pigment and glyph into .wolf-bin/.
 #
 # Archives are fetched from the GitHub release and REFUSED unless their
 # sha256 matches wolf-toolchain.toml. The std tree and pigment, the drawing
-# library, are fetched at their pinned commits. A stage whose recorded digests already match is left
+# library, and glyph, the one for letters, are fetched at their pinned commits. A stage whose recorded digests already match is left
 # alone, so the tool is cheap to run before every build.
 set -eu
 HORIZON_ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -29,7 +29,8 @@ wolf_digest=$(toml_value wolf "$target")
 lupin_digest=$(toml_value lupin "$target")
 std_rev=$(toml_value std rev)
 pigment_rev=$(toml_value pigment rev)
-want_stamp="$target wolf=$wolf_digest lupin=$lupin_digest std=$std_rev pigment=$pigment_rev"
+glyph_rev=$(toml_value glyph rev)
+want_stamp="$target wolf=$wolf_digest lupin=$lupin_digest std=$std_rev pigment=$pigment_rev glyph=$glyph_rev"
 
 if [ -f .wolf-bin/STAMP ] && [ "$(cat .wolf-bin/STAMP)" = "$want_stamp" ]; then
     echo "fetch-toolchain: .wolf-bin/ already holds the pin ($target)"
@@ -92,13 +93,19 @@ else
 fi
 
 # git itself holds a commit to its number, so the number is the digest.
-pigment_repo=$(toml_value pigment repo)
-echo "fetch-toolchain: https://github.com/$pigment_repo at $pigment_rev"
-git init -q "$tmp/pigment"
-git -C "$tmp/pigment" fetch -q --depth 1 "https://github.com/$pigment_repo" "$pigment_rev"
-mkdir -p .wolf-bin/pigment
-git -C "$tmp/pigment" archive FETCH_HEAD | tar -x -C .wolf-bin/pigment
-git -C "$tmp/pigment" rev-parse FETCH_HEAD >.wolf-bin/pigment/REV
+# fetch_library <section> <commit>
+fetch_library() {
+    repo=$(toml_value "$1" repo)
+    echo "fetch-toolchain: https://github.com/$repo at $2"
+    git init -q "$tmp/$1"
+    git -C "$tmp/$1" fetch -q --depth 1 "https://github.com/$repo" "$2"
+    mkdir -p ".wolf-bin/$1"
+    git -C "$tmp/$1" archive FETCH_HEAD | tar -x -C ".wolf-bin/$1"
+    git -C "$tmp/$1" rev-parse FETCH_HEAD >".wolf-bin/$1/REV"
+}
+
+fetch_library pigment "$pigment_rev"
+fetch_library glyph "$glyph_rev"
 
 echo "$want_stamp" >.wolf-bin/STAMP
 echo "fetch-toolchain: staged $target into .wolf-bin/"
