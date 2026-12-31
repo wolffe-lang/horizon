@@ -55,6 +55,7 @@ fn valid(unit: str) -> bool {
     true
 }
 
+/// The wire outcome and the owned child slot, or -1 on refusal or failure.
 pub struct Started {
     result: int,
     slot: int,

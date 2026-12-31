@@ -100,7 +100,7 @@ fn finish(mut waiter: poll.Waiter, mut shelf: said.Shelf, mut owned: Map[int, bo
         let pid = process.pid(process.Child { slot: slot }) else -1
         if pid > 0 { signal.send(pid, signal.terminate()) else |_| {} }
     }
-    let by = time.monotonic_ns() + session.SESSION_SILENCE_NS
+    let by = time.monotonic_ns() + session.silence_ns()
     while map.len(owned) > 0 {
         let _more = app_table.reap_owned(mut shelf, mut owned)
         let left = by - time.monotonic_ns()

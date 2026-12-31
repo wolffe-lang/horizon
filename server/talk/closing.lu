@@ -5,7 +5,8 @@ use std.map
 use session
 use wire
 
-const CLOSE_TOKEN: u64 = 1 as u64 << 63
+// Close pings use the high half, separate from ordinary watch pings.
+const CLOSE_TOKEN: u64 = 9223372036854775808
 
 struct CloseWindow {
     at: int,
@@ -14,6 +15,7 @@ struct CloseWindow {
     object: int,
 }
 
+/// The current attempt, its stable close queue, and its one silence deadline.
 pub struct Closing {
     enabled: bool,
     active: bool,
@@ -154,7 +156,7 @@ fn ask_close(mut t: Talk, w: CloseWindow, now: int) {
     }
     t.closing.asked = true
     t.closing.ping += 1
-    t.closing.due = now + session.SESSION_SILENCE_NS
+    t.closing.due = now + session.silence_ns()
     let _ = wire.send_link_ping(mut t.lines[w.slot].wire, 1, t.closing.ping)
     send_waiting(mut t)
 }

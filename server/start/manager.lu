@@ -80,7 +80,7 @@ pub fn finish_manager(slot: int) {
         close_manager(slot)
         return
     }
-    let by = time.monotonic_ns() + 2 * session.SESSION_SILENCE_NS
+    let by = time.monotonic_ns() + 2 * session.silence_ns()
     var gone = false
     while !gone {
         for child in reap() { if child.slot == slot { gone = true } }

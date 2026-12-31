@@ -190,7 +190,7 @@ fn test_legacy_close_and_fresh_pong_allow_waiting_without_a_timer() {
     assert(closes == 1)
     let turn = waiting(mut t, mut bar, "Legacy", 1)
     let _pong = app_events(mut t, mut old)
-    talk.settle(mut t, 4 * session.SESSION_SILENCE_NS)
+    talk.settle(mut t, 4 * session.silence_ns())
     assert(!talk.session_ended(t) && talk.next_due(t) < 0)
     request_end(mut t, mut bar, 42, shell.OUTCOME_TOO_MANY)
     let root = shell.root_closing(bar.client)
@@ -207,11 +207,11 @@ fn test_silent_close_waits_through_the_clock_edge() {
     talk.settle(mut t, 0)
     assert(asked(mut t, mut quiet) == waiting(mut t, mut bar, "Silent", 1))
     // The peer read the request but has not written its pong.
-    talk.judge(mut t, quiet.slot, session.SESSION_SILENCE_NS - 1)
-    talk.settle(mut t, session.SESSION_SILENCE_NS - 1)
+    talk.judge(mut t, quiet.slot, session.silence_ns() - 1)
+    talk.settle(mut t, session.silence_ns() - 1)
     assert(!talk.session_ended(t))
-    talk.judge(mut t, quiet.slot, session.SESSION_SILENCE_NS)
-    talk.settle(mut t, session.SESSION_SILENCE_NS)
+    talk.judge(mut t, quiet.slot, session.silence_ns())
+    talk.settle(mut t, session.silence_ns())
     assert(talk.session_ended(t))
 }
 
