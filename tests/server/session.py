@@ -220,6 +220,51 @@ def whole(place):
     is_(os.listdir(os.path.join(place.mine, "horizon", "mem")), [])
 
 
+def settings(place):
+    """What the user has set in a file of their own: it holds in this session and in the next, and an option goes before it."""
+    place.as_the_system_does()
+    told, there = os.path.join(place.home, "told"), place.home
+    for name in (".config", "aurora"):
+        there = os.path.join(there, name)
+        place.make(there)
+
+    def write(name, text):
+        with open(os.path.join(there, name), "w") as f:
+            f.write(text)
+        place.own(os.path.join(there, name))
+
+    def play(*options):
+        """What a program is told of the look, whether the theme is the user's, the scale, and what the server says."""
+        scale = os.path.join(place.home, "scale")
+        command = place.command("/bin/sh", "-c", f"{place.steady} told {told}; {place.steady} scale > {scale}")
+        done = subprocess.run([command[0], *options, *command[1:]], env={"PATH": "/usr/bin:/bin", "HOME": "/"}, cwd="/",
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+        assert (done.returncode, done.stdout) == (0, ""), done
+        with open(told) as f, open(scale) as g:
+            look = f.read()
+            return look.split()[0], "#123456" in look, "3/2" in g.read(), \
+                [l for l in done.stderr.splitlines() if not l.startswith("horizon-headless: woke ")]
+
+    dark, light = "1", "0"
+    is_(play(), (dark, False, False, []))
+    write("mine.conf", "[dark]\nstrip = #123456\n")
+    write("settings", "look = light\nscale = 3/2\ntheme = mine.conf\n")
+    for _ in range(2):
+        is_(play(), (light, True, True, []))
+    is_(play("--look", "dark", "--scale", "1/1"), (dark, True, False, []))
+    file = os.path.join(there, "settings")
+    write("settings", "look = pink\nscale = 3/2\n")
+    is_(play(), (dark, False, True, [f"horizon-headless: settings: {file}: line 1: look is light or dark"]))
+    # They are the server's to read and nobody's to change.
+    with open(file) as f:
+        is_(f.read(), "look = pink\nscale = 3/2\n")
+    # Nobody writes into this pipe: who opened it to read would wait for good.
+    os.unlink(file)
+    os.mkfifo(file)
+    place.own(file)
+    is_(play(), (dark, False, False, [f"horizon-headless: settings: {file}: it is not an ordinary file"]))
+
+
 def private(place):
     """No other program of the user can look into the server: the system shows such a process as root's."""
     place.as_the_system_does()
@@ -289,7 +334,7 @@ def unsupported(place):
 
 
 COMMON = [("session.names", names), ("session.environment", environment), ("session.inherit", inherit), ("session.link", link),
-          ("session.whole", whole), *([("session.private", private)] if LINUX else [])]
+          ("session.whole", whole), ("session.settings", settings), *([("session.private", private)] if LINUX else [])]
 AS_ROOT = [*COMMON, ("session.drop", drop), ("session.peers", peers)] if LINUX else [("session.unsupported", unsupported)]
 
 # A mistake in a file of the server, and the row that must find it. What only root's rows can find is tried with --root.
@@ -307,6 +352,11 @@ PLANTS = [
     ("start/start.lu", "let _mask = env.umask(0o022) else |_| 0", "", "session.environment"),
     # Only Linux has the list that this leaves unread.
     *([("start/start.lu", '"/proc/self/environ"', '"/proc/self/nothing"', "session.environment")] if LINUX else []),
+    ("headless.lu", "if look < 0 { look = wishes.set.look }", "look = wishes.set.look", "session.settings"),
+    ("headless.lu", "scale = [wishes.set.num, wishes.set.den]", "scale = [1, 1]", "session.settings"),
+    ("headless.lu", 'say("settings: {chosen}: {what}")', "", "session.settings"),
+    ("settings/settings.lu", 'if value.starts_with("/") then copy value else fs.join(home, value)', "copy value", "session.settings"),
+    ("settings/settings.lu", "if !fs.is_file(file) {", "if false {", "session.settings"),
 ]
 
 

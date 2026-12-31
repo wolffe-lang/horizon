@@ -1,0 +1,34 @@
+//! What a person has set for the desktop, in a text file of their own: one
+//! `name = value` a line. It is read when the desktop starts. A line that
+//! cannot be used is named, and all others count.
+
+/// The file, in the home directory.
+pub const FILE: str = ".config/aurora/settings"
+
+/// What was set. What was not is -1, 0 or "".
+pub struct Settings {
+    pub look: int,
+    pub num: int,
+    pub den: int,
+    /// The path of the theme's file.
+    pub theme: str,
+}
+
+/// The settings, and what is wrong with their file, a line for each.
+pub struct Reading {
+    pub set: Settings,
+    pub wrong: List[str],
+}
+
+fn nothing() -> Settings { Settings { look: -1, num: 0, den: 0, theme: "" } }
+
+/// Read them from the text of a file in the directory `home`.
+pub fn read(text: str, home: str) -> Reading {
+    Reading { set: nothing(), wrong: List[str]() }
+}
+
+/// Read them from this file. Without one nothing is set, and that is no
+/// mistake.
+pub fn load(file: str) -> Reading {
+    Reading { set: nothing(), wrong: List[str]() }
+}

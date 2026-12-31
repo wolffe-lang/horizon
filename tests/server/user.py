@@ -353,6 +353,28 @@ def no_mouse(seat):
     session(seat)
 
 
+def settings(seat):
+    """The real server reads what the user has set, as that user, and names what is wrong in it."""
+    steady = shutil.copy(os.path.join(ROOT, "target", TIER, "horizon-steady"), seat.dir)
+    there = seat.home
+    for name in (".config", "aurora"):
+        there = os.path.join(there, name)
+        os.mkdir(there)
+        os.chown(there, seat.uid, seat.gid)
+    file = os.path.join(there, "settings")
+    for text, scheme, says in (("look = light\n", "0", ""), ("look = pink\n", "1", f"horizon: settings: {file}: line 1: look is light or dark\n")):
+        with open(file, "w") as f:
+            f.write(text)
+        os.chmod(file, 0o600)
+        os.chown(file, seat.uid, seat.gid)
+        seat.file("display0", screen())
+        got, out, err = seat.play("/bin/sh", "-c", f"{steady} told {seat.home}/told; {steady} scale > {seat.home}/scale")
+        # What the server says of how long it took to start is not of interest here.
+        is_((got, out, "".join(l + "\n" for l in err.splitlines() if "settings" in l)), (0, "", says))
+        is_(seat.left("told").split()[0], scheme)
+        assert "at 1/1" in seat.left("scale"), seat.left("scale")
+
+
 def as_root(seat):
     """Root's form, for a named user, does what it did."""
     session(seat, args=["--session", "ada"], as_root=True)
@@ -438,7 +460,7 @@ ANY = [("user.no-screen", no_screen), ("user.screen-denied", screen_denied), ("u
        ("user.no-keyboard", no_keyboard), ("user.keyboard-denied", keyboard_denied), ("user.keyboard-strange", keyboard_strange),
        ("user.other-failure", other_failure), ("hold.busy", hold_busy), ("hold.denied", hold_denied)]
 AS_ROOT = [*ANY, ("user.number", number), ("user.whole", whole), ("user.said", said), ("user.short", short), ("user.no-mouse", no_mouse), ("user.hold-busy", user_hold_busy),
-           ("user.hold-denied", user_hold_denied), ("user.map-denied", map_denied), ("user.session-fails", session_fails), ("user.signals", signals),
+           ("user.hold-denied", user_hold_denied), ("user.map-denied", map_denied), ("user.session-fails", session_fails), ("user.signals", signals), ("user.settings", settings),
            ("user.program-killed", program_killed), ("root.whole", as_root)]
 
 
