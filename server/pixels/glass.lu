@@ -34,7 +34,7 @@ pub struct Glass {
 /// The softness of the glass at a scale of num / den pixels a point: the blur
 /// spreads over about 7 points.
 pub fn softness(num: int, den: int) -> int {
-    0
+    883 * num / (100 * den)
 }
 
 /// A glass with nothing made yet.
@@ -66,9 +66,35 @@ pub fn end_glass(take g: Glass) {
 /// no such picture, it does not hold the whole plate or there is no memory, and
 /// then the plate is one colour. It is made only when it is not of this already.
 pub fn frosted(mut g: Glass, mut s: Screen, at: int, m: Make, covered: bool) -> bool {
+    if covered then return false
+    if g.ready && g.at == at && is_same_make(g.of, m) then return true
+    if at < 0 || at + 1 >= s.pictures.len || s.pictures[at + 1].image == 0 then return false
+    let p = copy m.plate
+    let whole = zone.rect(0, 0, s.pictures[at + 1].w, s.pictures[at + 1].h)
+    if zone.is_empty(p) || !is_inside(p, whole) then return false
+    // What was kept is written over from here on.
     g.ready = false
-    s.fetched += 0
-    false
+    pigment.resize(mut g.picture, p.w, p.h) else |_| return false
+    // The renderer lends the picture and takes it back under another number.
+    let wallpaper = pigment.take_image(mut s.renderer, s.pictures[at + 1].image) else |_| return false
+    let from = pigment.rect(p.x, p.y, p.w, p.h)
+    var made: bool = true
+    let reads = pigment.blur(mut g.picture, wallpaper, from, m.soft) else |_| {
+        made = false
+        0
+    }
+    s.pictures[at + 1].image = pigment.add_image(mut s.renderer, take wallpaper)
+    if !made then return false
+    let rgb = m.tint
+    let c = pigment.rgba(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, m.strength)
+    let a = pigment.area(g.picture)
+    pigment.tint(mut g.picture, a, pigment.rect(0, 0, p.w, p.h), c)
+    g.of = copy m
+    g.at = at
+    g.ready = true
+    g.made += 1
+    g.reads += reads
+    true
 }
 
 /// A pixel of the kept picture as 0xRRGGBB, the plate's own numbers. For rows.
@@ -84,4 +110,19 @@ pub fn glass_made(g: Glass) -> int {
 /// How many wallpaper pixels were read to make it, all times together. For rows.
 pub fn glass_reads(g: Glass) -> int {
     g.reads
+}
+
+fn is_inside(r: zone.Rect, whole: zone.Rect) -> bool {
+    r.x >= 0 && r.y >= 0 && r.w <= whole.w - r.x && r.h <= whole.h - r.y
+}
+
+fn is_same_make(a: Make, b: Make) -> bool {
+    a.wallpaper == b.wallpaper &&
+        a.plate.x == b.plate.x &&
+        a.plate.y == b.plate.y &&
+        a.plate.w == b.plate.w &&
+        a.plate.h == b.plate.h &&
+        a.soft == b.soft &&
+        a.tint == b.tint &&
+        a.strength == b.strength
 }
