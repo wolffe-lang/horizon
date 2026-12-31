@@ -2,8 +2,8 @@
 # measured and cut as every program does it. They are changed there and copied here, never edited here:
 # tests/server/source.py compares each file with its sha256.
 repository https://github.com/wolffe-lang/timber
-commit 0e976b8f92b5dd7527dc229121d34a44c00f637c
-56f79c79611f874b8dff61bbef4442f458c900e96c9f8fd388b1781ea007f7e5  letters/letters.lu
+commit baa9d97ac7eac680425ec9b7731d1a0400992490
+f0e70044b6772cd6c8c40fd19bf6a665706df1b986db6f07f17f927f12b7cac7  letters/letters.lu
 bde7cad83a07d7f581c73fbb132fd448847882fbcaed34deed719970410b552a  unicode/PIN
 b031b2f3067c23daaa40657d0426ff57496e4a351042cb3073add7bf8552e622  unicode/grapheme.lu
 2877de3785df6e1081830f6c5dddbf88480bba3b14727df560d8430c5505c092  unicode/tables.lu

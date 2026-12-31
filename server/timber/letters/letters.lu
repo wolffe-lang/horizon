@@ -1,10 +1,14 @@
 //! letters: the only way to text. It says how wide a text is, cuts it to fit, breaks it into lines and draws it.
 //!
-//! Until there are fonts with outlines, everything is drawn with the console's font of 8 by 16 pixels, enlarged by whole
-//! steps. Every size of text looks the same then. What this module gives will stay as it is; what is in it will not.
+//! It has two ways. With a font file, glyph lays text out and draws it. Without one, everything is drawn with the console's font
+//! of 8 by 16 pixels, enlarged by whole steps, and every size of text looks the same.
+//!
+//! Sizes are in 64ths of a pixel, as `theme.letter_size` gives them. Every other length is in whole pixels.
 
+use glyph
 use pigment
-use timber.unicode
+// glyph has a module of the same name, and lupin refuses that so far (wolf-interp#485).
+use timber.unicode as signs
 
 const DOTS: str = "…"
 
@@ -15,8 +19,19 @@ const PLAIN: int = 96
 // rightly, only more slowly.
 const OTHERS: int = 32
 
+// A size that was asked for, and glyph's number for the font at that size.
+struct Sized {
+    size: int,
+    face: int,
+}
+
 /// Letters ready to draw with. End it when done.
 pub struct Face {
+    book: glyph.Book,
+    // The number of the font in the book, or -1 without one: then all that follows is used.
+    outlines: int,
+    // Never empty while there is a font.
+    sizes: List[Sized],
     font: pigment.Font,
     // One pixel of the font is this many on the screen.
     step: int,
@@ -27,7 +42,7 @@ pub struct Face {
     next: int,
 }
 
-/// The font at a scale of num / den pixels to a point.
+/// The console's font at a scale of num / den pixels to a point.
 pub fn face(num: int, den: int) -> Face ! {no_memory} {
     let nearest = (2 * num + den) / (2 * den)
     let step = if nearest < 1 then 1 else nearest
@@ -39,10 +54,64 @@ pub fn face(num: int, den: int) -> Face ! {no_memory} {
     }
     var holds = List[int]()
     for _ in 0..places { (mut holds).push(-1) }
-    Face { font: font, step: step, sheet: sheet, holds: holds, next: 0 }
+    Face {
+        book: glyph.book(),
+        outlines: -1,
+        sizes: List[Sized](),
+        font: font,
+        step: step,
+        sheet: sheet,
+        holds: holds,
+        next: 0,
+    }
 }
 
-/// The same font at another scale. Nothing changes if there is no memory for it.
+/// Take the letters of a font file from now on, in these sizes. Answers why that cannot be, or "": then nothing changed. A size
+/// that is not among them is taken for the nearest that is.
+pub fn take_font(mut f: Face, path: str, sizes: List[int]) -> str {
+    if sizes.len == 0 then return "no size"
+    var k = glyph.book()
+    let font = glyph.open_font(mut k, path) else |e| {
+        glyph.end_book(take k)
+        return "{e}"
+    }
+    glyph.end_book(take f.book)
+    f.book = k
+    f.outlines = font
+    resize(mut f, sizes)
+    ""
+}
+
+/// The sizes that text is asked for from now on. It changes nothing without a font file.
+pub fn resize(mut f: Face, sizes: List[int]) {
+    if f.outlines < 0 || sizes.len == 0 then return
+    (mut f.sizes).reset()
+    for size in sizes {
+        let one = glyph.face(mut f.book, f.outlines, size)
+        (mut f.sizes).push(Sized { size: size, face: one })
+    }
+}
+
+/// Whether the letters come from a font file.
+pub fn has_font(f: Face) -> bool {
+    f.outlines >= 0
+}
+
+fn away(a: int, b: int) -> int {
+    if a > b then a - b else b - a
+}
+
+// glyph's number for this size, or -1 without a font.
+fn outline(f: Face, size: int) -> int {
+    if f.outlines < 0 then return -1
+    var best: int = 0
+    for i in 0..f.sizes.len {
+        if away(f.sizes[i].size, size) < away(f.sizes[best].size, size) { best = i }
+    }
+    f.sizes[best].face
+}
+
+/// The console's font at another scale. Nothing changes if there is no memory for it.
 pub fn rescale(mut f: Face, num: int, den: int) -> () ! {no_memory} {
     let nearest = (2 * num + den) / (2 * den)
     let step = if nearest < 1 then 1 else nearest
@@ -59,11 +128,25 @@ pub fn rescale(mut f: Face, num: int, den: int) -> () ! {no_memory} {
 pub fn end(take f: Face) {
     pigment.end_mask(take f.sheet)
     pigment.end_font(take f.font)
+    glyph.end_book(take f.book)
 }
 
-/// How high a line is, in pixels, for text of this size in pixels.
-pub fn height(f: Face, _size: int) -> int {
-    pigment.CELL_H * f.step
+/// How high a line of text of this size is.
+pub fn height(f: Face, size: int) -> int {
+    let o = outline(f, size)
+    if o >= 0 then glyph.line_height(f.book, o) else pigment.CELL_H * f.step
+}
+
+/// How far letters may reach out of their line, at each side: a quarter of their size. What reaches further is cut off there, as
+/// some marks do that are to stand above the letter before them.
+pub fn overhang(f: Face, size: int) -> int {
+    if f.outlines < 0 then 0 else (size + 255) / 256
+}
+
+/// How far those of an upright font do: the tail of a small g below its line and the ring of an Å above it, since the height of a
+/// line is a whole number of pixels.
+pub fn reach(f: Face, size: int) -> int {
+    if f.outlines < 0 then 0 else (size + 1023) / 1024
 }
 
 fn cell(f: Face) -> int {
@@ -89,21 +172,27 @@ fn code_at(b: List[byte], at: int) -> (int, int) {
 }
 
 fn cluster(b: List[byte], at: int, to: int) -> Cluster {
-    var state = unicode.gb_init()
-    var wide = unicode.cluster_width_init()
+    var state = signs.gb_init()
+    var wide = signs.cluster_width_init()
     var end = at
     var first: int = 0
     while end < to {
         let (cp, n) = code_at(b, end)
-        let starts = unicode.gb_boundary(mut state, cp)
+        let starts = signs.gb_boundary(mut state, cp)
         if starts && end > at { break }
         if end == at { first = cp }
-        unicode.cluster_width_push(mut wide, cp)
+        signs.cluster_width_push(mut wide, cp)
         end += n
     }
-    let cells = unicode.cluster_width_finish(wide)
+    let cells = signs.cluster_width_finish(wide)
     // A tab has no width of its own in the table; it is shown as a control character like the others.
     Cluster { end: end, cells: if first == 9 then 2 else cells, first: first }
+}
+
+/// Where the character that begins at `at` ends, as a reader counts them: a letter with its accents is one, and so is a flag.
+/// It is drawn as one, so a caret never stands inside.
+pub fn after(b: List[byte], at: int) -> int {
+    if at >= b.len then b.len else cluster(b, at, b.len).end
 }
 
 // How many cells some of the bytes take. A mark alone, which has no cell of its own, counts as none.
@@ -118,10 +207,37 @@ fn cells(b: List[byte], from: int, to: int) -> int {
     n
 }
 
-/// How wide a text of this size is, in pixels.
-pub fn width(f: Face, s: str, _size: int) -> int {
+/// How wide a text of this size is.
+pub fn width(f: Face, s: str, size: int) -> int {
+    let o = outline(f, size)
+    if o >= 0 then return glyph.measure(f.book, o, s)
     let b = s.bytes()
     cells(b, 0, b.len) * cell(f)
+}
+
+/// How far from the beginning of a text a caret stands before the byte `at`, where a character begins, or at the end. It is not
+/// always the width of what is before it: with some fonts two letters stand closer together.
+pub fn caret(f: Face, s: str, size: int, at: int) -> int {
+    let o = outline(f, size)
+    if o >= 0 then return glyph.caret_at(f.book, o, s, at)
+    cells(s.bytes(), 0, at) * cell(f)
+}
+
+/// Which place between two characters is the nearest to `x` pixels from the beginning of a text, in bytes.
+pub fn nearest(f: Face, s: str, size: int, x: int) -> int {
+    let o = outline(f, size)
+    if o >= 0 then return glyph.byte_at(f.book, o, s, x)
+    let b = s.bytes()
+    var at: int = 0
+    var left: int = 0
+    while at < b.len {
+        let c = cluster(b, at, b.len)
+        let wide = c.cells * cell(f)
+        if x < left + (wide + 1) / 2 then return at
+        left += wide
+        at = c.end
+    }
+    b.len
 }
 
 /// How wide the widest line of a text is that is broken only where it says so.
@@ -136,7 +252,9 @@ pub fn widest(f: Face, s: str, size: int) -> int {
 
 /// The text as it fits into `room` pixels: whole, or with dots for what was cut out, at the end or in the middle. If not
 /// even the dots fit, nothing.
-pub fn fit(f: Face, s: str, _size: int, room: int, in_middle: bool) -> str {
+pub fn fit(f: Face, s: str, size: int, room: int, in_middle: bool) -> str {
+    let o = outline(f, size)
+    if o >= 0 then return glyph.shorten(f.book, o, s, room, if in_middle then glyph.MIDDLE else glyph.END)
     let b = s.bytes()
     let have = if room < 0 then 0 else room / cell(f)
     if cells(b, 0, b.len) <= have then return copy s
@@ -164,9 +282,29 @@ pub fn fit(f: Face, s: str, _size: int, room: int, in_middle: bool) -> str {
     s[0..starts[head]] + DOTS + s[starts[tail]..]
 }
 
+/// The same in at most `most` lines: the last is cut in the middle if there is more.
+pub fn few_lines(f: Face, s: str, size: int, room: int, most: int) -> List[str] {
+    let all = lines(f, s, size, room)
+    if all.len <= most then return all
+    var out = List[str]()
+    var rest = copy s
+    for i in 0..most - 1 {
+        (mut out).push(copy all[i])
+        rest = rest[all[i].len..].trim_start()
+    }
+    (mut out).push(fit(f, rest, size, room, true))
+    out
+}
+
 /// The lines of a text in `room` pixels, each without the spaces it was broken at. A word that is too long for a line is
 /// broken inside.
-pub fn lines(f: Face, s: str, _size: int, room: int) -> List[str] {
+pub fn lines(f: Face, s: str, size: int, room: int) -> List[str] {
+    let o = outline(f, size)
+    if o >= 0 {
+        var some = List[str]()
+        for l in glyph.lines(f.book, o, s, room, 0) { (mut some).push(s[l.from..l.to]) }
+        return some
+    }
     let have = if room < cell(f) then 1 else room / cell(f)
     var out = List[str]()
     for part in s.split("\n") {
@@ -237,7 +375,7 @@ fn put(mut f: Face, place: int, cp: int) -> bool {
     true
 }
 
-/// Draw the bytes `from` and up to before `to`, which are UTF-8, as one line with its corner at x, y. A letter that the font
+/// Draw the bytes `from` and up to before `to`, which are UTF-8, as one line of this size with its corner at x, y. A letter that the font
 /// lacks is a frame of its width.
 pub fn draw(
     mut dst: pigment.Bitmap,
@@ -247,9 +385,17 @@ pub fn draw(
     b: List[byte],
     from: int,
     to: int,
+    size: int,
     mut f: Face,
     ink: pigment.Color,
 ) {
+    let o = outline(f, size)
+    if o >= 0 {
+        let s = str_from_utf8(b[from..to]) else return
+        let base = y + glyph.ascent(f.book, o)
+        let _touched = glyph.draw(mut dst, a, x, base, mut f.book, o, s, ink)
+        return
+    }
     let step = f.step
     let wide = cell(f)
     let high = pigment.CELL_H * step
@@ -278,7 +424,7 @@ pub fn draw(
                     c.cells * wide - 2 * step,
                     12 * step,
                 )
-                outline(mut dst, a, frame, step, ink)
+                box(mut dst, a, frame, step, ink)
             }
         }
         left += c.cells * wide
@@ -286,13 +432,7 @@ pub fn draw(
 }
 
 // pigment's own outline stores its colour, and this one is seen through where the ink is.
-fn outline(
-    mut dst: pigment.Bitmap,
-    a: pigment.Area,
-    r: pigment.Rect,
-    thick: int,
-    ink: pigment.Color,
-) {
+fn box(mut dst: pigment.Bitmap, a: pigment.Area, r: pigment.Rect, thick: int, ink: pigment.Color) {
     pigment.tint(mut dst, a, pigment.rect(r.x, r.y, r.w, thick), ink)
     pigment.tint(mut dst, a, pigment.rect(r.x, r.y + r.h - thick, r.w, thick), ink)
     pigment.tint(mut dst, a, pigment.rect(r.x, r.y + thick, thick, r.h - 2 * thick), ink)

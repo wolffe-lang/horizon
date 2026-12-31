@@ -334,7 +334,7 @@ fn titled(mut s: Screen, text: str, room: int, rgb: int) -> int {
     }
     var p = pigment.bitmap(w, h, pigment.BGRA) else return -1
     let ink = shown.bytes()
-    letters.draw(mut p, pigment.area(p), 0, 0, ink, 0, ink.len, mut s.face, colour(rgb))
+    letters.draw(mut p, pigment.area(p), 0, 0, ink, 0, ink.len, 0, mut s.face, colour(rgb))
     let image = pigment.add_image(mut s.renderer, take p)
     if free < 0 {
         free = s.titles.len

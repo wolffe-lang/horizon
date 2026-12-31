@@ -1,0 +1,35 @@
+//! Which file has the letters of a font that the theme names, and how large they are. A program and the display server both ask
+//! here, so that a window's title has the same letters as what is in the window.
+
+/// Where a system keeps the fonts of the desktop.
+pub const FONTS: str = "/usr/share/fonts"
+
+/// The usual weight.
+pub const REGULAR: int = 0
+
+/// The heavier one, for what stands out.
+pub const STRONG: int = 1
+
+/// The file of a font as the theme names it, such as `interface`, in this weight and under this directory, which is FONTS but
+/// for tests. It is "" for a font that is not known here. Whether the file is there is not looked at.
+pub fn font_file(family: str, weight: int, directory: str) -> str {
+    let strong = weight == STRONG
+    let file = if family == "Inter" {
+        if strong then "inter/Inter-SemiBold.ttf" else "inter/Inter-Regular.ttf"
+    } else if family == "JetBrains Mono" {
+        if strong {
+            "jetbrains-mono/JetBrainsMono-Bold.ttf"
+        } else {
+            "jetbrains-mono/JetBrainsMono-Regular.ttf"
+        }
+    } else {
+        ""
+    }
+    if file == "" then "" else "{directory}/{file}"
+}
+
+/// The size of letters for a length in points at a scale of num / den pixels to a point, in 64ths of a pixel, the nearest, and
+/// half of one goes up. It is never made from a size in whole pixels: 13 points at 3/2 are 19 pixels and a half.
+pub fn letter_size(points: int, num: int, den: int) -> int {
+    (2 * points * 64 * num + den) / (2 * den)
+}
