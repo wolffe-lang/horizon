@@ -245,7 +245,30 @@ fn spot_seen(s: Spaces, sp: int, i: int) -> Seen {
 // What a workspace shows, whatever screen it is on, from the back to the front.
 fn seen_in(s: Spaces, sp: int) -> List[Seen] {
     var out = List[Seen]()
-    for i in 0..s.spaces[sp].loose.spots.len { (mut out).push(spot_seen(s, sp, i)) }
+    let cover = s.spaces[sp].cover
+    if cover != 0 {
+        let setup = copy s.screens[s.spaces[sp].screen].setup
+        let frame = if s.spaces[sp].how == COVERS then copy setup.area else copy setup.room
+        (mut out).push(Seen { window: cover, frame: frame, many: 1, tiled: false })
+    } else if s.spaces[sp].tiled {
+        for tile in tiled.seen(s.spaces[sp].tiles) {
+            (mut out).push(Seen {
+                window: tile.window,
+                frame: copy tile.frame,
+                many: tile.many,
+                tiled: true,
+            })
+        }
+    }
+    for i in 0..s.spaces[sp].loose.spots.len {
+        let window = s.spaces[sp].loose.spots[i].window
+        let over = if cover != 0 {
+            belongs(s, window, cover)
+        } else {
+            !is_tile(s, place(s, window))
+        }
+        if over { (mut out).push(spot_seen(s, sp, i)) }
+    }
     out
 }
 
@@ -367,8 +390,37 @@ fn find_moved(all: List[Moved], window: int) -> int {
 // A workspace goes to another screen. If it leaves its own, it is known
 // where its windows were, for the day it comes back.
 fn carry(mut s: Spaces, sp: int, to: int) {
+    let from = s.spaces[sp].screen
+    if from == to then return
+    let old = copy s.screens[from].setup
+    let new = copy s.screens[to].setup
+    let home = s.spaces[sp].home
+    let comes = s.screens[to].id == home
+    let was = copy s.spaces[sp].moved
+    var now = List[Moved]()
     s.spaces[sp].screen = to
+    floating.step(mut s.spaces[sp].loose, floating.Event.DragEnded)
+    s.spaces[sp].loose.area = copy new.room
+    for i in 0..s.spaces[sp].loose.spots.len {
+        let spot = copy s.spaces[sp].loose.spots[i]
+        let frame = free_frame(spot)
+        let m = find_moved(was, spot.window)
+        let same = m != NONE && zone.same(was[m].after, frame)
+        let next = if comes && same then copy was[m].before else carried(frame, old, new)
+        set_free(mut s.spaces[sp].loose.spots[i], next)
+        if comes { continue }
+        let before = if same then copy was[m].before else copy frame
+        if same || s.screens[from].id == home {
+            (mut now).push(Moved { window: spot.window, before: before, after: copy next })
+        }
+    }
     fit(mut s, sp)
+    // What the new room made of them is what they are known by.
+    for i in 0..now.len {
+        let at = floating.find(s.spaces[sp].loose, now[i].window)
+        now[i].after = free_frame(s.spaces[sp].loose.spots[at])
+    }
+    s.spaces[sp].moved = now
 }
 
 fn new_space(mut s: Spaces, number: int, on: int) -> int {
@@ -817,7 +869,17 @@ fn beyond(a: zone.Rect, b: zone.Rect, direction: int) -> int {
 
 // The nearest screen on that side of this one, the first of equals.
 fn screen_beside(s: Spaces, on: int, direction: int) -> int {
-    if on < 0 || direction < 0 then s.here else NONE
+    var best = NONE
+    var far = 0
+    for i in 0..s.screens.len {
+        if !s.screens[i].used || i == on { continue }
+        let d = beyond(s.screens[on].setup.area, s.screens[i].setup.area, direction)
+        if d >= 0 && (best == NONE || d < far) {
+            best = i
+            far = d
+        }
+    }
+    best
 }
 
 // How far apart two middles are, twice over and squared.
