@@ -725,29 +725,35 @@ pub const LAUNCH: int = 23
 /// The request launch.start_finished.
 pub const LAUNCH_START_FINISHED: int = 173
 
+/// The request launch.unit_is.
+pub const LAUNCH_UNIT_IS: int = 174
+
 /// The event launch.start_wanted.
-pub const LAUNCH_START_WANTED: int = 174
+pub const LAUNCH_START_WANTED: int = 175
+
+/// The event launch.unit_wanted.
+pub const LAUNCH_UNIT_WANTED: int = 176
 
 /// The interface drags: The root of drag.
 pub const DRAGS: int = 24
 
 /// The request drags.begin.
-pub const DRAGS_BEGIN: int = 175
+pub const DRAGS_BEGIN: int = 177
 
 /// The request drags.would.
-pub const DRAGS_WOULD: int = 176
+pub const DRAGS_WOULD: int = 178
 
 /// The event drags.enter.
-pub const DRAGS_ENTER: int = 177
+pub const DRAGS_ENTER: int = 179
 
 /// The event drags.motion.
-pub const DRAGS_MOTION: int = 178
+pub const DRAGS_MOTION: int = 180
 
 /// The event drags.leave.
-pub const DRAGS_LEAVE: int = 179
+pub const DRAGS_LEAVE: int = 181
 
 /// The event drags.drop.
-pub const DRAGS_DROP: int = 180
+pub const DRAGS_DROP: int = 182
 
 /// The hot spot is outside the picture.
 pub const DRAGS_FAULT_BAD_PICTURE: int = 100
@@ -756,10 +762,10 @@ pub const DRAGS_FAULT_BAD_PICTURE: int = 100
 pub const DRAG: int = 25
 
 /// The request drag.end.
-pub const DRAG_END: int = 181
+pub const DRAG_END: int = 183
 
 /// The event drag.finished.
-pub const DRAG_FINISHED: int = 182
+pub const DRAG_FINISHED: int = 184
 
 /// A state of drag.
 pub const DRAG_STATE_CARRIED: int = 0
@@ -771,22 +777,22 @@ pub const DRAG_STATE_OVER: int = 1
 pub const CLOSING: int = 26
 
 /// The request closing.cancel_window.
-pub const CLOSING_CANCEL_WINDOW: int = 183
+pub const CLOSING_CANCEL_WINDOW: int = 185
 
 /// The request closing.cancel_end.
-pub const CLOSING_CANCEL_END: int = 184
+pub const CLOSING_CANCEL_END: int = 186
 
 /// The request closing.end_now.
-pub const CLOSING_END_NOW: int = 185
+pub const CLOSING_END_NOW: int = 187
 
 /// The event closing.close_wanted.
-pub const CLOSING_CLOSE_WANTED: int = 186
+pub const CLOSING_CLOSE_WANTED: int = 188
 
 /// The event closing.waiting.
-pub const CLOSING_WAITING: int = 187
+pub const CLOSING_WAITING: int = 189
 
 /// The event closing.cancelled.
-pub const CLOSING_CANCELLED: int = 188
+pub const CLOSING_CANCELLED: int = 190
 
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
@@ -2044,6 +2050,14 @@ pub struct LaunchStartFinished {
     result: int,
 }
 
+/// Answers one unit_wanted with the unit, or with an empty one if it is none of the manager's. A reply for an unknown or already answered serial does nothing.
+pub struct LaunchUnitIs {
+    /// The id of the launch it is for.
+    object: int,
+    serial: u64,
+    unit: str,
+}
+
 /// The user drags this. serial is that of the button that is down. The picture hangs at the pointer by its hot spot.
 pub struct DragsBegin {
     /// The id of the drags it is for.
@@ -2143,7 +2157,7 @@ fn known_group(name: str) -> Known {
         "launch" => Known {
             interface: 23,
             version: 0,
-            digest: 8436606689264685398,
+            digest: 1175903573710100274,
             granted: true,
         },
         "drag" => Known {
@@ -2300,12 +2314,13 @@ fn request_kind(interface: int, number: int) -> int {
         1441793 => 166,
         1441794 => 170,
         1507331 => 173,
-        1572865 => 175,
-        1572866 => 176,
-        1638400 => 181,
-        1703937 => 183,
-        1703938 => 184,
-        1703939 => 185,
+        1507332 => 174,
+        1572865 => 177,
+        1572866 => 178,
+        1638400 => 183,
+        1703937 => 185,
+        1703938 => 186,
+        1703939 => 187,
         _ => 0,
     }
 }
@@ -2328,7 +2343,7 @@ fn request_ends(kind: int) -> bool {
         145 => true,
         156 => true,
         165 => true,
-        181 => true,
+        183 => true,
         _ => false,
     }
 }
@@ -2391,7 +2406,7 @@ fn request_moves(kind: int) -> Move {
         14 => Move { place: 0, from: 0, to: 1 },
         15 => Move { place: 0, from: 0, to: 1 },
         126 => Move { place: 0, from: 0, to: 1 },
-        175 => Move { place: 0, from: 3, to: 2 },
+        177 => Move { place: 0, from: 3, to: 2 },
         _ => Move { place: -1, from: 0, to: 0 },
     }
 }
@@ -4503,11 +4518,28 @@ fn read_launch_start_finished(mut c: Cursor, object: int) -> LaunchStartFinished
     }
 }
 
+fn read_launch_unit_is(mut c: Cursor, object: int) -> LaunchUnitIs {
+    LaunchUnitIs {
+        object: object,
+        serial: pull_u64(mut c),
+        unit: pull_string(mut c, 128),
+    }
+}
+
 fn write_launch_start_wanted(mut w: Writer, object: int, serial: u64, unit: str) -> bool {
     begin(mut w, object, 3)
     put_u64(mut w, serial)
     put_string(mut w, unit, 128)
     end_message(mut w, object, LAUNCH_START_WANTED)
+}
+
+fn write_launch_unit_wanted(mut w: Writer, object: int, serial: u64, leader: int, before: u64, program: str) -> bool {
+    begin(mut w, object, 4)
+    put_u64(mut w, serial)
+    put_u32(mut w, leader, 0, 4294967295)
+    put_u64(mut w, before)
+    put_string(mut w, program, 1024)
+    end_message(mut w, object, LAUNCH_UNIT_WANTED)
 }
 
 fn read_drags_begin(mut c: Cursor, object: int) -> DragsBegin {
@@ -4729,6 +4761,7 @@ pub enum Request {
     PasteMore(PasteMore),
     PasteMoved(PasteMoved),
     LaunchStartFinished(LaunchStartFinished),
+    LaunchUnitIs(LaunchUnitIs),
     DragsBegin(DragsBegin),
     DragsWould(DragsWould),
     DragEnd(DragEnd),
@@ -4841,12 +4874,13 @@ fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
         166 => Request.PasteMore(read_paste_more(object)),
         170 => Request.PasteMoved(read_paste_moved(object)),
         173 => Request.LaunchStartFinished(read_launch_start_finished(mut c, object)),
-        175 => Request.DragsBegin(read_drags_begin(mut c, object)),
-        176 => Request.DragsWould(read_drags_would(mut c, object)),
-        181 => Request.DragEnd(read_drag_end(object)),
-        183 => Request.ClosingCancelWindow(read_closing_cancel_window(mut c, object)),
-        184 => Request.ClosingCancelEnd(read_closing_cancel_end(mut c, object)),
-        185 => Request.ClosingEndNow(read_closing_end_now(mut c, object)),
+        174 => Request.LaunchUnitIs(read_launch_unit_is(mut c, object)),
+        177 => Request.DragsBegin(read_drags_begin(mut c, object)),
+        178 => Request.DragsWould(read_drags_would(mut c, object)),
+        183 => Request.DragEnd(read_drag_end(object)),
+        185 => Request.ClosingCancelWindow(read_closing_cancel_window(mut c, object)),
+        186 => Request.ClosingCancelEnd(read_closing_cancel_end(mut c, object)),
+        187 => Request.ClosingEndNow(read_closing_end_now(mut c, object)),
         _ => Request.More,
     }
 }
@@ -4925,15 +4959,16 @@ fn own_name(kind: int) -> str {
         169 => "paste.ended",
         171 => "paste.starts_paths",
         172 => "paste.path",
-        174 => "launch.start_wanted",
-        177 => "drags.enter",
-        178 => "drags.motion",
-        179 => "drags.leave",
-        180 => "drags.drop",
-        182 => "drag.finished",
-        186 => "closing.close_wanted",
-        187 => "closing.waiting",
-        188 => "closing.cancelled",
+        175 => "launch.start_wanted",
+        176 => "launch.unit_wanted",
+        179 => "drags.enter",
+        180 => "drags.motion",
+        181 => "drags.leave",
+        182 => "drags.drop",
+        184 => "drag.finished",
+        188 => "closing.close_wanted",
+        189 => "closing.waiting",
+        190 => "closing.cancelled",
         _ => "nothing",
     }
 }
@@ -5683,6 +5718,13 @@ pub fn send_paste_path(mut s: Server, object: int, path: List[byte]) -> bool {
 pub fn send_launch_start_wanted(mut s: Server, object: int, serial: u64, unit: str) -> bool {
     if !may_send(s, object, LAUNCH, 0) then return false
     if !write_launch_start_wanted(mut s.out, object, serial, unit) then return false
+    true
+}
+
+/// Which unit is this? With a program: the unit that starts this very file. Else the one whose process leads this session, if its start_wanted had the serial before or an earlier one. The answer is false if it could not be sent.
+pub fn send_launch_unit_wanted(mut s: Server, object: int, serial: u64, leader: int, before: u64, program: str) -> bool {
+    if !may_send(s, object, LAUNCH, 0) then return false
+    if !write_launch_unit_wanted(mut s.out, object, serial, leader, before, program) then return false
     true
 }
 

@@ -19,6 +19,15 @@ Answers one start_wanted. A reply for an unknown or already answered serial does
 | `serial` | u64 |
 | `result` | commands.start_result |
 
+#### Request 4: `unit_is`
+
+Answers one unit_wanted with the unit, or with an empty one if it is none of the manager's. A reply for an unknown or already answered serial does nothing.
+
+| Argument | Type |
+|---|---|
+| `serial` | u64 |
+| `unit` | string of at most 128 bytes |
+
 #### Event 3: `start_wanted`
 
 Start this catalogue unit for this session. The unit is not a path or an argument.
@@ -27,4 +36,15 @@ Start this catalogue unit for this session. The unit is not a path or an argumen
 |---|---|
 | `serial` | u64 |
 | `unit` | string of at most 128 bytes |
+
+#### Event 4: `unit_wanted`
+
+Which unit is this? With a program: the unit that starts this very file. Else the one whose process leads this session, if its start_wanted had the serial before or an earlier one.
+
+| Argument | Type |
+|---|---|
+| `serial` | u64 |
+| `leader` | u32 |
+| `before` | u64 |
+| `program` | string of at most 1024 bytes |
 

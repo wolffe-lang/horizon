@@ -467,8 +467,14 @@ pub const LAUNCH: int = 14
 /// The request launch.start_finished.
 pub const LAUNCH_START_FINISHED: int = 114
 
+/// The request launch.unit_is.
+pub const LAUNCH_UNIT_IS: int = 115
+
 /// The event launch.start_wanted.
-pub const LAUNCH_START_WANTED: int = 115
+pub const LAUNCH_START_WANTED: int = 116
+
+/// The event launch.unit_wanted.
+pub const LAUNCH_UNIT_WANTED: int = 117
 
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
@@ -1282,6 +1288,16 @@ pub struct LaunchStartWanted {
     unit: str,
 }
 
+/// Which unit is this? With a program: the unit that starts this very file. Else the one whose process leads this session, if its start_wanted had the serial before or an earlier one.
+pub struct LaunchUnitWanted {
+    /// The id of the launch it is for.
+    object: int,
+    serial: u64,
+    leader: int,
+    before: u64,
+    program: str,
+}
+
 struct Known {
     interface: int,
     version: int,
@@ -1307,7 +1323,7 @@ fn known_group(name: str) -> Known {
         "launch" => Known {
             interface: 14,
             version: 0,
-            digest: 8436606689264685398,
+            digest: 1175903573710100274,
             granted: true,
         },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
@@ -1384,7 +1400,8 @@ fn event_kind(interface: int, number: int) -> int {
         786440 => 82,
         786441 => 83,
         786442 => 84,
-        917507 => 115,
+        917507 => 116,
+        917508 => 117,
         _ => 0,
     }
 }
@@ -2760,11 +2777,28 @@ fn write_launch_start_finished(mut w: Writer, object: int, serial: u64, result: 
     end_message(mut w, object, LAUNCH_START_FINISHED)
 }
 
+fn write_launch_unit_is(mut w: Writer, object: int, serial: u64, unit: str) -> bool {
+    begin(mut w, object, 4)
+    put_u64(mut w, serial)
+    put_string(mut w, unit, 128)
+    end_message(mut w, object, LAUNCH_UNIT_IS)
+}
+
 fn read_launch_start_wanted(mut c: Cursor, object: int) -> LaunchStartWanted {
     LaunchStartWanted {
         object: object,
         serial: pull_u64(mut c),
         unit: pull_string(mut c, 128),
+    }
+}
+
+fn read_launch_unit_wanted(mut c: Cursor, object: int) -> LaunchUnitWanted {
+    LaunchUnitWanted {
+        object: object,
+        serial: pull_u64(mut c),
+        leader: pull_u32(mut c, 0, 4294967295),
+        before: pull_u64(mut c),
+        program: pull_string(mut c, 1024),
     }
 }
 
@@ -2872,7 +2906,8 @@ fn event_name(kind: int) -> str {
         82 => "control.output",
         83 => "control.output_gone",
         84 => "control.started",
-        115 => "launch.start_wanted",
+        116 => "launch.start_wanted",
+        117 => "launch.unit_wanted",
         _ => "nothing",
     }
 }
@@ -2948,6 +2983,7 @@ fn own_name(kind: int) -> str {
         112 => "steps.show",
         113 => "steps.end_session",
         114 => "launch.start_finished",
+        115 => "launch.unit_is",
         _ => "nothing",
     }
 }
@@ -3812,11 +3848,27 @@ pub fn launch_start_finished(mut c: Client, launch_: LaunchId, serial: u64, resu
     write_launch_start_finished(mut c.out, launch_.id, serial, result)
 }
 
+/// Answers one unit_wanted with the unit, or with an empty one if it is none of the manager's. A reply for an unknown or already answered serial does nothing. The answer is false if nothing was sent.
+pub fn launch_unit_is(mut c: Client, launch_: LaunchId, serial: u64, unit: str) -> bool {
+    if !may_ask(c, launch_.id, LAUNCH, 0) then return false
+    write_launch_unit_is(mut c.out, launch_.id, serial, unit)
+}
+
 /// Start this catalogue unit for this session. The unit is not a path or an argument.
 pub fn as_launch_start_wanted(e: Event) -> LaunchStartWanted ! {other} {
     if e.kind != LAUNCH_START_WANTED then return other
     var c = cursor(take copy e.bytes)
     let m = read_launch_start_wanted(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// Which unit is this? With a program: the unit that starts this very file. Else the one whose process leads this session, if its start_wanted had the serial before or an earlier one.
+pub fn as_launch_unit_wanted(e: Event) -> LaunchUnitWanted ! {other} {
+    if e.kind != LAUNCH_UNIT_WANTED then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_launch_unit_wanted(mut c, e.object)
     finished(mut c)
     if c.fault != 0 then return other
     m

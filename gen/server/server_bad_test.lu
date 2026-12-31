@@ -3060,6 +3060,38 @@ fn bad_launch_start_finished(mut t: Tally) {
     judge(mut t, "launch.start_finished padding", take stage_launch_start_finished(0, 0), "20000000 05000080 03000000 09000000 0710A5D4 E8000000 04000000 00000001", 1)
 }
 
+fn stage_launch_unit_is(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[2147483653] = LAUNCH
+    s.states[2147483653] = state
+    let _ = other
+    s
+}
+
+fn bad_launch_unit_is(mut t: Tally) {
+    judge(mut t, "launch.unit_is whole", take stage_launch_unit_is(0, 0), "28000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 0)
+    judge(mut t, "launch.unit_is size", take stage_launch_unit_is(0, 0), "00000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_is size", take stage_launch_unit_is(0, 0), "08000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_is size", take stage_launch_unit_is(0, 0), "11000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_is size", take stage_launch_unit_is(0, 0), "08000100 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_is short", take stage_launch_unit_is(0, 0), "20000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3", 1)
+    judge(mut t, "launch.unit_is long", take stage_launch_unit_is(0, 0), "30000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000*3", 1)
+    judge(mut t, "launch.unit_is zero", take stage_launch_unit_is(0, 0), "28000000 05000080 04000001 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_is descriptors", take stage_launch_unit_is(0, 0), "28000000 05000080 04000100 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_is sequence", take stage_launch_unit_is(0, 0), "28000000 05000080 04000000 08000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_is sequence", take stage_launch_unit_is(0, 0), "28000000 05000080 04000000 0A000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_is object", take stage_launch_unit_is(0, 0), "28000000 C0C62D00 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 3)
+    judge(mut t, "launch.unit_is number", take stage_launch_unit_is(0, 0), "28000000 05000080 60EA0000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 6)
+    judge(mut t, "launch.unit_is text", take stage_launch_unit_is(0, 0), "28000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 806166C3 A92F3100 00000000", 2)
+    judge(mut t, "launch.unit_is text", take stage_launch_unit_is(0, 0), "28000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 006166C3 A92F3100 00000000", 2)
+    judge(mut t, "launch.unit_is text", take stage_launch_unit_is(0, 0), "28000000 05000080 04000000 09000000 0710A5D4 E8000000 81000000 436166C3 A92F3100 00000000", 2)
+    judge(mut t, "launch.unit_is padding", take stage_launch_unit_is(0, 0), "28000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3101 00000000", 1)
+    judge(mut t, "launch.unit_is padding", take stage_launch_unit_is(0, 0), "28000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 01000000", 1)
+    judge(mut t, "launch.unit_is padding", take stage_launch_unit_is(0, 0), "28000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00010000", 1)
+    judge(mut t, "launch.unit_is padding", take stage_launch_unit_is(0, 0), "28000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000100", 1)
+    judge(mut t, "launch.unit_is padding", take stage_launch_unit_is(0, 0), "28000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000001", 1)
+}
+
 fn stage_drags_begin(state: int, other: int) -> Server {
     var s = staged()
     s.interfaces[2147483653] = DRAGS
@@ -3352,6 +3384,7 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("10000000 05000000 01000000 09000000"))
     (mut out).push(unhex("10000000 05000000 02000000 09000000"))
     (mut out).push(unhex("20000000 05000080 03000000 09000000 0710A5D4 E8000000 04000000 00000000"))
+    (mut out).push(unhex("28000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000"))
     (mut out).push(unhex("38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000"))
     (mut out).push(unhex("20000000 05000080 02000000 09000000 0710A5D4 E8000000 01000000 00000000"))
     (mut out).push(unhex("10000000 05000000 00000000 09000000"))
@@ -3466,12 +3499,13 @@ fn stage(i: int) -> Server {
         99 => stage_paste_more(0, 0),
         100 => stage_paste_moved(0, 0),
         101 => stage_launch_start_finished(0, 0),
-        102 => stage_drags_begin(0, 3),
-        103 => stage_drags_would(0, 0),
-        104 => stage_drag_end(0, 0),
-        105 => stage_closing_cancel_window(0, 0),
-        106 => stage_closing_cancel_end(0, 0),
-        107 => stage_closing_end_now(0, 0),
+        102 => stage_launch_unit_is(0, 0),
+        103 => stage_drags_begin(0, 3),
+        104 => stage_drags_would(0, 0),
+        105 => stage_drag_end(0, 0),
+        106 => stage_closing_cancel_window(0, 0),
+        107 => stage_closing_cancel_end(0, 0),
+        108 => stage_closing_end_now(0, 0),
         _ => staged(),
     }
 }
@@ -3579,6 +3613,7 @@ fn all_bad(mut t: Tally) {
     bad_paste_more(mut t)
     bad_paste_moved(mut t)
     bad_launch_start_finished(mut t)
+    bad_launch_unit_is(mut t)
     bad_drags_begin(mut t)
     bad_drags_would(mut t)
     bad_drag_end(mut t)

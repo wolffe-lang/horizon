@@ -458,6 +458,7 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             if slot != t.launch.manager then return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE)
             manager_finished(mut t, m.serial, m.result)
         },
+        wire.Request.LaunchUnitIs(_m) => {},
         // Of groups that this server does not serve: a client that has none
         // of their roots cannot send these.
         wire.Request.MenuCommit(_m) => {},

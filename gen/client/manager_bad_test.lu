@@ -1638,6 +1638,47 @@ fn bad_launch_start_wanted(mut t: Tally) {
     judge(mut t, "launch.start_wanted padding", take stage_launch_start_wanted(), "28000000 05000080 03000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000001", 1)
 }
 
+fn stage_launch_unit_wanted() -> Client {
+    var c = staged()
+    c.interfaces[2147483653] = LAUNCH
+    c
+}
+
+fn again_launch_unit_wanted(e: Event) -> int {
+    var c = cursor(take copy e.bytes)
+    let _ = read_launch_unit_wanted(mut c, 0)
+    finished(mut c)
+    c.fault
+}
+
+fn bad_launch_unit_wanted(mut t: Tally) {
+    judge(mut t, "launch.unit_wanted whole", take stage_launch_unit_wanted(), "38000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 0)
+    judge(mut t, "launch.unit_wanted size", take stage_launch_unit_wanted(), "00000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_wanted size", take stage_launch_unit_wanted(), "08000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_wanted size", take stage_launch_unit_wanted(), "11000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_wanted size", take stage_launch_unit_wanted(), "08000100 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_wanted short", take stage_launch_unit_wanted(), "30000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3", 1)
+    judge(mut t, "launch.unit_wanted long", take stage_launch_unit_wanted(), "40000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000*3", 1)
+    judge(mut t, "launch.unit_wanted zero", take stage_launch_unit_wanted(), "38000000 05000080 04000001 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_wanted descriptors", take stage_launch_unit_wanted(), "38000000 05000080 04000100 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_wanted sequence", take stage_launch_unit_wanted(), "38000000 05000080 04000000 08000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_wanted sequence", take stage_launch_unit_wanted(), "38000000 05000080 04000000 0A000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_wanted object", take stage_launch_unit_wanted(), "38000000 C0C62D00 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 3)
+    judge(mut t, "launch.unit_wanted number", take stage_launch_unit_wanted(), "38000000 05000080 60EA0000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 6)
+    judge(mut t, "launch.unit_wanted padding", take stage_launch_unit_wanted(), "38000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 01000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_wanted padding", take stage_launch_unit_wanted(), "38000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00010000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_wanted padding", take stage_launch_unit_wanted(), "38000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000100 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_wanted padding", take stage_launch_unit_wanted(), "38000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000001 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", 1)
+    judge(mut t, "launch.unit_wanted text", take stage_launch_unit_wanted(), "38000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 806166C3 A92F3100 00000000", 2)
+    judge(mut t, "launch.unit_wanted text", take stage_launch_unit_wanted(), "38000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 006166C3 A92F3100 00000000", 2)
+    judge(mut t, "launch.unit_wanted text", take stage_launch_unit_wanted(), "38000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 01040000 436166C3 A92F3100 00000000", 2)
+    judge(mut t, "launch.unit_wanted padding", take stage_launch_unit_wanted(), "38000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3101 00000000", 1)
+    judge(mut t, "launch.unit_wanted padding", take stage_launch_unit_wanted(), "38000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 01000000", 1)
+    judge(mut t, "launch.unit_wanted padding", take stage_launch_unit_wanted(), "38000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00010000", 1)
+    judge(mut t, "launch.unit_wanted padding", take stage_launch_unit_wanted(), "38000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000100", 1)
+    judge(mut t, "launch.unit_wanted padding", take stage_launch_unit_wanted(), "38000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000001", 1)
+}
+
 /// Reads an event that `next` gave, and says what was wrong with it.
 fn again(e: Event) -> int {
     if e.kind == LINK_GROUP then return again_link_group(e)
@@ -1687,6 +1728,7 @@ fn again(e: Event) -> int {
     if e.kind == CONTROL_OUTPUT_GONE then return again_control_output_gone(e)
     if e.kind == CONTROL_STARTED then return again_control_started(e)
     if e.kind == LAUNCH_START_WANTED then return again_launch_start_wanted(e)
+    if e.kind == LAUNCH_UNIT_WANTED then return again_launch_unit_wanted(e)
     0
 }
 
@@ -1740,6 +1782,7 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("20000000 05000080 09000000 09000000 07000000 436166C3 A92F3100 00000000"))
     (mut out).push(unhex("18000000 05000080 0A000000 09000000 07000000 04000000"))
     (mut out).push(unhex("28000000 05000080 03000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000"))
+    (mut out).push(unhex("38000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 00000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000"))
     out
 }
 
@@ -1793,6 +1836,7 @@ fn stage(i: int) -> Client {
         44 => stage_control_output_gone(),
         45 => stage_control_started(),
         46 => stage_launch_start_wanted(),
+        47 => stage_launch_unit_wanted(),
         _ => staged(),
     }
 }
@@ -1845,6 +1889,7 @@ fn all_bad(mut t: Tally) {
     bad_control_output_gone(mut t)
     bad_control_started(mut t)
     bad_launch_start_wanted(mut t)
+    bad_launch_unit_wanted(mut t)
 }
 
 /// What became of the bytes that were fed: the fault, 0 for a message that was taken, or -1 if it waits for more.

@@ -1008,6 +1008,20 @@ fn sent_launch_start_finished(mut t: Tally) {
     sent(mut t, "launch.start_finished ordinary", ok, c.out, "20000000 05000080 03000000 09000000 0710A5D4 E8000000 04000000 00000000", left(c, 2147483653, LAUNCH))
 }
 
+fn sent_launch_unit_is(mut t: Tally) {
+    var c = at_work(1, 0, 0)
+    var ok = false
+    c = at_work(2147483653, LAUNCH, 0)
+    ok = launch_unit_is(mut c, LaunchId { id: 2147483653 }, 0, "")
+    sent(mut t, "launch.unit_is smallest", ok, c.out, "20000000 05000080 04000000 09000000 00000000*4", left(c, 2147483653, LAUNCH))
+    c = at_work(2147483653, LAUNCH, 0)
+    ok = launch_unit_is(mut c, LaunchId { id: 2147483653 }, 18446744073709551615, filled(128))
+    sent(mut t, "launch.unit_is largest", ok, c.out, "A0000000 05000080 04000000 09000000 FFFFFFFF FFFFFFFF 80000000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 80616161 00000000", left(c, 2147483653, LAUNCH))
+    c = at_work(2147483653, LAUNCH, 0)
+    ok = launch_unit_is(mut c, LaunchId { id: 2147483653 }, 1000000000007, "Café/1")
+    sent(mut t, "launch.unit_is ordinary", ok, c.out, "28000000 05000080 04000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", left(c, 2147483653, LAUNCH))
+}
+
 fn main() -> int {
     var t = Tally { cases: 0, bad: 0 }
     sent_desk_make_surface(mut t)
@@ -1074,5 +1088,6 @@ fn main() -> int {
     sent_steps_show(mut t)
     sent_steps_end_session(mut t)
     sent_launch_start_finished(mut t)
+    sent_launch_unit_is(mut t)
     verdict(t)
 }
