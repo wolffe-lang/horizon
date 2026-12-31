@@ -134,7 +134,7 @@ fn is_pulled(d: Desk, at: int) -> bool {
 fn limits_of(d: Desk, at: int) -> edges.Limits {
     let l = copy d.faces[at].limits
     edges.Limits {
-        low_w: frame_w(d, l[0]),
+        low_w: frame_w(d, if l[0] > 0 then l[0] else 1),
         low_h: frame_h(d, at, if l[1] > 0 then l[1] else 1),
         high_w: if l[2] > 0 then frame_w(d, l[2]) else 0,
         high_h: if l[3] > 0 then frame_h(d, at, l[3]) else 0,
