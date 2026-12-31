@@ -756,12 +756,14 @@ def tiles(lines):
             to = t.look(n[0], side)
             near = t.beside(t.tile(n[0]), side) if to is None else None
             yield str(to if to is not None else t.newest(near[0]) if near else 0)
-        elif op == "top":
+        elif op in ("top", "bottom"):
             all_ = t.leaves(t.tile(n[0])[0])
             holes = [t.find(w) for w in all_]
-            if n[0] != all_[0]:
+            rest = [w for w in all_ if w != n[0]]
+            to = [n[0], *rest] if op == "top" else [*rest, n[0]]
+            if to != all_:
                 t.changed(False)
-            for hole, w in zip(holes, [n[0], *(w for w in all_ if w != n[0])]):
+            for hole, w in zip(holes, to):
                 hole[1] = w
         elif op == "shift":
             t.shift(n[0], side)

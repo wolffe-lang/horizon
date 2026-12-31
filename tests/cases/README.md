@@ -164,7 +164,7 @@ Windows are the leaves of a tree. Each split divides its box into a first and a 
 14. **Keys.** The windows of a shared tile lie in a row, as its tabs do. `look W SIDE` answers the window that comes next from W: left or right in a shared tile the one before or after it there; at the first or last one, and in all other cases, as `ask`.
 15. `shift W SIDE`: left or right in a shared tile W changes places with the one before or after it there. At the first or last one, if the tile is a stack and has the length for two least tiles, W is taken out, and the stack's box is halved side by side:
     W gets that side and what is left of the stack the other. If not, it is `move`. In all other cases it is `swap`. W is the newest afterwards, if anything changed.
-16. `top W`: in a shared tile W goes to the first place, and the others keep their order. The window that is seen stays the one that is seen.
+16. `top W`: in a shared tile W goes to the first place, and the others keep their order. `bottom W`: the same to the last place. The window that is seen stays the one that is seen.
 17. **Forms.** `form tree` is all of the above, and what a workspace begins with. In `form one` the whole room is one shared tile. The tree under it keeps the form that it had, and all operations work on it as before; `form tree` and `form main` end that.
 18. In `form main` the tree has a shape of its own: the first windows are the main ones, one below the other, and the rest are in a row beside them. A stack counts as one window here.
     `mains N` says how many are main, 1 at first, and `side left`, `right`, `up` or `down` where they are, left at first. At `up` and `down` both rows run side by side. If there are no others, the main ones have the room, in their row.

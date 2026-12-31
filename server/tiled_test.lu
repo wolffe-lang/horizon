@@ -125,7 +125,7 @@ fn wrong_tiles(t: tiled.Tiles) -> str {
     ""
 }
 
-const KINDS: int = 22
+const KINDS: int = 23
 
 const WINDOWS: int = 24
 
@@ -168,6 +168,7 @@ fn random_step(mut t: tiled.Tiles, mut r: rand.Rng, mut open: List[bool], kind: 
     }
     if kind == 20 { tiled.change_mains(mut t, 1 + rand.below(mut r, 4)) }
     if kind == 21 { tiled.change_side(mut t, way) }
+    if kind == 22 { let _ = tiled.to_bottom(mut t, w) }
     if kind == 18 { let _ = tiled.to_top(mut t, w) }
     if kind == 17 { let _ = tiled.shift(mut t, w, way) }
     if kind == 16 && way == 0 {
@@ -304,6 +305,28 @@ fn test_to_the_top() {
     var one = stack_of(1)
     let before = say(one)
     assert(!tiled.to_top(mut one, 1) && !tiled.to_top(mut one, 100) && !tiled.to_top(mut one, 5))
+    assert(say(one) == before)
+}
+
+// To the last place, in the same way.
+fn test_to_the_bottom() {
+    for n in [2, 3, 9] {
+        var t = stack_of(n)
+        let same = say(t)
+        assert(tiled.to_bottom(mut t, 1) && tiled.newest(t) == n && say(t) == same)
+        let row = tiled.sharing(t, 1)
+        assert(row.len == n && row[n - 1] == 1)
+        for i in 0..n - 1 { assert(row[i] == i + 2) }
+        assert(!tiled.to_bottom(mut t, 1))
+        assert(tiled.to_top(mut t, 1) && tiled.sharing(t, 1)[n - 1] == n && say(t) == same)
+    }
+    var one = stack_of(1)
+    let before = say(one)
+    assert(
+        !tiled.to_bottom(mut one, 1) &&
+            !tiled.to_bottom(mut one, 100) &&
+            !tiled.to_bottom(mut one, 5),
+    )
     assert(say(one) == before)
 }
 

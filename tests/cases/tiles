@@ -450,3 +450,24 @@ show
 want 1 0 0 495 600
 want 3 505 0 495 295
 want 2 505 305 495 295
+
+# To the last place of the stack; again, alone, or not there: nothing.
+case bottom
+room 0 0 1000 600 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+open 4 0 0
+gather 4
+gather 4
+bottom 2
+show
+want 1 0 0 495 600
+want 4 505 0 495 600 : 3 4 2
+bottom 2
+bottom 1
+bottom 9
+bottom 4
+show
+want 1 0 0 495 600
+want 4 505 0 495 600 : 3 2 4

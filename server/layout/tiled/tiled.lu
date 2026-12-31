@@ -922,6 +922,12 @@ pub fn to_top(mut t: Tiles, window: int) -> bool {
     true
 }
 
+/// The window goes to the last place of a shared tile, as with `to_top`.
+pub fn to_bottom(mut t: Tiles, window: int) -> bool {
+    if has(t, window) { arrange(mut t) }
+    false
+}
+
 /// The nearest split that lies that way moves in this direction, as far as
 /// both sides allow. Answers whether it moved.
 pub fn resize(mut t: Tiles, window: int, direction: int, by: int) -> bool {

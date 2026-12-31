@@ -297,10 +297,10 @@ def made_up(table, count, seed=1):
                     lambda: f"move {here()} {side()}", lambda: f"swap {here()} {side()}", lambda: f"resize {here()} {side()} {pick([1, 60, r.randint(1, 900)])}",
                     lambda: f"ask {here()} {side()}", lambda: f"at {place()}", lambda: "even", lambda: f"turn {here()}", lambda: f"promote {here()}",
                     lambda: f"gather {here()}", lambda: f"spread {here()}", lambda: f"next {here()}", lambda: f"previous {here()}",
-                    lambda: f"needs {here()} {low()}", room, lambda: f"look {here()} {side()}", lambda: f"shift {here()} {side()}", lambda: f"top {here()}",
+                    lambda: f"needs {here()} {low()}", room, lambda: f"look {here()} {side()}", lambda: f"shift {here()} {side()}", lambda: f"top {here()}", lambda: f"bottom {here()}",
                     lambda: f"form {pick(['tree', 'main', 'main', 'one'])}", lambda: f"mains {r.randint(1, 4)}", lambda: f"side {side()}")
             out = [room()]
-            for make in r.choices(some, [6, 6, 4, 3, 6, 4, 5, 2, 2, 1, 2, 1, 2, 2, 1, 1, 1, 1, 3, 7, 3, 3, 1, 1], k=40):
+            for make in r.choices(some, [6, 6, 4, 3, 6, 4, 5, 2, 2, 1, 2, 1, 2, 2, 1, 1, 1, 1, 3, 7, 3, 3, 3, 1, 1], k=42):
                 out += [make(), "show"]
         yield f"made-up-{n}", out
 

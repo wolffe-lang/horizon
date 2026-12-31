@@ -503,6 +503,7 @@ fn tiles_case(lines: List[str]) {
         if op == "at" { print("{tiled.window_at(t, n, number(w[2]))}") }
         if op == "ask" { print("{tiled.neighbour(t, n, way(w[2]))}") }
         if op == "look" { print("{tiled.next_to(t, n, way(w[2]))}") }
+        if op == "bottom" { let _ = tiled.to_bottom(mut t, n) }
         if op == "top" { let _ = tiled.to_top(mut t, n) }
         if op == "shift" { let _ = tiled.shift(mut t, n, way(w[2])) }
         if op == "open" { tiled.open(mut t, n, number(w[2]), number(w[3])) }
