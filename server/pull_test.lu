@@ -33,9 +33,14 @@ struct World {
 }
 
 fn world() -> World {
+    dressed(dress.usual().strip)
+}
+
+fn dressed(strip: int) -> World {
     var o = effect.out()
     var d = desk.desk(1200, 900, 20 * MS)
     d.dress = dress.usual()
+    d.dress.strip = strip
     desk.turn(mut d, mut o, 0)
     let _a = desk.hear(mut d, mut o, 0, input.Input.KeyboardCame(1))
     let _b = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
@@ -329,6 +334,22 @@ fn test_the_limits_of_the_client() {
     assert(frame(w, at) == "100,100 504x344")
     move_to(mut w, 0, 0)
     assert(frame(w, at) == "100,100 304x344")
+    button(mut w, 0, false)
+}
+
+// Without a strip no buttons keep it wide. A picture that is given no room at
+// all would not be cut, but drawn beside its frame.
+fn test_a_column_is_left_without_a_strip() {
+    var w = dressed(0)
+    let at = window(mut w, 1, 100, 100)
+    w.d.layout.spots[0].frame = zone.rect(100, 100, 404, 304)
+    move_to(mut w, 503, 403)
+    button(mut w, 0, true)
+    move_to(mut w, 0, 0)
+    assert(frame(w, at) == "100,100 5x5")
+    say(mut w, at, 400, 300)
+    draw(mut w)
+    assert(asked(w, at) == "1x1 held")
     button(mut w, 0, false)
 }
 
