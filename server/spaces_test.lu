@@ -348,16 +348,34 @@ fn test_no_screen() {
     assert(spaces.focused(never) == 1 && spaces.workspace_of(never, 1) == 1)
 }
 
+// Where each window of the first screen is when it floats.
+fn say_free(s: spaces.Spaces) -> str {
+    var text = ""
+    let sp = spaces_shown(s, 1)
+    for w in 1..5 {
+        let at = floating.find(s.spaces[sp].loose, w)
+        if at >= 0 {
+            let f = copy s.spaces[sp].loose.spots[at].frame
+            text += "{w} {f.x},{f.y} {f.w}x{f.h}\n"
+        }
+    }
+    text
+}
+
 // Tiled, floating and tiled again: both arrangements are kept.
 fn test_mode_and_back() {
     var s = start(1, false)
     for w in 1..5 { open(mut s, w, 1) }
     let free = say(s)
+    let free_then = say_free(s)
     spaces.change_mode(mut s, 1, true)
+    // Not as they would be if they were opened one after the other.
+    assert(spaces.shift(mut s, 1, tiled.RIGHT))
+    spaces.focus(mut s, 2)
     let tiles = say(s)
     assert(tiles != free && spaces.seen(s, 1).len == 4)
     spaces.change_mode(mut s, 1, false)
-    assert(say(s) == free)
+    assert(say_free(s) == free_then && spaces.seen(s, 1)[3].window == 2)
     spaces.change_mode(mut s, 1, true)
     assert(say(s) == tiles)
     // One that comes and one that goes while it floats.
