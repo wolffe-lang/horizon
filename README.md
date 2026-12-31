@@ -20,7 +20,7 @@ On PAX, log in at the console and start it in the foreground, as the user
 whose desktop it is:
 
 ```sh
-horizon --panel /usr/bin/canopy -- /bin/hollow
+horizon --panel /usr/bin/canopy --manager /usr/bin/horizon-manager
 ```
 
 Nothing in it runs as root then. Whether this login may have the screen, the
@@ -29,7 +29,7 @@ none, nothing is started and nothing is left behind, and the status says why:
 
 | Status | |
 |---|---|
-| 0 | the program ended |
+| 0 | End Session completed, or the primary program ended normally |
 | 69 | no screen, or no keyboard, that can be used; a mouse is not needed |
 | 75 | another program has the screen |
 | 77 | the system does not give it to this login |
@@ -51,12 +51,8 @@ the screen. An ordinary PAX refuses that with 77, since that user did not log
 in at the console. An image started with `pax.noblock`, for trying things
 out, allows it. So `sudo` is not the way to a desktop.
 
-For a managed desktop, install an End Session-capable panel and the session
-manager, then leave out the program after `--`:
-
-```sh
-horizon --panel /usr/bin/canopy --manager /usr/bin/horizon-manager
-```
+The managed command above requires a panel that offers End Session and
+an installed session manager. It takes no program to run at startup.
 
 The panel starts by itself. Closing or losing an application leaves the
 session running. End Session asks programs to close. A program that needs
@@ -77,8 +73,7 @@ the console. For example:
 horizon --panel /usr/bin/canopy -- /usr/bin/hollow
 ```
 
-Leave out `--panel` to start without a desktop panel. Closing the ordinary
-program still returns to the console.
+Leave out `--panel` in the single-program form to run without a panel.
 
 The authorised shell may subscribe to ordinary windows, titles and keyboard
 focus, and request one window focus per command run. Window IDs last for that
