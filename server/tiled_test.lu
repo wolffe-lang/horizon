@@ -159,7 +159,8 @@ fn random_step(mut t: tiled.Tiles, mut r: rand.Rng, mut open: List[bool], kind: 
     if kind == 12 && way < 2 { let _ = tiled.gather(mut t, w) }
     if kind == 13 { let _ = tiled.spread(mut t, w) }
     if kind == 14 { let _ = tiled.turn_over(mut t, w, way < 2) }
-    if kind == 15 { tiled.needs(mut t, w, low, x) }
+    // Sizes that mostly find space: what cannot fit moves nothing.
+    if kind == 15 { tiled.needs(mut t, w, rand.below(mut r, 700), rand.below(mut r, 500)) }
     if kind == 19 {
         tiled.change_form(
             mut t,
@@ -199,10 +200,14 @@ fn test_random() {
         before = now
     }
     // Each kind of step has moved something often enough to count.
-    for kind in 0..KINDS {
-        if did[kind] < 300 { print("kind {kind} did something {did[kind]} times only") }
-        assert(did[kind] >= 300)
+    var counts = ""
+    var fewest = did[0]
+    for n in did {
+        counts += " {n}"
+        fewest = least(fewest, n)
     }
+    if fewest < 300 { print("steps that did something, by kind:{counts}") }
+    assert(fewest >= 300)
 }
 
 // However small the room was meanwhile, and however often: the same room
