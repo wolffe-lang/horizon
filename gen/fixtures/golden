@@ -3770,3 +3770,45 @@ sequence 9
 arg turn 1000000000007
 arg program "Café/1"
 hex 28000000 05000080 03000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000
+
+golden glass.plate smallest
+object 2147483653
+sequence 9
+arg panel 6
+arg x 0
+arg y 0
+arg width 0
+arg height 0
+arg radius 0
+arg tint 0
+arg strength 0
+arg plain 0
+hex 38000000 05000080 01000000 09000000 06000000 00000000*9
+
+golden glass.plate largest
+object 2147483653
+sequence 9
+arg panel 6
+arg x 16384
+arg y 16384
+arg width 16384
+arg height 16384
+arg radius 1024
+arg tint 16777215
+arg strength 255
+arg plain 16777215
+hex 38000000 05000080 01000000 09000000 06000000 00400000*4 00040000 FFFFFF00 FF000000 FFFFFF00 00000000
+
+golden glass.plate ordinary
+object 2147483653
+sequence 9
+arg panel 6
+arg x 5461
+arg y 5461
+arg width 5461
+arg height 5461
+arg radius 341
+arg tint 5592405
+arg strength 85
+arg plain 5592405
+hex 38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000

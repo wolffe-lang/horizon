@@ -7,7 +7,7 @@ fn staged() -> Server {
     var s = open(room, List[str](), List[str]())
     s.highest = 100
     s.sequence = 9
-    for i in 1..=26 { s.agreed[interface_group(i)] = 65535 }
+    for i in 1..=27 { s.agreed[interface_group(i)] = 65535 }
     s
 }
 
@@ -3279,6 +3279,47 @@ fn bad_closing_end_now(mut t: Tally) {
     judge(mut t, "closing.end_now number", take stage_closing_end_now(0, 0), "18000000 05000080 60EA0000 09000000 0710A5D4 E8000000", 6)
 }
 
+fn stage_glass_plate(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[2147483653] = GLASS
+    s.states[2147483653] = state
+    s.interfaces[6] = PANEL
+    s.states[6] = other
+    s
+}
+
+fn bad_glass_plate(mut t: Tally) {
+    judge(mut t, "glass.plate whole", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000", 0)
+    judge(mut t, "glass.plate size", take stage_glass_plate(0, 0), "00000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000", 1)
+    judge(mut t, "glass.plate size", take stage_glass_plate(0, 0), "08000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000", 1)
+    judge(mut t, "glass.plate size", take stage_glass_plate(0, 0), "11000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000", 1)
+    judge(mut t, "glass.plate size", take stage_glass_plate(0, 0), "08000100 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000", 1)
+    judge(mut t, "glass.plate short", take stage_glass_plate(0, 0), "30000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000", 1)
+    judge(mut t, "glass.plate long", take stage_glass_plate(0, 0), "40000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000*3", 1)
+    judge(mut t, "glass.plate zero", take stage_glass_plate(0, 0), "38000000 05000080 01000001 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000", 1)
+    judge(mut t, "glass.plate descriptors", take stage_glass_plate(0, 0), "38000000 05000080 01000100 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000", 1)
+    judge(mut t, "glass.plate sequence", take stage_glass_plate(0, 0), "38000000 05000080 01000000 08000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000", 1)
+    judge(mut t, "glass.plate sequence", take stage_glass_plate(0, 0), "38000000 05000080 01000000 0A000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000", 1)
+    judge(mut t, "glass.plate object", take stage_glass_plate(0, 0), "38000000 C0C62D00 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000", 3)
+    judge(mut t, "glass.plate number", take stage_glass_plate(0, 0), "38000000 05000080 60EA0000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000", 6)
+    judge(mut t, "glass.plate ref", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 C0C62D00 55150000*4 55010000 55555500 55000000 55555500 00000000", 3)
+    judge(mut t, "glass.plate ref", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 01000000 55150000*4 55010000 55555500 55000000 55555500 00000000", 5)
+    judge(mut t, "glass.plate ref", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 00000000 55150000*4 55010000 55555500 55000000 55555500 00000000", 3)
+    judge(mut t, "glass.plate ref", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 2D000000 55150000*4 55010000 55555500 55000000 55555500 00000000", 4)
+    judge(mut t, "glass.plate above", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 06000000 01400000 55150000*3 55010000 55555500 55000000 55555500 00000000", 2)
+    judge(mut t, "glass.plate above", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 06000000 55150000 01400000 55150000 55150000 55010000 55555500 55000000 55555500 00000000", 2)
+    judge(mut t, "glass.plate above", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 06000000 55150000 55150000 01400000 55150000 55010000 55555500 55000000 55555500 00000000", 2)
+    judge(mut t, "glass.plate above", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 06000000 55150000*3 01400000 55010000 55555500 55000000 55555500 00000000", 2)
+    judge(mut t, "glass.plate above", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 06000000 55150000*4 01040000 55555500 55000000 55555500 00000000", 2)
+    judge(mut t, "glass.plate above", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 00000001 55000000 55555500 00000000", 2)
+    judge(mut t, "glass.plate above", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 00010000 55555500 00000000", 2)
+    judge(mut t, "glass.plate above", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 00000001 00000000", 2)
+    judge(mut t, "glass.plate padding", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 01000000", 1)
+    judge(mut t, "glass.plate padding", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00010000", 1)
+    judge(mut t, "glass.plate padding", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000100", 1)
+    judge(mut t, "glass.plate padding", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000001", 1)
+}
+
 /// The ordinary case of each message.
 fn samples() -> List[List[byte]] {
     var out = List[List[byte]]()
@@ -3391,6 +3432,7 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000"))
     (mut out).push(unhex("18000000 05000080 02000000 09000000 0710A5D4 E8000000"))
     (mut out).push(unhex("18000000 05000080 03000000 09000000 0710A5D4 E8000000"))
+    (mut out).push(unhex("38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000"))
     out
 }
 
@@ -3506,6 +3548,7 @@ fn stage(i: int) -> Server {
         106 => stage_closing_cancel_window(0, 0),
         107 => stage_closing_cancel_end(0, 0),
         108 => stage_closing_end_now(0, 0),
+        109 => stage_glass_plate(0, 0),
         _ => staged(),
     }
 }
@@ -3620,6 +3663,7 @@ fn all_bad(mut t: Tally) {
     bad_closing_cancel_window(mut t)
     bad_closing_cancel_end(mut t)
     bad_closing_end_now(mut t)
+    bad_glass_plate(mut t)
 }
 
 /// What became of the bytes that were fed: the fault, 0 for a message that was taken, or -1 if it waits for more.

@@ -2169,6 +2169,18 @@ fn golden_closing_cancelled(mut t: Tally) {
     read_back(mut t, "closing.cancelled ordinary", c2.fault, "{got2}", "{want2}")
 }
 
+fn golden_glass_plate(mut t: Tally) {
+    var w0 = ninth()
+    let ok0 = write_glass_plate(mut w0, 2147483653, PanelId { id: 6 }, 0, 0, 0, 0, 0, 0, 0, 0)
+    wrote(mut t, "glass.plate smallest", ok0, w0, "38000000 05000080 01000000 09000000 06000000 00000000*9")
+    var w1 = ninth()
+    let ok1 = write_glass_plate(mut w1, 2147483653, PanelId { id: 6 }, 16384, 16384, 16384, 16384, 1024, 16777215, 255, 16777215)
+    wrote(mut t, "glass.plate largest", ok1, w1, "38000000 05000080 01000000 09000000 06000000 00400000*4 00040000 FFFFFF00 FF000000 FFFFFF00 00000000")
+    var w2 = ninth()
+    let ok2 = write_glass_plate(mut w2, 2147483653, PanelId { id: 6 }, 5461, 5461, 5461, 5461, 341, 5592405, 85, 5592405)
+    wrote(mut t, "glass.plate ordinary", ok2, w2, "38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000")
+}
+
 fn main() -> int {
     var t = Tally { cases: 0, bad: 0 }
     golden_link_admit(mut t)
@@ -2315,5 +2327,6 @@ fn main() -> int {
     golden_closing_close_wanted(mut t)
     golden_closing_waiting(mut t)
     golden_closing_cancelled(mut t)
+    golden_glass_plate(mut t)
     verdict(t)
 }

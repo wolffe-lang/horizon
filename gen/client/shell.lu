@@ -578,6 +578,12 @@ pub const CLOSING_WAITING: int = 143
 /// The event closing.cancelled.
 pub const CLOSING_CANCELLED: int = 144
 
+/// The interface glass: The root of glass.
+pub const GLASS: int = 17
+
+/// The request glass.plate.
+pub const GLASS_PLATE: int = 145
+
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
 
@@ -1643,6 +1649,11 @@ pub struct ClosingCancelled {
     program: str,
 }
 
+/// The root of glass. An id of 0 is none.
+pub struct GlassId {
+    id: int,
+}
+
 struct Known {
     interface: int,
     version: int,
@@ -1677,6 +1688,12 @@ fn known_group(name: str) -> Known {
             digest: 13232832204505505729,
             granted: false,
         },
+        "glass" => Known {
+            interface: 17,
+            version: 0,
+            digest: 5088951439189800455,
+            granted: true,
+        },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
     }
 }
@@ -1700,6 +1717,7 @@ fn interface_group(interface: int) -> int {
         14 => 14,
         15 => 14,
         16 => 16,
+        17 => 17,
         _ => 0,
     }
 }
@@ -3598,6 +3616,20 @@ fn read_closing_cancelled(mut c: Cursor, object: int) -> ClosingCancelled {
     }
 }
 
+fn write_glass_plate(mut w: Writer, object: int, panel: PanelId, x: int, y: int, width: int, height: int, radius: int, tint: int, strength: int, plain: int) -> bool {
+    begin(mut w, object, 1)
+    put_id(mut w, panel.id, false)
+    put_u32(mut w, x, 0, 16384)
+    put_u32(mut w, y, 0, 16384)
+    put_u32(mut w, width, 0, 16384)
+    put_u32(mut w, height, 0, 16384)
+    put_u32(mut w, radius, 0, 1024)
+    put_u32(mut w, tint, 0, 16777215)
+    put_u32(mut w, strength, 0, 255)
+    put_u32(mut w, plain, 0, 16777215)
+    end_message(mut w, object, GLASS_PLATE)
+}
+
 /// Reads an event that names objects, and says whether it did. The others are checked when the program reads them,
 /// so that nothing is read twice.
 fn check_event(kind: int, mut c: Cursor) -> bool {
@@ -3814,6 +3846,7 @@ fn own_name(kind: int) -> str {
         139 => "closing.cancel_window",
         140 => "closing.cancel_end",
         141 => "closing.end_now",
+        145 => "glass.plate",
         _ => "nothing",
     }
 }
@@ -4913,6 +4946,17 @@ pub fn as_closing_cancelled(e: Event) -> ClosingCancelled ! {other} {
     finished(mut c)
     if c.fault != 0 then return other
     m
+}
+
+/// The root of glass. Its id is 0 if the group was not given.
+pub fn root_glass(c: Client) -> GlassId {
+    GlassId { id: root(c, "glass") }
+}
+
+/// This part of the panel stands on glass, in the pixels of its picture, with round corners. The server draws it under the picture: the wallpaper behind it blurred, with tint over that at this strength, or, when it cannot, the colour plain. What reaches beyond the picture is cut off, and that is no error; a radius over half the shorter side counts as that half. Another plate replaces it, and width or height 0 takes it away. The answer is false if nothing was sent.
+pub fn glass_plate(mut c: Client, glass_: GlassId, panel: PanelId, x: int, y: int, width: int, height: int, radius: int, tint: int, strength: int, plain: int) -> bool {
+    if !may_ask(c, glass_.id, GLASS, 0) then return false
+    write_glass_plate(mut c.out, glass_.id, panel, x, y, width, height, radius, tint, strength, plain)
 }
 
 // ---- Reading and writing bytes. The same text stands in every generated file.

@@ -7,7 +7,7 @@ fn staged() -> Client {
     c.fresh = 100
     c.highest = 2147483748
     c.sequence = 9
-    for i in 1..=16 { c.agreed[interface_group(i)] = 65535 }
+    for i in 1..=17 { c.agreed[interface_group(i)] = 65535 }
     c
 }
 

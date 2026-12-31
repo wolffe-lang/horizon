@@ -794,6 +794,12 @@ pub const CLOSING_WAITING: int = 189
 /// The event closing.cancelled.
 pub const CLOSING_CANCELLED: int = 190
 
+/// The interface glass: The root of glass.
+pub const GLASS: int = 27
+
+/// The request glass.plate.
+pub const GLASS_PLATE: int = 191
+
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
 
@@ -2108,6 +2114,21 @@ pub struct ClosingEndNow {
     turn: u64,
 }
 
+/// This part of the panel stands on glass, in the pixels of its picture, with round corners. The server draws it under the picture: the wallpaper behind it blurred, with tint over that at this strength, or, when it cannot, the colour plain. What reaches beyond the picture is cut off, and that is no error; a radius over half the shorter side counts as that half. Another plate replaces it, and width or height 0 takes it away.
+pub struct GlassPlate {
+    /// The id of the glass it is for.
+    object: int,
+    panel: int,
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    radius: int,
+    tint: int,
+    strength: int,
+    plain: int,
+}
+
 struct Known {
     interface: int,
     version: int,
@@ -2172,6 +2193,12 @@ fn known_group(name: str) -> Known {
             digest: 13232832204505505729,
             granted: false,
         },
+        "glass" => Known {
+            interface: 27,
+            version: 0,
+            digest: 5088951439189800455,
+            granted: true,
+        },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
     }
 }
@@ -2205,6 +2232,7 @@ fn interface_group(interface: int) -> int {
         24 => 24,
         25 => 24,
         26 => 26,
+        27 => 27,
         _ => 0,
     }
 }
@@ -2321,6 +2349,7 @@ fn request_kind(interface: int, number: int) -> int {
         1703937 => 185,
         1703938 => 186,
         1703939 => 187,
+        1769473 => 191,
         _ => 0,
     }
 }
@@ -4655,6 +4684,21 @@ fn write_closing_cancelled(mut w: Writer, object: int, turn: u64, program: str) 
     end_message(mut w, object, CLOSING_CANCELLED)
 }
 
+fn read_glass_plate(mut c: Cursor, object: int) -> GlassPlate {
+    GlassPlate {
+        object: object,
+        panel: pull_ref(mut c, PANEL, false),
+        x: pull_u32(mut c, 0, 16384),
+        y: pull_u32(mut c, 0, 16384),
+        width: pull_u32(mut c, 0, 16384),
+        height: pull_u32(mut c, 0, 16384),
+        radius: pull_u32(mut c, 0, 1024),
+        tint: pull_u32(mut c, 0, 16777215),
+        strength: pull_u32(mut c, 0, 255),
+        plain: pull_u32(mut c, 0, 16777215),
+    }
+}
+
 /// A request that passed every check.
 pub enum Request {
     More,
@@ -4768,6 +4812,7 @@ pub enum Request {
     ClosingCancelWindow(ClosingCancelWindow),
     ClosingCancelEnd(ClosingCancelEnd),
     ClosingEndNow(ClosingEndNow),
+    GlassPlate(GlassPlate),
 }
 
 fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
@@ -4881,6 +4926,7 @@ fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
         185 => Request.ClosingCancelWindow(read_closing_cancel_window(mut c, object)),
         186 => Request.ClosingCancelEnd(read_closing_cancel_end(mut c, object)),
         187 => Request.ClosingEndNow(read_closing_end_now(mut c, object)),
+        191 => Request.GlassPlate(read_glass_plate(mut c, object)),
         _ => Request.More,
     }
 }

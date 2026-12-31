@@ -1,0 +1,5 @@
+group glass version 0 granted "A panel says which part of it stands on glass. A client needs to be granted it."
+
+interface glass made by server root "The root of glass." {
+  request plate = 1 (panel: ref shell.panel, x: u32 range 0..16384, y: u32 range 0..16384, width: u32 range 0..16384, height: u32 range 0..16384, radius: u32 range 0..1024, tint: u32 range 0..16777215, strength: u32 range 0..255, plain: u32 range 0..16777215) pending in core.surface "This part of the panel stands on glass, in the pixels of its picture, with round corners. The server draws it under the picture: the wallpaper behind it blurred, with tint over that at this strength, or, when it cannot, the colour plain. What reaches beyond the picture is cut off, and that is no error; a radius over half the shorter side counts as that half. Another plate replaces it, and width or height 0 takes it away."
+}

@@ -101,7 +101,7 @@ fn sent(mut t: Tally, name: str, ok: bool, w: Writer, want: str, after: str) {
 fn at_work(object: int, interface: int, state: int) -> Server {
     let room = Allowance { objects: 9, pools: 9, pool_bytes: 9, surfaces: 9, unread_bytes: 9 }
     var s = open(room, List[str](), List[str]())
-    for i in 1..27 { s.agreed[interface_group(i)] = 65535 }
+    for i in 1..28 { s.agreed[interface_group(i)] = 65535 }
     s.interfaces[object] = interface
     s.states[object] = state
     s.out = ninth()
