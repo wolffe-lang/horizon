@@ -399,6 +399,8 @@ fn test_title_double_click_rejects_an_intervening_press_or_motion() {
             title_click(mut w, 190, 120, 2)
             title_point(mut w, 315, 120)
         }
+        // Before the next press, which would take back a place that is waited for.
+        assert(w.d.aim_until == -1)
         let device = if event == 5 then 3 else 2
         title_click(mut w, w.d.x, w.d.y, device)
         assert(w.d.aim_until == -1 && frame(w, at) == "100,100 404x344")
