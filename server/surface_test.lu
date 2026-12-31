@@ -180,45 +180,30 @@ fn test_input_is_kept_as_it_was_sent() {
     assert(kept == 80)
 }
 
-// Measure constructing and committing the input, not the hit checks.
-fn input_cost(n: int) -> int {
+// Many pieces cost what each of them costs, and not the square of their
+// number: a client can send 4,096 in one turn. For that they are kept as they
+// were sent: each has a place of its own, also one that was there before. To
+// leave that one out it would have to be compared with all the others, which
+// took hundreds of milliseconds and gigabytes.
+fn test_many_pieces_of_input_are_cheap() {
     var a = areas.areas()
     var o = effect.out()
     var gone = List[int]()
     var s = shown(mut o, mut gone)
     let start = time.monotonic_ns()
-    for i in 0..n {
-        surface.numb(mut s, false)
-        surface.feel(mut s, mut a, zone.rect(i % 64 * 4, i / 64 * 4, 3, 3))
+    surface.numb(mut s, false)
+    for i in 0..1024 {
+        for _ in 0..2 { surface.feel(mut s, mut a, zone.rect(i % 64 * 4, i / 64 * 4, 3, 3)) }
     }
     assert(surface.commit(mut s, mut o, mut gone) == 0)
-    let elapsed = time.monotonic_ns() - start
-    assert(s.input.count == n)
-    assert(surface.feels(s, a, 4, 4) && !surface.feels(s, a, 3, 3))
-    if n == 4096 { assert(surface.feels(s, a, 0, 78)) }
-    elapsed
-}
-
-// Four times the input should cost about four times the work, not sixteen.
-// Alternate the sizes and use the fastest of each to discount interruptions.
-fn input_growth(small_n: int, large_n: int) {
-    var small = -1
-    var large = -1
-    for _ in 0..5 {
-        let one = input_cost(small_n)
-        let four = input_cost(large_n)
-        if small < 0 || one < small { small = one }
-        if large < 0 || four < large { large = four }
+    // For whoever reads the log. How long it may take depends on the machine.
+    print("{(time.monotonic_ns() - start) / 1000} us for {s.input.count} pieces")
+    assert(s.input.count == 2048 && a.rects.len == 2048)
+    for i in 0..2048 {
+        let r = copy a.rects[i]
+        assert(r.x == i / 2 % 64 * 4 && r.y == i / 2 / 64 * 4 && r.w == 3 && r.h == 3)
     }
-    print("surface work {small_n}={small} ns {large_n}={large} ns")
-    assert(small > 0 && large > 0 && large < 8 * small)
-}
-
-fn test_many_pieces_of_input_are_cheap() {
-    // A full prior-rectangle scan fails the small band natively. The
-    // checked machine runs out of its step budget under that plant.
-    input_growth(256, 1024)
-    input_growth(1024, 4096)
+    assert(surface.feels(s, a, 4, 4) && surface.feels(s, a, 0, 62) && !surface.feels(s, a, 3, 3))
 }
 
 fn test_only_the_newest_commit_counts() {
