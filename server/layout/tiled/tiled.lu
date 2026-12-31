@@ -647,23 +647,75 @@ pub fn relocate(mut t: Tiles, window: int, direction: int) -> bool {
     true
 }
 
+// The leaf before or after this one in a shared tile, or NONE.
+fn in_row(t: Tiles, at: int, direction: int) -> int {
+    if t.nodes[at].shape != INSIDE || axis_of(direction) != BESIDE then return NONE
+    let row = sharing(t, t.nodes[at].window)
+    var i = 0
+    while row[i] != t.nodes[at].window { i += 1 }
+    let to = if direction == LEFT then i - 1 else i + 1
+    if to < 0 || to >= row.len then NONE else leaf(t, row[to])
+}
+
 /// The window that comes next in this direction, as the keys go: in a shared
 /// tile the one beside it in the row, else the neighbour; 0 if there is none.
 pub fn next_to(t: Tiles, window: int, direction: int) -> int {
-    neighbour(t, window, direction)
+    let at = leaf(t, window)
+    if at == NONE then return 0
+    let to = in_row(t, at, direction)
+    if to == NONE then neighbour(t, window, direction) else t.nodes[to].window
+}
+
+// A window leaves its stack and stands beside what is left of it.
+fn step_out(mut t: Tiles, at: int, before: bool) {
+    let row = sharing(t, t.nodes[at].window)
+    let left = leaf(t, if row[0] == t.nodes[at].window then row[1] else row[0])
+    take_out(mut t, at)
+    arrange(mut t)
+    let stack = tile_of(t, left)
+    let top = take_node(mut t, blank())
+    hang(mut t, stack, top)
+    t.nodes[top].first = if before then at else stack
+    t.nodes[top].second = if before then stack else at
+    t.nodes[stack].parent = top
+    t.nodes[at].parent = top
 }
 
 /// The window changes places in this direction, as the keys go: with the one
 /// beside it in a shared tile, out of a stack at its end, else with the
 /// neighbour. Answers whether it did.
 pub fn shift(mut t: Tiles, window: int, direction: int) -> bool {
-    swap(mut t, window, direction)
+    let at = leaf(t, window)
+    if at == NONE then return false
+    let tile = tile_of(t, at)
+    let to = in_row(t, at, direction)
+    if to != NONE {
+        exchange(mut t, at, to)
+    } else if tile == at || axis_of(direction) != BESIDE {
+        if !swap(mut t, window, direction) then return false
+    } else if t.nodes[tile].stacked && t.nodes[tile].w - t.gap >= 2 * t.least_w {
+        step_out(mut t, at, direction == LEFT)
+    } else {
+        return relocate(mut t, window, direction)
+    }
+    focus(mut t, window)
+    true
 }
 
 /// The window goes to the first place of a shared tile, and the others keep
 /// their order. The same window is seen as before. Answers whether it moved.
 pub fn to_top(mut t: Tiles, window: int) -> bool {
-    has(t, window) && t.nodes[t.root].stacked
+    let row = sharing(t, window)
+    if row.len < 2 || row[0] == window then return false
+    let at = leaf(t, window)
+    var i = 0
+    while row[i] != window { i += 1 }
+    while i > 0 {
+        i -= 1
+        exchange(mut t, at, leaf(t, row[i]))
+    }
+    arrange(mut t)
+    true
 }
 
 /// The nearest split that lies that way moves in this direction, as far as
