@@ -26,6 +26,15 @@ pub const UP: int = 2
 /// Down.
 pub const DOWN: int = 3
 
+/// The forms: the tree as the user made it,
+pub const TREE: int = 0
+
+/// some main windows with the rest in a row beside them,
+pub const MAIN: int = 1
+
+/// and one window at a time in the whole room.
+pub const ONE: int = 2
+
 /// A whole length, as shares count it.
 pub const WHOLE: int = 1073741824
 
@@ -89,6 +98,10 @@ pub struct Tiles {
     leaf_of: Map[int, int],
     root: int,
     clock: int,
+    /// One tile for all, whatever the tree under it is.
+    one: bool,
+    mains: int,
+    side: int,
     // Every node, each before those under it.
     order: List[int],
     todo: List[int],
@@ -114,6 +127,9 @@ pub fn tiles(room: zone.Rect, gap: int, least_w: int, least_h: int) -> Tiles {
         leaf_of: Map[int, int](),
         root: NONE,
         clock: 0,
+        one: false,
+        mains: 1,
+        side: LEFT,
         order: List[int](),
         todo: List[int](),
     }
@@ -479,6 +495,21 @@ fn enter(mut t: Tiles, new: int, x: int, y: int) {
         is_before(y, t.nodes[tile].y, t.nodes[tile].h)
     }
     split(mut t, tile, new, axis, before)
+}
+
+/// The form of this workspace from now on.
+pub fn change_form(mut t: Tiles, form: int) {
+    if form != TREE { arrange(mut t) }
+}
+
+/// How many windows are main ones, at least one.
+pub fn change_mains(mut t: Tiles, mains: int) {
+    t.mains = most(mains, 1)
+}
+
+/// On which side of the room the main windows are.
+pub fn change_side(mut t: Tiles, side: int) {
+    t.side = side
 }
 
 // The other side takes the place of the split above a leaf. A stack that

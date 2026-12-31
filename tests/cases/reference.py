@@ -1,5 +1,6 @@
 """The rules of README.md, as plainly as they can be written: reference.py TABLE PATH. It prints the answers to the cases in PATH."""
 import collections
+import copy
 import sys
 
 SIDES = ("left", "right")
@@ -454,6 +455,40 @@ class Tree:
 
     def __init__(self):
         self.root, self.seen, self.low, self.clock = None, {}, {}, 0
+        self.main, self.one, self.mains, self.side, self.main_share = False, False, 1, 0, nearest(55, 100)
+        self.split = self.saved = None  # the split beside the main windows, and the tree before it
+
+    def changed(self, shape=True):
+        """A window came, went or changed places, or a stack did."""
+        self.saved = None
+        if shape and self.main:
+            self.reshape(self.side)
+
+    def row(self, n):
+        if n[0] == "leaf" or n[3]:
+            return [n]
+        sides = [self.row(n[4]), self.row(n[5])]
+        if n is self.split and self.side % 2:
+            sides.reverse()
+        return sides[0] + sides[1]
+
+    def keep_share(self):
+        if self.split:
+            self.main_share = WHOLE - self.split[2] if self.side % 2 else self.split[2]
+
+    def reshape(self, side):
+        self.keep_share()
+        order = self.row(self.root) if self.root else []
+        self.side, self.split = side, None
+        axis, back = side // 2, side % 2
+
+        def chain(row):
+            return row[0] if len(row) == 1 else ["split", 1 - axis, nearest(1, len(row)), False, row[0], chain(row[1:])]
+        if len(order) <= self.mains:
+            self.root = chain(order) if order else None
+            return
+        main, rest = chain(order[:self.mains]), chain(order[self.mains:])
+        self.root = self.split = ["split", axis, WHOLE - self.main_share if back else self.main_share, False, *((rest, main) if back else (main, rest))]
 
     def leaves(self, n):
         return [n[1]] if n[0] == "leaf" else self.leaves(n[4]) + self.leaves(n[5])
@@ -488,7 +523,7 @@ class Tree:
         axis = n[1]
         length = box[2 + axis] - self.gap
         low, high = self.limits(n, length)
-        cut = min(max((n[2] * length + WHOLE // 2) // WHOLE, low), high)
+        cut = min(max((n[2] * (length + 2 * self.gap) + WHOLE // 2) // WHOLE - self.gap, low), high)
         one, two = list(box), list(box)
         one[2 + axis] = cut
         two[axis] += cut + self.gap
@@ -497,6 +532,8 @@ class Tree:
         return self.boxes(n[4], one, path) + self.boxes(n[5], two, path)
 
     def tiles(self):
+        if self.root and self.one:
+            return [(self.root, self.room, ())]
         return self.boxes(self.root, self.room) if self.root else []
 
     def tile(self, w):
@@ -549,6 +586,9 @@ class Tree:
             self.root = None
             return
         rest = up[5] if up[4] is leaf else up[4]
+        if up is self.split:
+            self.keep_share()
+            self.split = None
         if up[3] and rest[0] == "split":
             rest[3] = True
         self.replace(up, rest)
@@ -575,6 +615,7 @@ class Tree:
         up = self.over(tile[0])
         if alone and up is self.over(to[0]):
             up[4], up[5] = up[5], up[4]
+            self.changed()
             return
         axis, back = side // 2, side % 2 == 0
         o, a, b = 1 - axis, tile[1], to[1]
@@ -587,6 +628,7 @@ class Tree:
             self.put(w, goal, first=covers if back else not covers)
         else:
             self.put(w, goal, self.half(goal, middle))
+        self.changed()
 
     def look(self, w, side):
         """The next window in a shared tile, or None at its end or where the direction does not run along it."""
@@ -600,6 +642,7 @@ class Tree:
         if other is not None:
             a, b = self.find(w), self.find(other)
             a[1], b[1] = other, w
+            self.changed(False)
             self.renew(w)
         elif side > 1 or node[0] == "leaf":
             if self.swap(w, side):
@@ -611,6 +654,7 @@ class Tree:
             pair = [["leaf", w], ["hole"]] if side == 0 else [["hole"], ["leaf", w]]
             self.replace(old, new := ["split", 0, WHOLE // 2, False, *pair])
             new[5 if side == 0 else 4] = old
+            self.changed()
             self.renew(w)
         else:
             self.move(w, side)
@@ -623,6 +667,7 @@ class Tree:
             self.replace(here[0], blank)
             self.replace(to[0], here[0])
             self.replace(blank, to[0])
+            self.changed(False)
         return to
 
     def even(self, n):
@@ -641,10 +686,30 @@ def tiles(lines):
     for line in lines:
         op, *rest = line.split()
         side = WAYS.index(rest[1]) if op in ("ask", "look", "shift", "swap", "move", "resize") else None
-        n = [int(v) for v in rest if v not in WAYS]
-        there = op in ("room", "open", "open_at", "show", "at", "even") or n[0] in t.low
+        n = [int(v) for v in rest if v.lstrip("-").isdigit()]
+        there = op in ("form", "mains", "side", "room", "open", "open_at", "show", "at", "even") or n[0] in t.low
         if op == "room":
             t.room, t.gap, t.least = n[:4], n[4], n[5:7]
+        elif op == "form":
+            t.one = rest[0] == "one"
+            if rest[0] == "main" and not t.main:
+                saved, t.main = (copy.deepcopy(t.root),), True
+                t.reshape(t.side)
+                t.saved = saved
+            elif rest[0] == "tree" and t.main:
+                if t.saved:
+                    t.root = t.saved[0]
+                t.main, t.saved = False, None
+                t.keep_share()
+                t.split = None
+        elif op == "mains":
+            t.mains = n[0]
+            if t.main:
+                t.reshape(t.side)
+        elif op == "side":
+            if t.main:
+                t.reshape(WAYS.index(rest[0]))
+            t.side = WAYS.index(rest[0])
         elif op == "show":
             for node, box, _ in t.tiles():
                 all_ = t.leaves(node)
@@ -664,6 +729,7 @@ def tiles(lines):
                 t.root = ["leaf", n[0]]
             t.low[n[0]] = n[1:3]
             t.renew(n[0])
+            t.changed()
         elif op == "even":
             if t.root:
                 t.even(t.root)
@@ -677,6 +743,7 @@ def tiles(lines):
         elif op == "close":
             t.take(n[0])
             del t.low[n[0]], t.seen[n[0]]
+            t.changed()
         elif op == "focus":
             t.renew(n[0])
         elif op == "needs":
@@ -692,6 +759,8 @@ def tiles(lines):
         elif op == "top":
             all_ = t.leaves(t.tile(n[0])[0])
             holes = [t.find(w) for w in all_]
+            if n[0] != all_[0]:
+                t.changed(False)
             for hole, w in zip(holes, [n[0], *(w for w in all_ if w != n[0])]):
                 hole[1] = w
         elif op == "shift":
@@ -701,7 +770,7 @@ def tiles(lines):
                 if split[1] == side // 2:
                     to = min(max(cut + (n[1] if side % 2 else -n[1]), low), high)
                     if to != cut:
-                        split[2] = nearest(to, length)
+                        split[2] = nearest(to + t.gap, length + 2 * t.gap)
                     break
         elif op in ("next", "previous"):
             node = t.tile(n[0])[0]
@@ -710,19 +779,24 @@ def tiles(lines):
                 t.renew(all_[(all_.index(t.newest(node)) + (1 if op == "next" else -1)) % len(all_)])
         elif op == "spread":
             node = t.tile(n[0])[0]
-            if node[0] == "split":
+            if node[0] == "split" and node[3]:
                 node[3] = False
+                t.changed()
         elif op == "promote":
             if t.root[0] == "split":
                 t.take(n[0])
                 t.root = ["split", 0 if t.room[2] > t.room[3] else 1, WHOLE // 2, False, ["leaf", n[0]], t.root]
                 t.renew(n[0])
+                t.changed()
         else:
             up = t.over(t.tile(n[0])[0])
-            if up and op == "turn":
+            if op == "turn" and t.main:
+                t.reshape({0: 2, 2: 1, 1: 3, 3: 0}[t.side])
+            elif up and op == "turn":
                 up[1] = 1 - up[1]
             elif up and op == "gather":
                 up[3] = True
+                t.changed(False)
                 t.renew(n[0])
 
 

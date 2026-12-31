@@ -488,6 +488,9 @@ fn tiles_case(lines: List[str]) {
             }
             continue
         }
+        if op == "form" { tiled.change_form(mut t, index(w[1], ["tree", "main", "one"])) }
+        if op == "side" { tiled.change_side(mut t, way(w[1])) }
+        if op == "form" || op == "side" { continue }
         if op == "show" {
             say_tiles(t)
             continue
@@ -507,6 +510,7 @@ fn tiles_case(lines: List[str]) {
             tiled.open_at(mut t, n, number(w[2]), number(w[3]), number(w[4]), number(w[5]))
         }
         if op == "needs" { tiled.needs(mut t, n, number(w[2]), number(w[3])) }
+        if op == "mains" { tiled.change_mains(mut t, n) }
         if op == "close" { tiled.close(mut t, n) }
         if op == "focus" { tiled.focus(mut t, n) }
         if op == "move" { let _ = tiled.relocate(mut t, n, way(w[2])) }

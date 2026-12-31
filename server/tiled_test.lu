@@ -90,7 +90,8 @@ fn wrong_tiles(t: tiled.Tiles) -> str {
     if t.root < 0 then return if all.len == 0 then "" else "tiles without a window"
     var area = 0
     var windows = 0
-    let fits = smallest(t, t.root, 0, t.least_w) <= t.room.w &&
+    let fits = !t.one &&
+        smallest(t, t.root, 0, t.least_w) <= t.room.w &&
         smallest(t, t.root, 1, t.least_h) <= t.room.h
     var newest_seen = false
     for i in 0..all.len {
@@ -124,7 +125,7 @@ fn wrong_tiles(t: tiled.Tiles) -> str {
     ""
 }
 
-const KINDS: int = 19
+const KINDS: int = 22
 
 const WINDOWS: int = 24
 
@@ -158,6 +159,9 @@ fn random_step(mut t: tiled.Tiles, mut r: rand.Rng, mut open: List[bool], kind: 
     if kind == 13 { let _ = tiled.spread(mut t, w) }
     if kind == 14 { let _ = tiled.turn_over(mut t, w, way < 2) }
     if kind == 15 { tiled.needs(mut t, w, low, x) }
+    if kind == 19 { tiled.change_form(mut t, rand.below(mut r, 3)) }
+    if kind == 20 { tiled.change_mains(mut t, 1 + rand.below(mut r, 4)) }
+    if kind == 21 { tiled.change_side(mut t, way) }
     if kind == 18 { let _ = tiled.to_top(mut t, w) }
     if kind == 17 { let _ = tiled.shift(mut t, w, way) }
     if kind == 16 && way == 0 {
@@ -295,6 +299,28 @@ fn test_to_the_top() {
     let before = say(one)
     assert(!tiled.to_top(mut one, 1) && !tiled.to_top(mut one, 100) && !tiled.to_top(mut one, 5))
     assert(say(one) == before)
+}
+
+// The three forms one after the other: each window is in each of them, and
+// the tree comes back.
+fn test_forms() {
+    var t = start()
+    for w in 1..6 { tiled.open(mut t, w, 0, 0) }
+    let _ = tiled.resize(mut t, 1, tiled.RIGHT, 77)
+    let tree = say(t)
+    tiled.change_form(mut t, tiled.MAIN)
+    assert(say(t) != tree && tiled.seen(t).len == 5 && wrong_tiles(t) == "")
+    tiled.focus(mut t, 2)
+    tiled.change_form(mut t, tiled.ONE)
+    assert(say(t) == "2 16,46 1248x962 5\n" && tiled.sharing(t, 2).len == 5)
+    tiled.change_form(mut t, tiled.TREE)
+    assert(say(t) == tree && tiled.newest(t) == 2)
+    // With a change meanwhile the main shape stays, and is a tree from then on.
+    tiled.change_form(mut t, tiled.MAIN)
+    tiled.close(mut t, 5)
+    let main = say(t)
+    tiled.change_form(mut t, tiled.TREE)
+    assert(say(t) == main && tiled.turn(mut t, 1) && say(t) != main)
 }
 
 // What is not there changes nothing, and says so.

@@ -147,7 +147,7 @@ Windows are the leaves of a tree. Each split divides its box into a first and a 
 2. `open W LOW_WIDTH LOW_HEIGHT` halves the newest window's tile, and W gets the second half. `open_at W LOW_WIDTH LOW_HEIGHT X Y` halves the tile at that place, or the nearest to it (the first of equals), and W gets the half with the place;
    exactly in the middle is the second half. A tile wider than tall is halved side by side, any other one below the other. In a shared tile the window that is seen is the one that is split. A new split has the share one half. Shares are counted in parts of 2^30, to the nearest.
 3. `close W`: the other side of its split takes that split's place.
-4. **Lengths.** A split's length is its box's, without the gap. The first side gets its share of that, to the nearest pixel, halves up, but within limits: if both sides have space for what the programs need, neither gets less than that;
+4. **Lengths.** A split's length is its box's, without the gap. A side is counted with one gap, so that even shares give even tiles: the first side gets its share of the box's length and one more gap, to the nearest pixel, halves up, and then loses a gap. This holds within limits: if both sides have space for what the programs need, neither gets less than that;
    else, if both have space for tiles of the least size, neither gets less than that; else each gets at least one tile's least size. What a side needs along the split is the sum of its parts and gaps, or the greatest of parts that lie across it.
    A program needs `LOW`, and at least the least tile. `needs W LOW_WIDTH LOW_HEIGHT` changes it. For tiles of the least size a stack counts as one; for the programs' needs it needs the most of any window in it.
 5. **Shared tiles.** A split whose length is less than two least tiles is one tile, with all windows under it. So is a stack. The newest of them is seen. The tree below stays as it is.
@@ -157,7 +157,7 @@ Windows are the leaves of a tree. Each split divides its box into a first and a 
 9. `move W SIDE`: if W has a tile of its own and the neighbour is all of the other side of its split, the two change sides. Else W is taken out as if closed, and then halves the tile in which the
    neighbour's seen window is by then, as in 2. If it is halved in the direction of the move, W gets the half that is nearer to where it came from; but the far half if W had a tile of its own that covered all of the neighbour's side.
    Otherwise W gets the half with the middle of the edge that it had there: half the length, rounded down.
-10. `resize W SIDE PIXELS`: of the splits that hold W's tile, the nearest that divides in that direction has its line moved that way, within the limits of 4. Its share is then the length of its first side.
+10. `resize W SIDE PIXELS`: of the splits that hold W's tile, the nearest that divides in that direction has its line moved that way, within the limits of 4. Its share is then what its first side has, counted in the same way.
 11. `even`: every split's share is the number of tiles in its first side out of those in both, a stack counting as one.
 12. `turn W`: the split that holds W's tile divides the other way. `promote W`: W is taken out and gets the first half of the whole room, which is halved as in 2.
 13. `gather W`: the split that holds W's tile is a stack. `spread W`: if W's tile is a stack, it is none any more. A stack that loses a window is still one, while it has two.
@@ -165,3 +165,10 @@ Windows are the leaves of a tree. Each split divides its box into a first and a 
 15. `shift W SIDE`: left or right in a shared tile W changes places with the one before or after it there. At the first or last one, if the tile is a stack and has the length for two least tiles, W is taken out, and the stack's box is halved side by side:
     W gets that side and what is left of the stack the other. If not, it is `move`. In all other cases it is `swap`. W is the newest afterwards, if anything changed.
 16. `top W`: in a shared tile W goes to the first place, and the others keep their order. The window that is seen stays the one that is seen.
+17. **Forms.** `form tree` is all of the above, and what a workspace begins with. In `form one` the whole room is one shared tile. The tree under it keeps the form that it had, and all operations work on it as before; `form tree` and `form main` end that.
+18. In `form main` the tree has a shape of its own: the first windows are the main ones, one below the other, and the rest are in a row beside them. A stack counts as one window here.
+    `mains N` says how many are main, 1 at first, and `side left`, `right`, `up` or `down` where they are, left at first. At `up` and `down` both rows run side by side. If there are no others, the main ones have the room, in their row.
+    In a row of k the first split has the share 1/k, the next 1/(k-1) and so on. The main side has 55 of 100 at first, and later what it had last.
+    The order of the windows is the tree's, but with the main side first wherever that is.
+19. The shape is made anew when `form main` replaces a tree, after `mains` and `side`, and after every `open`, `open_at`, `close`, `move`, `promote`, `spread`, and `shift` out of a stack, that did anything. `turn W` moves the main side on instead: left, up, right, down.
+20. `form tree` brings back the tree that `form main` replaced, with what is known of the windows by then, if meanwhile no window came, went or changed places and no stack was made or opened. Otherwise the tree keeps the shape that it has.
