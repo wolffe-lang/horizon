@@ -39,6 +39,7 @@ use input
 use pixels
 use said
 use session
+use settings
 use start
 use talk
 use theme
@@ -156,8 +157,9 @@ fn feel(mut d: conn.Door, did: List[input.Input]) {
 fn main() -> int {
     var firsts = start.firsts(time.monotonic_ns())
     var args = env.args()
-    var scale = [1, 1]
-    var look = desk.DARK
+    // What no option says is for the user's settings, and then the usual.
+    var scale = [0, 0]
+    var look = -1
     var clothes = ""
     var rest = List[str]()
     while args.len > 1 && args[0] != "--" {
@@ -201,6 +203,14 @@ fn main() -> int {
     var inputs = pax.open_inputs(KEYS, MOUSE) else |e| return refused("{e}")
     let wrong = start.become(s, USERS)
     if wrong != "" then return fail(wrong)
+    let chosen = fs.join(s.home, settings.FILE)
+    let wishes = settings.load(chosen)
+    for what in wishes.wrong { say("settings: {chosen}: {what}") }
+    if look < 0 { look = if wishes.set.look < 0 then desk.DARK else wishes.set.look }
+    if scale[0] == 0 {
+        scale = if wishes.set.num == 0 then [1, 1] else [wishes.set.num, wishes.set.den]
+    }
+    if clothes == "" { clothes = copy wishes.set.theme }
 
     // From here on the screen is ours. What it shows stays until we draw. It
     // comes before the session: whoever is refused now never had one.

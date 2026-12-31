@@ -128,6 +128,29 @@ handles end of file as it does `not_reading`: drop the old view and request
 a fresh snapshot after reconnecting. This is a byte limit, not a limit on
 the number of windows or title changes.
 
+## Settings
+
+What you want otherwise goes into `~/.config/aurora/settings`, one line for
+each. The desktop reads it when it starts.
+
+```
+# a line like this one is nothing
+look = light
+scale = 3/2
+theme = night.conf
+```
+
+| Name | |
+|---|---|
+| `look` | `dark`, if nothing is said, or `light` |
+| `scale` | how many pixels a point has: `2`, or `3/2` |
+| `theme` | a theme's file; without a whole path it lies beside the settings |
+
+`--look`, `--scale` and `--theme` go before what stands there. A line that
+cannot be used is named on standard error, and the others count. If a scale
+leaves you with nothing to read, end the desktop with Ctrl+Alt+Backspace and
+start it with `--scale 1/1`, or correct the file.
+
 ## Move a window or take half the room
 
 Drag the title strip, or hold Super and drag with the left button inside the
