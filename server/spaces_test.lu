@@ -473,6 +473,9 @@ fn test_edges() {
             spaces.shift(mut s, 1, tiled.LEFT) &&
             spaces.screen_in_use(s) == 1,
     )
+    // It came over the right edge, so it is the right one of the two.
+    let back = spaces.seen(s, 1)
+    assert(back.len == 2 && back[0].window == 2 && back[1].window == 1 && back[1].frame.x > 640)
     assert(!spaces.shift(mut s, 1, tiled.DOWN) && spaces.seen(s, 1).len == 2)
 }
 
