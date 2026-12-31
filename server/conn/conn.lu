@@ -159,7 +159,7 @@ pub fn patience(d: Door, now: int) -> int {
     if pool.piece(d.talk.desk.book).pool >= 0 || talk.is_busy(d.talk) then return 0
     // The next frame, the next repeat of a key, the end of the pointer's
     // rest, and how long the shell may take to say which panel gets the keys
-    // or that it is alive, for a new look, or for a start receipt: each is there only while something waits for it.
+    // or that it is alive, for a new look, for what a drop would do, or for a start receipt: each is there only while something waits for it.
     var at: int = pace.next(d.talk.desk.pace)
     for due in [
         d.talk.desk.keys.due,
@@ -167,6 +167,7 @@ pub fn patience(d: Door, now: int) -> int {
         d.talk.desk.kept_until,
         d.talk.desk.look_until,
         d.talk.desk.aim_until,
+        d.talk.desk.drop_until,
         talk.next_due(d.talk),
         d.trim_at,
     ] {

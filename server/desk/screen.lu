@@ -115,6 +115,7 @@ fn softness(d: Desk) -> int {
 /// and a frame is asked for if there is something to draw or to answer.
 pub fn settle(mut d: Desk, mut o: effect.Out) {
     settle_rooms(mut d, mut o)
+    settle_drop(mut d, mut o)
     find_pointer(mut d, mut o)
     var due = !zone.is_clear(d.damage)
     for i in 0..d.faces.len {

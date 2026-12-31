@@ -255,6 +255,10 @@ pub struct Desk {
     grabbed: int,
     /// What the user drags from one place to another.
     carry: Carry,
+    /// When whoever is under it need not answer any more: it was let go
+    /// already. Or -1.
+    drop_until: int,
+    drop_new: bool,
     /// Which window the pointer rests on. Windows are faces, counted from 1.
     follow: follow.Follow,
     /// The pointer moved while a button was down.
@@ -365,6 +369,8 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         pressed: List[Pressed](),
         grabbed: -1,
         carry: no_carry(),
+        drop_until: -1,
+        drop_new: false,
         follow: follow.follow(0),
         strayed: false,
         windows: 0,

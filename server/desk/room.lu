@@ -119,9 +119,11 @@ fn is_awaited(d: Desk) -> bool {
 /// taken long.
 pub fn told(mut d: Desk, now: int) {
     if d.aim_new && d.aim_until > 0 { d.aim_until = now + defaults.PLACE_WAIT + defaults.STEP }
+    if d.drop_new && is_let_go(d) { d.drop_until = now + defaults.DROP_WAIT + defaults.STEP }
     if d.look_new && d.look_until >= 0 { d.look_until = now + defaults.LOOK_WAIT }
     d.aim_new = false
     d.look_new = false
+    d.drop_new = false
 }
 
 // Whoever has not answered by now is not waited for.

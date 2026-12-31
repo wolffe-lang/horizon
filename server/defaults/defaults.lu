@@ -68,9 +68,15 @@ pub const LOOK_WAIT: int = 100000000
 /// Later the user must see that he was heard, or he presses once more.
 pub const PLACE_WAIT: int = 500000000
 
+/// So long, in nanoseconds, a program may take to say what a drop on it would
+/// do when the button is up already. The user has let go and waits for it.
+/// About so long he takes what happens for the answer to what he did; an
+/// earlier end would cost him the whole drag again.
+pub const DROP_WAIT: int = 500000000
+
 /// The clock may move in steps of 10 ms (wolffe-lang/pax#299), so a time
 /// that is read from it may seem to have passed up to one step early. Each
-/// of the two waits above gets one step more.
+/// of the three waits above gets one step more.
 pub const STEP: int = 10000000
 
 /// Moving a window to the very left or right of the screen offers it that

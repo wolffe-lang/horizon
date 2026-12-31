@@ -1,3 +1,4 @@
+use defaults
 use effect
 use keymap
 use keys
@@ -48,6 +49,12 @@ struct Carry {
     bytes: int,
     hot_x: int,
     hot_y: int,
+    /// Where it was let go: in the content of the face it is over, and on the
+    /// screen. It counts while that face's program is waited for.
+    drop_x: int,
+    drop_y: int,
+    left_x: int,
+    left_y: int,
 }
 
 fn no_carry() -> Carry {
@@ -68,6 +75,10 @@ fn no_carry() -> Carry {
         bytes: 0,
         hot_x: 0,
         hot_y: 0,
+        drop_x: 0,
+        drop_y: 0,
+        left_x: 0,
+        left_y: 0,
     }
 }
 
@@ -104,7 +115,14 @@ pub fn is_unread(d: Desk, b: int) -> bool {
 }
 
 fn carried_at(d: Desk) -> zone.Rect {
-    zone.rect(d.x - d.carry.hot_x, d.y - d.carry.hot_y, d.carry.w, d.carry.h)
+    let x = if is_let_go(d) then d.carry.left_x else d.x
+    let y = if is_let_go(d) then d.carry.left_y else d.y
+    zone.rect(x - d.carry.hot_x, y - d.carry.hot_y, d.carry.w, d.carry.h)
+}
+
+// Whether the button is up, and only the answer to that is still to come.
+fn is_let_go(d: Desk) -> bool {
+    d.drop_until >= 0
 }
 
 fn harm_carried(mut d: Desk) {
@@ -168,6 +186,7 @@ pub fn begin_carry(
 // Bring the face that is under it up to date. Answers whether that is
 // another one now.
 fn find_target(mut d: Desk, mut o: effect.Out) -> bool {
+    if is_let_go(d) then return false
     let (_window, grip) = edge_at(d, d.x, d.y)
     let to = if grip != edges.NONE then -1 else surface_at(d, d.x, d.y)
     if to == d.carry.over {
@@ -210,7 +229,7 @@ fn leave_target(mut d: Desk, mut o: effect.Out) {
 
 // It moved, or a modifier changed.
 fn move_carry(mut d: Desk, mut o: effect.Out, time: int) {
-    if find_target(mut d, mut o) || d.carry.over < 0 then return
+    if find_target(mut d, mut o) || d.carry.over < 0 || is_let_go(d) then return
     let to = d.carry.over
     let c = content_of(d, to)
     effect.push(
@@ -233,6 +252,10 @@ pub fn would(mut d: Desk, client: int, serial: int, way: int) {
     if d.faces[d.carry.over].s.client != client then return
     let may = way & d.carry.ways
     d.carry.answer = if may & COPIED != 0 then COPIED else may & MOVED
+    // The end of the turn does what it says.
+    if is_let_go(d) {
+        return
+    }
     let shape = if d.carry.answer == COPIED {
         COPYING
     } else if d.carry.answer == MOVED {
@@ -257,26 +280,62 @@ pub fn drop_now(d: Desk) -> str {
 /// The client under it knows nothing of drags.
 pub fn cannot_drop(mut d: Desk) {
     d.carry.answer = NO
+    if is_let_go(d) {
+        // It is not waited for any longer.
+        d.drop_until = d.now
+        return
+    }
     set_shape(mut d, NO_DROP)
 }
 
-// The button is up: whoever is under it gets it, if there is a way.
+// The button is up: whoever is under it gets it, if there is a way. Who has
+// not said that yet has a little time for it.
 fn drop_carry(mut d: Desk, mut o: effect.Out) {
     let to = d.carry.over
-    let way = d.carry.answer
-    if to < 0 || way <= NO || is_marked(d, d.faces[to].s.client) {
+    if to < 0 || is_marked(d, d.faces[to].s.client) {
         cancel_carry(mut d, mut o)
         return
     }
     let c = content_of(d, to)
+    d.carry.drop_x = d.x - c.x
+    d.carry.drop_y = d.y - c.y
+    if d.carry.answer != UNKNOWN {
+        hand_over(mut d, mut o)
+        return
+    }
+    d.carry.left_x = d.x
+    d.carry.left_y = d.y
+    d.drop_until = d.now + defaults.DROP_WAIT + defaults.STEP
+    d.drop_new = true
+    set_shape(mut d, own_shape(d))
+}
+
+// The end of a turn: what was let go is dropped or not as soon as that is
+// known, and nobody is waited for too long.
+fn settle_drop(mut d: Desk, mut o: effect.Out) {
+    if !is_let_go(d) then return
+    if d.carry.over >= 0 && d.carry.answer != UNKNOWN {
+        hand_over(mut d, mut o)
+    } else if d.carry.over < 0 || d.now >= d.drop_until {
+        cancel_carry(mut d, mut o)
+    }
+}
+
+fn hand_over(mut d: Desk, mut o: effect.Out) {
+    let to = d.carry.over
+    let way = d.carry.answer
+    if way == NO {
+        cancel_carry(mut d, mut o)
+        return
+    }
     let serial = effect.next(mut o)
     effect.push(
         mut o,
         effect.Effect.DragDrop(
             d.faces[to].s.client,
             serial,
-            (d.x - c.x) * 256,
-            (d.y - c.y) * 256,
+            d.carry.drop_x * 256,
+            d.carry.drop_y * 256,
             way,
         ),
     )
@@ -300,6 +359,7 @@ fn stop_carry(mut d: Desk, mut o: effect.Out) {
     spare_carried(mut d, mut o)
     d.images[d.carry.client] = images_of(d, d.carry.client) - d.carry.bytes
     d.carry = no_carry()
+    d.drop_until = -1
     set_shape(mut d, own_shape(d))
     // If all buttons are up, the pointer is somebody's again.
     let _entered = find_pointer(mut d, mut o)

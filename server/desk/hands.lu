@@ -135,6 +135,7 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
                 if drops { let _other = find_target(mut d, mut o) }
             }
             if down && defaults.PRESS_ENDS_SHOW { stop_asking(mut d, mut o, now) }
+            if down && is_let_go(d) { cancel_carry(mut d, mut o) }
             click(mut d, mut o, time, device, button, down)
             // Where the pointer was taken with the button down counts from
             // here.
@@ -143,7 +144,9 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
             }
         },
         input.Input.Wheeled(time, _device, notches) => {
-            let to = if is_carrying(d) {
+            let to = if is_let_go(d) {
+                -1
+            } else if is_carrying(d) {
                 d.carry.over
             } else if d.grabbed >= 0 {
                 d.grabbed
@@ -435,11 +438,11 @@ fn aim_pointer(mut d: Desk, mut o: effect.Out, now: int, time: int, x: int, y: i
 
 fn point(mut d: Desk, mut o: effect.Out, time: int, x: int, y: int, moves: bool) {
     harm_cursor(mut d)
-    harm_carried(mut d)
+    if !is_let_go(d) { harm_carried(mut d) }
     d.x = clamp(x, d.screen.w)
     d.y = clamp(y, d.screen.h)
     harm_cursor(mut d)
-    harm_carried(mut d)
+    if !is_let_go(d) { harm_carried(mut d) }
     if d.layout.dragged > 0 {
         harm_dragged(mut d)
         if moves { move_side(mut d) }
