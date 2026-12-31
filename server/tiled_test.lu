@@ -159,8 +159,12 @@ fn random_step(mut t: tiled.Tiles, mut r: rand.Rng, mut open: List[bool], kind: 
     if kind == 12 && way < 2 { let _ = tiled.gather(mut t, w) }
     if kind == 13 { let _ = tiled.spread(mut t, w) }
     if kind == 14 { let _ = tiled.turn_over(mut t, w, way < 2) }
-    // Sizes that mostly find space: what cannot fit moves nothing.
-    if kind == 15 { tiled.needs(mut t, w, rand.below(mut r, 700), rand.below(mut r, 500)) }
+    // Mostly of the newest window, which is always seen: what a window that is
+    // hidden or not there needs moves nothing.
+    if kind == 15 {
+        let whose = if way < 3 && tiled.count(t) > 0 then tiled.newest(t) else w
+        tiled.needs(mut t, whose, rand.below(mut r, 700), rand.below(mut r, 500))
+    }
     if kind == 19 {
         tiled.change_form(
             mut t,
