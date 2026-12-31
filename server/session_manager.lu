@@ -110,8 +110,9 @@ fn finish(mut waiter: poll.Waiter, mut shelf: said.Shelf, mut owned: Map[int, bo
     for slot in map.keys(owned) {
         var child = process.Child { slot: slot }
         process.kill(mut child) else |_| { continue }
-        let status = process.wait_status(take child) else -1
-        if status >= 0 { said.ended(mut shelf, slot, process.shell_code(status), process.is_signalled(status)) }
+        let value = process.wait_status(take child) else |_| { continue }
+        let status = process.status_from(value)
+        said.ended(mut shelf, slot, process.shell_code(status), process.is_signalled(status))
     }
     let _more = app_table.reap_owned(mut shelf, mut owned)
 }
