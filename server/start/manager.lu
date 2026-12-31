@@ -6,6 +6,10 @@ use std.env
 use std.net
 use std.net.unix
 use std.process
+use std.poll
+use std.signal
+use std.time
+use session
 use talk
 
 /// Hand one configured manager its own inherited connection. The caller
@@ -34,6 +38,11 @@ pub fn start_manager(mut d: conn.Door, path: str, secret: List[byte]) -> Launche
     var why = ""
     net.write_bytes(mut line, app.admit(high, low)) else |e| { why = "{e}" }
     if why == "" { env.set("HORIZON_FD", "3") else |_| { why = "the environment is full" } }
+    if why == "" {
+        env.set("HORIZON_MANAGED_SESSION", if d.talk.closing.enabled then "1" else "0") else |_| {
+            why = "the environment is full"
+        }
+    }
     var slot = -1
     if why == "" {
         let child = process.start_with(
@@ -46,6 +55,7 @@ pub fn start_manager(mut d: conn.Door, path: str, secret: List[byte]) -> Launche
         slot = child.slot
     }
     env.unset("HORIZON_FD") else |_| {}
+    env.unset("HORIZON_MANAGED_SESSION") else |_| {}
     net.close(take line) else |_| {}
     if why != "" {
         talk.give_up_manager(mut d.talk)
@@ -60,4 +70,25 @@ pub fn close_manager(slot: int) {
     var child = process.Child { slot: slot }
     process.kill(mut child) else |_| {}
     let _ = process.wait_status(take child) else |_| -1
+}
+
+/// Let the manager work through its TERM interval after the connection ends.
+/// A second interval covers its notification and reap without holding the seat.
+pub fn finish_manager(slot: int) {
+    if slot < 0 then return
+    var waiter = poll.open() else |_| {
+        close_manager(slot)
+        return
+    }
+    let by = time.monotonic_ns() + 2 * session.SESSION_SILENCE_NS
+    var gone = false
+    while !gone {
+        for child in reap() { if child.slot == slot { gone = true } }
+        if gone then break
+        let left = by - time.monotonic_ns()
+        if left <= 0 then break
+        let _ = poll.wait(mut waiter, signal.child(), (left + 999999) / 1000000) else |_| { break }
+    }
+    poll.close(take waiter) else |_| {}
+    if !gone { close_manager(slot) }
 }

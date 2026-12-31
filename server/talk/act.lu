@@ -111,6 +111,7 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
                 (mut t.lines[slot].name).push(if plain then b else 63 as byte)
             }
             greet(mut t, slot)
+            if slot == t.shell { send_waiting(mut t) }
         },
         wire.Request.DeskMakeSurface(m) => {
             if t.lines[slot].surfaces >= SURFACES then return wrong(m.object, OVER_LIMIT)
@@ -213,8 +214,10 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         },
         wire.Request.SurfaceCommit(m) => {
             let at = live(t, slot, m.object)
+            let before = if t.closing.active then window_id(t, at) else 0
             let code = if at >= 0 then desk.commit(mut t.desk, mut o, at) else 0
             if code != 0 then return wrong(m.object, code)
+            if t.closing.active && before == 0 { collect_close(mut t, at) }
         },
         wire.Request.WindowEnd(m) => {
             let at = find(t, slot, m.object)
@@ -223,6 +226,7 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
                 desk.end_window(mut t.desk, mut o, at)
                 wire.move_to(mut t.lines[slot].wire, s, RETIRED)
             }
+            let _ = map.remove(mut t.lines[slot].close_parents, m.object) else 0
             lose(mut t, slot, m.object)
         },
         wire.Request.WindowTitle(m) => {
@@ -402,8 +406,13 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.DragEnd(m) => desk.end_carry(mut t.desk, mut o, slot, m.object),
         wire.Request.PasteMore(m) => clip.more(mut t.clip, slot, m.object),
         wire.Request.PasteEnd(m) => clip.end_paste(mut t.clip, slot, m.object),
-        // Accepted, and nothing done about them yet.
-        wire.Request.WindowParent(_m) => {},
+        wire.Request.WindowParent(m) => {
+            if m.parent != 0 && m.parent != m.object {
+                t.lines[slot].close_parents[m.object] = m.parent
+            } else {
+                let _ = map.remove(mut t.lines[slot].close_parents, m.object) else 0
+            }
+        },
         wire.Request.WindowAskState(m) => {
             let at = desk.find_window(t.desk, slot, m.object)
             if at >= 0 {
@@ -413,7 +422,19 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         wire.Request.WindowAskAttention(_m) => {},
         // Answered already, or nothing to answer.
         wire.Request.LinkSync(_m) => {},
-        wire.Request.LinkPong(m) => { answered(mut t, slot, m.token) },
+        wire.Request.LinkPong(m) => {
+            answered(mut t, slot, m.token)
+            answer_close(mut t, slot, m.token)
+        },
+        wire.Request.ClosingCancelWindow(m) => {
+            application_cancel(mut t, slot, m.turn, m.window)
+        },
+        wire.Request.ClosingCancelEnd(m) => {
+            if slot == t.shell && pending_turn(t, m.turn) { cancel_close(mut t, "") }
+        },
+        wire.Request.ClosingEndNow(m) => {
+            if slot == t.shell && pending_turn(t, m.turn) { t.closing.ready = true }
+        },
         wire.Request.More => {},
         wire.Request.Broken(_m) => {},
         wire.Request.ControlMakeSteps(m) => {
@@ -495,7 +516,9 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
         },
         // The command grant is only for observing windows and focusing one of them.
         wire.Request.StepsClose(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
-        wire.Request.StepsEndSession(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
+        wire.Request.StepsEndSession(m) => {
+            if slot != t.shell || !set_end_step(mut t, m.object) then return wrong(m.object, wire.FAULT_WRONG_STATE)
+        },
         wire.Request.StepsEqualise(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
         wire.Request.StepsFlipSplit(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),
         wire.Request.StepsFloat(m) => return wrong(m.object, wire.FAULT_UNKNOWN_MESSAGE),

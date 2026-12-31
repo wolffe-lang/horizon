@@ -1,0 +1,209 @@
+// Independent application and shell clients, with only protocol bytes between them and Talk.
+use app
+use pool
+use session
+use shell
+use talk
+
+struct AppPeer {
+    slot: int,
+    client: app.Client,
+    window: app.WindowId,
+}
+
+struct PanelPeer {
+    slot: int,
+    client: shell.Client,
+}
+
+fn serve(mut t: talk.Talk, slot: int, bytes: List[byte]) -> List[byte] {
+    talk.hear(mut t, slot, bytes)
+    while talk.serve(mut t, slot, 7) {}
+    while pool.piece(t.desk.book).pool >= 0 { talk.wrote(mut t, pool.piece(t.desk.book)) }
+    let out = talk.to_send(t, slot)
+    talk.sent(mut t, slot, out.len)
+    out
+}
+
+fn app_events(mut t: talk.Talk, mut p: AppPeer) -> List[app.Event] {
+    let bytes = app.output(p.client)
+    app.taken(mut p.client, bytes.len)
+    app.feed(mut p.client, serve(mut t, p.slot, bytes))
+    var result = List[app.Event]()
+    loop {
+        let event = app.next(mut p.client)
+        if event.kind == app.NOTHING then return result
+        assert(event.kind != app.BROKEN && event.kind != app.LINK_FAULT)
+        (mut result).push(event)
+    }
+}
+
+fn panel_events(mut t: talk.Talk, mut p: PanelPeer) -> List[shell.Event] {
+    let bytes = shell.output(p.client)
+    shell.taken(mut p.client, bytes.len)
+    shell.feed(mut p.client, serve(mut t, p.slot, bytes))
+    var result = List[shell.Event]()
+    loop {
+        let event = shell.next(mut p.client)
+        if event.kind == shell.NOTHING then return result
+        assert(event.kind != shell.BROKEN && event.kind != shell.LINK_FAULT)
+        (mut result).push(event)
+    }
+}
+
+fn desktop() -> talk.Talk {
+    var t = talk.talk(640, 480, 20000000)
+    talk.enable_session_end(mut t)
+    for i in 0..8 { talk.name_path(mut t, "/fixture/{i}") }
+    t
+}
+
+fn panel(mut t: talk.Talk) -> PanelPeer {
+    let slot = talk.join(mut t)
+    talk.grant_shell(mut t, slot)
+    var p = PanelPeer { slot: slot, client: shell.open("canopy", ["core", "commands", "session_close"]) }
+    let _hello = panel_events(mut t, mut p)
+    assert(shell.root_closing(p.client).id != 0)
+    p
+}
+
+fn program(mut t: talk.Talk, name: str, negotiated: bool) -> AppPeer {
+    let groups = if negotiated then ["core", "session_close"] else ["core"]
+    var p = AppPeer { slot: talk.join(mut t), client: app.open(name, groups), window: app.WindowId { id: 0 } }
+    let _hello = app_events(mut t, mut p)
+    let d = app.root_desk(p.client)
+    let s = app.desk_make_surface(mut p.client, d)
+    let w = app.desk_make_window(mut p.client, d, s)
+    p.window = w
+    assert(app.window_open(mut p.client, w))
+    let m = app.desk_make_pool(mut p.client, d, 65536)
+    var serial: u64 = 0
+    for event in app_events(mut t, mut p) {
+        let configured = app.as_surface_configure(event) else |_| continue
+        serial = configured.serial
+    }
+    assert(serial != 0)
+    assert(app.pool_opened(mut p.client, m))
+    let b = app.pool_make_buffer(mut p.client, m, 0, 100, 80, 400, 0)
+    assert(app.surface_accept(mut p.client, s, serial))
+    assert(app.surface_attach(mut p.client, s, b))
+    assert(app.surface_commit(mut p.client, s))
+    let _shown = app_events(mut t, mut p)
+    p
+}
+
+fn request_end(mut t: talk.Talk, mut p: PanelPeer, tag: int, outcome: int) {
+    let root = shell.root_control(p.client)
+    let steps = shell.control_make_steps(mut p.client, root)
+    assert(shell.steps_end_session(mut p.client, steps))
+    assert(shell.control_run(mut p.client, root, steps, tag))
+    assert(shell.steps_end(mut p.client, steps))
+    let events = panel_events(mut t, mut p)
+    let answer = shell.as_control_ran(events[0]) else |_| {
+        assert(false)
+        return
+    }
+    assert(answer.tag == tag && answer.outcome == outcome)
+}
+
+fn asked(mut t: talk.Talk, mut p: AppPeer) -> u64 {
+    var turn: u64 = 0
+    for event in app_events(mut t, mut p) {
+        assert(event.kind != app.WINDOW_CLOSE_WANTED)
+        let close = app.as_closing_close_wanted(event) else |_| continue
+        assert(close.window.id == p.window.id && turn == 0)
+        turn = close.turn
+    }
+    assert(turn != 0)
+    turn
+}
+
+fn waiting(mut t: talk.Talk, mut p: PanelPeer, name: str, count: int) -> u64 {
+    for event in panel_events(mut t, mut p) {
+        let progress = shell.as_closing_waiting(event) else |_| continue
+        assert(progress.program == name && progress.remaining == count)
+        return progress.turn
+    }
+    assert(false)
+    0
+}
+
+fn cancelled(mut t: talk.Talk, mut p: PanelPeer, wanted: str, turn: u64) {
+    var count = 0
+    for event in panel_events(mut t, mut p) {
+        let cancellation = shell.as_closing_cancelled(event) else |_| continue
+        assert(cancellation.turn == turn && cancellation.program == wanted)
+        count += 1
+    }
+    assert(count == 1 && !talk.session_ended(t))
+}
+
+fn test_only_the_asked_window_can_cancel_and_already_closed_windows_stay_gone() {
+    var t = desktop()
+    var bar = panel(mut t)
+    var first = program(mut t, "First", true)
+    var prompt = program(mut t, "Unsaved", true)
+    request_end(mut t, mut bar, 1, shell.OUTCOME_DONE)
+    talk.settle(mut t, 0)
+    let turn = asked(mut t, mut first)
+    assert(waiting(mut t, mut bar, "First", 2) == turn)
+    let wrong = app.root_closing(prompt.client)
+    assert(app.closing_cancel_window(mut prompt.client, wrong, turn, prompt.window))
+    assert(app.closing_end_now(mut prompt.client, wrong, turn))
+    let _false = app_events(mut t, mut prompt)
+    assert(app.window_end(mut first.client, first.window))
+    let _closed = app_events(mut t, mut first)
+    talk.settle(mut t, 1)
+    assert(asked(mut t, mut prompt) == turn)
+    assert(waiting(mut t, mut bar, "Unsaved", 1) == turn)
+    assert(app.closing_cancel_window(mut prompt.client, wrong, turn, prompt.window))
+    let _declined = app_events(mut t, mut prompt)
+    cancelled(mut t, mut bar, "Unsaved", turn)
+    request_end(mut t, mut bar, 2, shell.OUTCOME_DONE)
+    talk.settle(mut t, 2)
+    let again = asked(mut t, mut prompt)
+    assert(again != turn)
+    assert(waiting(mut t, mut bar, "Unsaved", 1) == again)
+    assert(app.closing_cancel_window(mut prompt.client, wrong, turn, prompt.window))
+    let _stale = app_events(mut t, mut prompt)
+    assert(panel_events(mut t, mut bar).len == 0)
+    let root = shell.root_closing(bar.client)
+    assert(shell.closing_cancel_end(mut bar.client, root, again))
+    cancelled(mut t, mut bar, "", again)
+}
+
+fn test_legacy_close_and_fresh_pong_allow_waiting_without_a_timer() {
+    var t = desktop()
+    var bar = panel(mut t)
+    var old = program(mut t, "Legacy", false)
+    request_end(mut t, mut bar, 41, shell.OUTCOME_DONE)
+    talk.settle(mut t, 0)
+    var closes = 0
+    for event in app_events(mut t, mut old) {
+        if event.kind == app.WINDOW_CLOSE_WANTED { closes += 1 }
+    }
+    assert(closes == 1)
+    let turn = waiting(mut t, mut bar, "Legacy", 1)
+    let _pong = app_events(mut t, mut old)
+    talk.settle(mut t, 4 * session.SESSION_SILENCE_NS)
+    assert(!talk.session_ended(t) && talk.next_due(t) < 0)
+    request_end(mut t, mut bar, 42, shell.OUTCOME_TOO_MANY)
+    let root = shell.root_closing(bar.client)
+    assert(shell.closing_end_now(mut bar.client, root, turn))
+    let _forced = panel_events(mut t, mut bar)
+    assert(talk.session_ended(t))
+}
+
+fn test_silent_close_waits_through_the_clock_edge() {
+    var t = desktop()
+    var bar = panel(mut t)
+    var quiet = program(mut t, "Silent", true)
+    request_end(mut t, mut bar, 22, shell.OUTCOME_DONE)
+    talk.settle(mut t, 0)
+    assert(asked(mut t, mut quiet) == waiting(mut t, mut bar, "Silent", 1))
+    // The peer read the request but has not written its pong.
+    talk.settle(mut t, session.SESSION_SILENCE_NS - 1)
+    assert(!talk.session_ended(t))
+    talk.settle(mut t, session.SESSION_SILENCE_NS)
+    assert(talk.session_ended(t))
+}

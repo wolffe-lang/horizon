@@ -302,6 +302,9 @@ fn main() -> int {
         }
     }
     var manager_child = -1
+    if program.len == 0 && manager_path != "" && shell.len > 0 {
+        talk.enable_session_end(mut d.talk)
+    }
     if manager_path != "" {
         let ticket = start.secret(16)
         let owned = start.start_manager(mut d, manager_path, ticket)
@@ -338,6 +341,7 @@ fn main() -> int {
                 }
             }
             conn.work(mut d)
+            if talk.session_ended(d.talk) { going = false }
             if going {
                 let wrong = start.end_hung_panel(panel, mut d)
                 if wrong != "" { say(wrong) }
@@ -363,9 +367,10 @@ fn main() -> int {
         }
     }
     say("woke {d.wakes} times")
+    let ended = talk.session_ended(d.talk)
     conn.close(take d)
     start.close_panel(take panel)
-    start.close_manager(manager_child)
+    if ended { start.finish_manager(manager_child) } else { start.close_manager(manager_child) }
     dress.end(mut closet)
     status
 }

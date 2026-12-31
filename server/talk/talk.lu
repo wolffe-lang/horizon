@@ -47,6 +47,7 @@ pub struct Line {
     /// Where each of its objects is: a pool or buffer in the book, a surface
     /// or the surface of a window on the desk.
     slots: Map[int, int],
+    close_parents: Map[int, int],
     surfaces: int,
     seat: int,
     pointer: int,
@@ -87,6 +88,7 @@ pub struct Talk {
     manager_ticket_high: u64,
     manager_ticket_low: u64,
     launch: Launch,
+    closing: Closing,
     serial: int,
     /// The path of the file in each pool slot. A slot keeps its path.
     paths: List[str],
@@ -113,6 +115,7 @@ pub fn talk(w: int, h: int, interval: int) -> Talk {
         manager_ticket_high: 0,
         manager_ticket_low: 0,
         launch: launch_state(),
+        closing: closing(),
         serial: 0,
         paths: List[str](),
         theme: List[byte](),
@@ -148,6 +151,7 @@ pub fn join(mut t: Talk) -> int {
             // what will be must be permitted here.
             wire.renew(mut t.lines[i].wire)
             forget_all(mut t.lines[i].slots)
+            forget_all(mut t.lines[i].close_parents)
             t.lines[i].used = true
             t.lines[i].leaves = false
             t.lines[i].ended = false
@@ -170,8 +174,9 @@ pub fn join(mut t: Talk) -> int {
         empty: false,
         watch: watch(),
         name: List[byte](),
-        wire: wire.open(room(), ["core", "shell", "clipboard", "drag", "commands", "launch"], []),
+        wire: wire.open(room(), ["core", "shell", "clipboard", "drag", "commands", "launch", "session_close"], []),
         slots: Map[int, int](),
+        close_parents: Map[int, int](),
         surfaces: 0,
         seat: 0,
         pointer: 0,
@@ -385,6 +390,7 @@ pub fn settle(mut t: Talk, now: int) {
     desk.settle(mut t.desk, mut o)
     carry(mut t, o)
     refresh_windows(mut t)
+    settle_close(mut t, now)
     ask(mut t, now)
     for i in 0..t.lines.len {
         if takes_part(t, i) then give_part(mut t, i)

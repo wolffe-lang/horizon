@@ -259,6 +259,7 @@ fn main() -> int {
     var mine = start.started()
     var shelf = said.shelf(env.get("HOME") else "", env.euid() else -1)
     let has_program = asked.program.len > 0
+    if !has_program { talk.enable_session_end(mut d.talk) }
     if going && has_program {
         let got = said.start(mut shelf, asked.program)
         let news = said.news(mut shelf)
@@ -323,6 +324,7 @@ fn main() -> int {
                 going = false
             }
             conn.work(mut d)
+            if talk.session_ended(d.talk) { going = false }
             if going {
                 let why = start.end_hung_panel(panel, mut d)
                 if why != "" { say(why) }
@@ -364,9 +366,10 @@ fn main() -> int {
     poll.remove(mut d.waiter, typed) else |_| {}
     if moved >= 0 { poll.remove(mut d.waiter, moved) else |_| {} }
     pax.close_inputs(take inputs)
+    let ended = talk.session_ended(d.talk)
     conn.close(take d)
     start.close_panel(take panel)
-    start.close_manager(manager_child)
+    if ended { start.finish_manager(manager_child) } else { start.close_manager(manager_child) }
     dress.end(mut closet)
     for one in wrongs { say(one) }
     if status == 0 && wrongs.len > 0 then 1 else status

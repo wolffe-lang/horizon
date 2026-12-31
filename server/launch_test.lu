@@ -60,7 +60,7 @@ fn open_shell(mut t: talk.Talk, ticket: u64) -> ShellPeer {
     accept_bytes(mut t, slot, shell.admit(ticket, 7))
     var p = ShellPeer {
         slot: slot,
-        c: shell.open("panel", ["core", "shell", "commands", "launch"]),
+        c: shell.open("panel", ["core", "shell", "commands", "launch", "session_close"]),
     }
     let _hello = shell_turn(mut t, mut p)
     assert(shell.root_control(p.c).id != 0)
@@ -159,6 +159,7 @@ fn test_ran_accepts_only_and_manager_matches_the_shell_tag() {
 
 fn test_admitted_panel_can_request_end_session() {
     var t = room()
+    talk.enable_session_end(mut t)
     var panel = open_shell(mut t, 29)
     let _launcher = open_manager(mut t, 31, true)
     let root = shell.root_control(panel.c)

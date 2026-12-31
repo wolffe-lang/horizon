@@ -4,6 +4,7 @@ use catalogue
 use manager
 use said
 use std.fs
+use std.map
 use std.process
 
 /// A manager's read-once view of the offered units and trusted program directories.
@@ -54,40 +55,59 @@ fn valid(unit: str) -> bool {
     true
 }
 
-fn run(mut shelf: said.Shelf, path: str) -> int {
+pub struct Started {
+    result: int,
+    slot: int,
+}
+
+fn refused(result: int) -> Started { Started { result: result, slot: -1 } }
+
+fn run(mut shelf: said.Shelf, path: str) -> Started {
     // std reports exec failure synchronously. Even a child that exits
     // immediately after exec counts as started and is reaped later.
     let got = said.start(mut shelf, [path])
-    if got.slot < 0 then manager.START_RESULT_FAILED else manager.START_RESULT_STARTED
+    if got.slot < 0 then refused(manager.START_RESULT_FAILED) else Started { result: manager.START_RESULT_STARTED, slot: got.slot }
 }
 
 /// Start an offered unit or report why the OS did not create a program. What
 /// it says goes into its file on the shelf.
-pub fn start(mut shelf: said.Shelf, table: Table, unit: str) -> int {
-    if !valid(unit) then return manager.START_RESULT_REFUSED
-    if !offers(table, unit) then return manager.START_RESULT_GONE
+pub fn start_owned(mut shelf: said.Shelf, table: Table, unit: str) -> Started {
+    if !valid(unit) then return refused(manager.START_RESULT_REFUSED)
+    if !offers(table, unit) then return refused(manager.START_RESULT_GONE)
     let path = fs.join(table.primary, unit)
     let _info = fs.lstat(path) else |e| match e {
         not_found => {
-            if table.secondary == "" then return manager.START_RESULT_FAILED
+            if table.secondary == "" then return refused(manager.START_RESULT_FAILED)
             return run(mut shelf, fs.join(table.secondary, unit))
         },
-        _ => { return manager.START_RESULT_FAILED },
+        _ => { return refused(manager.START_RESULT_FAILED) },
     }
     // An installed but broken primary does not silently run another binary.
     run(mut shelf, path)
 }
 
+/// Start and report only the wire result.
+pub fn start(mut shelf: said.Shelf, table: Table, unit: str) -> int {
+    start_owned(mut shelf, table, unit).result
+}
+
 /// Reap any children already ended; never wait for a live child here.
-pub fn reap(mut shelf: said.Shelf) -> int {
+pub fn reap_owned(mut shelf: said.Shelf, mut owned: Map[int, bool]) -> int {
     var n = 0
     loop {
         let change = process.poll() else |_| return n
         if !change.changed then return n
         let killed = process.is_signalled(change.status)
         if process.is_exited(change.status) || killed {
+            let _ = map.remove(mut owned, change.child.slot) else false
             said.ended(mut shelf, change.child.slot, process.shell_code(change.status), killed)
             n += 1
         }
     }
+}
+
+/// Reap without an ownership table.
+pub fn reap(mut shelf: said.Shelf) -> int {
+    var owned = Map[int, bool]()
+    reap_owned(mut shelf, mut owned)
 }

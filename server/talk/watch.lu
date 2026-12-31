@@ -98,6 +98,8 @@ pub fn judge(mut t: Talk, slot: int, now: int) {
 /// The earliest outstanding ping or start deadline, or -1 when neither waits.
 pub fn next_due(t: Talk) -> int {
     var first = t.launch.due
+    let closing = t.closing.due
+    if closing >= 0 && (first < 0 || closing < first) { first = closing }
     for l in t.lines {
         if l.used && l.watch.due >= 0 && (first < 0 || l.watch.due < first) { first = l.watch.due }
     }

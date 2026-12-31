@@ -2,7 +2,12 @@
 //! root and becomes the session's user; this decides which one, or why not.
 //! It is given the text of the account files and opens nothing itself.
 
+use defaults
 use std.os.users
+
+/// A silent program gets the ordinary responsiveness interval plus its clock
+/// step to answer a session close, and the same time to finish after TERM.
+pub const SESSION_SILENCE_NS: int = defaults.PONG_WAIT + defaults.STEP
 
 /// The user whose desktop it is.
 pub struct Session {

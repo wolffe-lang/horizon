@@ -92,7 +92,7 @@ fn start_unit(unit: str) -> bool {
 fn run_start(mut t: Talk, shell: int, root: int, tag: int, unit: str) -> bool {
     if tag == 0 then return false
     if !window_room(mut t, shell) then return true
-    if t.launch.due >= 0 || t.launch.serial == 1 as u64 << 63 {
+    if t.closing.active || t.launch.due >= 0 || t.launch.serial == 1 as u64 << 63 {
         let _ = wire.send_control_ran(mut t.lines[shell].wire, root, tag, wire.OUTCOME_TOO_MANY, 1)
         return true
     }

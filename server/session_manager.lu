@@ -5,9 +5,13 @@
 use app_table
 use manager
 use said
+use session
 use std.env
+use std.map
 use std.poll
+use std.process
 use std.signal
+use std.time
 
 const DESCRIPTORS: str = "/usr/share/aurora/apps"
 
@@ -29,6 +33,7 @@ fn requests(
     mut k: manager.Connection,
     table: app_table.Table,
     mut shelf: said.Shelf,
+    mut owned: Map[int, bool],
     mut last: u64,
 ) -> int {
     loop {
@@ -43,11 +48,12 @@ fn requests(
         let asked = manager.as_launch_start_wanted(event) else |_| return 1
         if asked.serial <= last then continue
         last = asked.serial
-        let result = app_table.start(mut shelf, table, asked.unit)
+        let launched = app_table.start_owned(mut shelf, table, asked.unit)
+        if launched.slot >= 0 { owned[launched.slot] = true }
         let news = said.news(mut shelf)
         if news != "" { print("horizon-manager: {news}") }
         let root = manager.root_launch(k.client)
-        if !manager.launch_start_finished(mut k.client, root, asked.serial, result) then return 1
+        if !manager.launch_start_finished(mut k.client, root, asked.serial, launched.result) then return 1
     }
 }
 
@@ -57,6 +63,7 @@ fn serve(
     key: int,
     table: app_table.Table,
     mut shelf: said.Shelf,
+    mut owned: Map[int, bool],
     ends: int,
 ) -> int {
     let children = signal.child()
@@ -64,7 +71,7 @@ fn serve(
     var last: u64 = 0
     loop {
         region turn {
-            let code = requests(mut k, table, mut shelf, mut last)
+            let code = requests(mut k, table, mut shelf, mut owned, mut last)
             if code >= 0 then return code
             manager.write_ready(mut k)
             let want = if manager.wants_write(k) then poll.READ | poll.WRITE else poll.READ
@@ -74,7 +81,7 @@ fn serve(
             }
             let events = poll.wait(mut waiter, ends | children, -1) else |_| return 1
             if events.meaning & ends != 0 then return 0
-            if events.meaning & children != 0 { let _ended = app_table.reap(mut shelf) }
+            if events.meaning & children != 0 { let _ended = app_table.reap_owned(mut shelf, mut owned) }
             for ready in events.ready {
                 if ready.key != key then continue
                 if ready.facts & (poll.READ | poll.HANGUP | poll.ERROR) != 0 {
@@ -86,11 +93,36 @@ fn serve(
     }
 }
 
+// Every PID used here still belongs to an unreaped child started by this manager.
+fn finish(mut waiter: poll.Waiter, mut shelf: said.Shelf, mut owned: Map[int, bool]) {
+    let _ended = app_table.reap_owned(mut shelf, mut owned)
+    for slot in map.keys(owned) {
+        let pid = process.pid(process.Child { slot: slot }) else -1
+        if pid > 0 { signal.send(pid, signal.terminate()) else |_| {} }
+    }
+    let by = time.monotonic_ns() + session.SESSION_SILENCE_NS
+    while map.len(owned) > 0 {
+        let _more = app_table.reap_owned(mut shelf, mut owned)
+        let left = by - time.monotonic_ns()
+        if map.len(owned) == 0 || left <= 0 then break
+        let _ = poll.wait(mut waiter, signal.child(), (left + 999999) / 1000000) else |_| { break }
+    }
+    for slot in map.keys(owned) {
+        var child = process.Child { slot: slot }
+        process.kill(mut child) else |_| { continue }
+        let status = process.wait_status(take child) else -1
+        if status >= 0 { said.ended(mut shelf, slot, process.shell_code(status), process.is_signalled(status)) }
+    }
+    let _more = app_table.reap_owned(mut shelf, mut owned)
+}
+
 fn main() -> int {
     let uid = env.euid() else -1
     let real = env.uid() else -1
     if uid <= 0 || real != uid then return error("needs the selected non-root session user")
     if (env.get("HORIZON_FD") else "") == "" then return error("needs the inherited manager connection")
+    let managed = (env.get("HORIZON_MANAGED_SESSION") else "") == "1"
+    env.unset("HORIZON_MANAGED_SESSION") else |_| return error("cannot set the program environment")
     let args = env.args()
     var descriptors = ""
     var programs = ""
@@ -134,10 +166,15 @@ fn main() -> int {
     }
     print("horizon-manager: ready")
     var shelf = said.shelf(env.get("HOME") else "", uid)
-    let status = serve(mut k, mut waiter, key, table, mut shelf, ends)
-    poll.close(take waiter) else |_| {}
+    var owned = Map[int, bool]()
+    let status = serve(mut k, mut waiter, key, table, mut shelf, mut owned, ends)
+    poll.remove(mut waiter, key) else |_| {}
     manager.close(take k)
-    let _ended = app_table.reap(mut shelf)
-    // Living applications keep their own session, just as with Super+Enter.
+    if managed {
+        finish(mut waiter, mut shelf, mut owned)
+    } else {
+        let _ended = app_table.reap_owned(mut shelf, mut owned)
+    }
+    poll.close(take waiter) else |_| {}
     status
 }
