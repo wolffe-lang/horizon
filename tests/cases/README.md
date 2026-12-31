@@ -135,3 +135,29 @@ The next press is paired if it was on the same window and device, within 400 ms 
 - `back WIDTH HEIGHT` gives the free frame's size. `take SIDE X Y` gives where the hand took that half, from its top left.
   Answer `X Y` for where it holds the free frame. Keep the same fraction across and down, rounded down, except that a press on the strip
   keeps its distance from the top. In this table the strip is 40 points and the border 2, each scaled to the nearest pixel, halves up.
+
+## tiles: the windows of a workspace, side by side
+`room X Y WIDTH HEIGHT GAP LEAST_WIDTH LEAST_HEIGHT` gives the room, the gap between tiles, and the least size of a tile. It may come again, and only changes the numbers.
+Then come the operations. `show` answers `WINDOW X Y WIDTH HEIGHT` for each tile, in the tree's order, and after a shared one ` : WINDOW...` with all that share it, in that order.
+All others answer nothing, except `ask` and `at`. A window that is not there, or is opened again, changes nothing.
+
+Windows are the leaves of a tree. Each split divides its box into a first and a second side, side by side or one below the other, and has a share for the first side.
+
+1. **The newest** window is the one that was opened, moved, promoted, gathered or named by `focus` last.
+2. `open W LOW_WIDTH LOW_HEIGHT` halves the newest window's tile, and W gets the second half. `open_at W LOW_WIDTH LOW_HEIGHT X Y` halves the tile at that place, or the nearest to it (the first of equals), and W gets the half with the place;
+   exactly in the middle is the second half. A tile wider than tall is halved side by side, any other one below the other. In a shared tile the window that is seen is the one that is split. A new split has the share one half. Shares are counted in parts of 2^30, to the nearest.
+3. `close W`: the other side of its split takes that split's place.
+4. **Lengths.** A split's length is its box's, without the gap. The first side gets its share of that, to the nearest pixel, halves up, but within limits: if both sides have space for what the programs need, neither gets less than that;
+   else, if both have space for tiles of the least size, neither gets less than that; else each gets at least one tile's least size. What a side needs along the split is the sum of its parts and gaps, or the greatest of parts that lie across it.
+   A program needs `LOW`, and at least the least tile. `needs W LOW_WIDTH LOW_HEIGHT` changes it. For tiles of the least size a stack counts as one; for the programs' needs it needs the most of any window in it.
+5. **Shared tiles.** A split whose length is less than two least tiles is one tile, with all windows under it. So is a stack. The newest of them is seen. The tree below stays as it is.
+6. `focus W`. `next W` and `previous W` do that for the window after or before the seen one in W's shared tile, going round.
+7. **The neighbour** of a tile on a side is the nearest tile that lies wholly on that side and shares some of the edge's length; of equally near ones the one whose seen window is newer. `ask W SIDE` answers the window seen there, or 0. `at X Y` answers the window that is seen there or nearest.
+8. `swap W SIDE`: the tile and its neighbour change places in the tree.
+9. `move W SIDE`: if W has a tile of its own and the neighbour is all of the other side of its split, the two change sides. Else W is taken out as if closed, and then halves the tile in which the
+   neighbour's seen window is by then, as in 2. If it is halved in the direction of the move, W gets the half that is nearer to where it came from; but the far half if W had a tile of its own that covered all of the neighbour's side.
+   Otherwise W gets the half with the middle of the edge that it had there: half the length, rounded down.
+10. `resize W SIDE PIXELS`: of the splits that hold W's tile, the nearest that divides in that direction has its line moved that way, within the limits of 4. Its share is then the length of its first side.
+11. `even`: every split's share is the number of tiles in its first side out of those in both, a stack counting as one.
+12. `turn W`: the split that holds W's tile divides the other way. `promote W`: W is taken out and gets the first half of the whole room, which is halved as in 2.
+13. `gather W`: the split that holds W's tile is a stack. `spread W`: if W's tile is a stack, it is none any more. A stack that loses a window is still one, while it has two.

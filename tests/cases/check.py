@@ -285,6 +285,22 @@ def made_up(table, count, seed=1):
                 a, b = r.randrange(w), r.randrange(h)
                 out.append(pick([f"at {near(x, w)} {near(y, h)}"] * 3 + [f"super {x + a} {y + b}", f"fit {named()} {r.randint(1, 900)} {r.randint(1, 700)}",
                                  f"pull {named()} {x} {y} {x + r.randint(-900, 900)} {y + r.randint(-900, 900)}"]))
+        elif table == "tiles":
+            size = lambda: f"{r.randint(0, 40)} {r.randint(0, 30)} {pick([r.randint(60, 400), 800, 1280, 2560])} {pick([r.randint(60, 400), 600, 1024, 1440])}"
+            room = lambda: f"room {size()} {pick([0, 1, 12, 13])} {least}"
+            least = pick(["1 1", "50 30", "160 120", "160 120"])
+            low = lambda: pick(["0 0", "0 0", f"{r.randint(1, 500)} {r.randint(1, 400)}"])
+            here = lambda: r.randint(1, 14)
+            side = lambda: pick(["left", "right", "up", "down"])
+            place = lambda: f"{r.randint(-20, 1300)} {r.randint(-20, 1050)}"
+            some = (lambda: f"open {here()} {low()}", lambda: f"open_at {here()} {low()} {place()}", lambda: f"close {here()}", lambda: f"focus {here()}",
+                    lambda: f"move {here()} {side()}", lambda: f"swap {here()} {side()}", lambda: f"resize {here()} {side()} {pick([1, 60, r.randint(1, 900)])}",
+                    lambda: f"ask {here()} {side()}", lambda: f"at {place()}", lambda: "even", lambda: f"turn {here()}", lambda: f"promote {here()}",
+                    lambda: f"gather {here()}", lambda: f"spread {here()}", lambda: f"next {here()}", lambda: f"previous {here()}",
+                    lambda: f"needs {here()} {low()}", room)
+            out = [room()]
+            for make in r.choices(some, [6, 6, 4, 3, 6, 4, 5, 2, 2, 1, 2, 1, 2, 2, 1, 1, 1, 1], k=30):
+                out += [make(), "show"]
         yield f"made-up-{n}", out
 
 
