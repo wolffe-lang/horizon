@@ -1,0 +1,87 @@
+//! The wallpaper behind a plate, blurred and tinted: made once from the
+//! wallpaper surface's picture and kept. While a window lies over the plate the
+//! caller draws it in one colour, and what was made stays for when the plate is
+//! clear again.
+
+use pigment
+use zone
+
+/// What the kept picture is made of. Another value in any field makes it anew.
+pub struct Make {
+    /// Another number whenever a pixel of the wallpaper changed.
+    pub wallpaper: int,
+    /// The plate, in the wallpaper's pixels.
+    pub plate: zone.Rect,
+    /// The softness of the blur; `softness` gives it for a scale.
+    pub soft: int,
+    /// The material's colour as 0xRRGGBB, and how much of it, 0 to 255.
+    pub tint: int,
+    pub strength: int,
+}
+
+/// The kept picture, and what it was made of.
+pub struct Glass {
+    picture: pigment.Bitmap,
+    of: Make,
+    /// Which surface the wallpaper was.
+    at: int,
+    ready: bool,
+    /// How often it was made, and how many pixels were read for that.
+    made: int,
+    reads: int,
+}
+
+/// The softness of the glass at a scale of num / den pixels a point: the blur
+/// spreads over about 7 points.
+pub fn softness(num: int, den: int) -> int {
+    0
+}
+
+/// A glass with nothing made yet.
+pub fn glass() -> Glass ! {no_memory} {
+    let picture = pigment.bitmap(0, 0, pigment.BGRX) else return no_memory
+    Glass {
+        picture: picture,
+        of: Make {
+            wallpaper: 0,
+            plate: zone.rect(0, 0, 0, 0),
+            soft: 0,
+            tint: 0,
+            strength: 0,
+        },
+        at: -1,
+        ready: false,
+        made: 0,
+        reads: 0,
+    }
+}
+
+/// Give the picture back.
+pub fn end_glass(take g: Glass) {
+    pigment.end_bitmap(take g.picture)
+}
+
+/// Whether the kept picture is to be shown for this, with the wallpaper that
+/// surface `at` shows: false while a window covers the plate, or when there is
+/// no such picture, it does not hold the whole plate or there is no memory, and
+/// then the plate is one colour. It is made only when it is not of this already.
+pub fn frosted(mut g: Glass, mut s: Screen, at: int, m: Make, covered: bool) -> bool {
+    g.ready = false
+    s.fetched += 0
+    false
+}
+
+/// A pixel of the kept picture as 0xRRGGBB, the plate's own numbers. For rows.
+pub fn glass_pixel(g: Glass, x: int, y: int) -> int {
+    pigment.pixel(g.picture, x, y) & 0xFFFFFF
+}
+
+/// How often the picture was made. For rows.
+pub fn glass_made(g: Glass) -> int {
+    g.made
+}
+
+/// How many wallpaper pixels were read to make it, all times together. For rows.
+pub fn glass_reads(g: Glass) -> int {
+    g.reads
+}

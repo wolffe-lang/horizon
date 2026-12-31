@@ -1,0 +1,229 @@
+use std.env
+use std.fs
+// The wallpaper behind a plate, blurred once and kept.
+use desk
+use effect
+use patterns
+use pixels
+use pool
+use zone
+
+const MS: int = 1000000
+
+// The wallpaper is surface 0 of a screen: a picture with something else in
+// every pixel near, read from a client's pool.
+fn show(mut d: desk.Desk, mut s: pixels.Screen, id: int, seed: int, w: int, h: int) {
+    var o = effect.out()
+    let bytes = patterns.bytes("tiles", seed, w, h)
+    let tmp = env.get("TMPDIR") else "/tmp"
+    let file = fs.join(tmp, "hz-{env.pid()}-glass")
+    fs.write_bytes(file, bytes) else |_| { assert(false) }
+    let p = pool.ask(mut d.book, mut o, 1, id + 1, bytes.len, 0)
+    assert(p >= 0 && pixels.open_pool(mut s, p, file, bytes.len))
+    fs.remove(file) else |_| {}
+    while pool.piece(d.book).pool >= 0 { pool.wrote(mut d.book, mut o, pool.piece(d.book)) }
+    pool.opened(mut d.book, mut o, p)
+    let b = pool.describe(mut d.book, p, id, 0, w, h, w * 4, 0)
+    assert(b >= 0)
+    let from = copy d.book.buffers[b]
+    assert(pixels.fetch(mut s, 0, from, zone.empty()) == pixels.READ)
+}
+
+fn make(plate: zone.Rect) -> pixels.Make {
+    pixels.Make { wallpaper: 1, plate: plate, soft: 2, tint: 0x3060c0, strength: 96 }
+}
+
+// Each channel: two boxes of 2 * soft + 1 in each direction, rounded once, and
+// then the material over it. The sum of 0xRRGGBB, worked out pixel by pixel.
+fn wanted(all: List[int], w: int, h: int, x: int, y: int, m: pixels.Make) -> int {
+    let side = 2 * m.soft + 1
+    let whole = side * side * side * side
+    var out: int = 0
+    for c in 0..3 {
+        var sum: int = 0
+        for dy in -2 * m.soft..=2 * m.soft {
+            var row = y + dy
+            if row < 0 { row = 0 }
+            if row >= h { row = h - 1 }
+            for dx in -2 * m.soft..=2 * m.soft {
+                var col = x + dx
+                if col < 0 { col = 0 }
+                if col >= w { col = w - 1 }
+                let kx = if dx < 0 then side + dx else side - dx
+                let ky = if dy < 0 then side + dy else side - dy
+                sum += (all[row * w + col] >> 8 * c & 255) * kx * ky
+            }
+        }
+        let blurred = (2 * sum + whole) / (2 * whole)
+        let ink = (2 * (m.tint >> 8 * c & 255) * m.strength + 255) / 510
+        let under = (2 * blurred * (255 - m.strength) + 255) / 510
+        out += ink + under << 8 * c
+    }
+    out
+}
+
+// Whether the kept picture is that of the wallpaper in surface 0 for this.
+fn is_of(g: pixels.Glass, mut s: pixels.Screen, w: int, h: int, m: pixels.Make) -> bool {
+    var all = List[int]()
+    for y in 0..h {
+        for x in 0..w { (mut all).push(pixels.seen(mut s, 0, x, y)) }
+    }
+    for y in 0..m.plate.h {
+        for x in 0..m.plate.w {
+            let want = wanted(all, w, h, m.plate.x + x, m.plate.y + y, m)
+            if pixels.glass_pixel(g, x, y) != want { return false }
+        }
+    }
+    true
+}
+
+fn test_the_glass_is_the_blurred_wallpaper_with_the_material_over_it() {
+    var s = pixels.screen(40, 24) else |_| {
+        assert(false)
+        return
+    }
+    var d = desk.desk(40, 24, 20 * MS)
+    var g = pixels.glass() else {
+        assert(false)
+        return
+    }
+    show(mut d, mut s, 100, 1, 40, 24)
+    let m = make(zone.rect(7, 9, 20, 8))
+    assert(pixels.frosted(mut g, mut s, 0, m, false))
+    assert(is_of(g, mut s, 40, 24, m))
+    pixels.end_glass(take g)
+    pixels.end(take s)
+}
+
+fn test_it_is_made_once_and_anew_only_for_something_else() {
+    var s = pixels.screen(40, 24) else |_| {
+        assert(false)
+        return
+    }
+    var d = desk.desk(40, 24, 20 * MS)
+    var g = pixels.glass() else {
+        assert(false)
+        return
+    }
+    show(mut d, mut s, 100, 1, 40, 24)
+    var m = make(zone.rect(7, 9, 20, 8))
+    assert(pixels.frosted(mut g, mut s, 0, m, false))
+    let reads = pixels.glass_reads(g)
+    assert(reads > 0 && pixels.glass_made(g) == 1)
+    assert(pixels.frosted(mut g, mut s, 0, m, false))
+    assert(pixels.glass_made(g) == 1 && pixels.glass_reads(g) == reads)
+    // Each of these differs from the one before in one field only.
+    show(mut d, mut s, 200, 2, 40, 24)
+    m.wallpaper += 1
+    assert(pixels.frosted(mut g, mut s, 0, m, false) && is_of(g, mut s, 40, 24, m))
+    assert(pixels.glass_made(g) == 2)
+    m.plate = zone.rect(8, 9, 20, 8)
+    assert(pixels.frosted(mut g, mut s, 0, m, false) && is_of(g, mut s, 40, 24, m))
+    assert(pixels.glass_made(g) == 3)
+    m.plate = zone.rect(8, 8, 20, 8)
+    assert(pixels.frosted(mut g, mut s, 0, m, false) && is_of(g, mut s, 40, 24, m))
+    assert(pixels.glass_made(g) == 4)
+    m.plate = zone.rect(8, 8, 30, 8)
+    assert(pixels.frosted(mut g, mut s, 0, m, false) && is_of(g, mut s, 40, 24, m))
+    assert(pixels.glass_made(g) == 5)
+    m.plate = zone.rect(8, 8, 30, 10)
+    assert(pixels.frosted(mut g, mut s, 0, m, false) && is_of(g, mut s, 40, 24, m))
+    assert(pixels.glass_made(g) == 6)
+    m.soft = 3
+    assert(pixels.frosted(mut g, mut s, 0, m, false) && is_of(g, mut s, 40, 24, m))
+    assert(pixels.glass_made(g) == 7)
+    m.tint = 0x102030
+    assert(pixels.frosted(mut g, mut s, 0, m, false) && is_of(g, mut s, 40, 24, m))
+    assert(pixels.glass_made(g) == 8)
+    m.strength = 200
+    assert(pixels.frosted(mut g, mut s, 0, m, false) && is_of(g, mut s, 40, 24, m))
+    assert(pixels.glass_made(g) == 9)
+    pixels.end_glass(take g)
+    pixels.end(take s)
+}
+
+fn test_a_window_over_the_plate_costs_nothing() {
+    var s = pixels.screen(40, 24) else |_| {
+        assert(false)
+        return
+    }
+    var d = desk.desk(40, 24, 20 * MS)
+    var g = pixels.glass() else {
+        assert(false)
+        return
+    }
+    show(mut d, mut s, 100, 1, 40, 24)
+    let m = make(zone.rect(7, 9, 20, 8))
+    assert(!pixels.frosted(mut g, mut s, 0, m, true))
+    assert(pixels.glass_made(g) == 0 && pixels.glass_reads(g) == 0)
+    assert(pixels.frosted(mut g, mut s, 0, m, false))
+    let reads = pixels.glass_reads(g)
+    assert(!pixels.frosted(mut g, mut s, 0, m, true))
+    assert(pixels.frosted(mut g, mut s, 0, m, false))
+    assert(pixels.glass_made(g) == 1 && pixels.glass_reads(g) == reads)
+    pixels.end_glass(take g)
+    pixels.end(take s)
+}
+
+fn test_a_plate_that_the_wallpaper_does_not_hold_is_not_made() {
+    var s = pixels.screen(40, 24) else |_| {
+        assert(false)
+        return
+    }
+    var d = desk.desk(40, 24, 20 * MS)
+    var g = pixels.glass() else {
+        assert(false)
+        return
+    }
+    // Without a wallpaper there is nothing to make it of.
+    assert(!pixels.frosted(mut g, mut s, 0, make(zone.rect(0, 0, 4, 4)), false))
+    show(mut d, mut s, 100, 1, 40, 24)
+    for plate in [
+        zone.rect(21, 9, 20, 8),
+        zone.rect(-1, 9, 20, 8),
+        zone.rect(7, 17, 20, 8),
+        zone.rect(7, -1, 20, 8),
+        zone.rect(7, 9, 0, 8),
+        zone.rect(7, 9, 20, 0),
+    ] {
+        assert(!pixels.frosted(mut g, mut s, 0, make(plate), false))
+    }
+    assert(!pixels.frosted(mut g, mut s, 3, make(zone.rect(0, 0, 4, 4)), false))
+    assert(pixels.glass_made(g) == 0)
+    let held = make(zone.rect(20, 16, 20, 8))
+    assert(pixels.frosted(mut g, mut s, 0, held, false))
+    assert(is_of(g, mut s, 40, 24, held))
+    // What was made before stays for what it was made of.
+    assert(!pixels.frosted(mut g, mut s, 0, make(zone.rect(21, 9, 20, 8)), false))
+    assert(pixels.frosted(mut g, mut s, 0, held, false))
+    assert(pixels.glass_made(g) == 1)
+    pixels.end_glass(take g)
+    pixels.end(take s)
+}
+
+// A dock of 640 by 72 points reads as much however large the wallpaper is.
+fn test_the_work_is_that_of_the_plate_alone() {
+    assert(pixels.softness(1, 1) == 8)
+    assert(pixels.softness(2, 1) == 17)
+    assert(pixels.softness(3, 2) == 13)
+    var sizes = List[int]()
+    for size in [[660, 90], [900, 300]] {
+        var s = pixels.screen(64, 48) else |_| {
+            assert(false)
+            return
+        }
+        var d = desk.desk(64, 48, 20 * MS)
+        var g = pixels.glass() else {
+            assert(false)
+            return
+        }
+        show(mut d, mut s, 100, 1, size[0], size[1])
+        var m = make(zone.rect(8, size[1] - 76, 640, 72))
+        m.soft = pixels.softness(1, 1)
+        assert(pixels.frosted(mut g, mut s, 0, m, false))
+        (mut sizes).push(pixels.glass_reads(g))
+        pixels.end_glass(take g)
+        pixels.end(take s)
+    }
+    assert(sizes[0] == 175392 && sizes[1] == 175392)
+}
