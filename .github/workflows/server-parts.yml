@@ -17,7 +17,7 @@ jobs:
         # The rows of each build are divided by the time they take: those of the default build in one group, those of the release build in
         # two, conversations and all others. The programs themselves are with the last part of each build. tools/server-test
         # --check-parts reads this line.
-        build: [default 1, default 2, default 3, default 4, release talk 1, release talk 2, release talk 3, release rest 1, release rest 2, release rest 3, release rest 4]
+        build: [default 1, default 2, default 3, default 4, release talk 1, release talk 2, release talk 3, release rest 1, release rest 2, release rest 3, release rest 4, release rest 5]
     runs-on: ${{ inputs.os }}
     # Each row is built by itself, and those with both ends of a conversation
     # take seconds each in the release build. A part that gets near this is to
@@ -34,7 +34,7 @@ jobs:
       - run: tools/server-build
         if: matrix.build == 'default 4'
       - run: tools/server-build --release
-        if: matrix.build == 'release rest 4'
+        if: matrix.build == 'release rest 5'
       - name: the rows of this part
         env:
           BUILD: ${{ matrix.build }}
@@ -54,17 +54,17 @@ jobs:
         if: ${{ !cancelled() && matrix.build == 'default 4' }}
         run: sudo -n "$(command -v python3)" -I tests/server/session.py --root --plants
       - name: the pictures, the tables and the programs themselves with the release build
-        if: ${{ !cancelled() && matrix.build == 'release rest 4' }}
+        if: ${{ !cancelled() && matrix.build == 'release rest 5' }}
         run: tools/server-test --release --part programs
       - name: the start of a session as root with the release build
-        if: ${{ !cancelled() && matrix.build == 'release rest 4' }}
+        if: ${{ !cancelled() && matrix.build == 'release rest 5' }}
         run: sudo -n "$(command -v python3)" -I tests/server/session.py --root --release
       - name: a user's own desktop, from the keys to the last program
         # The user's directory under /run/user can only be made by root. Linux alone lets us stand in for everything that is waited on.
         if: ${{ !cancelled() && inputs.os == 'ubuntu-24.04' && matrix.build == 'default 4' }}
         run: sudo -n "$(command -v python3)" -I tests/server/user.py --root
       - name: a user's own desktop with the release build
-        if: ${{ !cancelled() && inputs.os == 'ubuntu-24.04' && matrix.build == 'release rest 4' }}
+        if: ${{ !cancelled() && inputs.os == 'ubuntu-24.04' && matrix.build == 'release rest 5' }}
         run: sudo -n "$(command -v python3)" -I tests/server/user.py --root --release
       - name: how long this job took
         if: ${{ always() }}

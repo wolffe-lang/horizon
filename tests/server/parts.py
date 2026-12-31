@@ -23,7 +23,7 @@ DECLARED = re.compile(r'^(?:pub[ \t]+)?fn[ \t]+(test_[A-Za-z0-9_]+)[ \t]*\(\s*\)
 WORKFLOW = '.github/workflows/server-parts.yml'
 # Each calls a workflow with the jobs of one system, once for Linux and once for macOS.
 CALLERS = {'.github/workflows/server.yml': 'server-parts', '.github/workflows/ci.yml': 'ci-rows'}
-PARTS = {'default': 4, 'talk': 3, 'rest': 4}
+PARTS = {'default': 4, 'talk': 3, 'rest': 5}
 # Seconds for each row in the default and in the release build, on the slowest hosted Linux machine that was seen; a quick one takes little
 # more than half of it. Each row is compiled as a program of its own, and nearly all of the time is the compiler's: a row that needs
 # more of the server takes longer, whatever it does then. A file that is not named here counts as one of the slowest.
