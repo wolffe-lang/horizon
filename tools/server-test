@@ -1,14 +1,14 @@
 #!/bin/sh
 # server-test: every row of the display server.
 #   tools/server-test [--release] [MODULE...]
-#   tools/server-test [--release] --part talk|talk-1|talk-2|rest|rest-1|rest-2|programs [--list]
+#   tools/server-test [--release] --part talk|talk-1..3|rest|rest-1..3|programs [--list]
 #   tools/server-test --check-parts
 # Build first. Without a module: the layout, the source checks, the pictures and every module's rows.
 # With modules (`zone`, `input`): the rows of those modules only.
-# `talk` is all whole-conversation rows; `talk-1` and `talk-2` divide them by row count, keeping files intact.
-# `rest` is everything else: `rest-1` and `rest-2` divide its rows in the same way, and `programs` is what is no such row, the
+# `talk` is all whole-conversation rows; `talk-1` to `talk-3` divide them by the time they take, keeping files intact.
+# `rest` is everything else: `rest-1` to `rest-3` divide its rows in the same way, and `programs` is what is no such row, the
 # layout, the source checks, the pictures, the tables and the programs themselves. --list only names the files with a part's rows.
-# --check-parts shows that the parts together have each row once, and that the hosted jobs run every part.
+# --check-parts shows that the parts together have each row once, that the hosted jobs run every part, and that none is too long.
 # `cases` is the server's rules against tests/cases/, with 3,000 made-up cases for each table.
 set -eu
 HORIZON_ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -39,7 +39,7 @@ fi
 case $part in
 all) rows=$(echo server/*_test.lu) ;;
 talk) rows=$talk ;;
-talk-[12]|rest-[12])
+talk-[123]|rest-[123])
     group=${part%-*}
     files=$talk
     [ "$group" = talk ] || files=$rest

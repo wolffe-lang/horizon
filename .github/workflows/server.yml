@@ -16,9 +16,9 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, macos-15]
-        # The rows of the release build are divided by their number: conversations and all others, two parts each. The programs
+        # The rows of the release build are divided by the time they take: conversations and all others, three parts each. The programs
         # themselves are with the last. tools/server-test --check-parts reads this line.
-        build: [default, release talk 1, release talk 2, release rest 1, release rest 2]
+        build: [default, release talk 1, release talk 2, release talk 3, release rest 1, release rest 2, release rest 3]
     runs-on: ${{ matrix.os }}
     # Each row is built by itself, and those with both ends of a conversation
     # take seconds each in the release build.
@@ -41,7 +41,7 @@ jobs:
         if: startsWith(matrix.build, 'release ')
         run: tools/server-test --check-parts
       - run: tools/server-build --release
-        if: matrix.build == 'release rest 2'
+        if: matrix.build == 'release rest 3'
       - name: the rows of this part with the release build
         if: startsWith(matrix.build, 'release ')
         env:
@@ -51,16 +51,16 @@ jobs:
           tools/server-test --release --part "${part% *}-${part#* }"
       - name: the pictures, the tables and the programs themselves with the release build
         # Also after a row that failed, so that one run shows everything.
-        if: ${{ !cancelled() && matrix.build == 'release rest 2' }}
+        if: ${{ !cancelled() && matrix.build == 'release rest 3' }}
         run: tools/server-test --release --part programs
       - name: the start of a session as root with the release build
         # Also after a row that failed, so that one run shows everything.
-        if: ${{ !cancelled() && matrix.build == 'release rest 2' }}
+        if: ${{ !cancelled() && matrix.build == 'release rest 3' }}
         run: sudo -n "$(command -v python3)" -I tests/server/session.py --root --release
       - name: a user's own desktop, from the keys to the last program
         # The user's directory under /run/user can only be made by root. Linux alone lets us stand in for everything that is waited on.
         if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.build == 'default' }}
         run: sudo -n "$(command -v python3)" -I tests/server/user.py --root
       - name: a user's own desktop with the release build
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.build == 'release rest 2' }}
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.build == 'release rest 3' }}
         run: sudo -n "$(command -v python3)" -I tests/server/user.py --root --release
