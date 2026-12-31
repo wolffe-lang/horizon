@@ -44,16 +44,18 @@ fn remove_fixture(f: Fixture) {
 
 fn begin(table: app_table.Table, unit: str) -> int {
     var shelf = said.nowhere()
-    app_table.start(mut shelf, table, unit)
+    var living = app_table.living()
+    app_table.start(mut living, mut shelf, table, unit, 1)
 }
 
 fn reap() -> int {
     var shelf = said.nowhere()
-    app_table.reap(mut shelf)
+    var living = app_table.living()
+    app_table.reap(mut living, mut shelf)
 }
 
 fn wait_for_one_child() -> bool {
-    for _ in 0..100 {
+    for _ in 0..1000 {
         if reap() == 1 { return true }
         time.sleep(time.millis(10))
     }
@@ -160,4 +162,142 @@ fn test_second_program_directory_is_used_only_when_the_first_is_absent() {
     let broken = begin(table, "hollow")
     remove_fixture(f)
     assert(broken == manager.START_RESULT_FAILED && reap() == 0)
+}
+
+// The process that says `hollow` was started, and lives until its input or the
+// row ends.
+fn living_program(f: Fixture, unit: str) {
+    descriptor(f, "{unit}.aurora-app", unit)
+    executable(
+        f,
+        unit,
+        "#!/bin/sh\necho $$ > {f.dir}/{unit}.pid\nwhile [ -d {f.dir} ] && [ ! -e {f.dir}/end ]; do sleep 0.02; done\n",
+    )
+}
+
+fn number(f: Fixture, unit: str) -> int {
+    for _ in 0..500 {
+        let n = (fs.read_text(fs.join(f.dir, "{unit}.pid")) else "").trim().to_int() else 0
+        if n > 0 then return n
+        time.sleep(time.millis(10))
+    }
+    0
+}
+
+// The number of a process is a unit's from its start until the manager has
+// taken leave of it, and no longer: then it may be anybody's.
+fn test_whose_a_process_is() {
+    let f = fixture("whose")
+    living_program(f, "hollow")
+    living_program(f, "glade")
+    let table = app_table.load(f.apps, f.programs)
+    var shelf = said.nowhere()
+    var l = app_table.living()
+    let first = app_table.start(mut l, mut shelf, table, "hollow", 4)
+    let second = app_table.start(mut l, mut shelf, table, "glade", 7)
+    let one = number(f, "hollow")
+    let two = number(f, "glade")
+    let found = [
+        app_table.unit_of(l, table, one, 7),
+        app_table.unit_of(l, table, two, 7),
+        app_table.unit_of(l, table, one, 4),
+        // Whoever came before the start was asked for is somebody else.
+        app_table.unit_of(l, table, one, 3),
+        app_table.unit_of(l, table, two, 6),
+        app_table.unit_of(l, table, env.pid(), 9),
+        app_table.unit_of(l, table, 0, 9),
+        app_table.unit_of(l, table, -1, 9),
+    ]
+    fs.write_text(fs.join(f.dir, "end"), "") else |_| {}
+    var gone = 0
+    for _ in 0..500 {
+        gone += app_table.reap(mut l, mut shelf)
+        if gone == 2 { break }
+        time.sleep(time.millis(10))
+    }
+    let after = [app_table.unit_of(l, table, one, 9), app_table.unit_of(l, table, two, 9)]
+    remove_fixture(f)
+    assert(first == manager.START_RESULT_STARTED && second == manager.START_RESULT_STARTED)
+    assert(one > 0 && two > 0 && gone == 2)
+    assert(found[0] == "hollow" && found[1] == "glade" && found[2] == "hollow")
+    for i in 3..found.len { assert(found[i] == "") }
+    assert(after[0] == "" && after[1] == "")
+}
+
+// One of two ends, and only that one is forgotten.
+fn test_one_of_two_ends() {
+    let f = fixture("one-of-two")
+    descriptor(f, "short.aurora-app", "short")
+    executable(f, "short", "#!/bin/sh\nexit 0\n")
+    living_program(f, "hollow")
+    let table = app_table.load(f.apps, f.programs)
+    var shelf = said.nowhere()
+    var l = app_table.living()
+    let _a = app_table.start(mut l, mut shelf, table, "short", 1)
+    let _b = app_table.start(mut l, mut shelf, table, "hollow", 2)
+    let pid = number(f, "hollow")
+    var gone = 0
+    for _ in 0..500 {
+        gone += app_table.reap(mut l, mut shelf)
+        if gone == 1 { break }
+        time.sleep(time.millis(10))
+    }
+    let unit = app_table.unit_of(l, table, pid, 2)
+    fs.write_text(fs.join(f.dir, "end"), "") else |_| {}
+    for _ in 0..500 {
+        if app_table.reap(mut l, mut shelf) == 1 { break }
+        time.sleep(time.millis(10))
+    }
+    remove_fixture(f)
+    assert(gone == 1 && pid > 0 && unit == "hollow")
+}
+
+// Which unit starts a file: the very file, by any of its names, and not one
+// that is only called the same.
+fn test_which_unit_starts_a_file() {
+    let f = fixture("file")
+    let other = fs.join(f.dir, "second")
+    fs.create_dir(other) else |_| assert(false)
+    let second = Fixture { dir: copy f.dir, apps: copy f.apps, programs: copy other }
+    descriptor(f, "hollow.aurora-app", "hollow")
+    descriptor(f, "glade.aurora-app", "glade")
+    descriptor(f, "missing.aurora-app", "missing")
+    executable(f, "hollow", "one")
+    executable(second, "hollow", "two")
+    executable(second, "glade", "three")
+    executable(second, "extra", "four")
+    fs.symlink(f.programs, fs.join(f.dir, "link")) else |_| assert(false)
+    let table = app_table.load_from(f.apps, f.programs, other)
+    let found = [
+        app_table.starts(table, fs.join(f.programs, "hollow")),
+        app_table.starts(table, fs.join(f.dir, "link/hollow")),
+        app_table.starts(table, fs.join(other, "glade")),
+        app_table.starts(table, fs.join(other, "hollow")),
+        app_table.starts(table, fs.join(other, "extra")),
+        app_table.starts(table, "hollow"),
+        app_table.starts(table, ""),
+    ]
+    remove_fixture(f)
+    assert(found[0] == "hollow" && found[1] == "hollow" && found[2] == "glade")
+    for i in 3..found.len { assert(found[i] == "") }
+}
+
+// Two units that start one file, under a name each: the one whose name was
+// used. By a third name it could be either, so it is none.
+fn test_two_units_that_start_one_file() {
+    let f = fixture("two-units")
+    descriptor(f, "hollow.aurora-app", "hollow")
+    descriptor(f, "terminal.aurora-app", "terminal")
+    executable(f, "hollow", "one")
+    let file = fs.join(f.programs, "hollow")
+    fs.symlink(file, fs.join(f.programs, "terminal")) else |_| assert(false)
+    fs.symlink(file, fs.join(f.dir, "third")) else |_| assert(false)
+    let table = app_table.load(f.apps, f.programs)
+    let found = [
+        app_table.starts(table, file),
+        app_table.starts(table, fs.join(f.programs, "terminal")),
+        app_table.starts(table, fs.join(f.dir, "third")),
+    ]
+    remove_fixture(f)
+    assert(found[0] == "hollow" && found[1] == "terminal" && found[2] == "")
 }

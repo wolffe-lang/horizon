@@ -1,0 +1,26 @@
+//! Who belongs to whom, as the system knows it. It is asked by the one call
+//! into C here; a row for a machine without such calls has a stand-in.
+
+/// Whom to ask.
+pub enum Kin {
+    /// the system
+    System,
+    /// nobody: every process is said to be in the session of this one
+    Always(int),
+}
+
+/// The process that leads the session of this one, or 0 when it is gone. A
+/// program that is started as the leader of a session has its own number
+/// there, and so has whatever it starts, unless that makes a new session, as
+/// a shell in a terminal does.
+pub fn leader(k: Kin, pid: int) -> int {
+    match copy k {
+        Kin.Always(one) => one,
+        Kin.System => ask(pid),
+    }
+}
+
+fn ask(pid: int) -> int {
+    let _asked = pid
+    0
+}

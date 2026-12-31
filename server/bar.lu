@@ -54,7 +54,8 @@ fn never_maps() -> int {
 
 // Test-only admitted shell: wait for the real manager to be ready, send one
 // request, and stay connected after its result so the keeper cannot repeat it.
-fn start_unit(unit: str, path: str) -> int {
+// With `windows` it adds a line to that file for each window it is told of.
+fn start_unit(unit: str, path: str, windows: str) -> int {
     var k = far.connect("start fixture", ["core", "shell", "commands"]) else |_| return 3
     let root = far.root_control(k.client)
     if root.id == 0 then return 4
@@ -63,6 +64,7 @@ fn start_unit(unit: str, path: str) -> int {
         time.sleep(time.millis(10))
     }
     if !fs.exists(path) then return 5
+    if windows != "" && !far.control_watch(mut k.client, root, far.KINDS_WINDOWS) then return 5
     let steps = far.control_make_steps(mut k.client, root)
     if steps.id == 0 || !far.steps_start(mut k.client, steps, unit) || !far.control_run(mut k.client, root, steps, 77) || !far.steps_end(mut k.client, steps) then return 5
     var accepted = false
@@ -71,6 +73,13 @@ fn start_unit(unit: str, path: str) -> int {
         let e = far.next_event(mut k) else |_| return if finished then 0 else 5
         if e.kind == far.LINK_GOODBYE then return if finished then 0 else 5
         if e.kind == far.LINK_FAULT then return 5
+        if e.kind == far.CONTROL_WINDOW {
+            let m = far.as_control_window(e) else |_| return 5
+            fs.append_text(
+                windows,
+                "{m.facts.window} [{m.facts.unit}] {m.facts.app_id}\n",
+            ) else |_| return 5
+        }
         if e.kind == far.CONTROL_RAN {
             let ran = far.as_control_ran(e) else |_| return 5
             if accepted || ran.tag != 77 || ran.outcome != far.OUTCOME_DONE then return 5
@@ -88,7 +97,8 @@ fn start_unit(unit: str, path: str) -> int {
 
 fn main() -> int {
     let args = env.args()
-    if args.len == 3 && args[0] == "start-unit" then return start_unit(args[1], args[2])
+    if args.len == 3 && args[0] == "start-unit" then return start_unit(args[1], args[2], "")
+    if args.len == 4 && args[0] == "start-unit" then return start_unit(args[1], args[2], args[3])
     if args.len == 1 && args[0] == "nomap" then return never_maps()
     if args.len != 3 then return 2
     let seed = args[1].to_int() else 0

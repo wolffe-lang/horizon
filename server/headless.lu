@@ -297,7 +297,7 @@ fn main() -> int {
         return 1
     }
     var first: int = -1
-    var mine = start.started()
+    var mine = start.started(if program.len > 0 then program[0] else "")
     if program.len > 0 || manager_path != "" {
         if is_session {
             let wrong = start.furnish(vars)
@@ -374,6 +374,7 @@ fn main() -> int {
                 }
             }
             for what in start.part_with(mut d, mine) { say(what) }
+            start.ask_unit(mut d, mine)
             conn.send(mut d)
             dress.settle(mut closet)
             for what in talk.look(mut d.talk) { say(what) }

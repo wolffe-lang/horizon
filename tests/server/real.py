@@ -1186,6 +1186,88 @@ def until(check, failure, seconds=20):
         time.sleep(0.02)
 
 
+def units():
+    """Which program a window belongs to, with real processes. A started program and its child are its unit, whatever they call
+    themselves; a child in a session of its own, as a terminal makes one, and a stranger are none, though that one says that it is
+    Hollow. The program that the server began with is the unit that starts this file. When the leader has ended, its child keeps the unit
+    of its window; who connects from there later has none, for the manager knows only whom it has not taken leave of. When the manager is
+    gone, what was said stays."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        at = lambda name: os.path.join(there, name)
+        os.mkdir(at("apps"))
+        os.mkdir(at("bin"))
+        shutil.copy(os.path.join(ROOT, "server", "app_table", "hollow.aurora-app"), at("apps"))
+        with open(at("apps/glade.aurora-app"), "x") as f:
+            f.write("aurora-app 1\nunit = glade\nname = Glade\n")
+        apart = "import os, sys; os.setsid(); os.execv(sys.argv[1], sys.argv[1:])"
+        for name, text in (("bin/hollow", f"echo $$ > {at('leader')}\n{STEADY} echo child &\n"
+                                          f"(while [ -d {there} ] && [ ! -e {at('go')} ]; do sleep 0.05; done; [ -d {there} ] && exec {STEADY} echo orphan) &\n{shlex.join([sys.executable, '-I', '-c', apart, STEADY, 'echo', 'apart'])} &\n"
+                                          f"exec {STEADY} echo leader"),
+                           ("bin/glade", f"exec {STEADY} echo first"),
+                           ("manager", f"echo $$ > {at('pid')}\n"
+                                       f"exec {shlex.join([MANAGER, '--catalogue', at('apps'), '--programs', at('bin')])} > {at('words')} 2>&1")):
+            with open(at(name), "x") as f:
+                f.write(f"#!/bin/sh\n{text}\n")
+            os.chmod(at(name), 0o700)
+
+        def contents(file):
+            if not os.path.exists(file):
+                return ""
+            with open(file) as f:
+                return f.read()
+
+        def told():
+            return {m[2]: m[1] for m in re.finditer(r"^\d+ \[(.*)\] (.*)\n", contents(at("windows")), re.M)}
+
+        def alive(pid):
+            with contextlib.suppress(ProcessLookupError):
+                os.kill(pid, 0)
+                return True
+            return False
+
+        def stranger(name):
+            return subprocess.Popen([STEADY, "echo", name], env={"PATH": os.environ["PATH"], "HORIZON_SOCKET": at("screen/display-1")},
+                                    start_new_session=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        child = subprocess.Popen([SERVER, "--manager", at("manager"), "--shell", f"{BAR} start-unit hollow {at('ready')} {at('windows')}",
+                                  at("screen"), "--", at("bin/glade")], env={"PATH": os.environ["PATH"], "HOME": there},
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        others = []
+        try:
+            until(lambda: contents(at("words")) == "horizon-manager: ready\n", "the manager is not ready")
+            open(at("ready"), "x").close()
+            others.append(stranger("hollow"))
+            want = {"first": "glade", "leader": "hollow", "child": "hollow", "apart": "", "hollow": ""}
+            with contextlib.suppress(AssertionError):
+                until(lambda: told() == want, "")
+            # Whatever would still be said wrongly has time to be.
+            time.sleep(0.3)
+            assert told() == want, told()
+            with open(at("leader")) as f:
+                leader = int(f.read())
+            os.kill(leader, signal.SIGKILL)
+            until(lambda: not alive(leader), "the manager does not take leave of the program")
+            open(at("go"), "x").close()
+            want["orphan"] = ""
+            with contextlib.suppress(AssertionError):
+                until(lambda: "orphan" in told(), "")
+            time.sleep(0.3)
+            assert told() == want, told()
+            with open(at("pid")) as f:
+                os.kill(int(f.read()), signal.SIGKILL)
+            time.sleep(0.3)
+            others.append(stranger("late"))
+            with contextlib.suppress(AssertionError):
+                until(lambda: "late" in told(), "")
+            assert told() == {**want, "late": ""}, told()
+            assert child.poll() is None, "the desktop has ended"
+        finally:
+            child.terminate()
+            child.wait(timeout=8)
+            for one in others:
+                one.kill()
+                one.wait()
+
+
 def said_costs_nothing():
     """A program writes 20,000 lines. All are in its file, and neither the manager nor the server has woken for one of them."""
     lines = 20000
@@ -1229,7 +1311,7 @@ ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_progra
         ("real.side_strip", side_strip), ("real.side_super", side_super),
         ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.window_switch", window_switch),
         ("real.title_double_click", title_double_click),
-        ("real.manager_starts_and_reaps", manager_starts_and_reaps),
+        ("real.manager_starts_and_reaps", manager_starts_and_reaps), ("real.units", units),
         ("real.said_costs_nothing", said_costs_nothing), ("real.said_full", said_full)]
 
 

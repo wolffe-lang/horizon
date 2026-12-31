@@ -177,11 +177,13 @@ pub fn reap() -> List[Ended] {
 pub struct Started {
     /// Their numbers, and -1 where a place is free again.
     slots: List[int],
+    /// The file of each of them, or "".
+    program: str,
 }
 
-/// None yet.
-pub fn started() -> Started {
-    Started { slots: List[int]() }
+/// None yet. All that will be are this file.
+pub fn started(program: str) -> Started {
+    Started { slots: List[int](), program: copy program }
 }
 
 /// One more was started. -1 is none.
@@ -194,6 +196,19 @@ pub fn count(mut s: Started, slot: int) {
         }
     }
     (mut s.slots).push(slot)
+}
+
+/// Ask the manager which unit a client is, if there is one to ask about. Call
+/// it in every turn before `conn.send`.
+pub fn ask_unit(mut d: conn.Door, s: Started) {
+    if !talk.wants_unit(d.talk) then return
+    var own = List[int]()
+    for slot in s.slots {
+        if slot < 0 { continue }
+        let leader = process.pid(process.Child { slot: slot }) else |_| continue
+        (mut own).push(leader)
+    }
+    talk.ask_unit(mut d.talk, own, s.program)
 }
 
 /// This one has ended, and its number may be another's from now on.

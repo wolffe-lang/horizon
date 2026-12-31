@@ -7,7 +7,6 @@ use manager
 use said
 use session
 use std.env
-use std.map
 use std.poll
 use std.process
 use std.signal
@@ -33,7 +32,7 @@ fn requests(
     mut k: manager.Connection,
     table: app_table.Table,
     mut shelf: said.Shelf,
-    mut owned: Map[int, bool],
+    mut living: app_table.Living,
     mut last: u64,
 ) -> int {
     loop {
@@ -44,16 +43,26 @@ fn requests(
         }
         if event.kind == manager.LINK_GOODBYE then return 0
         if event.kind == manager.LINK_FAULT || event.kind == manager.BROKEN then return 1
+        if event.kind == manager.LAUNCH_UNIT_WANTED {
+            let about = manager.as_launch_unit_wanted(event) else |_| return 1
+            let unit = if about.program != "" {
+                app_table.starts(table, about.program)
+            } else {
+                app_table.unit_of(living, table, about.leader, about.before)
+            }
+            let to = manager.root_launch(k.client)
+            if !manager.launch_unit_is(mut k.client, to, about.serial, unit) then return 1
+            continue
+        }
         if event.kind != manager.LAUNCH_START_WANTED then continue
         let asked = manager.as_launch_start_wanted(event) else |_| return 1
         if asked.serial <= last then continue
         last = asked.serial
-        let launched = app_table.start_owned(mut shelf, table, asked.unit)
-        if launched.slot >= 0 { owned[launched.slot] = true }
+        let result = app_table.start(mut living, mut shelf, table, asked.unit, asked.serial)
         let news = said.news(mut shelf)
         if news != "" { print("horizon-manager: {news}") }
         let root = manager.root_launch(k.client)
-        if !manager.launch_start_finished(mut k.client, root, asked.serial, launched.result) then return 1
+        if !manager.launch_start_finished(mut k.client, root, asked.serial, result) then return 1
     }
 }
 
@@ -63,7 +72,7 @@ fn serve(
     key: int,
     table: app_table.Table,
     mut shelf: said.Shelf,
-    mut owned: Map[int, bool],
+    mut living: app_table.Living,
     ends: int,
 ) -> int {
     let children = signal.child()
@@ -71,7 +80,7 @@ fn serve(
     var last: u64 = 0
     loop {
         region turn {
-            let code = requests(mut k, table, mut shelf, mut owned, mut last)
+            let code = requests(mut k, table, mut shelf, mut living, mut last)
             if code >= 0 then return code
             manager.write_ready(mut k)
             let want = if manager.wants_write(k) then poll.READ | poll.WRITE else poll.READ
@@ -82,7 +91,7 @@ fn serve(
             let events = poll.wait(mut waiter, ends | children, -1) else |_| return 1
             if events.meaning & ends != 0 then return 0
             if events.meaning & children != 0 {
-                let _ended = app_table.reap_owned(mut shelf, mut owned)
+                let _ended = app_table.reap(mut living, mut shelf)
             }
             for ready in events.ready {
                 if ready.key != key then continue
@@ -96,27 +105,28 @@ fn serve(
 }
 
 // Every PID used here still belongs to an unreaped child started by this manager.
-fn finish(mut waiter: poll.Waiter, mut shelf: said.Shelf, mut owned: Map[int, bool]) {
-    let _ended = app_table.reap_owned(mut shelf, mut owned)
-    for slot in map.keys(owned) {
+fn finish(mut waiter: poll.Waiter, mut shelf: said.Shelf, mut living: app_table.Living) {
+    let _ended = app_table.reap(mut living, mut shelf)
+    for slot in app_table.slots(living) {
         let pid = process.pid(process.Child { slot: slot }) else -1
         if pid > 0 { signal.send(pid, signal.terminate()) else |_| {} }
     }
     let by = time.monotonic_ns() + session.silence_ns()
-    while map.len(owned) > 0 {
-        let _more = app_table.reap_owned(mut shelf, mut owned)
+    while app_table.slots(living).len > 0 {
+        let _more = app_table.reap(mut living, mut shelf)
         let left = by - time.monotonic_ns()
-        if map.len(owned) == 0 || left <= 0 then break
+        if app_table.slots(living).len == 0 || left <= 0 then break
         let _ = poll.wait(mut waiter, signal.child(), (left + 999999) / 1000000) else |_| { break }
     }
-    for slot in map.keys(owned) {
+    for slot in app_table.slots(living) {
         var child = process.Child { slot: slot }
         process.kill(mut child) else |_| { continue }
         let value = process.wait_status(take child) else |_| { continue }
         let status = process.status_from(value)
+        app_table.forget(mut living, slot)
         said.ended(mut shelf, slot, process.shell_code(status), process.is_signalled(status))
     }
-    let _more = app_table.reap_owned(mut shelf, mut owned)
+    let _more = app_table.reap(mut living, mut shelf)
 }
 
 fn main() -> int {
@@ -169,14 +179,14 @@ fn main() -> int {
     }
     print("horizon-manager: ready")
     var shelf = said.shelf(env.get("HOME") else "", uid)
-    var owned = Map[int, bool]()
-    let status = serve(mut k, mut waiter, key, table, mut shelf, mut owned, ends)
+    var living = app_table.living()
+    let status = serve(mut k, mut waiter, key, table, mut shelf, mut living, ends)
     poll.remove(mut waiter, key) else |_| {}
     manager.close(take k)
     if managed {
-        finish(mut waiter, mut shelf, mut owned)
+        finish(mut waiter, mut shelf, mut living)
     } else {
-        let _ended = app_table.reap_owned(mut shelf, mut owned)
+        let _ended = app_table.reap(mut living, mut shelf)
     }
     poll.close(take waiter) else |_| {}
     status

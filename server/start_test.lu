@@ -42,7 +42,7 @@ fn length(file: str) -> int {
 fn test_which_programs_are_ended() {
     let file = base("grandchild")
     fs.remove(file) else |_| {}
-    var s = start.started()
+    var s = start.started("/bin/sh")
     // They end by themselves after a while, and hold nothing of ours open, so
     // that a failure here leaves nothing behind.
     let one = start.launch(["/bin/sh", "-c", "exec sleep 60 </dev/null >/dev/null 2>&1"])
@@ -78,7 +78,7 @@ fn test_which_programs_are_ended() {
 
 // end.places: the list does not grow with every program that comes and goes.
 fn test_the_places_are_used_again() {
-    var s = start.started()
+    var s = start.started("/bin/sh")
     start.count(mut s, -1)
     assert(s.slots.len == 0)
     for n in 0..50 {
@@ -115,7 +115,7 @@ fn test_whom_the_user_has_ended() {
         conn.send(mut d)
     }
     assert(conn.process_of(d, 0) == env.pid())
-    let s = start.started()
+    let s = start.started("/bin/sh")
     for marked in [true, false] {
         (mut d.talk.chores.ended).push(talk.Ended { slot: 0, marked: marked })
         let said = start.part_with(mut d, s)

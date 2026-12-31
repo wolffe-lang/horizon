@@ -4,6 +4,7 @@
 
 use desk
 use effect
+use kin
 use pace
 use pixels
 use pool
@@ -61,6 +62,8 @@ pub struct Door {
     listening: int,
     path: str,
     uid: int,
+    /// Who says to which session a process belongs.
+    kin: kin.Kin,
     plugs: List[Plug],
     first: int,
     /// How far the clock moves at a time, in nanoseconds.
@@ -122,6 +125,7 @@ pub fn open(
         listening: key,
         path: path,
         uid: uid,
+        kin: kin.Kin.System,
         plugs: List[Plug](),
         first: 0,
         step: step,
@@ -226,6 +230,10 @@ fn accept(mut d: Door) {
         shut(s.fd)
         return
     }
+    // At once, before the process can end. What the server connected itself,
+    // for the shell and the manager, is nobody's program.
+    let leader = if who.pid == env.pid() then 0 else kin.leader(d.kin, who.pid)
+    talk.comes_from(mut d.talk, slot, leader)
     let key = poll.add_socket(mut d.waiter, s, poll.READ) else |_| {
         talk.part(mut d.talk, slot)
         shut(s.fd)

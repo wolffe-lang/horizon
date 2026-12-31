@@ -1,0 +1,33 @@
+use std.env
+use std.process
+use std.time
+// Who leads the session of a process: what the system says, and the stand-in.
+use kin
+use start
+
+fn test_the_stand_in_asks_nobody() {
+    assert(kin.leader(kin.Kin.Always(7), 1) == 7 && kin.leader(kin.Kin.Always(0), 1) == 0)
+}
+
+fn test_a_number_that_is_no_process() {
+    assert(kin.leader(kin.Kin.System, 0) == 0 && kin.leader(kin.Kin.System, -1) == 0)
+}
+
+fn test_this_process_and_one_that_leads_its_own_session() {
+    let own = process.own_session() else |_| -1
+    assert(own > 0 && kin.leader(kin.Kin.System, env.pid()) == own)
+    let one = start.launch(["/bin/sh", "-c", "exec sleep 60 </dev/null >/dev/null 2>&1"])
+    assert(one.slot >= 0)
+    var child = process.Child { slot: one.slot }
+    let pid = process.pid(child) else |_| -1
+    // It is the leader before its program is there.
+    let first = kin.leader(kin.Kin.System, pid)
+    process.kill(mut child) else |_| {}
+    for _ in 0..1000 {
+        if start.reap().len > 0 { break }
+        time.sleep(time.millis(10))
+    }
+    assert(pid > 0 && first == pid && first != own)
+    // Nobody has its number now.
+    assert(kin.leader(kin.Kin.System, pid) == 0)
+}

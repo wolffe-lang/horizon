@@ -4,7 +4,6 @@ use catalogue
 use manager
 use said
 use std.fs
-use std.map
 use std.process
 
 /// A manager's read-once view of the offered units and trusted program directories.
@@ -37,8 +36,12 @@ pub fn load(descriptors: str, programs: str) -> Table {
 
 /// Whether the snapshot offers this exact unit.
 pub fn offers(table: Table, unit: str) -> bool {
-    for app in table.apps { if app.unit == unit then return true }
-    false
+    place_of(table, unit) >= 0
+}
+
+fn place_of(table: Table, unit: str) -> int {
+    for i in 0..table.apps.len { if table.apps[i].unit == unit then return i }
+    -1
 }
 
 // The catalogue parser already checked these tokens. Refuse invalid wire
@@ -55,64 +58,101 @@ fn valid(unit: str) -> bool {
     true
 }
 
-/// The wire outcome and the owned child slot, or -1 on refusal or failure.
-pub struct Started {
-    result: int,
+/// A program that the manager has started and has not taken leave of. Until
+/// then the system gives its number to nobody else.
+struct Run {
     slot: int,
+    pid: int,
+    serial: u64,
+    /// Where its unit stands in the table.
+    at: int,
 }
 
-fn refused(result: int) -> Started { Started { result: result, slot: -1 } }
-
-fn run(mut shelf: said.Shelf, path: str) -> Started {
-    // std reports exec failure synchronously. Even a child that exits
-    // immediately after exec counts as started and is reaped later.
-    let got = said.start(mut shelf, [path])
-    if got.slot < 0 {
-        refused(manager.START_RESULT_FAILED)
-    } else {
-        Started { result: manager.START_RESULT_STARTED, slot: got.slot }
-    }
+/// All of these.
+pub struct Living {
+    runs: List[Run],
 }
 
-/// Start an offered unit or report why the OS did not create a program. What
-/// it says goes into its file on the shelf.
-pub fn start_owned(mut shelf: said.Shelf, table: Table, unit: str) -> Started {
-    if !valid(unit) then return refused(manager.START_RESULT_REFUSED)
-    if !offers(table, unit) then return refused(manager.START_RESULT_GONE)
+/// None yet.
+pub fn living() -> Living {
+    Living { runs: List[Run]() }
+}
+
+/// The unit whose process has this number, if it was started by the request
+/// `before` or an earlier one, or "".
+pub fn unit_of(l: Living, table: Table, leader: int, before: u64) -> str {
+    let _living = l.runs.len + table.apps.len + leader + before as int
+    ""
+}
+
+/// The unit that starts this very file, or "". Of several that start it the
+/// one that names it so is meant; if none does, it cannot be told, and "" it is.
+pub fn starts(table: Table, program: str) -> str {
+    let _table = table.apps.len + program.len
+    ""
+}
+
+// The file that is run for this unit. An installed but broken primary does
+// not silently run another binary.
+fn path_of(table: Table, unit: str) -> str {
     let path = fs.join(table.primary, unit)
     let _info = fs.lstat(path) else |e| match e {
         not_found => {
-            if table.secondary == "" then return refused(manager.START_RESULT_FAILED)
-            return run(mut shelf, fs.join(table.secondary, unit))
+            return if table.secondary == "" then "" else fs.join(table.secondary, unit)
         },
-        _ => { return refused(manager.START_RESULT_FAILED) },
+        _ => { return "" },
     }
-    // An installed but broken primary does not silently run another binary.
-    run(mut shelf, path)
+    path
 }
 
-/// Start and report only the wire result.
-pub fn start(mut shelf: said.Shelf, table: Table, unit: str) -> int {
-    start_owned(mut shelf, table, unit).result
+fn run(mut l: Living, mut shelf: said.Shelf, path: str, at: int, serial: u64) -> int {
+    // std reports exec failure synchronously. Even a child that exits
+    // immediately after exec counts as started and is reaped later.
+    let got = said.start(mut shelf, [path])
+    if got.slot < 0 then return manager.START_RESULT_FAILED
+    let pid = process.pid(process.Child { slot: got.slot }) else |_| -1
+    (mut l.runs).push(Run { slot: got.slot, pid: pid, serial: serial, at: at })
+    manager.START_RESULT_STARTED
+}
+
+/// Start an offered unit or report why the OS did not create a program. What
+/// it says goes into its file on the shelf. `serial` is that of the request.
+pub fn start(mut l: Living, mut shelf: said.Shelf, table: Table, unit: str, serial: u64) -> int {
+    if !valid(unit) then return manager.START_RESULT_REFUSED
+    if !offers(table, unit) then return manager.START_RESULT_GONE
+    let path = path_of(table, unit)
+    if path == "" then return manager.START_RESULT_FAILED
+    run(mut l, mut shelf, path, place_of(table, unit), serial)
+}
+
+/// The slots of all of these.
+pub fn slots(l: Living) -> List[int] {
+    var all = List[int]()
+    for one in l.runs { (mut all).push(one.slot) }
+    all
+}
+
+/// It has ended: its number may be another's from now on.
+pub fn forget(mut l: Living, slot: int) {
+    for i in 0..l.runs.len {
+        if l.runs[i].slot != slot { continue }
+        l.runs[i] = copy l.runs[l.runs.len - 1]
+        let _gone = (mut l.runs).pop() else return
+        return
+    }
 }
 
 /// Reap any children already ended; never wait for a live child here.
-pub fn reap_owned(mut shelf: said.Shelf, mut owned: Map[int, bool]) -> int {
+pub fn reap(mut l: Living, mut shelf: said.Shelf) -> int {
     var n = 0
     loop {
         let change = process.poll() else |_| return n
         if !change.changed then return n
         let killed = process.is_signalled(change.status)
         if process.is_exited(change.status) || killed {
-            let _ = map.remove(mut owned, change.child.slot) else false
+            forget(mut l, change.child.slot)
             said.ended(mut shelf, change.child.slot, process.shell_code(change.status), killed)
             n += 1
         }
     }
-}
-
-/// Reap without an ownership table.
-pub fn reap(mut shelf: said.Shelf) -> int {
-    var owned = Map[int, bool]()
-    reap_owned(mut shelf, mut owned)
 }

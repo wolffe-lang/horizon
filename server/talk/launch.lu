@@ -6,6 +6,34 @@ use wire
 // can answer whether it started a process; otherwise its result is unknown.
 const START_WAIT_NS: int = 10000000000
 
+/// Where a connection comes from, and which unit that is.
+pub struct Origin {
+    /// The process that leads the session of whoever made the connection, or
+    /// 0 when nobody is asked about it.
+    leader: int,
+    /// How many had come by then: the first is asked about first.
+    came: int,
+    /// The last start that was asked for when the connection came. One after
+    /// that is not meant, though it may have got the same number.
+    before: u64,
+    /// The question that is open, or 0.
+    serial: u64,
+    /// The manager's word, or nothing, in storage that is used again.
+    unit: List[byte],
+}
+
+fn from_nowhere() -> Origin {
+    Origin { leader: 0, came: 0, before: 0, serial: 0, unit: List[byte]() }
+}
+
+fn forget_origin(mut o: Origin) {
+    o.leader = 0
+    o.came = 0
+    o.before = 0
+    o.serial = 0
+    (mut o.unit).reset()
+}
+
 /// The launch channel and its one unsettled request. No process is started here.
 pub struct Launch {
     manager: int,
@@ -14,10 +42,25 @@ pub struct Launch {
     tag: int,
     due: int,
     now: int,
+    /// The last question about a unit, and whether it is still open. There is
+    /// one at a time, so that no number of connections fills the manager's.
+    questions: u64,
+    asking: bool,
+    arrivals: int,
 }
 
 fn launch_state() -> Launch {
-    Launch { manager: -1, shell: -1, serial: 0, tag: 0, due: -1, now: 0 }
+    Launch {
+        manager: -1,
+        shell: -1,
+        serial: 0,
+        tag: 0,
+        due: -1,
+        now: 0,
+        questions: 0,
+        asking: false,
+        arrivals: 0,
+    }
 }
 
 fn forget_manager_ticket(mut t: Talk) {
@@ -58,6 +101,9 @@ fn grant_manager(mut t: Talk, slot: int) {
 }
 
 fn lose_manager(mut t: Talk) {
+    // The next one is asked again.
+    t.launch.asking = false
+    for i in 0..t.lines.len { t.lines[i].origin.serial = 0 }
     t.launch.manager = -1
     forget_manager_ticket(mut t)
     complete_start(mut t, wire.START_RESULT_UNAVAILABLE)
@@ -74,6 +120,69 @@ fn launch_root(t: Talk) -> int {
     let at = t.launch.manager
     if at < 0 || !t.lines[at].used || is_over(t, at) then return 0
     wire.root(t.lines[at].wire, "launch")
+}
+
+/// This connection was made by a process of the session that `leader` leads.
+/// The system says that, and not the client. 0 is for the server's own. To
+/// be said once, when it has just joined.
+pub fn comes_from(mut t: Talk, slot: int, leader: int) {
+    t.launch.arrivals += 1
+    t.lines[slot].origin.leader = leader
+    t.lines[slot].origin.came = t.launch.arrivals
+    t.lines[slot].origin.before = t.launch.serial
+}
+
+// The next connection that the manager is to be asked about, or -1.
+fn unasked(t: Talk) -> int {
+    if t.launch.asking || launch_root(t) == 0 then return -1
+    var first = -1
+    for i in 0..t.lines.len {
+        if !t.lines[i].used || is_over(t, i) || t.lines[i].origin.leader <= 0 { continue }
+        if first < 0 || t.lines[i].origin.came < t.lines[first].origin.came { first = i }
+    }
+    first
+}
+
+/// Whether the manager is to be asked about a connection.
+pub fn wants_unit(t: Talk) -> bool {
+    unasked(t) >= 0
+}
+
+/// Ask it about one, the first that came. `own` are the processes that the
+/// server has started itself, all from the file `program`: that is all that
+/// the manager can know of them.
+pub fn ask_unit(mut t: Talk, own: List[int], program: str) {
+    let slot = unasked(t)
+    if slot < 0 then return
+    let leader = t.lines[slot].origin.leader
+    let before = t.lines[slot].origin.before
+    var is_own = false
+    for one in own { if one == leader { is_own = true } }
+    let manager = t.launch.manager
+    if !window_room(mut t, manager) then return
+    t.launch.questions += 1
+    let serial = t.launch.questions
+    let sent = wire.send_launch_unit_wanted(
+        mut t.lines[manager].wire,
+        launch_root(t),
+        serial,
+        leader,
+        before,
+        if is_own then program else "",
+    )
+    if !sent {
+        // Such a name of a file cannot be said.
+        t.lines[slot].origin.leader = 0
+        return
+    }
+    t.lines[slot].origin.serial = serial
+    t.launch.asking = true
+}
+
+// The connection may be gone, and its slot another's: the serial tells.
+fn manager_knows(mut t: Talk, serial: u64, unit: str) {
+    let _word = unit.len
+    if serial == t.launch.questions { t.launch.asking = false }
 }
 
 // Match the catalogue's unit tokens. No paths, whitespace, or arguments.

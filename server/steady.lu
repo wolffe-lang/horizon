@@ -39,9 +39,10 @@
 //!                     window is seen, and the other waits for that. MS is how
 //!                     late it says what a drop would do, -1 for never
 //! steady hold         one client with a window, until its input ends
-//! steady echo         one that does what a user would see: what is typed
+//! steady echo [NAME]  one that does what a user would see: what is typed
 //!                     becomes its title, `exit` and Enter end it with 3, a
-//!                     wish to close it with 4, and a click is a new title
+//!                     wish to close it with 4, and a click is a new title.
+//!                     It says that the program is NAME
 //! ```
 
 use app
@@ -498,13 +499,13 @@ fn drags(name: str, order: str, mark: str, late: int) -> int {
     }
 }
 
-fn echo() -> int {
+fn echo(name: str) -> int {
     var f = dial()
     let _ready = until(mut f, app.SEAT_KEYBOARD)
     let d = app.root_desk(f.c)
     let s = app.desk_make_surface(mut f.c, d)
     let w = app.desk_make_window(mut f.c, d, s)
-    let _i = app.window_app_id(mut f.c, w, "org.example.echo")
+    let _i = app.window_app_id(mut f.c, w, name)
     let p = app.desk_make_pool(mut f.c, d, 4194304)
     let _r = until(mut f, app.POOL_READY)
     let _p = app.pool_opened(mut f.c, p)
@@ -558,7 +559,7 @@ fn until_any(mut f: Far) -> app.Event {
 fn main() -> int {
     let args = env.args()
     let what = if args.len > 0 then args[0] else ""
-    if what == "echo" then return echo()
+    if what == "echo" then return echo(if args.len == 2 then args[1] else "org.example.echo")
     if what == "scale" then return scale()
     if what == "drag" && args.len == 2 then return drags(args[1], "", "", 0)
     if what == "drag" && args.len == 4 then return drags(args[1], args[2], args[3], 0)

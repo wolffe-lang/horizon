@@ -53,6 +53,7 @@ pub struct Line {
     pointer: int,
     keyboard: int,
     output: int,
+    origin: Origin,
 }
 
 /// What only the loop can do, as numbers: the pool slots whose file's name
@@ -164,6 +165,7 @@ pub fn join(mut t: Talk) -> int {
             t.lines[i].pointer = 0
             t.lines[i].keyboard = 0
             t.lines[i].output = 0
+            forget_origin(mut t.lines[i].origin)
             return i
         }
     }
@@ -187,6 +189,7 @@ pub fn join(mut t: Talk) -> int {
         pointer: 0,
         keyboard: 0,
         output: 0,
+        origin: from_nowhere(),
     }
     (mut t.lines).push(copy line)
     t.lines.len - 1

@@ -1,0 +1,380 @@
+// Which program a window belongs to: what the shell is told, by whom it is
+// known, and that no program can say it of itself.
+use app
+use manager
+use pool
+use shell
+use talk
+
+struct Program {
+    slot: int,
+    c: app.Client,
+}
+
+struct Shell {
+    slot: int,
+    c: shell.Client,
+}
+
+struct Manager {
+    slot: int,
+    c: manager.Client,
+}
+
+fn start() -> talk.Talk {
+    var t = talk.talk(1200, 900, 20000000)
+    for i in 0..8 { talk.name_path(mut t, "/mem/{i}") }
+    t
+}
+
+fn takes(mut t: talk.Talk, slot: int, bytes: List[byte]) {
+    talk.hear(mut t, slot, bytes)
+    while talk.serve(mut t, slot, 7) {}
+    while pool.piece(t.desk.book).pool >= 0 { talk.wrote(mut t, pool.piece(t.desk.book)) }
+    talk.settle(mut t, 0)
+}
+
+fn down(mut t: talk.Talk, slot: int) -> List[byte] {
+    let bytes = talk.to_send(t, slot)
+    talk.sent(mut t, slot, bytes.len)
+    bytes
+}
+
+fn turn(mut t: talk.Talk, mut p: Program) {
+    let up = app.output(p.c)
+    app.taken(mut p.c, up.len)
+    takes(mut t, p.slot, up)
+    app.feed(mut p.c, down(mut t, p.slot))
+    loop {
+        let e = app.next(mut p.c)
+        if e.kind == app.NOTHING then return
+        assert(e.kind != app.BROKEN && e.kind != app.LINK_FAULT)
+    }
+}
+
+// Somebody connects from the session that `leader` leads.
+fn comes(mut t: talk.Talk, leader: int) -> Program {
+    let slot = talk.join(mut t)
+    talk.comes_from(mut t, slot, leader)
+    var p = Program { slot: slot, c: app.open("any", ["core"]) }
+    turn(mut t, mut p)
+    p
+}
+
+// One more window of this client, which says of itself that it is `claim`.
+fn opens(mut t: talk.Talk, mut p: Program, claim: str) {
+    let d = app.root_desk(p.c)
+    let s = app.desk_make_surface(mut p.c, d)
+    let w = app.desk_make_window(mut p.c, d, s)
+    assert(app.window_app_id(mut p.c, w, claim) && app.window_open(mut p.c, w))
+    let m = app.desk_make_pool(mut p.c, d, 32000)
+    turn(mut t, mut p)
+    assert(app.pool_opened(mut p.c, m))
+    let b = app.pool_make_buffer(mut p.c, m, 0, 100, 80, 400, 0)
+    var at = -1
+    for i in 0..t.desk.faces.len {
+        if t.desk.faces[i].used &&
+            t.desk.faces[i].s.client == p.slot &&
+            t.desk.faces[i].s.object == s.id {
+            at = i
+        }
+    }
+    assert(at >= 0)
+    assert(app.surface_accept(mut p.c, s, t.desk.faces[at].s.asked.serial as u64))
+    assert(app.surface_attach(mut p.c, s, b) && app.surface_commit(mut p.c, s))
+    turn(mut t, mut p)
+}
+
+fn shell_comes(mut t: talk.Talk) -> Shell {
+    let slot = talk.join(mut t)
+    talk.await_shell(mut t, 29, 7)
+    takes(mut t, slot, shell.admit(29, 7))
+    var p = Shell { slot: slot, c: shell.open("panel", ["core", "shell", "commands"]) }
+    let _hello = told(mut t, mut p)
+    assert(shell.control_watch(mut p.c, shell.root_control(p.c), shell.KINDS_WINDOWS))
+    p
+}
+
+// Every window that the shell is told of now: the unit, and what the client
+// calls itself.
+fn told(mut t: talk.Talk, mut p: Shell) -> str {
+    let up = shell.output(p.c)
+    shell.taken(mut p.c, up.len)
+    takes(mut t, p.slot, up)
+    shell.feed(mut p.c, down(mut t, p.slot))
+    var text = ""
+    loop {
+        let e = shell.next(mut p.c)
+        if e.kind == shell.NOTHING then return text
+        assert(e.kind != shell.BROKEN && e.kind != shell.LINK_FAULT)
+        let m = shell.as_control_window(e) else |_| continue
+        text += "{m.facts.window}: [{m.facts.unit}] {m.facts.app_id}\n"
+    }
+}
+
+fn manager_comes(mut t: talk.Talk, ticket: u64) -> Manager {
+    let slot = talk.join(mut t)
+    talk.await_manager(mut t, ticket, 7)
+    takes(mut t, slot, manager.admit(ticket, 7))
+    var m = Manager { slot: slot, c: manager.open("manager", ["launch"]) }
+    // Nobody asks it anything before it has been greeted.
+    let _hello = told_of(mut t, mut m)
+    m
+}
+
+struct Question {
+    serial: u64,
+    leader: int,
+    before: u64,
+    program: str,
+}
+
+fn none() -> Question {
+    Question { serial: 0, leader: -1, before: 0, program: "" }
+}
+
+fn asked_of(mut t: talk.Talk, mut m: Manager, own: List[int]) -> Question {
+    let up = manager.output(m.c)
+    manager.taken(mut m.c, up.len)
+    takes(mut t, m.slot, up)
+    talk.ask_unit(mut t, own, "/bin/hollow")
+    told_of(mut t, mut m)
+}
+
+// What the manager is asked in this turn. More than one is a mistake.
+fn told_of(mut t: talk.Talk, mut m: Manager) -> Question {
+    let up = manager.output(m.c)
+    manager.taken(mut m.c, up.len)
+    takes(mut t, m.slot, up)
+    manager.feed(mut m.c, down(mut t, m.slot))
+    var got = none()
+    loop {
+        let e = manager.next(mut m.c)
+        if e.kind == manager.NOTHING then return got
+        assert(e.kind != manager.BROKEN && e.kind != manager.LINK_FAULT)
+        let q = manager.as_launch_unit_wanted(e) else |_| continue
+        assert(got.serial == 0)
+        got = Question {
+            serial: q.serial,
+            leader: q.leader,
+            before: q.before,
+            program: copy q.program,
+        }
+    }
+}
+
+fn asked(mut t: talk.Talk, mut m: Manager) -> Question {
+    asked_of(mut t, mut m, List[int]())
+}
+
+fn answers(mut m: Manager, serial: u64, unit: str) {
+    assert(manager.launch_unit_is(mut m.c, manager.root_launch(m.c), serial, unit))
+}
+
+fn expect(got: str, want: str) {
+    if got != want { print("got:\n{got}want:\n{want}") }
+    assert(got == want)
+}
+
+// unit.told: the window is there at once, and told again when the manager has
+// said whose it is. What the client says is told beside it, as before.
+fn test_the_managers_word_counts_and_not_the_clients() {
+    var t = start()
+    var s = shell_comes(mut t)
+    var m = manager_comes(mut t, 31)
+    var p = comes(mut t, 501)
+    opens(mut t, mut p, "glade")
+    expect(told(mut t, mut s), "1: [] glade\n")
+    let q = asked(mut t, mut m)
+    assert(q.leader == 501 && q.program == "" && q.before == 0)
+    answers(mut m, q.serial, "hollow")
+    assert(asked(mut t, mut m).serial == 0)
+    expect(told(mut t, mut s), "1: [hollow] glade\n")
+    // Once, and nothing more.
+    assert(asked(mut t, mut m).serial == 0 && !talk.wants_unit(t))
+    expect(told(mut t, mut s), "")
+}
+
+// unit.unproven: whom the manager does not know has no unit, whatever it says.
+fn test_a_stranger_has_none() {
+    var t = start()
+    var s = shell_comes(mut t)
+    var m = manager_comes(mut t, 31)
+    var p = comes(mut t, 700)
+    opens(mut t, mut p, "hollow")
+    expect(told(mut t, mut s), "1: [] hollow\n")
+    let q = asked(mut t, mut m)
+    assert(q.leader == 700)
+    answers(mut m, q.serial, "")
+    assert(asked(mut t, mut m).serial == 0 && !talk.wants_unit(t))
+    expect(told(mut t, mut s), "")
+}
+
+// unit.two: two windows of one program, and a third of its child, which has a
+// connection of its own.
+fn test_all_windows_of_one_program() {
+    var t = start()
+    var s = shell_comes(mut t)
+    var m = manager_comes(mut t, 31)
+    var p = comes(mut t, 501)
+    let q = asked(mut t, mut m)
+    answers(mut m, q.serial, "hollow")
+    assert(asked(mut t, mut m).serial == 0)
+    opens(mut t, mut p, "a")
+    opens(mut t, mut p, "b")
+    expect(told(mut t, mut s), "1: [hollow] a\n2: [hollow] b\n")
+    var child = comes(mut t, 501)
+    opens(mut t, mut child, "c")
+    let again = asked(mut t, mut m)
+    assert(again.leader == 501 && again.serial != q.serial)
+    answers(mut m, again.serial, "hollow")
+    let _o = asked(mut t, mut m)
+    assert(told(mut t, mut s).contains("3: [hollow] c\n"))
+}
+
+// unit.own: what the server has started itself is asked for by its file.
+fn test_the_servers_own_program() {
+    var t = start()
+    var m = manager_comes(mut t, 31)
+    let _p = comes(mut t, 501)
+    let _q = comes(mut t, 502)
+    let own = [502]
+    let first = asked_of(mut t, mut m, own)
+    assert(first.leader == 501 && first.program == "")
+    answers(mut m, first.serial, "")
+    let second = asked_of(mut t, mut m, own)
+    assert(second.leader == 502 && second.program == "/bin/hollow")
+}
+
+// unit.one: many come at once, and one question is open at a time, in the
+// order in which they came, though one has a slot that was used before.
+fn test_one_question_at_a_time() {
+    var t = start()
+    let early = comes(mut t, 499)
+    var m = manager_comes(mut t, 31)
+    let _a = comes(mut t, 501)
+    talk.part(mut t, early.slot)
+    let b = comes(mut t, 502)
+    assert(b.slot == early.slot)
+    let one = asked(mut t, mut m)
+    assert(one.leader == 501 && asked(mut t, mut m).serial == 0)
+    answers(mut m, one.serial, "")
+    assert(asked(mut t, mut m).leader == 502)
+}
+
+// unit.slot: the answer for one that has gone is not for who has its slot now.
+fn test_an_answer_that_comes_too_late() {
+    var t = start()
+    var s = shell_comes(mut t)
+    var m = manager_comes(mut t, 31)
+    let gone = comes(mut t, 501)
+    let q = asked(mut t, mut m)
+    assert(q.leader == 501)
+    talk.part(mut t, gone.slot)
+    var p = comes(mut t, 700)
+    assert(p.slot == gone.slot)
+    opens(mut t, mut p, "x")
+    answers(mut m, q.serial, "hollow")
+    let next = asked(mut t, mut m)
+    assert(next.leader == 700)
+    expect(told(mut t, mut s), "1: [] x\n")
+    // A serial that was never asked, and one that is answered already.
+    answers(mut m, next.serial + 5, "hollow")
+    answers(mut m, q.serial, "hollow")
+    let _o = asked(mut t, mut m)
+    expect(told(mut t, mut s), "")
+    // And the slot of one whose unit was known.
+    answers(mut m, next.serial, "glade")
+    let _n = asked(mut t, mut m)
+    expect(told(mut t, mut s), "1: [glade] x\n")
+    talk.part(mut t, p.slot)
+    var last = comes(mut t, 700)
+    assert(last.slot == p.slot)
+    opens(mut t, mut last, "y")
+    expect(told(mut t, mut s), "2: [] y\n")
+}
+
+// unit.name: what is no name of a unit is none.
+fn test_a_word_that_is_no_unit() {
+    for word in ["../hollow", "two words", "Hollow"] {
+        var t = start()
+        var s = shell_comes(mut t)
+        var m = manager_comes(mut t, 31)
+        var p = comes(mut t, 501)
+        opens(mut t, mut p, "x")
+        let q = asked(mut t, mut m)
+        answers(mut m, q.serial, word)
+        assert(asked(mut t, mut m).serial == 0)
+        expect(told(mut t, mut s), "1: [] x\n")
+    }
+}
+
+// unit.gone: without a manager nothing waits and nothing is held back. What
+// was said stays; a new manager is asked for those that had no answer.
+fn test_the_manager_goes_and_another_comes() {
+    var t = start()
+    var s = shell_comes(mut t)
+    var p = comes(mut t, 501)
+    opens(mut t, mut p, "x")
+    assert(!talk.wants_unit(t) && talk.next_due(t) == -1)
+    expect(told(mut t, mut s), "1: [] x\n")
+    var m = manager_comes(mut t, 31)
+    let q = asked(mut t, mut m)
+    assert(q.leader == 501)
+    answers(mut m, q.serial, "hollow")
+    let _o = asked(mut t, mut m)
+    expect(told(mut t, mut s), "1: [hollow] x\n")
+    var late = comes(mut t, 502)
+    opens(mut t, mut late, "y")
+    let open = asked(mut t, mut m)
+    assert(open.leader == 502)
+    talk.part(mut t, m.slot)
+    talk.settle(mut t, 0)
+    assert(!talk.wants_unit(t))
+    // The first is told again because it has lost the focus.
+    expect(told(mut t, mut s), "1: [hollow] x\n2: [] y\n")
+    var other = manager_comes(mut t, 33)
+    let again = asked(mut t, mut other)
+    assert(again.leader == 502 && again.serial != open.serial)
+    answers(mut other, again.serial, "glade")
+    let _n = asked(mut t, mut other)
+    expect(told(mut t, mut s), "2: [glade] y\n")
+}
+
+// unit.before: a start that is asked for after somebody came is not that one,
+// though its process may have got the number of the one that came.
+fn test_the_question_says_when_it_came() {
+    var t = start()
+    var s = shell_comes(mut t)
+    var m = manager_comes(mut t, 31)
+    let _h = told(mut t, mut s)
+    for n in 0..2 {
+        let _p = comes(mut t, 501)
+        let root = shell.root_control(s.c)
+        let steps = shell.control_make_steps(mut s.c, root)
+        assert(shell.steps_start(mut s.c, steps, "hollow"))
+        assert(shell.control_run(mut s.c, root, steps, 5))
+        let _r = told(mut t, mut s)
+        let q = asked(mut t, mut m)
+        assert(q.before == n as u64)
+        answers(mut m, q.serial, "")
+        assert(
+            manager.launch_start_finished(
+                mut m.c,
+                manager.root_launch(m.c),
+                n as u64 + 1,
+                manager.START_RESULT_STARTED,
+            ),
+        )
+        let _o = asked(mut t, mut m)
+    }
+}
+
+// unit.nobody: the shell's own connection and the manager's are not asked about.
+fn test_the_servers_own_connections() {
+    var t = start()
+    let _s = shell_comes(mut t)
+    var m = manager_comes(mut t, 31)
+    let _p = comes(mut t, 0)
+    assert(!talk.wants_unit(t) && asked(mut t, mut m).serial == 0)
+}

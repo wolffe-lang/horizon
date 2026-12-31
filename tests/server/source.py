@@ -14,11 +14,11 @@ SERVER = os.path.join(ROOT, "server")
 # Only the program for PAX may come near the device calls, and one program that tries them with a file in the device's place.
 DEVICE = ("horizon.lu", "trial.lu")
 # The toolkit's copied table of widths has one setting for the whole process, which wolf calls unsafe; nothing here sets it.
-UNSAFE = {"backend/pax/device.lu", "timber/unicode/width.lu"}
+UNSAFE = {"backend/pax/device.lu", "kin/kin.lu", "timber/unicode/width.lu"}
 # The directories that meet the world. Every other one is part of the core.
 WORLD = ("backend/", "conn/", "control/", "pixels/", "start/", "store/", "cases.lu", "headless.lu", "horizon.lu",
          "steady.lu", "bar.lu", "managed_probe.lu", "trial.lu", "far/", "dress/", "theme/", "timber/", "manager/",
-         "session_manager.lu", "app_table/", "catalogue/", "said/")
+         "session_manager.lu", "app_table/", "catalogue/", "said/", "kin/")
 # The toolkit's reading of a theme and its letters, copied; both use pigment.
 COPIED = ("theme/", "timber/")
 # Only admission and the shared owned-child launcher can give a program panels.
