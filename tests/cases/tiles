@@ -406,7 +406,7 @@ want 1 0 0 1000 200
 want 2 0 210 1000 200
 want 3 0 420 1000 200
 
-# The tree comes back, unless a window changed places meanwhile.
+# The tree comes back, and knows which window was used last meanwhile, unless one changed places.
 case main-and-back
 room 0 0 1000 600 10 100 100
 open 1 0 0
@@ -423,6 +423,9 @@ show
 want 1 0 0 550 600
 want 2 560 0 440 295
 want 3 560 305 440 295
+form one
+show
+want 1 0 0 1000 600 : 1 2 3
 form main
 swap 1 right
 form tree
