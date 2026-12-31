@@ -352,6 +352,7 @@ fn chores(mut d: Door) {
         let f = copy d.talk.desk.faces[at].used
         if !f || !surface.is_shown(d.talk.desk.faces[at].s) { pixels.forget(mut d.screen, at) }
     }
+    if !desk.has_carried(d.talk.desk) { pixels.forget(mut d.screen, desk.CARRIED) }
     (mut d.talk.chores.unname).reset()
     (mut d.talk.chores.drop).reset()
 }
@@ -375,7 +376,12 @@ pub fn is_frame_due(d: Door) -> bool {
 pub fn draw(mut d: Door) -> desk.Frame {
     for r in desk.reads(d.talk.desk) {
         // Its client may be gone since the last one.
-        if !d.talk.desk.faces[r.at].used { continue }
+        let is_wanted = if r.at == desk.CARRIED {
+            desk.is_unread(d.talk.desk, r.buffer)
+        } else {
+            copy d.talk.desk.faces[r.at].used
+        }
+        if !is_wanted { continue }
         let from = copy d.talk.desk.book.buffers[r.buffer]
         let before = d.screen.resized
         let how = pixels.fetch(mut d.screen, r.at, from, r.part)

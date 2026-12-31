@@ -435,9 +435,11 @@ fn aim_pointer(mut d: Desk, mut o: effect.Out, now: int, time: int, x: int, y: i
 
 fn point(mut d: Desk, mut o: effect.Out, time: int, x: int, y: int, moves: bool) {
     harm_cursor(mut d)
+    harm_carried(mut d)
     d.x = clamp(x, d.screen.w)
     d.y = clamp(y, d.screen.h)
     harm_cursor(mut d)
+    harm_carried(mut d)
     if d.layout.dragged > 0 {
         harm_dragged(mut d)
         if moves { move_side(mut d) }

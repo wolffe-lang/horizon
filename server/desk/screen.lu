@@ -126,7 +126,8 @@ pub fn settle(mut d: Desk, mut o: effect.Out) {
 
 /// Pixels to fetch before a frame.
 pub struct Read {
-    /// The face whose picture they are for, and the buffer they are in.
+    /// The face whose picture they are for, or `CARRIED`, and the buffer they
+    /// are in.
     at: int,
     buffer: int,
     /// Which of them, in the buffer's own pixels.
@@ -189,6 +190,11 @@ pub fn reads(d: Desk) -> List[Read] {
             (mut todo).push(Read { at: i, buffer: d.faces[i].s.now.slot, part: part })
         }
     }
+    if d.carry.buffer >= 0 {
+        var part = zone.empty()
+        zone.add(mut part, zone.rect(0, 0, d.carry.w, d.carry.h))
+        (mut todo).push(Read { at: CARRIED, buffer: d.carry.buffer, part: part })
+    }
     todo
 }
 
@@ -214,6 +220,7 @@ pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> Frame {
     }
     // Buffers first: a client that is told to draw needs a free one.
     let_go(mut d, mut o, gone)
+    spare_carried(mut d, mut o)
     for i in 0..d.faces.len {
         if is_visible(d, i) {
             surface.frame(mut d.faces[i].s, mut o, next, d.pace.interval)
@@ -511,6 +518,10 @@ fn layers(d: Desk) -> (List[Layer], List[int]) {
         pile_face(d, mut all, at)
         let family = if d.faces[at].popup != 0 then family_of(d, at) else -1
         while families.len < all.len { (mut families).push(family) }
+    }
+    if has_carried(d) {
+        (mut all).push(Layer.Picture(carried_at(d), CARRIED, List[zone.Rect]()))
+        (mut families).push(-1)
     }
     if d.pointers.len > 0 && d.shape != HIDDEN {
         (mut all).push(Layer.Cursor(cursor_at(d), d.shape))

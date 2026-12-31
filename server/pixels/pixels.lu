@@ -76,6 +76,7 @@ const ROUNDEST: int = 64
 pub struct Screen {
     frame: pigment.Bitmap,
     renderer: pigment.Renderer,
+    /// What is dragged has the first, and each face the one after its own number.
     pictures: List[Picture],
     /// The files, and which pool each of them is.
     files: List[pigment.Shared],
@@ -205,7 +206,7 @@ pub fn paint(mut s: Screen, f: desk.Frame) {
         match l {
             desk.Layer.Plain(r, rgb) => add(mut layers, plain(mut s, rgb), r),
             desk.Layer.Picture(r, at, opaque) => {
-                add(mut layers, if at < s.pictures.len then s.pictures[at].image else 0, r)
+                add(mut layers, if at + 1 < s.pictures.len then s.pictures[at + 1].image else 0, r)
                 if layers.len > before {
                     for o in opaque { (mut layers[before].opaque).push(rect(o)) }
                 }
@@ -543,7 +544,7 @@ pub fn fetch(mut s: Screen, at: int, b: pool.Buffer, part: zone.Zone) -> int {
     }
     if i < 0 then return SHORT
     make_room(mut s, at)
-    let had = copy s.pictures[at]
+    let had = copy s.pictures[at + 1]
     // Another size or kind is another picture, and is read whole: what was
     // not damaged may look different now.
     let new = had.image == 0 || had.w != b.w || had.h != b.h || had.format != b.format
@@ -553,17 +554,17 @@ pub fn fetch(mut s: Screen, at: int, b: pool.Buffer, part: zone.Zone) -> int {
             forget(mut s, at)
             return NO_ROOM
         }
-        s.pictures[at] = Picture { image: had.image, w: b.w, h: b.h, format: b.format }
+        s.pictures[at + 1] = Picture { image: had.image, w: b.w, h: b.h, format: b.format }
         s.resized += 1
     } else if new {
         forget(mut s, at)
         let format = if b.format == SEE_THROUGH then pigment.BGRA else pigment.BGRX
         let empty = pigment.bitmap(b.w, b.h, format) else return NO_ROOM
         let image = pigment.add_image(mut s.renderer, take empty)
-        s.pictures[at] = Picture { image: image, w: b.w, h: b.h, format: b.format }
+        s.pictures[at + 1] = Picture { image: image, w: b.w, h: b.h, format: b.format }
     }
     let from = pigment.Layout { at: b.offset, stride: b.stride, w: b.w, h: b.h }
-    let image = s.pictures[at].image
+    let image = s.pictures[at + 1].image
     let parts = if new then [zone.rect(0, 0, b.w, b.h)] else copy part.rects
     for r in parts {
         let p = pigment.rect(r.x, r.y, r.w, r.h)
@@ -586,22 +587,22 @@ pub fn trim(mut s: Screen) {
 }
 
 fn make_room(mut s: Screen, at: int) {
-    while s.pictures.len <= at { (mut s.pictures).push(nothing()) }
+    while s.pictures.len <= at + 1 { (mut s.pictures).push(nothing()) }
 }
 
 /// The surface shows nothing any more.
 pub fn forget(mut s: Screen, at: int) {
     make_room(mut s, at)
-    if s.pictures[at].image == 0 then return
-    pigment.drop_image(mut s.renderer, s.pictures[at].image) else |_| {}
-    s.pictures[at] = nothing()
+    if s.pictures[at + 1].image == 0 then return
+    pigment.drop_image(mut s.renderer, s.pictures[at + 1].image) else |_| {}
+    s.pictures[at + 1] = nothing()
 }
 
 /// A pixel of what a surface shows, as 0xAARRGGBB, or -1. For rows.
 pub fn seen(mut s: Screen, at: int, x: int, y: int) -> int {
-    if at >= s.pictures.len || s.pictures[at].image == 0 then return -1
-    let b = pigment.take_image(mut s.renderer, s.pictures[at].image) else |_| return -1
+    if at + 1 >= s.pictures.len || s.pictures[at + 1].image == 0 then return -1
+    let b = pigment.take_image(mut s.renderer, s.pictures[at + 1].image) else |_| return -1
     let p = pigment.pixel(b, x, y)
-    s.pictures[at].image = pigment.add_image(mut s.renderer, take b)
+    s.pictures[at + 1].image = pigment.add_image(mut s.renderer, take b)
     p
 }

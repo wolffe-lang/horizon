@@ -383,9 +383,6 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
                 let w = t.desk.book.buffers[b].w
                 let h = t.desk.book.buffers[b].h
                 if m.hot_x >= w || m.hot_y >= h then return wrong(m.object, BAD_PICTURE)
-                // Not drawn yet: the client may write to it again.
-                pool.hold(mut t.desk.book, b)
-                pool.let_go(mut t.desk.book, mut o, b)
             }
             let from = find(t, slot, m.from)
             let serial = if m.serial < SERIALS then m.serial as int else 0
@@ -395,8 +392,15 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             let kind = if may then clip.carry(mut t.clip, slot, m.what) else 0
             if kind == 0 {
                 let _ = wire.send_drag_finished(mut t.lines[slot].wire, m.drag, 0)
+                if b >= 0 {
+                    // Nobody looks at it: the client may write to it again.
+                    pool.hold(mut t.desk.book, b)
+                    pool.let_go(mut t.desk.book, mut o, b)
+                }
             } else {
                 desk.begin_carry(mut t.desk, mut o, slot, m.drag, serial, kind, m.ways)
+                let code = if b >= 0 then desk.hang(mut t.desk, b, m.hot_x, m.hot_y) else 0
+                if code != 0 then return wrong(m.object, code)
             }
         },
         wire.Request.DragsWould(m) => {

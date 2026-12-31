@@ -678,17 +678,17 @@ fn test_a_picture_in_another_size() {
     shows(mut p, one, 0, 0, 1, 1)
     frames(mut d, mut p.f)
     // One that never had another size holds nothing too much.
-    let image = d.screen.pictures[0].image
+    let image = d.screen.pictures[1].image
     assert(image > 0 && d.trim_at == -1)
     let _two = paint(mut p, 1, 0)
     let small = app.pool_make_buffer(mut p.f.c, p.pool, PICTURE, 60, 50, 400, 0)
     shows(mut p, small, 0, 0, 1, 1)
     frames(mut d, mut p.f)
-    assert(d.screen.pictures[0].image == image && d.screen.fetched == 8000 + 3000)
+    assert(d.screen.pictures[1].image == image && d.screen.fetched == 8000 + 3000)
     let three = paint(mut p, 2, 0)
     shows(mut p, three, 0, 0, 1, 1)
     frames(mut d, mut p.f)
-    assert(d.screen.pictures[0].image == image && d.screen.fetched == 8000 + 3000 + 8000)
+    assert(d.screen.pictures[1].image == image && d.screen.fetched == 8000 + 3000 + 8000)
     shows(mut p, small, 0, 0, 1, 1)
     frames(mut d, mut p.f)
     let ms = conn.patience(d, time.monotonic_ns())

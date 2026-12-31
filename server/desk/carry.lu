@@ -3,6 +3,7 @@ use keymap
 use keys
 use layout.edges
 use layout.follow
+use pool
 use zone
 
 /// It is there and here.
@@ -38,6 +39,15 @@ struct Carry {
     over: int,
     entered: int,
     answer: int,
+    /// Its picture: the buffer until it has been read, or -1; its size, 0 for
+    /// none; what it takes in bytes; and the spot of it that is at the
+    /// pointer.
+    buffer: int,
+    w: int,
+    h: int,
+    bytes: int,
+    hot_x: int,
+    hot_y: int,
 }
 
 fn no_carry() -> Carry {
@@ -52,14 +62,59 @@ fn no_carry() -> Carry {
         over: -1,
         entered: 0,
         answer: UNKNOWN,
+        buffer: -1,
+        w: 0,
+        h: 0,
+        bytes: 0,
+        hot_x: 0,
+        hot_y: 0,
     }
 }
 
-/// What is dragged has this picture, with this spot of it at the pointer.
-/// Nothing is done about it yet. Answers a fault code, or 0.
-pub fn hang(mut d: Desk, _b: int, _hot_x: int, _hot_y: int) -> int {
-    harm(mut d, zone.rect(0, 0, 0, 0))
+/// The picture of what is dragged, where a face's number stands for others.
+pub const CARRIED: int = -1
+
+/// What is dragged has this picture, with this spot of it at the pointer. It
+/// is read with the next frame, and the client can have its buffer again.
+/// Answers a fault code, or 0.
+pub fn hang(mut d: Desk, b: int, hot_x: int, hot_y: int) -> int {
+    let from = copy d.book.buffers[b]
+    let bytes = from.stride * from.h
+    if images_of(d, d.carry.client) + bytes > IMAGE_BYTES then return OVER_LIMIT
+    d.images[d.carry.client] = images_of(d, d.carry.client) + bytes
+    pool.hold(mut d.book, b)
+    d.carry.buffer = b
+    d.carry.w = from.w
+    d.carry.h = from.h
+    d.carry.bytes = bytes
+    d.carry.hot_x = hot_x
+    d.carry.hot_y = hot_y
+    harm_carried(mut d)
     0
+}
+
+/// Whether something is dragged that has a picture.
+pub fn has_carried(d: Desk) -> bool {
+    d.carry.w > 0
+}
+
+/// Whether its picture is still to be read from this buffer.
+pub fn is_unread(d: Desk, b: int) -> bool {
+    b >= 0 && d.carry.buffer == b
+}
+
+fn carried_at(d: Desk) -> zone.Rect {
+    zone.rect(d.x - d.carry.hot_x, d.y - d.carry.hot_y, d.carry.w, d.carry.h)
+}
+
+fn harm_carried(mut d: Desk) {
+    if has_carried(d) then harm(mut d, carried_at(d))
+}
+
+// It was read, or nobody wants it any more.
+fn spare_carried(mut d: Desk, mut o: effect.Out) {
+    if d.carry.buffer >= 0 { pool.let_go(mut d.book, mut o, d.carry.buffer) }
+    d.carry.buffer = -1
 }
 
 fn is_carrying(d: Desk) -> bool {
@@ -241,6 +296,9 @@ fn cancel_carry(mut d: Desk, mut o: effect.Out) {
 
 fn stop_carry(mut d: Desk, mut o: effect.Out) {
     keys.drop_claim(mut d.keys, d.carry.claim)
+    harm_carried(mut d)
+    spare_carried(mut d, mut o)
+    d.images[d.carry.client] = images_of(d, d.carry.client) - d.carry.bytes
     d.carry = no_carry()
     set_shape(mut d, own_shape(d))
     // If all buttons are up, the pointer is somebody's again.
