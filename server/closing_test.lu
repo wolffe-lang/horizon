@@ -251,7 +251,7 @@ fn test_dismissing_an_unsaved_dialog_without_a_reply_keeps_the_attempt_waiting()
     talk.settle(mut t, 0)
     let turn = asked(mut t, mut editor)
     assert(waiting(mut t, mut bar, "Editor", 1) == turn)
-    let main = editor.window
+    let main = copy editor.window
     let dialog = mapped_window(mut t, mut editor, main)
     assert(app.window_end(mut editor.client, dialog))
     let _dialog_closed = app_events(mut t, mut editor)
