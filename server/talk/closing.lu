@@ -1,8 +1,9 @@
 //! A pending end is a dialogue, not a process exit or a count of windows.
 
+use desk
+use session
 use std.list
 use std.map
-use session
 use wire
 
 // Close pings use the high half, separate from ordinary watch pings.
@@ -148,6 +149,9 @@ fn answer_close(mut t: Talk, slot: int, token: u64) {
 }
 
 fn ask_close(mut t: Talk, w: CloseWindow, now: int) {
+    var effects = begin(t)
+    desk.raise_window(mut t.desk, mut effects, w.at)
+    carry(mut t, effects)
     let root = close_root(t, w.slot)
     if root == 0 {
         let _ = wire.send_window_close_wanted(mut t.lines[w.slot].wire, w.object)
