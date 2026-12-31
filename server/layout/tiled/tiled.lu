@@ -1,0 +1,724 @@
+//! The tiled layout of one workspace: a tree of splits whose leaves are
+//! windows. Together the tiles and the gaps between them make up the room
+//! exactly. It knows numbers and rectangles only: no client, no pixel, no
+//! clock. The rules are in tests/cases/README.md under `tiles`.
+//!
+//! Where there is no space for two tiles of the least size, all windows of
+//! that part of the tree share one tile, and the newest of them is seen. It
+//! is the same with a part that the user has made a stack of. The tree under
+//! it stays as it is, so the tiles come back with the space.
+//!
+//! Every pass goes through the nodes in a list, never by a call for each
+//! level: a tree may be as deep as there are windows.
+
+use std.map
+use zone
+
+/// To the left. The directions are numbered as in the protocol.
+pub const LEFT: int = 0
+
+/// To the right.
+pub const RIGHT: int = 1
+
+/// Up.
+pub const UP: int = 2
+
+/// Down.
+pub const DOWN: int = 3
+
+/// A whole length, as shares count it.
+pub const WHOLE: int = 1073741824
+
+const NONE: int = -1
+
+// How the two sides of a split lie.
+const BESIDE: int = 0
+
+const BELOW: int = 1
+
+// What a node is on the screen: divided, one tile, or inside one.
+const DIVIDED: int = 0
+
+const TILE: int = 1
+
+const INSIDE: int = 2
+
+struct Node {
+    parent: int,
+    /// The two sides of a split; a leaf has none.
+    first: int,
+    second: int,
+    axis: int,
+    /// What the first side gets of the length, out of WHOLE.
+    share: int,
+    /// The user wants one tile of all that is under this split.
+    stacked: bool,
+    /// A leaf's window, when it was last the newest, and its least frame.
+    window: int,
+    seen: int,
+    low_w: int,
+    low_h: int,
+    // The rest is worked out anew by `arrange`.
+    shape: int,
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    /// The leaf that was seen last, of all under this node, and their number.
+    newest: int,
+    leaves: int,
+    /// The least size with tiles as small as they may be,
+    hard_w: int,
+    hard_h: int,
+    /// and with each as large as its program needs.
+    soft_w: int,
+    soft_h: int,
+    /// The most that any one program under this node needs.
+    top_w: int,
+    top_h: int,
+}
+
+/// The tiles of one workspace.
+pub struct Tiles {
+    room: zone.Rect,
+    gap: int,
+    least_w: int,
+    least_h: int,
+    nodes: List[Node],
+    free: List[int],
+    leaf_of: Map[int, int],
+    root: int,
+    clock: int,
+    // Every node, each before those under it.
+    order: List[int],
+    todo: List[int],
+}
+
+/// One tile: the window that is seen in it and how many share it.
+pub struct Tile {
+    window: int,
+    frame: zone.Rect,
+    many: int,
+}
+
+/// No windows, in this room. Tiles are `gap` apart, and none is made
+/// smaller than the least size while the room is not.
+pub fn tiles(room: zone.Rect, gap: int, least_w: int, least_h: int) -> Tiles {
+    Tiles {
+        room: copy room,
+        gap: gap,
+        least_w: most(least_w, 1),
+        least_h: most(least_h, 1),
+        nodes: List[Node](),
+        free: List[int](),
+        leaf_of: Map[int, int](),
+        root: NONE,
+        clock: 0,
+        order: List[int](),
+        todo: List[int](),
+    }
+}
+
+fn least(a: int, b: int) -> int {
+    if a < b then a else b
+}
+
+fn most(a: int, b: int) -> int {
+    if a > b then a else b
+}
+
+fn within(n: int, low: int, high: int) -> int {
+    if n < low then low else if n > high then high else n
+}
+
+// The number of a new node.
+fn take_node(mut t: Tiles, n: Node) -> int {
+    if t.free.len > 0 {
+        let at = (mut t.free).pop() else NONE
+        t.nodes[at] = copy n
+        return at
+    }
+    (mut t.nodes).push(copy n)
+    t.nodes.len - 1
+}
+
+fn blank() -> Node {
+    Node {
+        parent: NONE,
+        first: NONE,
+        second: NONE,
+        axis: BESIDE,
+        share: WHOLE / 2,
+        stacked: false,
+        window: 0,
+        seen: 0,
+        low_w: 0,
+        low_h: 0,
+        shape: TILE,
+        x: 0,
+        y: 0,
+        w: 0,
+        h: 0,
+        newest: NONE,
+        leaves: 1,
+        hard_w: 0,
+        hard_h: 0,
+        soft_w: 0,
+        soft_h: 0,
+        top_w: 0,
+        top_h: 0,
+    }
+}
+
+fn is_leaf(t: Tiles, at: int) -> bool {
+    t.nodes[at].first == NONE
+}
+
+/// Whether the window is here.
+pub fn has(t: Tiles, window: int) -> bool {
+    map.has(t.leaf_of, window)
+}
+
+/// How many windows are here.
+pub fn count(t: Tiles) -> int {
+    map.len(t.leaf_of)
+}
+
+fn leaf(t: Tiles, window: int) -> int {
+    map.get_or(t.leaf_of, window, NONE)
+}
+
+// Put `to` where `at` hangs in the tree.
+fn hang(mut t: Tiles, at: int, to: int) {
+    let up = t.nodes[at].parent
+    t.nodes[to].parent = up
+    if up == NONE {
+        t.root = to
+    } else if t.nodes[up].first == at {
+        t.nodes[up].first = to
+    } else {
+        t.nodes[up].second = to
+    }
+}
+
+// Every node, parents first, and then from the last to the first what each
+// needs and which of its windows is the newest.
+fn measure(mut t: Tiles) {
+    (mut t.order).reset()
+    (mut t.todo).reset()
+    if t.root == NONE then return
+    (mut t.todo).push(t.root)
+    while t.todo.len > 0 {
+        let at = (mut t.todo).pop() else NONE
+        (mut t.order).push(at)
+        if !is_leaf(t, at) {
+            (mut t.todo).push(t.nodes[at].second)
+            (mut t.todo).push(t.nodes[at].first)
+        }
+    }
+    var i = t.order.len
+    while i > 0 {
+        i -= 1
+        let at = t.order[i]
+        if is_leaf(t, at) {
+            t.nodes[at].newest = at
+            t.nodes[at].leaves = 1
+            t.nodes[at].hard_w = t.least_w
+            t.nodes[at].hard_h = t.least_h
+            t.nodes[at].soft_w = most(t.least_w, t.nodes[at].low_w)
+            t.nodes[at].soft_h = most(t.least_h, t.nodes[at].low_h)
+            t.nodes[at].top_w = t.nodes[at].soft_w
+            t.nodes[at].top_h = t.nodes[at].soft_h
+        } else {
+            measure_split(mut t, at)
+        }
+    }
+}
+
+fn measure_split(mut t: Tiles, at: int) {
+    let a = t.nodes[at].first
+    let b = t.nodes[at].second
+    let x = t.nodes[a].newest
+    let y = t.nodes[b].newest
+    t.nodes[at].newest = if t.nodes[x].seen > t.nodes[y].seen then x else y
+    t.nodes[at].leaves = t.nodes[a].leaves + t.nodes[b].leaves
+    t.nodes[at].top_w = most(t.nodes[a].top_w, t.nodes[b].top_w)
+    t.nodes[at].top_h = most(t.nodes[a].top_h, t.nodes[b].top_h)
+    if t.nodes[at].stacked {
+        t.nodes[at].hard_w = t.least_w
+        t.nodes[at].hard_h = t.least_h
+        t.nodes[at].soft_w = t.nodes[at].top_w
+        t.nodes[at].soft_h = t.nodes[at].top_h
+        return
+    }
+    let along = t.nodes[at].axis == BESIDE
+    t.nodes[at].hard_w = joined(t.nodes[a].hard_w, t.nodes[b].hard_w, along, t.gap)
+    t.nodes[at].hard_h = joined(t.nodes[a].hard_h, t.nodes[b].hard_h, !along, t.gap)
+    t.nodes[at].soft_w = joined(t.nodes[a].soft_w, t.nodes[b].soft_w, along, t.gap)
+    t.nodes[at].soft_h = joined(t.nodes[a].soft_h, t.nodes[b].soft_h, !along, t.gap)
+}
+
+fn joined(a: int, b: int, along: bool, gap: int) -> int {
+    if along then a + gap + b else most(a, b)
+}
+
+// The least and the greatest length of the first side, when both together
+// have `length`: what the programs need if there is space for that, else
+// what the tiles need, else one tile on each side.
+fn bounds(t: Tiles, at: int, length: int) -> (int, int) {
+    let a = t.nodes[at].first
+    let b = t.nodes[at].second
+    let beside = t.nodes[at].axis == BESIDE
+    let soft_a = if beside then t.nodes[a].soft_w else t.nodes[a].soft_h
+    let soft_b = if beside then t.nodes[b].soft_w else t.nodes[b].soft_h
+    if soft_a + soft_b <= length then return (soft_a, length - soft_b)
+    let hard_a = if beside then t.nodes[a].hard_w else t.nodes[a].hard_h
+    let hard_b = if beside then t.nodes[b].hard_w else t.nodes[b].hard_h
+    if hard_a + hard_b <= length then return (hard_a, length - hard_b)
+    let one = if beside then t.least_w else t.least_h
+    (one, length - one)
+}
+
+// The length that both sides of a split have together.
+fn length_of(t: Tiles, at: int) -> int {
+    (if t.nodes[at].axis == BESIDE then t.nodes[at].w else t.nodes[at].h) - t.gap
+}
+
+fn put(mut t: Tiles, at: int, x: int, y: int, w: int, h: int) {
+    t.nodes[at].x = x
+    t.nodes[at].y = y
+    t.nodes[at].w = w
+    t.nodes[at].h = h
+}
+
+// Where every tile is. Each change ends with this.
+fn arrange(mut t: Tiles) {
+    measure(mut t)
+    if t.root == NONE then return
+    put(mut t, t.root, t.room.x, t.room.y, t.room.w, t.room.h)
+    for i in 0..t.order.len {
+        let at = t.order[i]
+        let up = t.nodes[at].parent
+        if up != NONE && t.nodes[up].shape != DIVIDED {
+            t.nodes[at].shape = INSIDE
+            continue
+        }
+        t.nodes[at].shape = TILE
+    }
+}
+
+/// The tiles from the first to the last of the tree.
+pub fn seen(t: Tiles) -> List[Tile] {
+    var out = List[Tile]()
+    for at in t.order {
+        if t.nodes[at].shape != TILE { continue }
+        let n = copy t.nodes[at]
+        (mut out).push(Tile {
+            window: t.nodes[n.newest].window,
+            frame: zone.rect(n.x, n.y, n.w, n.h),
+            many: n.leaves,
+        })
+    }
+    out
+}
+
+// The tile that a leaf is in or is.
+fn tile_of(t: Tiles, at: int) -> int {
+    var up = at
+    while t.nodes[up].shape == INSIDE { up = t.nodes[up].parent }
+    up
+}
+
+/// All windows that share this one's tile, in their order, itself included.
+pub fn sharing(t: Tiles, window: int) -> List[int] {
+    var out = List[int]()
+    let at = leaf(t, window)
+    if at == NONE then return out
+    var todo = List[int]()
+    (mut todo).push(tile_of(t, at))
+    while todo.len > 0 {
+        let n = (mut todo).pop() else NONE
+        if is_leaf(t, n) {
+            (mut out).push(t.nodes[n].window)
+        } else {
+            (mut todo).push(t.nodes[n].second)
+            (mut todo).push(t.nodes[n].first)
+        }
+    }
+    out
+}
+
+/// The window that was newest last, or 0 if there is none.
+pub fn newest(t: Tiles) -> int {
+    if t.root == NONE then 0 else t.nodes[t.nodes[t.root].newest].window
+}
+
+fn renew(mut t: Tiles, at: int) {
+    t.clock += 1
+    t.nodes[at].seen = t.clock
+}
+
+fn outside(n: int, from: int, length: int) -> int {
+    if n < from then from - n else if n >= from + length then n - from - length + 1 else 0
+}
+
+// The tile at a place, or the nearest one to it, the first of equals.
+fn tile_at(t: Tiles, x: int, y: int) -> int {
+    var best = NONE
+    var far = 0
+    for at in t.order {
+        if t.nodes[at].shape != TILE { continue }
+        let dx = outside(x, t.nodes[at].x, t.nodes[at].w)
+        let dy = outside(y, t.nodes[at].y, t.nodes[at].h)
+        let d = dx * dx + dy * dy
+        if best == NONE || d < far {
+            best = at
+            far = d
+        }
+    }
+    best
+}
+
+/// The window that is seen at a place, or in the tile nearest to it; 0 if
+/// there is none.
+pub fn window_at(t: Tiles, x: int, y: int) -> int {
+    let at = tile_at(t, x, y)
+    if at == NONE then 0 else t.nodes[t.nodes[at].newest].window
+}
+
+// A tile's longer side is the one that is divided.
+fn axis_for(t: Tiles, at: int) -> int {
+    if t.nodes[at].w > t.nodes[at].h then BESIDE else BELOW
+}
+
+// The leaf `new` gets half of a tile, or its place beside the window that is
+// seen there if the tile is shared.
+fn split(mut t: Tiles, tile: int, new: int, axis: int, before: bool) {
+    let old = t.nodes[tile].newest
+    var n = blank()
+    n.axis = axis
+    let at = take_node(mut t, n)
+    hang(mut t, old, at)
+    t.nodes[at].first = if before then new else old
+    t.nodes[at].second = if before then old else new
+    t.nodes[old].parent = at
+    t.nodes[new].parent = at
+}
+
+fn is_before(p: int, from: int, length: int) -> bool {
+    2 * (p - from) < length
+}
+
+fn new_leaf(mut t: Tiles, window: int, low_w: int, low_h: int) -> int {
+    var n = blank()
+    n.window = window
+    n.low_w = low_w
+    n.low_h = low_h
+    let at = take_node(mut t, n)
+    t.leaf_of[window] = at
+    renew(mut t, at)
+    at
+}
+
+/// A window opens in the second half of the newest one's tile. `low_w` and
+/// `low_h` are the least frame its program can use, or 0.
+pub fn open(mut t: Tiles, window: int, low_w: int, low_h: int) {
+    if has(t, window) then return
+    if t.root == NONE {
+        t.root = new_leaf(mut t, window, low_w, low_h)
+    } else {
+        let tile = tile_of(t, t.nodes[t.root].newest)
+        let axis = axis_for(t, tile)
+        let new = new_leaf(mut t, window, low_w, low_h)
+        split(mut t, tile, new, axis, false)
+    }
+    arrange(mut t)
+}
+
+/// A window opens at the pointer: in that half of the tile there.
+pub fn open_at(mut t: Tiles, window: int, low_w: int, low_h: int, x: int, y: int) {
+    if t.root == NONE || has(t, window) {
+        open(mut t, window, low_w, low_h)
+        return
+    }
+    let new = new_leaf(mut t, window, low_w, low_h)
+    enter(mut t, new, x, y)
+    arrange(mut t)
+}
+
+fn enter(mut t: Tiles, new: int, x: int, y: int) {
+    let tile = tile_at(t, x, y)
+    let axis = axis_for(t, tile)
+    let before = if axis == BESIDE {
+        is_before(x, t.nodes[tile].x, t.nodes[tile].w)
+    } else {
+        is_before(y, t.nodes[tile].y, t.nodes[tile].h)
+    }
+    split(mut t, tile, new, axis, before)
+}
+
+// The other side takes the place of the split above a leaf. A stack that
+// loses one of its windows is still one.
+fn take_out(mut t: Tiles, at: int) {
+    let up = t.nodes[at].parent
+    if up == NONE {
+        t.root = NONE
+        return
+    }
+    let other = if t.nodes[up].first == at then t.nodes[up].second else t.nodes[up].first
+    if t.nodes[up].stacked && !is_leaf(t, other) { t.nodes[other].stacked = true }
+    hang(mut t, up, other)
+    t.nodes[at].parent = NONE
+    (mut t.free).push(up)
+}
+
+/// The window is gone, and its neighbour in the tree has its place.
+pub fn close(mut t: Tiles, window: int) {
+    let at = leaf(t, window)
+    if at == NONE then return
+    take_out(mut t, at)
+    let _ = map.remove(mut t.leaf_of, window) else NONE
+    (mut t.free).push(at)
+    arrange(mut t)
+}
+
+/// The window is the newest one from now on, and seen.
+pub fn focus(mut t: Tiles, window: int) {
+    let at = leaf(t, window)
+    if at == NONE then return
+    renew(mut t, at)
+    arrange(mut t)
+}
+
+/// The least frame that the window's program can use, or 0.
+pub fn needs(mut t: Tiles, window: int, low_w: int, low_h: int) {
+    let at = leaf(t, window)
+    if at == NONE then return
+    t.nodes[at].low_w = low_w
+    t.nodes[at].low_h = low_h
+    arrange(mut t)
+}
+
+/// The room, and what is between the tiles.
+pub fn change_room(mut t: Tiles, room: zone.Rect, gap: int) {
+    t.room = copy room
+    t.gap = gap
+    arrange(mut t)
+}
+
+fn axis_of(direction: int) -> int {
+    if direction == LEFT || direction == RIGHT then BESIDE else BELOW
+}
+
+fn start(t: Tiles, at: int, axis: int) -> int {
+    if axis == BESIDE then t.nodes[at].x else t.nodes[at].y
+}
+
+fn size(t: Tiles, at: int, axis: int) -> int {
+    if axis == BESIDE then t.nodes[at].w else t.nodes[at].h
+}
+
+// How far tile b is from tile a in this direction, or -1 if it is not on
+// that side of it.
+fn away(t: Tiles, a: int, b: int, direction: int) -> int {
+    let axis = axis_of(direction)
+    let other = 1 - axis
+    if start(t, b, other) >= start(t, a, other) + size(t, a, other) then return -1
+    if start(t, a, other) >= start(t, b, other) + size(t, b, other) then return -1
+    if direction == LEFT || direction == UP {
+        start(t, a, axis) - start(t, b, axis) - size(t, b, axis)
+    } else {
+        start(t, b, axis) - start(t, a, axis) - size(t, a, axis)
+    }
+}
+
+// The nearest tile on that side, the newest of equals, or NONE.
+fn beside(t: Tiles, tile: int, direction: int) -> int {
+    var best = NONE
+    var far = 0
+    for at in t.order {
+        if at == tile || t.nodes[at].shape != TILE { continue }
+        let d = away(t, tile, at, direction)
+        if d < 0 { continue }
+        let newer = best != NONE &&
+            t.nodes[t.nodes[at].newest].seen > t.nodes[t.nodes[best].newest].seen
+        if best == NONE || d < far || d == far && newer {
+            best = at
+            far = d
+        }
+    }
+    best
+}
+
+/// The window that is seen on that side of this one's tile, or 0.
+pub fn neighbour(t: Tiles, window: int, direction: int) -> int {
+    let at = leaf(t, window)
+    if at == NONE then return 0
+    let to = beside(t, tile_of(t, at), direction)
+    if to == NONE then 0 else t.nodes[t.nodes[to].newest].window
+}
+
+// Two parts of the tree, neither inside the other, change places.
+fn exchange(mut t: Tiles, a: int, b: int) {
+    let up_a = t.nodes[a].parent
+    let up_b = t.nodes[b].parent
+    let a_first = t.nodes[up_a].first == a
+    let b_first = t.nodes[up_b].first == b
+    if a_first { t.nodes[up_a].first = b } else { t.nodes[up_a].second = b }
+    if b_first { t.nodes[up_b].first = a } else { t.nodes[up_b].second = a }
+    t.nodes[a].parent = up_b
+    t.nodes[b].parent = up_a
+}
+
+/// The window's tile and its neighbour's change places. Answers whether
+/// there is one.
+pub fn swap(mut t: Tiles, window: int, direction: int) -> bool {
+    let at = leaf(t, window)
+    if at == NONE then return false
+    let tile = tile_of(t, at)
+    let to = beside(t, tile, direction)
+    if to == NONE then return false
+    exchange(mut t, tile, to)
+    arrange(mut t)
+    true
+}
+
+/// The window leaves its place and goes in again past that edge of its
+/// tile. Answers whether anything is there.
+pub fn relocate(mut t: Tiles, window: int, direction: int) -> bool {
+    let at = leaf(t, window)
+    if at == NONE then return false
+    let tile = tile_of(t, at)
+    let to = beside(t, tile, direction)
+    if to == NONE then return false
+    renew(mut t, at)
+    // Two that divide a split between them only change sides.
+    if tile == at && t.nodes[at].parent == t.nodes[to].parent {
+        exchange(mut t, at, to)
+        arrange(mut t)
+        return true
+    }
+    let axis = axis_of(direction)
+    let other = 1 - axis
+    let back = direction == LEFT || direction == UP
+    let middle = start(t, tile, other) + size(t, tile, other) / 2
+    let goes_to = t.nodes[to].newest
+    // A window that is beside all of the neighbour already goes to its far
+    // side. One that leaves a shared tile goes between the two.
+    let from = start(t, tile, other)
+    let side = start(t, to, other)
+    let reaches = from + size(t, tile, other) >= side + size(t, to, other)
+    let covers = tile == at && from <= side && reaches
+    take_out(mut t, at)
+    arrange(mut t)
+    let goal = tile_of(t, goes_to)
+    let way = axis_for(t, goal)
+    let before = if way == axis {
+        back == covers
+    } else {
+        is_before(middle, start(t, goal, other), size(t, goal, other))
+    }
+    split(mut t, goal, at, way, before)
+    arrange(mut t)
+    true
+}
+
+/// The nearest split that lies that way moves in this direction, as far as
+/// both sides allow. Answers whether it moved.
+pub fn resize(mut t: Tiles, window: int, direction: int, by: int) -> bool {
+    let at = leaf(t, window)
+    if at == NONE then return false
+    let axis = axis_of(direction)
+    var up = t.nodes[tile_of(t, at)].parent
+    while up != NONE && t.nodes[up].axis != axis { up = t.nodes[up].parent }
+    if up == NONE then return false
+    let length = length_of(t, up)
+    let now = size(t, t.nodes[up].first, axis)
+    let (low, high) = bounds(t, up, length)
+    let to = within(if direction == LEFT || direction == UP then now - by else now + by, low, high)
+    if to == now then return false
+    t.nodes[up].share = (to * WHOLE + length / 2) / length
+    arrange(mut t)
+    true
+}
+
+/// All tiles get the same part of the room, as far as the splits allow.
+pub fn even(mut t: Tiles) {
+    // The number of tiles under each node, from the last to the first.
+    var i = t.order.len
+    while i > 0 {
+        i -= 1
+        let at = t.order[i]
+        if is_leaf(t, at) { continue }
+        let a = t.nodes[t.nodes[at].first].leaves
+        let b = t.nodes[t.nodes[at].second].leaves
+        t.nodes[at].share = (a * WHOLE + (a + b) / 2) / (a + b)
+        t.nodes[at].leaves = if t.nodes[at].stacked then 1 else a + b
+    }
+    arrange(mut t)
+}
+
+/// The split at the window's tile lies the other way.
+pub fn turn(mut t: Tiles, window: int) -> bool {
+    let at = leaf(t, window)
+    if at == NONE then return false
+    let up = t.nodes[tile_of(t, at)].parent
+    if up == NONE then return false
+    t.nodes[up].axis = 1 - t.nodes[up].axis
+    arrange(mut t)
+    true
+}
+
+/// The window gets the first half of the whole room.
+pub fn promote(mut t: Tiles, window: int) -> bool {
+    let at = leaf(t, window)
+    if at == NONE || t.nodes[at].parent == NONE then return false
+    take_out(mut t, at)
+    var n = blank()
+    n.axis = if t.room.w > t.room.h then BESIDE else BELOW
+    let top = take_node(mut t, n)
+    let rest = t.root
+    t.nodes[top].first = at
+    t.nodes[top].second = rest
+    t.nodes[at].parent = top
+    t.nodes[rest].parent = top
+    t.root = top
+    renew(mut t, at)
+    arrange(mut t)
+    true
+}
+
+/// The window's tile and all on the other side of its split are one stack.
+pub fn gather(mut t: Tiles, window: int) -> bool {
+    let at = leaf(t, window)
+    if at == NONE then return false
+    let up = t.nodes[tile_of(t, at)].parent
+    if up == NONE then return false
+    t.nodes[up].stacked = true
+    renew(mut t, at)
+    arrange(mut t)
+    true
+}
+
+/// The window's stack is tiles again. What shares a tile for want of space
+/// is no stack.
+pub fn spread(mut t: Tiles, window: int) -> bool {
+    let at = leaf(t, window)
+    if at == NONE then return false
+    let tile = tile_of(t, at)
+    if !t.nodes[tile].stacked then return false
+    t.nodes[tile].stacked = false
+    arrange(mut t)
+    true
+}
+
+/// The next or the previous window of a shared tile is seen, going round.
+pub fn turn_over(mut t: Tiles, window: int, forward: bool) -> bool {
+    let all = sharing(t, window)
+    if all.len < 2 then return false
+    let now = t.nodes[t.nodes[tile_of(t, leaf(t, window))].newest].window
+    var i = 0
+    while all[i] != now { i += 1 }
+    focus(mut t, all[(i + (if forward then 1 else all.len - 1)) % all.len])
+    true
+}

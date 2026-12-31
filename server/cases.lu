@@ -4,7 +4,7 @@
 //! prints ours.
 //!
 //! ```text
-//! horizon-cases spots|panels|sizes|changes|choices|focus|popups|title|edges|switch|double_click|halves PATH
+//! horizon-cases spots|panels|sizes|changes|choices|focus|popups|title|edges|switch|double_click|halves|tiles PATH
 //! ```
 
 use defaults
@@ -15,6 +15,7 @@ use layout.follow
 use layout.panels
 use layout.popup
 use layout.switcher
+use layout.tiled
 use layout.title
 use menu
 use std.env
@@ -450,10 +451,71 @@ fn answer(table: str, lines: List[str]) {
     if table == "focus" { focus_case(lines) }
     if table == "popups" { popups_case(lines) }
     if table == "title" { title_case(lines) }
+    if table == "tiles" { tiles_case(lines) }
     if table == "halves" { halves_case(lines) }
     if table == "edges" { edges_case(lines) }
     if table == "switch" { switch_case(lines) }
     if table == "double_click" { double_click_case(lines) }
+}
+
+fn say_tiles(t: tiled.Tiles) {
+    for tile in tiled.seen(t) {
+        let f = copy tile.frame
+        var text = "{tile.window} {f.x} {f.y} {f.w} {f.h}"
+        if tile.many > 1 {
+            text += " :"
+            for window in tiled.sharing(t, tile.window) { text += " {window}" }
+        }
+        print(text)
+    }
+}
+
+fn way(s: str) -> int {
+    index(s, ["left", "right", "up", "down"])
+}
+
+fn tiles_case(lines: List[str]) {
+    var t = tiled.tiles(zone.rect(0, 0, 1, 1), 0, 1, 1)
+    for i in 0..lines.len {
+        let w = lines[i].split(" ")
+        let op = w[0]
+        if op == "room" {
+            let room = zone.rect(number(w[1]), number(w[2]), number(w[3]), number(w[4]))
+            if i == 0 {
+                t = tiled.tiles(room, number(w[5]), number(w[6]), number(w[7]))
+            } else {
+                tiled.change_room(mut t, room, number(w[5]))
+            }
+            continue
+        }
+        if op == "show" {
+            say_tiles(t)
+            continue
+        }
+        if op == "even" {
+            tiled.even(mut t)
+            continue
+        }
+        let n = number(w[1])
+        if op == "at" { print("{tiled.window_at(t, n, number(w[2]))}") }
+        if op == "ask" { print("{tiled.neighbour(t, n, way(w[2]))}") }
+        if op == "open" { tiled.open(mut t, n, number(w[2]), number(w[3])) }
+        if op == "open_at" {
+            tiled.open_at(mut t, n, number(w[2]), number(w[3]), number(w[4]), number(w[5]))
+        }
+        if op == "needs" { tiled.needs(mut t, n, number(w[2]), number(w[3])) }
+        if op == "close" { tiled.close(mut t, n) }
+        if op == "focus" { tiled.focus(mut t, n) }
+        if op == "move" { let _ = tiled.relocate(mut t, n, way(w[2])) }
+        if op == "swap" { let _ = tiled.swap(mut t, n, way(w[2])) }
+        if op == "resize" { let _ = tiled.resize(mut t, n, way(w[2]), number(w[3])) }
+        if op == "turn" { let _ = tiled.turn(mut t, n) }
+        if op == "promote" { let _ = tiled.promote(mut t, n) }
+        if op == "gather" { let _ = tiled.gather(mut t, n) }
+        if op == "spread" { let _ = tiled.spread(mut t, n) }
+        if op == "next" { let _ = tiled.turn_over(mut t, n, true) }
+        if op == "previous" { let _ = tiled.turn_over(mut t, n, false) }
+    }
 }
 
 fn main() -> int {

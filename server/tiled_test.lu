@@ -1,0 +1,263 @@
+use std.map
+use std.rand
+use layout.tiled
+use zone
+
+const GAP: int = 12
+
+const LEAST_W: int = 160
+
+const LEAST_H: int = 120
+
+fn start() -> tiled.Tiles {
+    tiled.tiles(zone.rect(16, 46, 1248, 962), GAP, LEAST_W, LEAST_H)
+}
+
+fn say(t: tiled.Tiles) -> str {
+    var text = ""
+    for s in tiled.seen(t) {
+        text += "{s.window} {s.frame.x},{s.frame.y} {s.frame.w}x{s.frame.h} {s.many}\n"
+    }
+    text
+}
+
+fn least(a: int, b: int) -> int {
+    if a < b then a else b
+}
+
+fn is_apart(a: zone.Rect, b: zone.Rect) -> bool {
+    a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y
+}
+
+fn is_in(r: zone.Rect, room: zone.Rect) -> bool {
+    r.x >= room.x && r.y >= room.y && r.x + r.w <= room.x + room.w && r.y + r.h <= room.y + room.h
+}
+
+// The least length of a part of the tree with every tile as small as it may
+// be, worked out here and not taken from the layout.
+fn smallest(t: tiled.Tiles, at: int, axis: int, one: int) -> int {
+    if t.nodes[at].first < 0 || t.nodes[at].stacked then return one
+    let a = smallest(t, t.nodes[at].first, axis, one)
+    let b = smallest(t, t.nodes[at].second, axis, one)
+    if t.nodes[at].axis == axis then return a + t.gap + b
+    if a > b then a else b
+}
+
+// What is wrong with the tree: `open` says which windows are to be there.
+fn wrong_tree(t: tiled.Tiles, open: List[bool]) -> str {
+    var found = List[bool]()
+    for _ in open { (mut found).push(false) }
+    var todo = List[int]()
+    if t.root >= 0 {
+        if t.nodes[t.root].parent >= 0 then return "the root hangs somewhere"
+        (mut todo).push(t.root)
+    }
+    var used = 0
+    while todo.len > 0 {
+        let at = (mut todo).pop() else -1
+        used += 1
+        if t.nodes[at].first < 0 {
+            let w = t.nodes[at].window
+            if !open[w] then return "window {w} is still there"
+            if found[w] then return "window {w} is there twice"
+            if map.get_or(t.leaf_of, w, -1) != at then return "window {w} is not found"
+            found[w] = true
+            continue
+        }
+        for side in [t.nodes[at].first, t.nodes[at].second] {
+            if t.nodes[side].parent != at then return "node {side} hangs elsewhere"
+            (mut todo).push(side)
+        }
+    }
+    for w in 0..open.len { if open[w] && !found[w] then return "window {w} is lost" }
+    if used + t.free.len != t.nodes.len then return "a node is lost"
+    ""
+}
+
+// What is wrong with the tiles.
+fn wrong_tiles(t: tiled.Tiles) -> str {
+    let all = tiled.seen(t)
+    if t.root < 0 then return if all.len == 0 then "" else "tiles without a window"
+    var area = 0
+    var windows = 0
+    let fits = smallest(t, t.root, 0, t.least_w) <= t.room.w &&
+        smallest(t, t.root, 1, t.least_h) <= t.room.h
+    var newest_seen = false
+    for i in 0..all.len {
+        let f = copy all[i].frame
+        let w = all[i].window
+        if !is_in(f, t.room) then return "window {w} is outside"
+        if f.w < least(t.least_w, t.room.w) || f.h < least(t.least_h, t.room.h) then return "window {w} is too small"
+        for j in 0..i { if !is_apart(f, all[j].frame) then return "window {w} overlaps" }
+        area += (f.w + t.gap) * (f.h + t.gap)
+        windows += all[i].many
+        if w == tiled.newest(t) { newest_seen = true }
+        let sharing = tiled.sharing(t, w)
+        if sharing.len != all[i].many then return "window {w} shares with others than it says"
+        let mine = t.nodes[map.get_or(t.leaf_of, w, 0)].seen
+        for other in sharing {
+            if t.nodes[map.get_or(t.leaf_of, other, 0)].seen > mine then return "window {w} hides a newer one"
+        }
+        if fits && sharing.len > 1 {
+            var up = map.get_or(t.leaf_of, w, 0)
+            var stacked = false
+            while up >= 0 {
+                if t.nodes[up].stacked { stacked = true }
+                up = t.nodes[up].parent
+            }
+            if !stacked then return "window {w} shares though there is space"
+        }
+    }
+    if area != (t.room.w + t.gap) * (t.room.h + t.gap) then return "the room is not filled"
+    if windows != tiled.count(t) then return "a window is in no tile"
+    if !newest_seen then return "the newest window is not seen"
+    ""
+}
+
+const KINDS: int = 17
+
+const WINDOWS: int = 24
+
+// One thing that a user, a program or a screen does.
+fn random_step(mut t: tiled.Tiles, mut r: rand.Rng, mut open: List[bool], kind: int) {
+    let w = 1 + rand.below(mut r, WINDOWS)
+    let way = rand.below(mut r, 4)
+    let x = rand.below(mut r, 1400) - 50
+    let y = rand.below(mut r, 1100) - 50
+    let low = rand.below(mut r, 3) * rand.below(mut r, 300)
+    if kind == 0 {
+        tiled.open(mut t, w, low, low)
+        open[w] = true
+    }
+    if kind == 1 {
+        tiled.open_at(mut t, w, low, 0, x, y)
+        open[w] = true
+    }
+    if kind == 2 {
+        tiled.close(mut t, w)
+        open[w] = false
+    }
+    if kind == 3 { tiled.focus(mut t, w) }
+    if kind == 4 || kind == 5 { let _ = tiled.relocate(mut t, w, way) }
+    if kind == 6 { let _ = tiled.swap(mut t, w, way) }
+    if kind == 7 || kind == 8 { let _ = tiled.resize(mut t, w, way, 1 + rand.below(mut r, 400)) }
+    if kind == 9 { tiled.even(mut t) }
+    if kind == 10 { let _ = tiled.turn(mut t, w) }
+    if kind == 11 { let _ = tiled.promote(mut t, w) }
+    if kind == 12 { let _ = tiled.gather(mut t, w) }
+    if kind == 13 { let _ = tiled.spread(mut t, w) }
+    if kind == 14 { let _ = tiled.turn_over(mut t, w, way < 2) }
+    if kind == 15 { tiled.needs(mut t, w, low, x) }
+    if kind == 16 && way == 0 {
+        let wide = 1 + rand.below(mut r, 2600)
+        let high = 1 + rand.below(mut r, 1500)
+        tiled.change_room(mut t, zone.rect(x, y, wide, high), rand.below(mut r, 20))
+    }
+}
+
+// A hundred thousand steps, and everything is looked at after each.
+fn test_random() {
+    var r = rand.new(20261231)
+    var t = start()
+    var open = List[bool]()
+    for _ in 0..WINDOWS + 1 { (mut open).push(false) }
+    var did = List[int]()
+    for _ in 0..KINDS { (mut did).push(0) }
+    var before = say(t)
+    for i in 0..100000 {
+        let kind = rand.below(mut r, KINDS)
+        random_step(mut t, mut r, mut open, kind)
+        let tree = wrong_tree(t, open)
+        let bad = if tree != "" then tree else wrong_tiles(t)
+        if bad != "" { print("step {i} of kind {kind}: {bad}\n{say(t)}") }
+        assert(bad == "")
+        let now = say(t)
+        if now != before { did[kind] += 1 }
+        before = now
+    }
+    // Each kind of step has moved something often enough to count.
+    for kind in 0..KINDS {
+        if did[kind] < 300 { print("kind {kind} did something {did[kind]} times only") }
+        assert(did[kind] >= 300)
+    }
+}
+
+// However small the room was meanwhile, and however often: the same room
+// gives the same tiles.
+fn test_back() {
+    var r = rand.new(7)
+    for _ in 0..300 {
+        var t = start()
+        var open = List[bool]()
+        for _ in 0..WINDOWS + 1 { (mut open).push(false) }
+        for _ in 0..40 {
+            let kind = rand.below(mut r, 16)
+            random_step(mut t, mut r, mut open, kind)
+        }
+        let before = say(t)
+        for _ in 0..5 {
+            let room = zone.rect(0, 0, 1 + rand.below(mut r, 3000), 1 + rand.below(mut r, 2000))
+            tiled.change_room(mut t, room, rand.below(mut r, 30))
+            assert(wrong_tiles(t) == "")
+        }
+        tiled.change_room(mut t, zone.rect(16, 46, 1248, 962), GAP)
+        assert(say(t) == before)
+    }
+}
+
+// A thousand windows, each in the last one's tile: as deep as a tree can be.
+fn test_deep() {
+    var t = start()
+    var open = List[bool]()
+    (mut open).push(false)
+    for w in 1..1001 {
+        tiled.open(mut t, w, 0, 0)
+        (mut open).push(true)
+    }
+    assert(wrong_tree(t, open) == "" && wrong_tiles(t) == "" && tiled.count(t) == 1000)
+    // All of them are reached by turning over.
+    var seen = 0
+    for _ in 0..1000 {
+        let _ = tiled.turn_over(mut t, tiled.newest(t), true)
+        if wrong_tiles(t) == "" { seen += 1 }
+    }
+    assert(seen == 1000)
+    for w in 1..1001 { tiled.close(mut t, w) }
+    assert(tiled.count(t) == 0 && t.root == -1 && t.free.len == t.nodes.len)
+}
+
+// What is not there changes nothing, and says so.
+fn test_nothing() {
+    var t = start()
+    assert(tiled.newest(t) == 0 && tiled.window_at(t, 5, 5) == 0 && tiled.seen(t).len == 0)
+    tiled.even(mut t)
+    tiled.close(mut t, 1)
+    tiled.focus(mut t, 1)
+    for way in 0..4 {
+        assert(
+            !tiled.relocate(mut t, 1, way) &&
+                !tiled.swap(mut t, 1, way) &&
+                !tiled.resize(mut t, 1, way, 60),
+        )
+    }
+    tiled.open(mut t, 1, 0, 0)
+    let alone = say(t)
+    assert(alone == "1 16,46 1248x962 1\n")
+    for way in 0..4 {
+        assert(
+            !tiled.relocate(mut t, 1, way) &&
+                !tiled.swap(mut t, 1, way) &&
+                !tiled.resize(mut t, 1, way, 60),
+        )
+        assert(tiled.neighbour(t, 1, way) == 0)
+    }
+    assert(
+        !tiled.turn(mut t, 1) &&
+            !tiled.gather(mut t, 1) &&
+            !tiled.spread(mut t, 1) &&
+            !tiled.promote(mut t, 1),
+    )
+    assert(!tiled.turn_over(mut t, 1, true))
+    tiled.open(mut t, 1, 0, 0)
+    assert(say(t) == alone && tiled.count(t) == 1)
+}
