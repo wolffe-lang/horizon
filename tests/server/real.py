@@ -699,6 +699,34 @@ save {there}/nothing
                  "nothing": f"{two} {got}\n{one} focused title one gave 0\ncursor arrow 5 5\n"}, there, screen="900 300")
 
 
+def drag_late():
+    """The button comes up at once, before the other program has said that it takes files. One that says it 300 ms later gets them, though the
+    hand has gone on; with one that never says it nothing comes of the drag."""
+    for late, then in (("300", "wait title one gave 1\npoint 30 30 2\nwait title two got /a /b c"), ("-1", "wait title one gave 0")):
+        with tempfile.TemporaryDirectory(prefix="hz-") as there:
+            seen = os.path.join(there, "seen")
+            got = play("", "/bin/sh", "-c", f"{STEADY} drag one first {seen} & exec {STEADY} drag two then {seen} {late}", screen="900x300", text=f"""
+wait windows 2
+wait title two
+point 100 60
+down super
+press left
+move 300 0
+release left
+up super
+point 20 20 1
+press left
+wait title one
+move 5 5
+wait title one offered
+point 30 30 2
+release left
+point 20 20 1
+{then}
+""")
+            assert got == (0, "", ""), (late, got)
+
+
 def side_strip():
     """Every frame of a strip drag across a second window, from press to placement, then back to the free size."""
     with tempfile.TemporaryDirectory(prefix="hz-") as there:
@@ -1170,7 +1198,7 @@ def said_full():
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.pull", pull), ("real.drag", drag), ("real.large", large), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
+        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.pull", pull), ("real.drag", drag), ("real.drag_late", drag_late), ("real.large", large), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
         ("real.side_strip", side_strip), ("real.side_super", side_super),
         ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.window_switch", window_switch),
         ("real.title_double_click", title_double_click),

@@ -54,6 +54,8 @@ struct Peer {
     /// The files that a paste brought.
     files: str,
     escapes: int,
+    /// How many keys it was told of.
+    keys: int,
 }
 
 fn start() -> talk.Talk {
@@ -68,6 +70,7 @@ fn word(mut p: Peer, e: app.Event) -> str {
     let name = app.name_of(e.kind)
     if e.kind == app.KEYBOARD_KEY {
         let m = app.as_keyboard_key(e) else return "?"
+        p.keys += 1
         if m.key == ESCAPE { p.escapes += 1 }
         return ""
     }
@@ -168,6 +171,7 @@ fn shown(mut t: talk.Talk, x: int, y: int, groups: List[str]) -> Peer {
         dropped: 0,
         files: "",
         escapes: 0,
+        keys: 0,
     }
     let _h = hear(mut t, mut p)
     let d = app.root_desk(p.c)
@@ -347,6 +351,8 @@ fn test_let_go_where_nobody_wants_it() {
         // The one that has not answered leaves the cursor as it was.
         assert(t.desk.shape == if how == 1 then MOVE else NO_DROP)
         button(mut t, 0, false)
+        // Nor is that one waited for for ever.
+        if how == 1 { later(mut t, 600) }
         expect(
             hear(mut t, mut b),
             if how == 0 {
@@ -363,6 +369,179 @@ fn test_let_go_where_nobody_wants_it() {
 }
 
 // The answer is for one `enter`, and only for what the source allows.
+// The end of a turn at this time, when everybody has been told.
+fn later(mut t: talk.Talk, ms: int) {
+    talk.settle(mut t, ms * MS)
+    desk.told(mut t.desk, ms * MS)
+}
+
+// The user takes something from the window of `a` and lets it go at 20, 30 in
+// that of `b` before `b` has said a word. The time is 1 ms.
+fn lets_go(mut t: talk.Talk, mut a: Peer, b: Peer) -> app.DragId {
+    let g = drags_with(mut t, mut a, 30, 70)
+    let _a = hear(mut t, mut a)
+    let c = desk.content_of(t.desk, face(t, b))
+    point(mut t, c.x + 20, c.y + 30)
+    button(mut t, 0, false)
+    later(mut t, 1)
+    g
+}
+
+// Whoever has not answered yet when the button comes up is waited for: half a
+// second and one step of the clock. The hand may go on meanwhile; the drop is
+// where it let go.
+fn test_an_answer_after_the_button_is_up() {
+    for (way, said) in [(COPIED, 1), (MOVED, 2), (BOTH, 1)] {
+        var t = start()
+        var a = shown(mut t, 100, 100, all())
+        var b = shown(mut t, 500, 100, all())
+        let _g = lets_go(mut t, mut a, b)
+        assert(!listen(mut t, mut a).contains("drag.finished"))
+        expect(listen(mut t, mut b), "drags.enter 20,30 is 2 may 3 mods {NUM}\n")
+        point(mut t, 700, 600)
+        later(mut t, 510)
+        assert(listen(mut t, mut a) == "" && listen(mut t, mut b) == "")
+        would(mut b, copy b.entered, way)
+        expect(hear(mut t, mut b), "drags.drop 20,30 way {said}\n")
+        expect(hear(mut t, mut a), "drag.finished {said}\nbuffer.release\n")
+        // Over the empty desk the pointer is nobody's.
+        assert(t.desk.over == -1 && t.desk.shape == ARROW)
+    }
+}
+
+// "Nothing" is an answer like others, and nobody waits after it: whether it
+// came before the button, with it, or while it was waited for.
+fn test_an_answer_of_nothing_is_not_waited_for() {
+    for turn in 0..3 {
+        var t = start()
+        var a = shown(mut t, 100, 100, all())
+        var b = shown(mut t, 500, 100, all())
+        let _g = drags_with(mut t, mut a, 30, 70)
+        let _a = hear(mut t, mut a)
+        point(mut t, 520, 130)
+        let _b = hear(mut t, mut b)
+        would(mut b, copy b.entered, 0)
+        if turn == 0 { let _c = hear(mut t, mut b) }
+        let _u = talk.feel(mut t, MS, input.Input.ButtonChanged(MS, 2, 0, false))
+        if turn == 2 { later(mut t, 1) }
+        expect(hear(mut t, mut b), "drags.leave\npointer.enter\n")
+        assert(listen(mut t, mut a).contains("drag.finished 0\n"))
+    }
+}
+
+// Then it is as if it had said "nothing", and what it says later is too late.
+// The time counts from when it was told.
+fn test_a_program_that_answers_too_late() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    var b = shown(mut t, 500, 100, all())
+    let _g = drags_with(mut t, mut a, 30, 70)
+    let _a = hear(mut t, mut a)
+    point(mut t, 520, 130)
+    button(mut t, 0, false)
+    desk.told(mut t.desk, 100 * MS)
+    let old = copy b.entered
+    talk.settle(mut t, 609 * MS)
+    desk.told(mut t.desk, 609 * MS)
+    assert(!listen(mut t, mut a).contains("drag.finished"))
+    assert(!listen(mut t, mut b).contains("drags.leave") && b.entered != old)
+    talk.settle(mut t, 610 * MS)
+    assert(listen(mut t, mut a).contains("drag.finished 0\n"))
+    expect(listen(mut t, mut b), "drags.leave\npointer.enter\n")
+    would(mut b, copy b.entered, COPIED)
+    expect(hear(mut t, mut b), "")
+    assert(t.clip.carried < 0 && (t.desk.images[a.slot] else 0) == 32000)
+}
+
+// The user does something else, or one of the two programs goes.
+fn test_what_ends_the_wait() {
+    for how in 0..5 {
+        var t = start()
+        var a = shown(mut t, 100, 100, all())
+        var b = shown(mut t, 500, 100, all())
+        let g = lets_go(mut t, mut a, b)
+        let _b = listen(mut t, mut b)
+        let _a = listen(mut t, mut a)
+        if how == 0 {
+            key(mut t, ESCAPE, true)
+            key(mut t, ESCAPE, false)
+        }
+        if how == 1 { button(mut t, 1, true) }
+        if how == 2 { assert(app.drag_end(mut a.c, g)) }
+        if how == 3 { talk.part(mut t, a.slot) }
+        if how == 4 { talk.part(mut t, b.slot) }
+        // Only that its picture was read or is not wanted.
+        if how == 2 { expect(hear(mut t, mut a), "buffer.release\n") }
+        later(mut t, 2)
+        if how != 2 && how != 3 { assert(listen(mut t, mut a).contains("drag.finished 0\n")) }
+        // A press counts for whoever is under the pointer.
+        if how != 4 {
+            expect(
+                listen(mut t, mut b),
+                "drags.leave\npointer.enter\n{if how == 1 then "pointer.button\n" else ""}",
+            )
+        }
+        // Nobody was told of Escape. The next one is a key like others.
+        if how == 0 {
+            assert(a.keys == 0 && b.keys == 0)
+            key(mut t, ESCAPE, true)
+            let _c = listen(mut t, mut a)
+            let _d = listen(mut t, mut b)
+            assert(a.keys + b.keys == 1)
+        }
+        assert(t.clip.carried < 0)
+        expect(hung(talk.draw(mut t, 40 * MS)), "")
+    }
+}
+
+// The window under it moves away, and it was let go over it all the same.
+fn test_the_target_moves_while_it_is_waited_for() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    var b = shown(mut t, 500, 100, all())
+    let _g = lets_go(mut t, mut a, b)
+    let _b = listen(mut t, mut b)
+    stands(mut t, b, 900, 700)
+    later(mut t, 2)
+    would(mut b, copy b.entered, COPIED)
+    expect(hear(mut t, mut b), "drags.drop 20,30 way 1\n")
+}
+
+// Meanwhile the picture lies where it was let go, and only the cursor is with
+// the hand.
+fn test_the_picture_stays_where_it_was_let_go() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    var b = shown(mut t, 500, 100, all())
+    let _g = lets_go(mut t, mut a, b)
+    let _b = listen(mut t, mut b)
+    expect(hung(talk.draw(mut t, 40 * MS)), "490,60 100x80")
+    point(mut t, 700, 600)
+    let f = talk.draw(mut t, 60 * MS)
+    expect(hung(f), "490,60 100x80")
+    assert(is_all(f, [cursor(520, 130), cursor(700, 600)]))
+    would(mut b, copy b.entered, COPIED)
+    let _d = hear(mut t, mut b)
+    let last = talk.draw(mut t, 80 * MS)
+    expect(hung(last), "")
+    assert(zone.holds(last.damage, 500, 70))
+}
+
+// Whoever knows nothing of drags is not waited for, nor the empty desk.
+fn test_nobody_to_wait_for() {
+    for empty in [false, true] {
+        var t = start()
+        var a = shown(mut t, 100, 100, all())
+        var b = shown(mut t, 500, 100, ["core"])
+        let _g = drags_with(mut t, mut a, 30, 70)
+        let _a = hear(mut t, mut a)
+        if empty { point(mut t, 700, 600) } else { point(mut t, 520, 130) }
+        button(mut t, 0, false)
+        assert(hear(mut t, mut a).contains("drag.finished 0\n"))
+        expect(listen(mut t, mut b), if empty then "" else "pointer.enter\n")
+    }
+}
+
 // Whether a scenario that waits for this goes on, and what it says if not.
 fn waited(mut t: talk.Talk, way: str) -> str {
     var r = control.read("limit 1\nwait drop {way}")
@@ -587,6 +766,8 @@ fn test_which_answer_counts() {
     let _f = hear(mut t, mut a)
     let _h = hear(mut t, mut b)
     button(mut t, 0, false)
+    // So it has not answered, and has its time for that.
+    later(mut t, 600)
     expect(hear(mut t, mut a), "drag.finished 0\n")
 }
 
@@ -802,6 +983,9 @@ fn test_the_wheel_and_other_buttons() {
     var a = shown(mut t, 100, 100, all())
     let _g = drags(mut t, mut a, BOTH)
     let _a = hear(mut t, mut a)
+    // It is not to be waited for.
+    would(mut a, copy a.entered, 0)
+    let _n = hear(mut t, mut a)
     let _w = talk.feel(mut t, MS, input.Input.Wheeled(MS, 2, 1))
     expect(hear(mut t, mut a), "pointer.scroll\n")
     button(mut t, 1, true)
@@ -815,6 +999,8 @@ fn test_the_wheel_and_other_buttons() {
     // All in one turn: what comes after the button finds the pointer at home.
     let _h = drags(mut t, mut a, BOTH)
     let _b = hear(mut t, mut a)
+    would(mut a, copy a.entered, 0)
+    let _o = hear(mut t, mut a)
     let _u = talk.feel(mut t, MS, input.Input.ButtonChanged(MS, 2, 0, false))
     let _v = talk.feel(mut t, MS, input.Input.Wheeled(MS, 2, 1))
     talk.settle(mut t, MS)

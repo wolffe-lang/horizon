@@ -815,7 +815,8 @@ fn test_the_picture_of_a_drag_is_read_and_given_back() {
     frames(mut d, mut p.f)
     assert(d.screen.fetched == before)
     let _u = talk.feel(mut d.talk, 0, input.Input.ButtonChanged(0, 2, 0, false))
-    frames(mut d, mut p.f)
+    // Nobody answers, and that takes its time.
+    for _ in 0..10 { frames(mut d, mut p.f) }
     assert(pixels.seen(mut d.screen, -1, 5, 5) == -1 && has(mut d, 0, 0, 0, none, 255))
     fs.truncate(mut p.file, PICTURE + 4000) else |_| { assert(false) }
     takes(mut d, mut p, glass)
@@ -823,6 +824,44 @@ fn test_the_picture_of_a_drag_is_read_and_given_back() {
     assert(pixels.seen(mut d.screen, -1, 5, 5) == -1)
     fs.close(take p.file) else |_| {}
     stop(take d, "drag")
+}
+
+// A button that comes up before the program under it has answered is one
+// wait more, of half a second and a step, and then nothing is due.
+fn test_the_server_wakes_for_a_drop_without_an_answer() {
+    var d = start("late") else {
+        assert(false)
+        return
+    }
+    var p = painter_for(mut d, ["core", "clipboard", "drag"])
+    let a = paint(mut p, 0, 0)
+    shows(mut p, a, 0, 0, 1, 1)
+    frames(mut d, mut p.f)
+    let glass = paint(mut p, 1, 1)
+    takes(mut d, mut p, glass)
+    assert(conn.patience(d, time.monotonic_ns()) == -1)
+    let began = time.monotonic_ns()
+    let _u = talk.feel(mut d.talk, began, input.Input.ButtonChanged(began, 2, 0, false))
+    let _h = heard(mut p.f)
+    frames(mut d, mut p.f)
+    let ms = conn.patience(d, time.monotonic_ns())
+    assert(ms > 300 && ms <= 510 && heard(mut p.f) == "")
+    var others = List[int]()
+    var turns: int = 0
+    while !heard(mut p.f).contains("drag.finished\n") && turns < 20 {
+        let _s = conn.wait(mut d, 0, -1, mut others)
+        conn.work(mut d)
+        if conn.is_frame_due(d) { let _z = conn.draw(mut d) }
+        conn.send(mut d)
+        listen(mut p.f)
+        turns += 1
+    }
+    assert(turns < 20 && time.monotonic_ns() - began >= 500 * MS)
+    // The pointer comes to the window, and the focus with it: that rest passes.
+    for _ in 0..4 { frames(mut d, mut p.f) }
+    assert(conn.patience(d, time.monotonic_ns()) == -1)
+    fs.close(take p.file) else |_| {}
+    stop(take d, "late")
 }
 
 // What the server has of a client goes with it: the picture with its window

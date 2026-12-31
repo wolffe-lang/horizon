@@ -29,14 +29,15 @@
 //!                     is, until the server ends; with so much memory for it
 //! steady told FILE    writes what it is told of the look and the theme into
 //!                     FILE, then what is in the theme's file, and ends
-//! steady drag NAME [first|then FILE]
+//! steady drag NAME [first|then FILE [MS]]
 //!                     a window of 200 by 120 from which two files are dragged,
 //!                     with a picture of 64 by 48 at the pointer:
 //!                     a press and a movement take them along. It takes what
 //!                     is dragged over it, as a copy. The title says NAME and
 //!                     `offered`, `left`, `got PATHS`, and `gave WAY` when its
 //!                     own were dropped. Of two, one makes FILE when its
-//!                     window is seen, and the other waits for that
+//!                     window is seen, and the other waits for that. MS is how
+//!                     late it says what a drop would do, -1 for never
 //! steady hold         one client with a window, until its input ends
 //! steady echo         one that does what a user would see: what is typed
 //!                     becomes its title, `exit` and Enter end it with 3, a
@@ -405,7 +406,7 @@ fn tabs(how: str) -> int {
     }
 }
 
-fn drags(name: str, order: str, mark: str) -> int {
+fn drags(name: str, order: str, mark: str, late: int) -> int {
     if order == "then" {
         while !fs.is_file(mark) { time.sleep(time.millis(5)) }
     }
@@ -465,7 +466,8 @@ fn drags(name: str, order: str, mark: str) -> int {
             let root = app.root_drags(f.c)
             // Whoever has seen the answer has the title too.
             let _n = app.window_title(mut f.c, w, "{name} offered")
-            let _y = app.drags_would(mut f.c, root, m.serial, 1)
+            if late > 0 { time.sleep(time.millis(late)) }
+            if late >= 0 { let _y = app.drags_would(mut f.c, root, m.serial, 1) }
         }
         if e.kind == app.DRAGS_LEAVE { let _n = app.window_title(mut f.c, w, "{name} left") }
         if e.kind == app.DRAGS_DROP {
@@ -557,8 +559,11 @@ fn main() -> int {
     let what = if args.len > 0 then args[0] else ""
     if what == "echo" then return echo()
     if what == "scale" then return scale()
-    if what == "drag" && args.len == 2 then return drags(args[1], "", "")
-    if what == "drag" && args.len == 4 then return drags(args[1], args[2], args[3])
+    if what == "drag" && args.len == 2 then return drags(args[1], "", "", 0)
+    if what == "drag" && args.len == 4 then return drags(args[1], args[2], args[3], 0)
+    if what == "drag" && args.len == 5 {
+        return drags(args[1], args[2], args[3], args[4].to_int() else 0)
+    }
     if what == "look" {
         // Enough for a screen of 1280 by 800, if nothing else is said.
         let room = if args.len == 2 then (args[1].to_int() else 0) else 4194304
