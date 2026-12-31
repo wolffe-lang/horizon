@@ -152,6 +152,7 @@ pub fn join(mut t: Talk) -> int {
             wire.renew(mut t.lines[i].wire)
             forget_all(mut t.lines[i].slots)
             forget_all(mut t.lines[i].close_parents)
+            forget_close_line(mut t.closing, i)
             t.lines[i].used = true
             t.lines[i].leaves = false
             t.lines[i].ended = false

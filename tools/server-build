@@ -47,6 +47,9 @@ echo "server-build: target/$tier/horizon-steady"
 # A small shell for the rows in real time.
 "$WOLF" build ${flag:+"$flag"} ${fresh:+"$fresh"} --deny-warnings server/bar.lu -o "target/$tier/horizon-bar"
 echo "server-build: target/$tier/horizon-bar"
+# Separate test clients for managed session close.
+"$WOLF" build ${flag:+"$flag"} ${fresh:+"$fresh"} --deny-warnings server/managed_probe.lu -o "target/$tier/horizon-close-probe"
+echo "server-build: target/$tier/horizon-close-probe"
 # The way to PAX's screen, to be tried with a file in its place.
 "$WOLF" build ${flag:+"$flag"} ${fresh:+"$fresh"} --deny-warnings server/trial.lu -o "target/$tier/horizon-trial"
 echo "server-build: target/$tier/horizon-trial"

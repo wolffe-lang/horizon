@@ -1,6 +1,7 @@
 //! A pending end is a dialogue, not a process exit or a count of windows.
 
 use std.list
+use std.map
 use session
 use wire
 
@@ -20,6 +21,7 @@ pub struct Closing {
     turn: u64,
     ping: u64,
     queue: List[CloseWindow],
+    silent: Map[int, bool],
     next: int,
     asked: bool,
     due: int,
@@ -33,6 +35,7 @@ fn closing() -> Closing {
         turn: 0,
         ping: CLOSE_TOKEN,
         queue: List[CloseWindow](),
+        silent: Map[int, bool](),
         next: 0,
         asked: false,
         due: -1,
@@ -113,6 +116,7 @@ fn clear_close(mut c: Closing) {
     c.next = 0
     c.due = -1
     (mut c.queue).reset()
+    for slot in map.keys(c.silent) { forget_close_line(mut c, slot) }
 }
 
 fn cancel_close(mut t: Talk, program: str) {
@@ -155,16 +159,29 @@ fn ask_close(mut t: Talk, w: CloseWindow, now: int) {
     send_waiting(mut t)
 }
 
+fn forget_close_line(mut c: Closing, slot: int) {
+    let _ = map.remove(mut c.silent, slot) else false
+}
+
+// As with normal liveness, judge only after the connection's available
+// requests have been served. The matching pong may be behind other input.
+fn judge_close(mut t: Talk, slot: int, now: int) {
+    if !t.closing.active || !t.closing.asked || t.closing.due < 0 || now < t.closing.due then return
+    if t.closing.queue[t.closing.next].slot != slot then return
+    t.closing.silent[slot] = true
+    t.closing.due = -1
+}
+
 fn settle_close(mut t: Talk, now: int) {
     if !t.closing.active || t.closing.ready || t.launch.due >= 0 then return
     while t.closing.next < t.closing.queue.len {
         let w = copy t.closing.queue[t.closing.next]
-        if live_close(t, w) {
+        if live_close(t, w) && !(t.closing.silent[w.slot] else false) {
             if !t.closing.asked {
                 ask_close(mut t, w, now)
                 return
             }
-            if t.closing.due < 0 || now < t.closing.due then return
+            return
         }
         t.closing.next += 1
         t.closing.asked = false

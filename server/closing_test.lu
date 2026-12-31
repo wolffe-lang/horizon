@@ -71,10 +71,15 @@ fn program(mut t: talk.Talk, name: str, negotiated: bool) -> AppPeer {
     let groups = if negotiated then ["core", "session_close"] else ["core"]
     var p = AppPeer { slot: talk.join(mut t), client: app.open(name, groups), window: app.WindowId { id: 0 } }
     let _hello = app_events(mut t, mut p)
+    let window = mapped_window(mut t, mut p)
+    p.window = window
+    p
+}
+
+fn mapped_window(mut t: talk.Talk, mut p: AppPeer) -> app.WindowId {
     let d = app.root_desk(p.client)
     let s = app.desk_make_surface(mut p.client, d)
     let w = app.desk_make_window(mut p.client, d, s)
-    p.window = w
     assert(app.window_open(mut p.client, w))
     let m = app.desk_make_pool(mut p.client, d, 65536)
     var serial: u64 = 0
@@ -89,7 +94,7 @@ fn program(mut t: talk.Talk, name: str, negotiated: bool) -> AppPeer {
     assert(app.surface_attach(mut p.client, s, b))
     assert(app.surface_commit(mut p.client, s))
     let _shown = app_events(mut t, mut p)
-    p
+    w
 }
 
 fn request_end(mut t: talk.Talk, mut p: PanelPeer, tag: int, outcome: int) {
@@ -202,8 +207,37 @@ fn test_silent_close_waits_through_the_clock_edge() {
     talk.settle(mut t, 0)
     assert(asked(mut t, mut quiet) == waiting(mut t, mut bar, "Silent", 1))
     // The peer read the request but has not written its pong.
+    talk.judge(mut t, quiet.slot, session.SESSION_SILENCE_NS - 1)
     talk.settle(mut t, session.SESSION_SILENCE_NS - 1)
     assert(!talk.session_ended(t))
+    talk.judge(mut t, quiet.slot, session.SESSION_SILENCE_NS)
     talk.settle(mut t, session.SESSION_SILENCE_NS)
     assert(talk.session_ended(t))
+}
+
+fn test_stale_close_cannot_cross_a_window_or_reused_connection_slot() {
+    var t = desktop()
+    var bar = panel(mut t)
+    var original = program(mut t, "Original", true)
+    let other = mapped_window(mut t, mut original)
+    request_end(mut t, mut bar, 61, shell.OUTCOME_DONE)
+    talk.settle(mut t, 0)
+    let turn = asked(mut t, mut original)
+    assert(waiting(mut t, mut bar, "Original", 2) == turn)
+    let root = app.root_closing(original.client)
+    assert(app.closing_cancel_window(mut original.client, root, turn, other))
+    let _wrong = app_events(mut t, mut original)
+    assert(panel_events(mut t, mut bar).len == 0)
+    talk.part(mut t, original.slot)
+    var next = program(mut t, "Replacement", true)
+    assert(next.slot == original.slot && next.window.id == original.window.id)
+    let fresh = app.root_closing(next.client)
+    assert(app.closing_cancel_window(mut next.client, fresh, turn, next.window))
+    let _stale = app_events(mut t, mut next)
+    talk.settle(mut t, 1)
+    assert(asked(mut t, mut next) == turn)
+    assert(waiting(mut t, mut bar, "Replacement", 1) == turn)
+    assert(app.closing_cancel_window(mut next.client, fresh, turn, next.window))
+    let _declined = app_events(mut t, mut next)
+    cancelled(mut t, mut bar, "Replacement", turn)
 }

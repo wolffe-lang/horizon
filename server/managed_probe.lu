@@ -1,0 +1,128 @@
+//! member: false
+// A separate admitted shell and an independent app for the session-end rows.
+use far
+use std.env
+use std.fs
+use std.poll
+use std.signal
+use std.time
+
+fn mark(dir: str, file: str, text: str) -> bool {
+    fs.write_text(fs.join(dir, file), text) else |_| return false
+    true
+}
+
+fn until_file(dir: str, file: str) -> bool {
+    let expires = time.monotonic_ns() + 10000000000
+    let path = fs.join(dir, file)
+    while !fs.is_file(path) {
+        if time.monotonic_ns() >= expires then return false
+        time.sleep(time.millis(20))
+    }
+    true
+}
+
+fn form(mut k: far.Connection, unit: str, tag: int) -> bool {
+    let root = far.root_control(k.client)
+    let steps = far.control_make_steps(mut k.client, root)
+    let set = if unit == "" then far.steps_end_session(mut k.client, steps) else far.steps_start(mut k.client, steps, unit)
+    set && far.control_run(mut k.client, root, steps, tag) && far.steps_end(mut k.client, steps)
+}
+
+fn panel(dir: str, kind: str) -> int {
+    var k = far.connect("Test bar", ["core", "shell", "commands", "session_close"]) else |_| return 2
+    let root = far.root_closing(k.client)
+    if root.id == 0 || !mark(dir, "panel-ready", "ready") || !until_file(dir, "start") then return 3
+    if !form(mut k, "hollow", 1) then return 4
+    loop {
+        let e = far.next_event(mut k) else |_| return 5
+        if e.kind != far.CONTROL_STARTED then continue
+        let result = far.as_control_started(e) else |_| return 6
+        if result.tag != 1 || result.result != far.START_RESULT_STARTED then return 7
+        break
+    }
+    if !until_file(dir, "app-ready") || !form(mut k, "", 2) then return 8
+    var attempt = 1
+    loop {
+        let e = far.next_event(mut k) else |_| return 9
+        if e.kind == far.LINK_GOODBYE { return 0 }
+        if e.kind == far.CLOSING_WAITING {
+            let waiting = far.as_closing_waiting(e) else |_| return 10
+            if !mark(dir, "waiting-{attempt}", waiting.program) then return 11
+            if kind == "decline" && attempt == 2 {
+                if !until_file(dir, "force") || !far.closing_end_now(mut k.client, root, waiting.turn) then return 12
+            }
+        }
+        if e.kind == far.CLOSING_CANCELLED {
+            let answer = far.as_closing_cancelled(e) else |_| return 13
+            if !mark(dir, "cancelled", answer.program) || !until_file(dir, "again") then return 14
+            attempt += 1
+            if !form(mut k, "", 3) then return 15
+        }
+    }
+}
+
+fn show(mut k: far.Connection) -> far.WindowId ! {broken} {
+    let root = far.root_desk(k.client)
+    let surface = far.desk_make_surface(mut k.client, root)
+    let window = far.desk_make_window(mut k.client, root, surface)
+    let pool = far.desk_make_pool(mut k.client, root, 65536)
+    if !far.window_open(mut k.client, window) then return broken
+    var serial: u64 = 0
+    var ready = false
+    while serial == 0 || !ready {
+        let e = far.next_event(mut k) else |_| return broken
+        if e.kind == far.SURFACE_CONFIGURE {
+            let c = far.as_surface_configure(e) else |_| return broken
+            serial = c.serial
+        }
+        if e.kind == far.POOL_READY { ready = true }
+    }
+    if !far.pool_opened(mut k.client, pool) then return broken
+    let buffer = far.pool_make_buffer(mut k.client, pool, 0, 100, 80, 400, 0)
+    if !far.surface_accept(mut k.client, surface, serial) ||
+        !far.surface_attach(mut k.client, surface, buffer) ||
+        !far.surface_want_frame(mut k.client, surface) ||
+        !far.surface_commit(mut k.client, surface) then return broken
+    loop {
+        let e = far.next_event(mut k) else |_| return broken
+        if e.kind == far.SURFACE_FRAME then return window
+    }
+}
+
+// Report TERM, but keep the process alive without reading any more protocol.
+fn silent(dir: str) -> int {
+    var waiter = poll.open() else |_| return 24
+    let ceiling = time.monotonic_ns() + 20000000000
+    loop {
+        let left = ceiling - time.monotonic_ns()
+        if left <= 0 then return 25
+        let events = poll.wait(mut waiter, signal.terminate(), (left + 999999) / 1000000) else |_| return 25
+        if events.meaning & signal.terminate() != 0 && !mark(dir, "term", "TERM") { return 26 }
+    }
+}
+
+fn application(dir: str, kind: str) -> int {
+    if kind == "silent" { signal.listen(signal.terminate()) else |_| return 20 }
+    var k = far.connect("Close probe", ["core", "session_close"]) else |_| return 21
+    let root = far.root_closing(k.client)
+    let window = show(mut k) else |_| return 22
+    if root.id == 0 || !mark(dir, "app-ready", "{env.pid()}") then return 23
+    if kind == "silent" then return silent(dir)
+    var asked = 0
+    loop {
+        let e = far.next_event(mut k) else |_| return 0
+        if e.kind == far.LINK_GOODBYE then return 0
+        let close = far.as_closing_close_wanted(e) else |_| continue
+        if close.window.id != window.id then return 27
+        asked += 1
+        if asked == 1 && !far.closing_cancel_window(mut k.client, root, close.turn, window) then return 28
+    }
+}
+
+fn main() -> int {
+    let args = env.args()
+    if args.len != 3 then return 1
+    if args[0] == "panel" then return panel(args[1], args[2])
+    application(args[1], args[2])
+}

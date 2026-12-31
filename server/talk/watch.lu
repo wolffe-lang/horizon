@@ -79,6 +79,7 @@ fn mark(mut t: Talk, slot: int, marked: bool) {
 /// out, and any other is marked: the user decides. Call it when all that the
 /// client sent has been read, for the answer may be in that.
 pub fn judge(mut t: Talk, slot: int, now: int) {
+    judge_close(mut t, slot, now)
     let due = t.lines[slot].watch.due
     if !t.lines[slot].used || due < 0 || now < due || is_over(t, slot) then return
     t.lines[slot].watch.due = -1

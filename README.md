@@ -51,11 +51,27 @@ the screen. An ordinary PAX refuses that with 77, since that user did not log
 in at the console. An image started with `pax.noblock`, for trying things
 out, allows it. So `sudo` is not the way to a desktop.
 
-Pass the ordinary program after `--`. The optional `--panel` names
-one installed executable by absolute path. It receives the shell connection;
-the ordinary program still starts immediately and does not receive that
-connection. The panel uses its own settings or defaults, not extra arguments.
-For example:
+For a managed desktop, install an End Session-capable panel and the session
+manager, then leave out the program after `--`:
+
+```sh
+horizon --panel /usr/bin/canopy --manager /usr/bin/horizon-manager
+```
+
+The panel starts by itself. Closing or losing an application leaves the
+session running. End Session asks programs to close. A program that needs
+a decision can keep the session waiting, or cancel the whole end if it
+supports the optional session close protocol. The bar names that program;
+programs already closed stay closed. A silent program gets three seconds
+plus a clock step to answer. At shutdown, an owned program still running
+gets the same time to finish after it is told to terminate, then is ended.
+
+For a single-program session, pass the program after `--`. The optional
+`--panel` names one installed executable by absolute path. It receives the
+shell connection; the ordinary program starts immediately and does not
+receive that connection. The panel uses its own settings or defaults, not
+extra arguments. Closing the primary program in this form still returns to
+the console. For example:
 
 ```sh
 horizon --panel /usr/bin/canopy -- /usr/bin/hollow
@@ -80,8 +96,8 @@ Double-click the part of a window’s title strip that moves it to fill the room
 between the panels. Double-click there again to restore its previous size and
 place, just like the third button.
 
-When the session includes `/usr/bin/horizon-manager`, opt in with
-`--manager /usr/bin/horizon-manager` before `--`. The server hands that owned
+When the session includes `/usr/bin/horizon-manager`, select it with
+`--manager /usr/bin/horizon-manager`. The server hands that owned
 child a separate inherited connection after it is running as the selected
 non-root user. The shell can then ask for one catalogue unit at a time;
 accepting a request does not imply the program started. The manager reads
@@ -89,7 +105,8 @@ accepting a request does not imply the program started. The manager reads
 executable path: `hollow` resolves to `/bin/hollow` or, if absent there,
 `/usr/bin/hollow`. A failed executable is not retried elsewhere. Install the
 Hollow descriptor from `server/app_table/hollow.aurora-app` alongside the
-installed package. Keep Super+Enter for another copy of the primary program.
+installed package. Super+Enter still opens another copy in a
+single-program session.
 
 What a started program prints is kept: standard output and errors together, in
 `~/.local/state/aurora/programs/NAME.log`, where NAME is the unit or the
