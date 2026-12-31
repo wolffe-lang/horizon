@@ -303,7 +303,31 @@ fn arrange(mut t: Tiles) {
             t.nodes[at].shape = INSIDE
             continue
         }
-        t.nodes[at].shape = TILE
+        let one = if t.nodes[at].axis == BESIDE then t.least_w else t.least_h
+        let length = length_of(t, at)
+        if is_leaf(t, at) || t.nodes[at].stacked || length < 2 * one {
+            t.nodes[at].shape = TILE
+            continue
+        }
+        t.nodes[at].shape = DIVIDED
+        let (low, high) = bounds(t, at, length)
+        let cut = within((t.nodes[at].share * length + WHOLE / 2) / WHOLE, low, high)
+        divide(mut t, at, cut)
+    }
+}
+
+fn divide(mut t: Tiles, at: int, cut: int) {
+    let x = t.nodes[at].x
+    let y = t.nodes[at].y
+    let w = t.nodes[at].w
+    let h = t.nodes[at].h
+    let from = cut + t.gap
+    if t.nodes[at].axis == BESIDE {
+        put(mut t, t.nodes[at].first, x, y, cut, h)
+        put(mut t, t.nodes[at].second, x + from, y, w - from, h)
+    } else {
+        put(mut t, t.nodes[at].first, x, y, w, cut)
+        put(mut t, t.nodes[at].second, x, y + from, w, h - from)
     }
 }
 
