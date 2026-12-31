@@ -1,6 +1,7 @@
 /* Stands for PAX's devices and its account files before a program that knows nothing of it. It is loaded ahead of the C library.
  *
  *   SEAT        a directory with files for the names below; a name without a file there is not there at all
+ *               except that /proc/self/stat is the system's own unless there is a file `stat`
  *   SEAT_SAYS   what is refused, and with which number of the system: display=13,keys=2,mouse=2,hold=16,map=1
  *
  * The files hold the devices' answers, and what is asked of the display is written at the beginning of its file. A device has
@@ -22,7 +23,7 @@
 
 enum { DISPLAY, KEYS, MOUSE, HOLD, MAP, KINDS };
 static const char *const names[] = {"display", "keys", "mouse", "hold", "map"};
-static const char *const led[] = {"/dev/display0", "/dev/keys0", "/dev/mouse0", "/etc/passwd", "/etc/group", "/etc/login.defs"};
+static const char *const led[] = {"/dev/display0", "/dev/keys0", "/dev/mouse0", "/etc/passwd", "/etc/group", "/etc/login.defs", "/proc/self/stat"};
 static char seat[600];
 static int says[KINDS];
 
@@ -37,13 +38,14 @@ __attribute__((constructor)) static void begin(void) {
 
 /* The path to open instead, or NULL when the name is refused; errno says why. */
 static const char *lead(const char *path, char *room, size_t size) {
-    for (int i = 0; *seat && path && i < 6; i++) {
+    for (int i = 0; *seat && path && i < 7; i++) {
         if (strcmp(path, led[i])) continue;
         if (i < 3 && says[i]) {
             errno = says[i];
             return NULL;
         }
         snprintf(room, size, "%s/%s", seat, strrchr(path, '/') + 1);
+        if (i == 6 && access(room, F_OK)) return path;
         return room;
     }
     return path;

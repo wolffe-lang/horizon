@@ -146,6 +146,10 @@ pub fn choose(passwd: str, group: str, real: int, effective: int, name: str) -> 
     Choice { session: s, wrong: "" }
 }
 
+/// Whether the controlling terminal in this text of /proc/self/stat is one of
+/// the system's numbered terminals after the first.
+pub fn on_later_terminal(stat: str) -> bool { false }
+
 /// PATH for a user, from the text of /etc/login.defs, or what login takes
 /// when that says nothing.
 pub fn search_path(defs: str, uid: int) -> str {

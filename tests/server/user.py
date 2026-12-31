@@ -118,13 +118,16 @@ def is_(got, want):
     assert got == want, f"got {got!r}, wanted {want!r}"
 
 
+LATER = "the desktop starts from terminal 1 for now\n"
+
+
 def refused(seat, status, word, says="", args=()):
-    """One status and one line; no program, and nothing asked of the display."""
+    """One status and one line, which is all of `word` when that ends in one; no program, and nothing asked of the display."""
     with open(seat.path("display0"), "rb") if os.path.exists(seat.path("display0")) else open(os.devnull, "rb") as f:
         before = f.read()
     got, out, err = seat.play("/bin/sh", "-c", f"echo started > {seat.home}/started; echo started", says=says, args=args)
     is_((got, out, err.count("\n")), (status, "", 1))
-    assert err.startswith("horizon: ") and word in err, err
+    assert err == word if word.endswith("\n") else err.startswith("horizon: ") and word in err, err
     is_(seat.left("started"), None)
     if before:
         with open(seat.path("display0"), "rb") as f:
@@ -140,6 +143,29 @@ def no_screen(seat):
 def screen_denied(seat):
     for number in (EACCES, EPERM):
         refused(seat, 77, "not from here", says=f"display={number}")
+
+
+def terminal(seat, number):
+    seat.file("stat", f"71 (horizon) S 60 71 60 {number} 71 4194304 102 0 0 0 0 0 0 0 20 0 1 0\n".encode())
+
+
+def later_terminal(seat):
+    """Refused on a numbered terminal after the first: the one sentence, whichever way the system refuses."""
+    for number in (1026, 1087, 15361):
+        terminal(seat, number)
+        for says, status in ((f"display={EACCES}", 77), (f"display={EPERM}", 77), (f"display={EBUSY}", 75)):
+            refused(seat, status, LATER, says=says)
+
+
+def other_terminal(seat):
+    """Elsewhere, and for any other reason, the usual line."""
+    for number in (0, 1088, 34816):
+        terminal(seat, number)
+        refused(seat, 77, "not from here", says=f"display={EACCES}")
+        refused(seat, 75, "another program has the screen", says=f"display={EBUSY}")
+    terminal(seat, 1026)
+    refused(seat, 69, "there is no /dev/display0", says=f"display={ENODEV}")
+    refused(seat, 69, "there is no keyboard", says=f"keys={ENODEV}")
 
 
 def screen_busy(seat):
@@ -372,6 +398,13 @@ def user_hold_denied(seat):
         hold_refused(seat, f"hold={number}", 77, "not from here")
 
 
+def user_hold_later_terminal(seat):
+    """The hold itself, refused there."""
+    terminal(seat, 1026)
+    for number, status in ((EBUSY, 75), (EPERM, 77), (EACCES, 77)):
+        hold_refused(seat, f"hold={number}", status, LATER)
+
+
 def map_denied(seat):
     """The seat is lost between the hold and the mapping: it is given back, and that is all."""
     got, out, err = seat.play("/bin/echo", "started", says=f"map={EPERM}")
@@ -430,11 +463,11 @@ def program_killed(seat):
         is_(seat.asked()[-1], (RELEASE, 0))
 
 
-ANY = [("user.no-screen", no_screen), ("user.screen-denied", screen_denied), ("user.screen-busy", screen_busy), ("user.screen-odd", screen_odd),
+ANY = [("user.no-screen", no_screen), ("user.screen-denied", screen_denied), ("user.screen-busy", screen_busy), ("user.later-terminal", later_terminal), ("user.other-terminal", other_terminal), ("user.screen-odd", screen_odd),
        ("user.no-keyboard", no_keyboard), ("user.keyboard-denied", keyboard_denied), ("user.keyboard-strange", keyboard_strange),
        ("user.other-failure", other_failure), ("hold.busy", hold_busy), ("hold.denied", hold_denied)]
 AS_ROOT = [*ANY, ("user.number", number), ("user.whole", whole), ("user.said", said), ("user.short", short), ("user.no-mouse", no_mouse), ("user.hold-busy", user_hold_busy),
-           ("user.hold-denied", user_hold_denied), ("user.map-denied", map_denied), ("user.session-fails", session_fails), ("user.signals", signals),
+           ("user.hold-denied", user_hold_denied), ("user.hold-later-terminal", user_hold_later_terminal), ("user.map-denied", map_denied), ("user.session-fails", session_fails), ("user.signals", signals),
            ("user.program-killed", program_killed), ("root.whole", as_root)]
 
 
