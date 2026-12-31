@@ -185,8 +185,13 @@ fn resize(mut s: Screen) {
 /// they have, which at first are the console's. The file is read here and
 /// not again.
 pub fn take_letters(mut s: Screen, file: str, points: int) -> str {
-    if file == "" { s.points = points }
-    ""
+    let size = theme.letter_size(points, s.num, s.den)
+    let why = letters.take_font(mut s.face, file, [size])
+    if why == "" {
+        s.points = points
+        resize(mut s)
+    }
+    why
 }
 
 /// Give everything back.

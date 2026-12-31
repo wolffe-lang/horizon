@@ -99,7 +99,11 @@ pub fn of(t: theme.Theme) -> desk.Dress {
 /// The letters of a window's title are those of what is in the window: every
 /// program asks for them in the same way. `fonts` is where the fonts are.
 pub fn letters(t: theme.Theme, fonts: str) -> Letters {
-    Letters { name: copy t.interface, file: copy fonts, points: 0 }
+    Letters {
+        name: copy t.interface,
+        file: if fonts == "" then "" else theme.font_file(t.interface, theme.REGULAR, fonts),
+        points: theme.measure(t, theme.BODY),
+    }
 }
 
 /// Why the letters that were asked for are not there, for the log. `why` is

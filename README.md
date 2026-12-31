@@ -54,6 +54,12 @@ out, allows it. So `sudo` is not the way to a desktop.
 The managed command above requires a panel that offers End Session and
 an installed session manager. It takes no program to run at startup.
 
+Titles of windows have the letters of the font that the theme names, as
+large as the text of the programs: `/usr/share/fonts/inter/Inter-Regular.ttf`
+if the theme says nothing. The file is read once, at the start. If it is
+missing or cannot be used, the log says so and titles have the console's
+letters.
+
 The panel starts by itself. Closing or losing an application leaves the
 session running. End Session asks programs to close. A program that needs
 a decision can keep the session waiting, or cancel the whole end if it
