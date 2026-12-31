@@ -147,6 +147,11 @@ fn within(n: int, low: int, high: int) -> int {
     if n < low then low else if n > high then high else n
 }
 
+// So much of the whole, as a share.
+fn part(n: int, whole: int) -> int {
+    (n * WHOLE + whole / 2) / whole
+}
+
 // The number of a new node.
 fn take_node(mut t: Tiles, n: Node) -> int {
     if t.free.len > 0 {
@@ -327,7 +332,9 @@ fn arrange(mut t: Tiles) {
         }
         t.nodes[at].shape = DIVIDED
         let (low, high) = bounds(t, at, length)
-        let cut = within((t.nodes[at].share * length + WHOLE / 2) / WHOLE, low, high)
+        // A side is counted with one gap, so that even shares give even tiles.
+        let sides = (t.nodes[at].share * (length + 2 * t.gap) + WHOLE / 2) / WHOLE
+        let cut = within(sides - t.gap, low, high)
         divide(mut t, at, cut)
     }
 }
@@ -763,7 +770,7 @@ pub fn resize(mut t: Tiles, window: int, direction: int, by: int) -> bool {
     let (low, high) = bounds(t, up, length)
     let to = within(if direction == LEFT || direction == UP then now - by else now + by, low, high)
     if to == now then return false
-    t.nodes[up].share = (to * WHOLE + length / 2) / length
+    t.nodes[up].share = part(to + t.gap, length + 2 * t.gap)
     arrange(mut t)
     true
 }
@@ -778,7 +785,7 @@ pub fn even(mut t: Tiles) {
         if is_leaf(t, at) { continue }
         let a = t.nodes[t.nodes[at].first].leaves
         let b = t.nodes[t.nodes[at].second].leaves
-        t.nodes[at].share = (a * WHOLE + (a + b) / 2) / (a + b)
+        t.nodes[at].share = part(a, a + b)
         t.nodes[at].leaves = if t.nodes[at].stacked then 1 else a + b
     }
     arrange(mut t)
