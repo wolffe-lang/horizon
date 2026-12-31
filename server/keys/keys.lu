@@ -37,6 +37,13 @@ struct Binding {
     action: int,
 }
 
+// A temporary binding belongs to the operation that borrowed it.
+struct Claim {
+    token: int,
+    symbol: int,
+    action: int,
+}
+
 /// The keyboards.
 pub struct Keys {
     map: keymap.Keymap,
@@ -48,8 +55,8 @@ pub struct Keys {
     surface: int,
     repeats: int,
     due: int,
-    also_symbol: int,
-    also_action: int,
+    claims: List[Claim],
+    last_claim: int,
 }
 
 fn nobody() -> int {
@@ -68,8 +75,8 @@ pub fn keys(map: keymap.Keymap) -> Keys {
         surface: 0,
         repeats: -1,
         due: -1,
-        also_symbol: -1,
-        also_action: 0,
+        claims: List[Claim](),
+        last_claim: 0,
     }
 }
 
@@ -79,11 +86,23 @@ pub fn bind(mut k: Keys, modifiers: int, symbol: int, action: int) {
     (mut k.bindings).push(Binding { modifiers: modifiers, symbol: symbol, action: action })
 }
 
-/// Keep one more key for the desktop for now, whatever modifiers are held;
-/// symbol -1 for none.
-pub fn also(mut k: Keys, symbol: int, action: int) {
-    k.also_symbol = symbol
-    k.also_action = action
+/// Borrow a key, regardless of modifiers. The newest borrow of this key
+/// wins. The returned token belongs to this borrow, even if another wins.
+pub fn borrow_key(mut k: Keys, symbol: int, action: int) -> int {
+    k.last_claim += 1
+    (mut k.claims).push(Claim { token: k.last_claim, symbol: symbol, action: action })
+    k.last_claim
+}
+
+/// Give back this borrow without disturbing any newer one. An already
+/// returned token has no effect, and a down key still has its kept release.
+pub fn drop_claim(mut k: Keys, token: int) {
+    for i in 0..k.claims.len {
+        if k.claims[i].token != token { continue }
+        for j in i + 1..k.claims.len { k.claims[j - 1] = copy k.claims[j] }
+        let _old = (mut k.claims).pop() else Claim { token: 0, symbol: 0, action: 0 }
+        return
+    }
 }
 
 /// The modifiers and locks in effect, as the protocol numbers them.
@@ -131,7 +150,11 @@ fn unkeep(mut k: Keys, key: int) -> bool {
 pub fn action_for(k: Keys, key: int) -> int {
     let bits = modifiers(k) & !(keymap.CAPS | keymap.NUM)
     let symbol = keymap.symbol(k.map, key)
-    if symbol == k.also_symbol then return k.also_action
+    var i = k.claims.len
+    while i > 0 {
+        i -= 1
+        if k.claims[i].symbol == symbol then return k.claims[i].action
+    }
     for b in k.bindings {
         if b.modifiers == bits && b.symbol == symbol then return b.action
     }

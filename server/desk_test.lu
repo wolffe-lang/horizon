@@ -1637,20 +1637,16 @@ fn test_window_switch_cancels_on_keyboard_loss() {
     }
 }
 
-fn test_window_switch_does_not_take_a_pointer_grab() {
-    for n in [0, 1] {
-        var t = three()
-        onto(mut t, 1, 2)
-        key(mut t.d, mut t.o, 3, SUPER, true)
-        button(mut t.d, mut t.o, 5, n, true)
-        let _pressed = effect.drain(mut t.o)
-        assert(t.d.layout.dragged == t.at[2] + 1)
-        stroke(mut t, 7, TAB)
-        assert(t.d.layout.dragged == t.at[2] + 1 && t.d.focused == t.at[2])
-        assert(!effect.drain(mut t.o).contains("key=43"))
-        stroke(mut t, 9, ESCAPE)
-        assert(t.d.layout.dragged == 0)
-    }
+fn test_window_switch_does_not_take_a_clients_pointer_grab() {
+    var t = three()
+    onto(mut t, 1, 2)
+    button(mut t.d, mut t.o, 2, 0, true)
+    assert(t.d.grabbed == t.at[2] && t.d.layout.dragged == 0)
+    key(mut t.d, mut t.o, 3, SUPER, true)
+    let _pressed = effect.drain(mut t.o)
+    stroke(mut t, 5, TAB)
+    assert(t.d.grabbed == t.at[2] && t.d.focused == t.at[2])
+    assert(!effect.drain(mut t.o).contains("key=43"))
 }
 
 fn test_window_switch_does_not_take_a_menu() {

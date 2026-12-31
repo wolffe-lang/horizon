@@ -194,6 +194,7 @@ pub struct Desk {
     book: pool.Book,
     keys: keys.Keys,
     switcher: switcher.Switch,
+    switch_claim: int,
     layout: floating.Floating,
     pace: pace.Pace,
     /// Light or dark, by the protocol's number, and until when a change of
@@ -226,6 +227,7 @@ pub struct Desk {
     grip: int,
     /// The button that holds what is dragged.
     dragging: int,
+    drag_claim: int,
     /// It was pressed with Super.
     armed_super: bool,
     screen: zone.Rect,
@@ -315,6 +317,7 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         book: pool.book(),
         keys: k,
         switcher: switcher.switcher(),
+        switch_claim: 0,
         layout: floating.floating(zone.rect(0, 0, w, h)),
         pace: pace.pace(interval),
         scheme: DARK,
@@ -335,6 +338,7 @@ pub fn desk(w: int, h: int, interval: int) -> Desk {
         armed_button: title.NONE,
         grip: 0,
         dragging: 0,
+        drag_claim: 0,
         armed_super: false,
         screen: zone.rect(0, 0, w, h),
         scale_num: 1,

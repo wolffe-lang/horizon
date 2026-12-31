@@ -31,11 +31,9 @@ fn switching(d: Desk) -> bool {
 }
 
 fn taken(d: Desk) -> bool {
-    d.asked > 0 ||
-        d.typists.len > 0 ||
-        chain(d).len > 0 ||
-        d.pressed.len > 0 ||
-        d.layout.dragged > 0
+    // A hand dragging, moving or sizing keeps the pointer, not the choice.
+    let hand = is_carrying(d) || d.layout.dragged > 0
+    d.asked > 0 || d.typists.len > 0 || chain(d).len > 0 || d.pressed.len > 0 && !hand
 }
 
 // Each spot has a unique window. Move the spots, not their contents or
@@ -56,6 +54,7 @@ fn switch_stack(mut d: Desk, order: List[int]) {
 // follower is seeded with no crossing, not a snapshot of the pointer hit.
 fn switch_focus(mut d: Desk, mut o: effect.Out, at: int) {
     follow.over(mut d.follow, 0, 0)
+    d.strayed = false
     focus_window(mut d, mut o, at)
 }
 
@@ -67,7 +66,8 @@ fn finish_switch(mut d: Desk, mut o: effect.Out, cancel: bool) {
         switch_stack(mut d, order)
     }
     let at = switcher.finish(mut d.switcher, cancel) - 1
-    keys.also(mut d.keys, -1, 0)
+    keys.drop_claim(mut d.keys, d.switch_claim)
+    d.switch_claim = 0
     if cancel { switch_focus(mut d, mut o, at) }
 }
 
@@ -86,7 +86,7 @@ fn switch_key(mut d: Desk, mut o: effect.Out, action: int) {
         var order = List[int]()
         for spot in d.layout.spots { (mut order).push(spot.window) }
         switcher.begin(mut d.switcher, eligible, order, d.focused + 1)
-        keys.also(mut d.keys, keymap.NAMED + ESCAPE, SWITCH_ESCAPE)
+        d.switch_claim = keys.borrow_key(mut d.keys, keymap.NAMED + ESCAPE, SWITCH_ESCAPE)
     }
     let at = switcher.step(mut d.switcher, action == SWITCH_PREVIOUS) - 1
     let order = switcher.stack(d.switcher, false)

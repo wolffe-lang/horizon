@@ -2,6 +2,7 @@ use effect
 use keymap
 use keys
 use layout.edges
+use layout.follow
 
 /// It is there and here.
 pub const COPIED: int = 1
@@ -30,6 +31,7 @@ struct Carry {
     /// What it is, and what may become of it, by the protocol's numbers.
     kind: int,
     ways: int,
+    claim: int,
     /// The face it is over, or -1; the serial of that `enter`, and what a
     /// drop there would do: `UNKNOWN`, `NO` or a way.
     over: int,
@@ -45,6 +47,7 @@ fn no_carry() -> Carry {
         button: 0,
         kind: 0,
         ways: 0,
+        claim: 0,
         over: -1,
         entered: 0,
         answer: UNKNOWN,
@@ -94,7 +97,8 @@ pub fn begin_carry(
     d.carry.kind = kind
     d.carry.ways = ways
     set_shape(mut d, MOVE)
-    keys.also(mut d.keys, keymap.NAMED + ESCAPE, CANCEL)
+    d.carry.claim = keys.borrow_key(mut d.keys, keymap.NAMED + ESCAPE, CANCEL)
+    follow.over(mut d.follow, d.now, 0)
     let _other = find_target(mut d, mut o)
 }
 
@@ -228,8 +232,8 @@ fn cancel_carry(mut d: Desk, mut o: effect.Out) {
 }
 
 fn stop_carry(mut d: Desk, mut o: effect.Out) {
+    keys.drop_claim(mut d.keys, d.carry.claim)
     d.carry = no_carry()
-    keys.also(mut d.keys, -1, 0)
     set_shape(mut d, own_shape(d))
     // If all buttons are up, the pointer is somebody's again.
     let _entered = find_pointer(mut d, mut o)

@@ -117,7 +117,16 @@ pub fn hear(mut d: Desk, mut o: effect.Out, now: int, what: input.Input) -> int 
             aim_pointer(mut d, mut o, now, time, x * d.screen.w / 32768, y * d.screen.h / 32768)
         },
         input.Input.ButtonChanged(time, device, button, down) => {
-            if down { finish_switch(mut d, mut o, false) }
+            let drops = !down &&
+                is_carrying(d) &&
+                device == d.carry.device &&
+                button == d.carry.button
+            let lets_go = !down && d.layout.dragged > 0 && button == d.dragging
+            if switching(d) && (down || drops || lets_go) {
+                finish_switch(mut d, mut o, false)
+                // Recheck the drop before the button is removed from the hand.
+                if drops { let _other = find_target(mut d, mut o) }
+            }
             if down && defaults.PRESS_ENDS_SHOW { stop_asking(mut d, mut o, now) }
             click(mut d, mut o, time, device, button, down)
             // Where the pointer was taken with the button down counts from
@@ -163,7 +172,11 @@ fn turn_key(
 ) -> int {
     // An ordinary key still takes the pending pointer focus first. The
     // switch chord uses the current keyboard focus, not a pending crossing.
-    if down && !switch_command(keys.action_for(d.keys, key)) && follow.press(mut d.follow) {
+    if down &&
+        !is_carrying(d) &&
+        d.layout.dragged == 0 &&
+        !switch_command(keys.action_for(d.keys, key)) &&
+        follow.press(mut d.follow) {
         focus(mut d, mut o, d.follow.focused - 1)
     }
     let fresh = down && !keys.is_down(d.keys, key)
@@ -174,8 +187,9 @@ fn turn_key(
     if fresh {
         note_press(mut d, if o.serial > before then d.keys.client else -1, o.serial)
     }
-    if !down && keys.modifiers(d.keys) & keymap.SUPER == 0 { finish_switch(mut d, mut o, false) }
-    if is_carrying(d) && keys.modifiers(d.keys) != mods { move_carry(mut d, mut o, time) }
+    let after = keys.modifiers(d.keys)
+    if !down && after & keymap.SUPER == 0 { finish_switch(mut d, mut o, false) }
+    if is_carrying(d) && !switching(d) && after != mods { move_carry(mut d, mut o, time) }
     action
 }
 
@@ -376,7 +390,7 @@ fn set_shape(mut d: Desk, shape: int) {
 // the pointer belongs where it is. Answers whether it entered a surface.
 fn find_pointer(mut d: Desk, mut o: effect.Out) -> bool {
     if is_carrying(d) {
-        find_target(mut d, mut o)
+        if !switching(d) { let _other = find_target(mut d, mut o) }
         return false
     }
     if d.pointers.len == 0 || d.layout.dragged > 0 || d.pressed.len > 0 then return false
@@ -524,7 +538,7 @@ fn click(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int, do
                     if kind_at(d, at) != floating.HELD then loosen(mut d, at)
                     floating.step(mut d.layout, floating.Event.DragBegan(at + 1, d.x, d.y))
                     leave(mut d, mut o)
-                    keys.also(mut d.keys, keymap.NAMED + ESCAPE, CANCEL)
+                    d.drag_claim = keys.borrow_key(mut d.keys, keymap.NAMED + ESCAPE, CANCEL)
                     return
                 }
                 floating.step(mut d.layout, floating.Event.Raised(at + 1))
@@ -613,7 +627,7 @@ fn take_edge(mut d: Desk, mut o: effect.Out, time: int, device: int, button: int
     follow.over(mut d.follow, time, at + 1)
     d.dragging = button
     pull(mut d, mut o, at, which)
-    keys.also(mut d.keys, keymap.NAMED + ESCAPE, CANCEL)
+    d.drag_claim = keys.borrow_key(mut d.keys, keymap.NAMED + ESCAPE, CANCEL)
     true
 }
 
@@ -661,7 +675,8 @@ fn push_button(mut d: Desk, mut o: effect.Out, at: int, which: int, super: bool)
 fn stop_drag(mut d: Desk, mut o: effect.Out) {
     let pulled = if d.layout.pulls != edges.NONE then d.layout.dragged - 1 else -1
     floating.step(mut d.layout, floating.Event.DragEnded)
-    keys.also(mut d.keys, -1, 0)
+    keys.drop_claim(mut d.keys, d.drag_claim)
+    d.drag_claim = 0
     // Which edges are under the pointer now is looked up when no button is
     // down.
     d.grip = edges.NONE
