@@ -26,6 +26,7 @@ of its own window is drawn, nor their shadow. Values are blended as they are sto
     popup KIND ON X Y W H PATTERN SEED  a menu or a hint, without a border, on the ON-th window or popup of the scene, counted
                                         from 1; X Y is from the corner of that one's content
     panel LAYER X Y W H PATTERN SEED    a panel, without a border, where it stands on the screen
+    dragged X Y W H PATTERN SEED        what the user drags: without a border, over all that is named before it
     cursor SHAPE X Y                    the point it points at
 
 A `.px` file is `px W H`, then a line for each row: colours as RRGGBB, `N*RRGGBB` for N alike.
@@ -445,6 +446,11 @@ def draw(scene):
             if has_own and high:
                 # The box is laid over the picture: its ground, and the buttons on it.
                 strip(draw_on, left, top, min(points(BUTTONS, scale) + high, wide), high, scale, look, own, colour == look.focused, "", hung)
+        elif words[0] == "dragged":
+            left, top, w, h, seed = *map(int, words[1:5]), int(words[6])
+            for y in range(h):
+                for x in range(w):
+                    put(left + x, top + y, pattern(words[5], seed, x, y))
         elif words[0] == "cursor":
             dx, dy, art = cursors()[words[1]]
             for y, line in enumerate(art):
@@ -546,6 +552,14 @@ def self_test():
     paint = lambda seed, x: pattern("tiles", seed, x, 0) & 0xFFFFFF
     assert stacked[2][2:7] == [paint(2, 0), paint(4, 0), paint(2, 2), paint(2, 3), paint(2, 4)]
     assert stacked[3][2:9] == [paint(3, 0)] + [OTHER] * 5 + [DESK], stacked[3]
+    # What is dragged lies over windows and menus, is cut at the edge, and lets through what is under it.
+    hung = draw("screen 5 3\nwindow 1 1 3 1 tiles 1\npopup menu 1 0 0 1 1 tiles 2\ndragged -1 1 4 9 tiles 3\n")
+    row = lambda seed, x: pattern("tiles", seed, x, 0) & 0xFFFFFF
+    assert hung[1] == [row(3, 1), row(3, 2), row(3, 3), row(1, 2), OTHER], hung[1]
+    glass = draw("screen 40 40\nwindow 0 0 40 40 tiles 1\ndragged 4 4 32 32 glass 5\n")
+    below, above = [pattern("tiles", 1, x, 8) & 0xFFFFFF for x in range(40)], [pattern("glass", 5, x - 4, 4) & 0xFFFFFF for x in range(40)]
+    assert glass[3] == [pattern("tiles", 1, x, 3) & 0xFFFFFF for x in range(40)] and glass[8][:4] == below[:4]
+    assert any(glass[8][x] not in (below[x], above[x]) for x in range(4, 36))
     print("PASS draw.self-test")
 
 

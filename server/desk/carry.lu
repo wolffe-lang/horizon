@@ -3,6 +3,7 @@ use keymap
 use keys
 use layout.edges
 use layout.follow
+use zone
 
 /// It is there and here.
 pub const COPIED: int = 1
@@ -52,6 +53,13 @@ fn no_carry() -> Carry {
         entered: 0,
         answer: UNKNOWN,
     }
+}
+
+/// What is dragged has this picture, with this spot of it at the pointer.
+/// Nothing is done about it yet. Answers a fault code, or 0.
+pub fn hang(mut d: Desk, _b: int, _hot_x: int, _hot_y: int) -> int {
+    harm(mut d, zone.rect(0, 0, 0, 0))
+    0
 }
 
 fn is_carrying(d: Desk) -> bool {

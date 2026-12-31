@@ -524,6 +524,98 @@ fn test_the_sign_comes_and_goes() {
     pixels.end(take s)
 }
 
+// What two colours come to when the first lies over the other: 0xAARRGGBB with
+// its colours already as weak as its alpha, over 0xRRGGBB. Within one step of
+// each colour, since how that is rounded is the painter's.
+fn is_over(got: int, top: int, below: int) -> bool {
+    let rest = 255 - (top >> 24 & 255)
+    for shift in [0, 8, 16] {
+        let want = (top >> shift & 255) + (below >> shift & 255) * rest / 255
+        let off = (got >> shift & 255) - want
+        if off < -1 || off > 1 then return false
+    }
+    true
+}
+
+// What the user drags hangs at the pointer by its spot, over windows and at
+// the screen's edges: each point is worked out from the picture and from the
+// screen without it. After each step the screen is what painting all of it
+// anew would show, and after the drag nothing is left of the picture.
+fn test_the_picture_of_what_is_dragged() {
+    for kind in ["tiles", "glass"] {
+        var d = desk.desk(200, 150, 20 * MS)
+        var o = effect.out()
+        var s = pixels.screen(200, 150) else {
+            assert(false)
+            return
+        }
+        window(mut d, mut o, mut s, ["window", "20", "40", "60", "50", "tiles", "3"], 1)
+        window(mut d, mut o, mut s, ["window", "90", "60", "60", "50", "glass", "4"], 2)
+        let _c = desk.hear(mut d, mut o, 0, input.Input.PointerCame(2))
+        let _m = desk.hear(mut d, mut o, 0, input.Input.Moved(0, 2, 30 - d.x, 60 - d.y))
+        let _b = desk.hear(mut d, mut o, 0, input.Input.ButtonChanged(0, 2, 0, true))
+        zone.add(mut d.damage, d.screen)
+        frame(mut d, mut o, mut s, 0)
+        var bare = List[int]()
+        shot(s, 200, 150, mut bare)
+        let start = desk.cursor_at(d)
+        let b = filled(mut d, mut s, 1, 900, kind, 7, 48, 40)
+        assert(d.pressed.len == 1)
+        desk.begin_carry(mut d, mut o, 1, 77, d.pressed[0].serial, 1, 3)
+        assert(desk.hang(mut d, b, 5, 30) == 0)
+        var now = 0
+        for to in [
+            [30, 60],
+            [31, 60],
+            [110, 80],
+            [199, 80],
+            [199, 149],
+            [0, 149],
+            [0, 0],
+            [100, 2],
+            [70, 70],
+        ] {
+            let _n = desk.hear(mut d, mut o, 0, input.Input.Moved(0, 2, to[0] - d.x, to[1] - d.y))
+            assert(d.x == to[0] && d.y == to[1])
+            now += 100 * MS
+            frame(mut d, mut o, mut s, now)
+            var got = List[int]()
+            shot(s, 200, 150, mut got)
+            let cursor = desk.cursor_at(d)
+            for i in 0..got.len {
+                let x = i % 200
+                let y = i / 200
+                if zone.has(cursor, x, y) || zone.has(start, x, y) { continue }
+                let inside = zone.has(zone.rect(to[0] - 5, to[1] - 30, 48, 40), x, y)
+                let good = if inside {
+                    // Not what the server has kept of it: that may be wrong.
+                    let top = patterns.pattern(kind, 7, x - to[0] + 5, y - to[1] + 30)
+                    is_over(got[i], top, bare[i])
+                } else {
+                    got[i] == bare[i]
+                }
+                if !good { print("{kind} at {to[0]},{to[1]}: {x},{y} is {got[i]}, was {bare[i]}") }
+                assert(good)
+            }
+            zone.add(mut d.damage, d.screen)
+            now += 100 * MS
+            frame(mut d, mut o, mut s, now)
+            for i in 0..got.len { assert(pixels.pixel(s, i % 200, i / 200) == got[i]) }
+        }
+        desk.end_carry(mut d, mut o, 1, 77)
+        let _u = desk.hear(mut d, mut o, 0, input.Input.ButtonChanged(0, 2, 0, false))
+        let _z = desk.hear(mut d, mut o, 0, input.Input.Moved(0, 2, 30 - d.x, 60 - d.y))
+        now += 100 * MS
+        frame(mut d, mut o, mut s, now)
+        for i in 0..bare.len {
+            let x = i % 200
+            let y = i / 200
+            assert(zone.has(start, x, y) || pixels.pixel(s, x, y) == bare[i])
+        }
+        pixels.end(take s)
+    }
+}
+
 // A shell dies, and its memory with it. Its wallpaper is still what it was,
 // also where a window that lay over it goes away.
 fn test_the_wallpaper_of_a_dead_shell() {

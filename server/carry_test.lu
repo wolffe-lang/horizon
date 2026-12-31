@@ -397,6 +397,172 @@ fn test_a_scenario_waits_for_the_answer() {
     expect(waited(mut t, "copy"), "line 2: it is nothing")
 }
 
+// The same with a picture of 100 by 80, by this spot of it.
+fn drags_with(mut t: talk.Talk, mut p: Peer, x: int, y: int) -> app.DragId {
+    let c = desk.content_of(t.desk, face(t, p))
+    point(mut t, c.x + 10, c.y + 10)
+    button(mut t, 0, true)
+    let _h = hear(mut t, mut p)
+    begins_with(mut t, mut p, x, y)
+}
+
+fn begins_with(mut t: talk.Talk, mut p: Peer, x: int, y: int) -> app.DragId {
+    let m = app.desk_make_pool(mut p.c, app.root_desk(p.c), 32000)
+    let _m = hear(mut t, mut p)
+    let _p = app.pool_opened(mut p.c, m)
+    let b = app.pool_make_buffer(mut p.c, m, 0, 100, 80, 400, 0)
+    let o = packs(mut p)
+    let s = copy p.s
+    app.drags_begin(mut p.c, app.root_drags(p.c), o, copy p.press, s, BOTH, b, x, y)
+}
+
+// Where the picture of what is dragged is drawn, and whether it lies right
+// under the cursor and over all else; "" when there is none.
+fn hung(f: desk.Frame) -> str {
+    var text = ""
+    for i in 0..f.layers.len {
+        let l = copy f.layers[i]
+        match l {
+            desk.Layer.Picture(r, of, _opaque) => {
+                if of < 0 {
+                    let last = i == f.layers.len - 2
+                    text += "{r.x},{r.y} {r.w}x{r.h}{if last then "" else " not on top"}"
+                }
+            },
+            _ => {},
+        }
+    }
+    text
+}
+
+// Exactly these places are drawn again.
+fn is_all(f: desk.Frame, places: List[zone.Rect]) -> bool {
+    var more = copy f.damage
+    var less = zone.empty()
+    for r in places { zone.add(mut less, zone.overlap(r, zone.rect(0, 0, 1200, 900))) }
+    for r in less.rects { zone.cut(mut more, r) }
+    for r in f.damage.rects { zone.cut(mut less, r) }
+    zone.is_clear(more) && zone.is_clear(less)
+}
+
+fn cursor(x: int, y: int) -> zone.Rect {
+    zone.rect(x - 16, y - 16, 32, 32)
+}
+
+// It is read once, with the next frame, and its buffer is free after that. It
+// goes with the pointer, and only where it was and where it is anything is
+// drawn. At rest nothing is.
+fn test_a_picture_hangs_at_the_pointer() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    let _f = talk.draw(mut t, 20 * MS)
+    let _g = drags_with(mut t, mut a, 30, 70)
+    assert(!hear(mut t, mut a).contains("buffer.release"))
+    let todo = desk.reads(t.desk)
+    assert(todo.len == 1 && todo[0].at < 0)
+    expect(hung(talk.draw(mut t, 40 * MS)), "80,40 100x80")
+    assert(hear(mut t, mut a).contains("buffer.release\n"))
+    assert(desk.reads(t.desk).len == 0)
+    point(mut t, 600, 500)
+    let f = talk.draw(mut t, 60 * MS)
+    expect(hung(f), "570,430 100x80")
+    assert(
+        is_all(
+            f,
+            [
+                cursor(110, 110),
+                zone.rect(80, 40, 100, 80),
+                cursor(600, 500),
+                zone.rect(570, 430, 100, 80),
+            ],
+        ),
+    )
+    // The window under it is found as if it were not there.
+    assert(!hear(mut t, mut a).contains("buffer.release"))
+    point(mut t, 600, 500)
+    talk.settle(mut t, 80 * MS)
+    assert(is_all(talk.draw(mut t, 80 * MS), [cursor(600, 500), zone.rect(570, 430, 100, 80)]))
+    talk.settle(mut t, 100 * MS)
+    assert(!t.desk.pace.due)
+    // Beyond the edge: nothing of it is seen, and it is still there.
+    point(mut t, 0, 0)
+    expect(hung(talk.draw(mut t, 120 * MS)), "-30,-70 100x80")
+}
+
+// However the drag ends, the picture is gone with the next frame, and its
+// buffer is free, read or not. It counts with the pictures of its program
+// for as long.
+fn test_a_picture_goes_with_the_drag() {
+    for how in 0..5 {
+        for read in [true, false] {
+            var t = start()
+            var a = shown(mut t, 100, 100, all())
+            var b = shown(mut t, 500, 100, all())
+            let had = t.desk.images[a.slot] else 0
+            let _f = talk.draw(mut t, 20 * MS)
+            let g = drags_with(mut t, mut a, 0, 0)
+            var told = hear(mut t, mut a)
+            assert((t.desk.images[a.slot] else 0) == had + 32000)
+            if read { expect(hung(talk.draw(mut t, 40 * MS)), "110,110 100x80") }
+            point(mut t, 520, 130)
+            let _b = hear(mut t, mut b)
+            // Where it was before is drawn by now.
+            if read { expect(hung(talk.draw(mut t, 50 * MS)), "520,130 100x80") }
+            if how == 0 {
+                would(mut b, copy b.entered, COPIED)
+                let _c = hear(mut t, mut b)
+                button(mut t, 0, false)
+            }
+            if how == 1 { key(mut t, ESCAPE, true) }
+            if how == 2 { assert(app.drag_end(mut a.c, g)) }
+            if how == 3 { let _l = talk.feel(mut t, MS, input.Input.PointerLeft(MS, 2)) }
+            if how == 4 { talk.part(mut t, a.slot) }
+            talk.settle(mut t, MS)
+            if how < 4 {
+                told += hear(mut t, mut a)
+                let f = talk.draw(mut t, 60 * MS)
+                expect(hung(f), "")
+                assert(!read || zone.holds(f.damage, 610, 200))
+                told += hear(mut t, mut a)
+                assert(told.split("buffer.release\n").len == 2)
+                assert((t.desk.images[a.slot] else 0) == had)
+            } else {
+                expect(hung(talk.draw(mut t, 60 * MS)), "")
+                assert((t.desk.images[a.slot] else 0) == 0)
+            }
+            assert(desk.reads(t.desk).len == 0)
+        }
+    }
+}
+
+// All the pictures of a program together have a limit.
+fn test_a_picture_too_many() {
+    for more in 0..2 {
+        var t = start()
+        var a = shown(mut t, 100, 100, all())
+        t.desk.images[a.slot] = 268435456 - 32000 + more
+        let _g = drags_with(mut t, mut a, 0, 0)
+        assert(hear(mut t, mut a).contains("link.fault 9\n") == (more == 1))
+    }
+}
+
+// Nothing is dragged with a button that is up, and the picture is not read.
+fn test_a_picture_that_nobody_wants() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    let _f = talk.draw(mut t, 20 * MS)
+    point(mut t, 110, 110)
+    button(mut t, 0, true)
+    let _h = hear(mut t, mut a)
+    button(mut t, 0, false)
+    let _i = hear(mut t, mut a)
+    let _g = begins_with(mut t, mut a, 0, 0)
+    let told = hear(mut t, mut a)
+    assert(told.contains("drag.finished 0\n") && told.contains("buffer.release\n"))
+    assert(desk.reads(t.desk).len == 0)
+    expect(hung(talk.draw(mut t, 40 * MS)), "")
+}
+
 fn test_which_answer_counts() {
     var t = start()
     var a = shown(mut t, 100, 100, all())
@@ -714,7 +880,7 @@ fn test_the_picture_of_a_drag() {
         )
         let told = hear(mut t, mut a)
         if hot < 100 {
-            assert(told.contains("buffer.release\n") && told.contains("drags.enter"))
+            assert(!told.contains("buffer.release") && told.contains("drags.enter"))
         } else {
             assert(told.contains("link.fault 100\n") && !told.contains("drags.enter"))
         }

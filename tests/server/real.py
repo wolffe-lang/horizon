@@ -646,10 +646,11 @@ save {at("stays")}
 
 
 def drag():
-    """Two files from the window of one real program to that of another; Escape on the way; and let go over the empty desk."""
+    """Two files from the window of one real program to that of another, with a picture at the pointer; Escape on the way; and let
+    go over the empty desk."""
     with tempfile.TemporaryDirectory(prefix="hz-") as there:
         seen = os.path.join(there, "seen")
-        got = play("", "/bin/sh", "-c", f"{STEADY} drag one first {seen} & exec {STEADY} drag two then {seen}", text="""
+        got = play("", "/bin/sh", "-c", f"{STEADY} drag one first {seen} & exec {STEADY} drag two then {seen}", screen="900x300", text=f"""
 wait windows 2
 wait title two
 point 100 60
@@ -666,10 +667,12 @@ wait title one offered
 point 30 30 2
 wait title one left
 wait drop copy
+save {there}/over
 release left
 wait title two got /a /b c
 point 20 20 1
 wait title one gave 1
+save {there}/dropped
 press left
 move 5 5
 wait title one offered
@@ -681,10 +684,19 @@ move 5 5
 wait title one offered
 screen 5 5
 wait title one left
+save {there}/edge
 release left
 wait title one gave 0
+save {there}/nothing
 """)
-    assert got == (0, "", ""), got
+        assert got == (0, "", ""), got
+        # Each is offered two thirds of the screen in its middle, the second 32 further; that one went 300 to the right by hand.
+        one, two = "window 152 92 200 120 tiles 1", "window 484 124 200 120 tiles 2"
+        got = "title two got /a /b c"
+        compare({"over": f"{two} title two offered\n{one} focused title one left\ndragged 494 124 64 48 glass 5\ncursor copy 514 154\n",
+                 "dropped": f"{two} {got}\n{one} focused title one gave 1\ncursor arrow 172 112\n",
+                 "edge": f"{two} {got}\n{one} focused title one left\ndragged -15 -25 64 48 glass 5\ncursor no_drop 5 5\n",
+                 "nothing": f"{two} {got}\n{one} focused title one gave 0\ncursor arrow 5 5\n"}, there, screen="900 300")
 
 
 def side_strip():

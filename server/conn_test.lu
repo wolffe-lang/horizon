@@ -68,14 +68,27 @@ struct Far {
     path: str,
     /// The object and the code of its fault.
     fault: str,
+    /// The serial of the latest press.
+    press: u64,
 }
 
-fn dial(d: conn.Door) -> Far {
+fn dial(d: conn.Door) -> Far { dial_for(d, ["core"]) }
+
+fn dial_for(d: conn.Door, groups: List[str]) -> Far {
     let s = unix.connect(d.path) else |_| {
         assert(false)
         net.Socket { fd: -1 }
     }
-    Far { c: app.open("far", ["core"]), s: s, open: true, told: "", serial: 0, path: "", fault: "" }
+    Far {
+        c: app.open("far", groups),
+        s: s,
+        open: true,
+        told: "",
+        serial: 0,
+        path: "",
+        fault: "",
+        press: 0,
+    }
 }
 
 fn speak(mut f: Far) {
@@ -102,6 +115,10 @@ fn listen(mut f: Far) {
         if e.kind == app.POOL_READY {
             let m = app.as_pool_ready(e) else { break }
             f.path = m.memory.path
+        }
+        if e.kind == app.POINTER_BUTTON {
+            let m = app.as_pointer_button(e) else { break }
+            if m.down { f.press = m.serial }
         }
         if e.kind == app.LINK_FAULT {
             let m = app.as_link_fault(e) else { break }
@@ -538,8 +555,10 @@ struct Painter {
 
 const PICTURE: int = 32000
 
-fn painter(mut d: conn.Door) -> Painter {
-    var f = dial(d)
+fn painter(mut d: conn.Door) -> Painter { painter_for(mut d, ["core"]) }
+
+fn painter_for(mut d: conn.Door, groups: List[str]) -> Painter {
+    var f = dial_for(d, groups)
     rest(mut d, mut f)
     let root = app.root_desk(f.c)
     let s = app.desk_make_surface(mut f.c, root)
@@ -753,6 +772,57 @@ fn test_a_pool_that_is_cut_short() {
     fs.close(take good.file) else |_| {}
     fs.close(take bad.file) else |_| {}
     stop(take d, "short")
+}
+
+// The user takes something from the window, and this picture hangs at it.
+fn takes(mut d: conn.Door, mut p: Painter, picture: app.BufferId) {
+    let c = desk.content_of(d.talk.desk, 0)
+    let now = time.monotonic_ns()
+    for how in [
+        input.Input.Moved(now, 2, c.x + 20 - d.talk.desk.x, c.y + 20 - d.talk.desk.y),
+        input.Input.ButtonChanged(now, 2, 0, true),
+    ] {
+        let _m = talk.feel(mut d.talk, now, how)
+        rest(mut d, mut p.f)
+    }
+    let press = copy p.f.press
+    let o = app.clipboard_offer_paths(mut p.f.c, app.root_clipboard(p.f.c), press, 3, false)
+    assert(app.offer_add_path(mut p.f.c, o, "/a".bytes()) && app.offer_pack(mut p.f.c, o))
+    let s = copy p.s
+    let _t = heard(mut p.f)
+    let _b = app.drags_begin(mut p.f.c, app.root_drags(p.f.c), o, press, s, 1, picture, 10, 10)
+    frames(mut d, mut p.f)
+}
+
+// What hangs at the pointer is read once, whole and with its alpha. The
+// server gives its copy back when the drag ends, and a file that is too short
+// is the fault that it is for a window.
+fn test_the_picture_of_a_drag_is_read_and_given_back() {
+    var d = start("drag") else {
+        assert(false)
+        return
+    }
+    var p = painter_for(mut d, ["core", "clipboard", "drag"])
+    let a = paint(mut p, 0, 0)
+    shows(mut p, a, 0, 0, 1, 1)
+    frames(mut d, mut p.f)
+    let none = app.Rect { x: 0, y: 0, width: 0, height: 0 }
+    let glass = paint(mut p, 1, 1)
+    takes(mut d, mut p, glass)
+    assert(heard(mut p.f).contains("buffer.release\n"))
+    assert(has(mut d, -1, 1, 1, none, 0) && has(mut d, 0, 0, 0, none, 255))
+    let before = d.screen.fetched
+    frames(mut d, mut p.f)
+    assert(d.screen.fetched == before)
+    let _u = talk.feel(mut d.talk, 0, input.Input.ButtonChanged(0, 2, 0, false))
+    frames(mut d, mut p.f)
+    assert(pixels.seen(mut d.screen, -1, 5, 5) == -1 && has(mut d, 0, 0, 0, none, 255))
+    fs.truncate(mut p.file, PICTURE + 4000) else |_| { assert(false) }
+    takes(mut d, mut p, glass)
+    assert(p.f.fault == "{p.pool.id} 101" && !p.f.open)
+    assert(pixels.seen(mut d.screen, -1, 5, 5) == -1)
+    fs.close(take p.file) else |_| {}
+    stop(take d, "drag")
 }
 
 // What the server has of a client goes with it: the picture with its window

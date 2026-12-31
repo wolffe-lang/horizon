@@ -30,7 +30,8 @@
 //! steady told FILE    writes what it is told of the look and the theme into
 //!                     FILE, then what is in the theme's file, and ends
 //! steady drag NAME [first|then FILE]
-//!                     a window of 200 by 120 from which two files are dragged:
+//!                     a window of 200 by 120 from which two files are dragged,
+//!                     with a picture of 64 by 48 at the pointer:
 //!                     a press and a movement take them along. It takes what
 //!                     is dragged over it, as a copy. The title says NAME and
 //!                     `offered`, `left`, `got PATHS`, and `gave WAY` when its
@@ -415,8 +416,14 @@ fn drags(name: str, order: str, mark: str) -> int {
     let s = app.desk_make_surface(mut f.c, d)
     let w = app.desk_make_window(mut f.c, d, s)
     let p = app.desk_make_pool(mut f.c, d, 262144)
-    let _r = until(mut f, app.POOL_READY)
+    let ready = app.as_pool_ready(until(mut f, app.POOL_READY)) else return 1
+    var file = fs.open_mode(ready.memory.path, 3) else |_| return 1
     let _p = app.pool_opened(mut f.c, p)
+    // The window's picture, and half of the pool away that of what is dragged.
+    let seed = if order == "then" then 2 else 1
+    fs.write_chunk(mut file, patterns.bytes("tiles", seed, 200, 120)) else |_| return 1
+    let _at = fs.seek(mut file, 131072) else |_| -1
+    fs.write_chunk(mut file, patterns.bytes("glass", 5, 64, 48)) else |_| return 1
     let _t = app.window_title(mut f.c, w, name)
     let _o = app.window_open(mut f.c, w)
     speak(mut f)
@@ -448,14 +455,17 @@ fn drags(name: str, order: str, mark: str) -> int {
             for path in ["/a", "/b c"] { let _a = app.offer_add_path(mut f.c, o, path.bytes()) }
             let _k = app.offer_pack(mut f.c, o)
             let root = app.root_drags(f.c)
-            let _b = app.drags_begin(mut f.c, root, o, press, s, 3, app.BufferId { id: 0 }, 0, 0)
+            let b = app.pool_make_buffer(mut f.c, p, 131072, 64, 48, 256, app.FORMAT_BGRA)
+            let _b = app.drags_begin(mut f.c, root, o, press, s, 3, b, 20, 30)
+            let _e = app.buffer_end(mut f.c, b)
             press = 0
         }
         if e.kind == app.DRAGS_ENTER {
             let m = app.as_drags_enter(e) else return 1
             let root = app.root_drags(f.c)
-            let _y = app.drags_would(mut f.c, root, m.serial, 1)
+            // Whoever has seen the answer has the title too.
             let _n = app.window_title(mut f.c, w, "{name} offered")
+            let _y = app.drags_would(mut f.c, root, m.serial, 1)
         }
         if e.kind == app.DRAGS_LEAVE { let _n = app.window_title(mut f.c, w, "{name} left") }
         if e.kind == app.DRAGS_DROP {
