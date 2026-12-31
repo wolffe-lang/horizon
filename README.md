@@ -73,6 +73,8 @@ changes.
 Super+Tab goes to the next window by most recent use; add Shift to go
 back. While Super stays down, each Tab previews another window without
 changing the order. Release Super to keep it or press Escape to go back.
+During a drag, move or resize, Escape ends the choice first; another Escape
+ends what the pointer holds.
 
 When the session includes `/usr/bin/horizon-manager`, opt in with
 `--manager /usr/bin/horizon-manager` before `--`. The server hands that owned
