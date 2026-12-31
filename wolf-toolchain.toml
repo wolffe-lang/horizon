@@ -29,7 +29,7 @@ aarch64-unknown-linux-gnu = "6cd048c0d73dafb63403a4409157ebff476c7a2738d81b1a044
 # package of its own `wolf test` could not see it.
 [pigment]
 repo = "wolffe-lang/pigment"
-rev = "7bf6eed20aeb25d34baa08462d87e5a114728a3d"
+rev = "20a2bff953d12967b508c18c6789281bdc600e97"
 
 # The library that reads fonts and lays text out, for the titles: linked in
 # the same way as server/glyph. It uses the drawing library beside it.
