@@ -227,16 +227,24 @@ fn random_step(
     }
     if kind == 5 { spaces.focus(mut s, any) }
     if kind == 6 { let _ = spaces.focus_way(mut s, way) }
-    if kind == 7 { let _ = spaces.shift(mut s, w, way) }
+    if kind == 7 { let _ = spaces.shift(mut s, if focus != 0 then focus else any, way) }
     if kind == 8 { spaces.show(mut s, number) }
     if kind == 9 { let _ = spaces.send(mut s, w, number) }
-    if kind == 10 { spaces.change_mode(mut s, number, way != 0) }
+    if kind == 10 {
+        // Mostly the workspace that is seen: of another one nothing shows.
+        let seen = spaces.shown_on(s, spaces.screen_in_use(s))
+        spaces.change_mode(mut s, if way < 3 && seen > 0 then seen else number, x % 3 != 0)
+    }
     if kind == 11 { let _ = spaces.float(mut s, w, way < 2, x, y) }
     if kind == 12 { let _ = spaces.cover(mut s, w, way % 3) }
     if kind == 13 { let _ = spaces.move_space(mut s, way) }
     if kind == 14 && way < 2 { let _ = spaces.stow(mut s, w, name) }
     if kind == 15 { let _ = spaces.toggle_pad(mut s, name) }
-    if kind == 16 { let _ = spaces.unstow(mut s, any) }
+    if kind == 16 {
+        let pad = rand.below(mut r, 2)
+        let stowed = if pad < s.pads.len then s.pads[pad].windows[0] else any
+        let _ = spaces.unstow(mut s, stowed)
+    }
     if kind == 17 {
         spaces.take_screen(mut s, id)
         there[id] = false
