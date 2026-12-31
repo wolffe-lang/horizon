@@ -1,0 +1,10 @@
+group session_close version 0 open "Applications can decline a close during a managed session end."
+
+interface closing made by server root "The root of session close negotiation." {
+  request cancel_window = 1 (turn: u64, window: ref core.window) "Declines an outstanding close of this window for this attempt."
+  request cancel_end = 2 (turn: u64) "The admitted shell cancels this pending attempt."
+  request end_now = 3 (turn: u64) "The admitted shell confirms ending without waiting for more close replies."
+  event close_wanted = 1 (turn: u64, window: ref core.window) "Asks the application to close this window. The application decides."
+  event waiting = 2 (turn: u64, program: string max 256, remaining: u32) "Tells the admitted shell which program is being asked and how many are left."
+  event cancelled = 3 (turn: u64, program: string max 256) "Tells the admitted shell who declined, or the empty string when the shell cancelled."
+}
