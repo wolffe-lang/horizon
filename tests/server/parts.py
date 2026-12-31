@@ -21,7 +21,8 @@ import time
 # These files use the canonical top-level, zero-argument test declarations.
 DECLARED = re.compile(r'^(?:pub[ \t]+)?fn[ \t]+(test_[A-Za-z0-9_]+)[ \t]*\(\s*\)', re.M)
 WORKFLOW = '.github/workflows/server-parts.yml'
-CALLER = '.github/workflows/server.yml'
+# Each calls a workflow with the jobs of one system, once for Linux and once for macOS.
+CALLERS = {'.github/workflows/server.yml': 'server-parts', '.github/workflows/ci.yml': 'ci-rows'}
 PARTS = {'default': 4, 'talk': 3, 'rest': 4}
 # Seconds for each row in the default and in the release build, on the slowest hosted Linux machine that was seen; a quick one takes little
 # more than half of it. Each row is compiled as a program of its own, and nearly all of the time is the compiler's: a row that needs
@@ -189,18 +190,19 @@ def check_all(files):
     if jobs(text) != [', '.join(names)]:
         raise ValueError(f'{WORKFLOW}: the builds are {jobs(text)} and should be {names}')
     print(f'PASS parts.all {len(names)} parts, and a hosted job for each')
-    gate(Path(CALLER).read_text(encoding='utf-8'))
+    for caller, called in CALLERS.items():
+        gate(caller, called, Path(caller).read_text(encoding='utf-8'))
 
 
-def gate(text):
-    """One job says whether all parts are green on Linux, and does not wait for the others."""
+def gate(caller, called, text):
+    """One job says whether everything is green on Linux, and does not wait for the others."""
     for what, want in (
-            ('it does not call the parts for Linux', r'^  linux:\n    uses: \./\.github/workflows/server-parts\.yml\n    with:\n      os: ubuntu-24\.04$'),
+            (f'it does not call {called} for Linux', rf'^  linux:\n    uses: \./\.github/workflows/{called}\.yml\n    with:\n      os: ubuntu-24\.04$'),
             ('all-linux has to need linux alone, and to run always', r'^  all-linux:\n(?:    .*\n)*?    needs: \[linux\]\n(?:    .*\n)*?    if: \$\{\{ always\(\) \}\}$'),
             ('all-linux has to be red unless linux ended green', r'^          ENDED: \$\{\{ needs\.linux\.result \}\}\n        run: test "\$ENDED" = success$')):
         if len(re.findall(want, text, re.M)) != 1:
-            raise ValueError(f'{CALLER}: {what}')
-    print('PASS parts.gate one job for all of Linux')
+            raise ValueError(f'{caller}: {what}')
+    print(f'PASS parts.gate {caller}: one job for all of Linux')
 
 
 def main(args):
