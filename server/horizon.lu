@@ -55,6 +55,9 @@ const KEYS: str = "/dev/keys0"
 
 const MOUSE: str = "/dev/mouse0"
 
+// Among other things, which terminal this program was started from.
+const TERMINAL: str = "/proc/self/stat"
+
 // What this program ends with when the screen is not ours. The numbers are
 // those of sysexits.h: unavailable, try again, no permission.
 const NO_SCREEN: int = 69
@@ -80,7 +83,14 @@ fn fail(text: str) -> int {
 
 // Why the devices are not ours: a line for a reader, a status for a program.
 fn refused(e: str) -> int {
-    say(why(e))
+    let ours = e == "denied" || e == "busy"
+    if ours && session.on_later_terminal(fs.read_text(TERMINAL) else "") {
+        // All that this person needs, so the line stands alone.
+        var err = fs.stderr()
+        fs.write(mut err, "the desktop starts from terminal 1 for now\n") else |_| {}
+    } else {
+        say(why(e))
+    }
     match e {
         "missing" => NO_SCREEN,
         "odd" => NO_SCREEN,

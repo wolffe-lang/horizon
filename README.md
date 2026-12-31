@@ -23,9 +23,11 @@ whose desktop it is:
 horizon --panel /usr/bin/canopy --manager /usr/bin/horizon-manager
 ```
 
-Nothing in it runs as root then. Whether this login may have the screen, the
-keyboard and the mouse is for the kernel to say. When it may not, or there is
-none, nothing is started and nothing is left behind, and the status says why:
+It starts from terminal 1 for now; refused on another numbered terminal, it
+says so. Nothing in it runs as root then. Whether this login may have the
+screen, the keyboard and the mouse is for the kernel to say. When it may not,
+or there is none, nothing is started and nothing is left behind, and the status
+says why:
 
 | Status | |
 |---|---|
