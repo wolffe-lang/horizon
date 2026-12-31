@@ -100,7 +100,7 @@ fn sent(mut t: Tally, name: str, ok: bool, w: Writer, want: str, after: str) {
 /// A connection with one object, about to send message 9. Its next new object gets the id `fresh`.
 fn at_work(object: int, interface: int, fresh: int) -> Client {
     var c = open("", List[str]())
-    for i in 1..16 { c.agreed[interface_group(i)] = 65535 }
+    for i in 1..17 { c.agreed[interface_group(i)] = 65535 }
     c.interfaces[object] = interface
     c.fresh = fresh
     c.out = ninth()
@@ -1176,6 +1176,48 @@ fn sent_panel_open(mut t: Tally) {
     sent(mut t, "panel.open ordinary", ok, c.out, "10000000 05000000 03000000 09000000", left(c, 5, PANEL))
 }
 
+fn sent_closing_cancel_window(mut t: Tally) {
+    var c = at_work(1, 0, 0)
+    var ok = false
+    c = at_work(2147483653, CLOSING, 0)
+    ok = closing_cancel_window(mut c, ClosingId { id: 2147483653 }, 0, WindowId { id: 6 })
+    sent(mut t, "closing.cancel_window smallest", ok, c.out, "20000000 05000080 01000000 09000000 00000000 00000000 06000000 00000000", left(c, 2147483653, CLOSING))
+    c = at_work(2147483653, CLOSING, 0)
+    ok = closing_cancel_window(mut c, ClosingId { id: 2147483653 }, 18446744073709551615, WindowId { id: 6 })
+    sent(mut t, "closing.cancel_window largest", ok, c.out, "20000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 06000000 00000000", left(c, 2147483653, CLOSING))
+    c = at_work(2147483653, CLOSING, 0)
+    ok = closing_cancel_window(mut c, ClosingId { id: 2147483653 }, 1000000000007, WindowId { id: 6 })
+    sent(mut t, "closing.cancel_window ordinary", ok, c.out, "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", left(c, 2147483653, CLOSING))
+}
+
+fn sent_closing_cancel_end(mut t: Tally) {
+    var c = at_work(1, 0, 0)
+    var ok = false
+    c = at_work(2147483653, CLOSING, 0)
+    ok = closing_cancel_end(mut c, ClosingId { id: 2147483653 }, 0)
+    sent(mut t, "closing.cancel_end smallest", ok, c.out, "18000000 05000080 02000000 09000000 00000000 00000000", left(c, 2147483653, CLOSING))
+    c = at_work(2147483653, CLOSING, 0)
+    ok = closing_cancel_end(mut c, ClosingId { id: 2147483653 }, 18446744073709551615)
+    sent(mut t, "closing.cancel_end largest", ok, c.out, "18000000 05000080 02000000 09000000 FFFFFFFF FFFFFFFF", left(c, 2147483653, CLOSING))
+    c = at_work(2147483653, CLOSING, 0)
+    ok = closing_cancel_end(mut c, ClosingId { id: 2147483653 }, 1000000000007)
+    sent(mut t, "closing.cancel_end ordinary", ok, c.out, "18000000 05000080 02000000 09000000 0710A5D4 E8000000", left(c, 2147483653, CLOSING))
+}
+
+fn sent_closing_end_now(mut t: Tally) {
+    var c = at_work(1, 0, 0)
+    var ok = false
+    c = at_work(2147483653, CLOSING, 0)
+    ok = closing_end_now(mut c, ClosingId { id: 2147483653 }, 0)
+    sent(mut t, "closing.end_now smallest", ok, c.out, "18000000 05000080 03000000 09000000 00000000 00000000", left(c, 2147483653, CLOSING))
+    c = at_work(2147483653, CLOSING, 0)
+    ok = closing_end_now(mut c, ClosingId { id: 2147483653 }, 18446744073709551615)
+    sent(mut t, "closing.end_now largest", ok, c.out, "18000000 05000080 03000000 09000000 FFFFFFFF FFFFFFFF", left(c, 2147483653, CLOSING))
+    c = at_work(2147483653, CLOSING, 0)
+    ok = closing_end_now(mut c, ClosingId { id: 2147483653 }, 1000000000007)
+    sent(mut t, "closing.end_now ordinary", ok, c.out, "18000000 05000080 03000000 09000000 0710A5D4 E8000000", left(c, 2147483653, CLOSING))
+}
+
 fn main() -> int {
     var t = Tally { cases: 0, bad: 0 }
     sent_desk_make_surface(mut t)
@@ -1254,5 +1296,8 @@ fn main() -> int {
     sent_panel_place(mut t)
     sent_panel_keyboard(mut t)
     sent_panel_open(mut t)
+    sent_closing_cancel_window(mut t)
+    sent_closing_cancel_end(mut t)
+    sent_closing_end_now(mut t)
     verdict(t)
 }

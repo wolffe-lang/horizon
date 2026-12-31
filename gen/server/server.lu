@@ -767,6 +767,27 @@ pub const DRAG_STATE_CARRIED: int = 0
 /// A state of drag.
 pub const DRAG_STATE_OVER: int = 1
 
+/// The interface closing: The root of session close negotiation.
+pub const CLOSING: int = 26
+
+/// The request closing.cancel_window.
+pub const CLOSING_CANCEL_WINDOW: int = 183
+
+/// The request closing.cancel_end.
+pub const CLOSING_CANCEL_END: int = 184
+
+/// The request closing.end_now.
+pub const CLOSING_END_NOW: int = 185
+
+/// The event closing.close_wanted.
+pub const CLOSING_CLOSE_WANTED: int = 186
+
+/// The event closing.waiting.
+pub const CLOSING_WAITING: int = 187
+
+/// The event closing.cancelled.
+pub const CLOSING_CANCELLED: int = 188
+
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
 
@@ -2051,6 +2072,28 @@ pub struct DragEnd {
     object: int,
 }
 
+/// Declines an outstanding close of this window for this attempt.
+pub struct ClosingCancelWindow {
+    /// The id of the closing it is for.
+    object: int,
+    turn: u64,
+    window: int,
+}
+
+/// The admitted shell cancels this pending attempt.
+pub struct ClosingCancelEnd {
+    /// The id of the closing it is for.
+    object: int,
+    turn: u64,
+}
+
+/// The admitted shell confirms ending without waiting for more close replies.
+pub struct ClosingEndNow {
+    /// The id of the closing it is for.
+    object: int,
+    turn: u64,
+}
+
 struct Known {
     interface: int,
     version: int,
@@ -2109,6 +2152,12 @@ fn known_group(name: str) -> Known {
             digest: 11735470094707478304,
             granted: false,
         },
+        "session_close" => Known {
+            interface: 26,
+            version: 0,
+            digest: 13232832204505505729,
+            granted: false,
+        },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
     }
 }
@@ -2141,6 +2190,7 @@ fn interface_group(interface: int) -> int {
         23 => 23,
         24 => 24,
         25 => 24,
+        26 => 26,
         _ => 0,
     }
 }
@@ -2253,6 +2303,9 @@ fn request_kind(interface: int, number: int) -> int {
         1572865 => 175,
         1572866 => 176,
         1638400 => 181,
+        1703937 => 183,
+        1703938 => 184,
+        1703939 => 185,
         _ => 0,
     }
 }
@@ -4526,6 +4579,50 @@ fn write_drag_finished(mut w: Writer, object: int, way: int) -> bool {
     end_message(mut w, object, DRAG_FINISHED)
 }
 
+fn read_closing_cancel_window(mut c: Cursor, object: int) -> ClosingCancelWindow {
+    ClosingCancelWindow {
+        object: object,
+        turn: pull_u64(mut c),
+        window: pull_ref(mut c, WINDOW, false),
+    }
+}
+
+fn read_closing_cancel_end(mut c: Cursor, object: int) -> ClosingCancelEnd {
+    ClosingCancelEnd {
+        object: object,
+        turn: pull_u64(mut c),
+    }
+}
+
+fn read_closing_end_now(mut c: Cursor, object: int) -> ClosingEndNow {
+    ClosingEndNow {
+        object: object,
+        turn: pull_u64(mut c),
+    }
+}
+
+fn write_closing_close_wanted(mut w: Writer, object: int, turn: u64, window: int) -> bool {
+    begin(mut w, object, 1)
+    put_u64(mut w, turn)
+    put_id(mut w, window, false)
+    end_message(mut w, object, CLOSING_CLOSE_WANTED)
+}
+
+fn write_closing_waiting(mut w: Writer, object: int, turn: u64, program: str, remaining: int) -> bool {
+    begin(mut w, object, 2)
+    put_u64(mut w, turn)
+    put_string(mut w, program, 256)
+    put_u32(mut w, remaining, 0, 4294967295)
+    end_message(mut w, object, CLOSING_WAITING)
+}
+
+fn write_closing_cancelled(mut w: Writer, object: int, turn: u64, program: str) -> bool {
+    begin(mut w, object, 3)
+    put_u64(mut w, turn)
+    put_string(mut w, program, 256)
+    end_message(mut w, object, CLOSING_CANCELLED)
+}
+
 /// A request that passed every check.
 pub enum Request {
     More,
@@ -4635,6 +4732,9 @@ pub enum Request {
     DragsBegin(DragsBegin),
     DragsWould(DragsWould),
     DragEnd(DragEnd),
+    ClosingCancelWindow(ClosingCancelWindow),
+    ClosingCancelEnd(ClosingCancelEnd),
+    ClosingEndNow(ClosingEndNow),
 }
 
 fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
@@ -4744,6 +4844,9 @@ fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
         175 => Request.DragsBegin(read_drags_begin(mut c, object)),
         176 => Request.DragsWould(read_drags_would(mut c, object)),
         181 => Request.DragEnd(read_drag_end(object)),
+        183 => Request.ClosingCancelWindow(read_closing_cancel_window(mut c, object)),
+        184 => Request.ClosingCancelEnd(read_closing_cancel_end(mut c, object)),
+        185 => Request.ClosingEndNow(read_closing_end_now(mut c, object)),
         _ => Request.More,
     }
 }
@@ -4828,6 +4931,9 @@ fn own_name(kind: int) -> str {
         179 => "drags.leave",
         180 => "drags.drop",
         182 => "drag.finished",
+        186 => "closing.close_wanted",
+        187 => "closing.waiting",
+        188 => "closing.cancelled",
         _ => "nothing",
     }
 }
@@ -5630,6 +5736,27 @@ pub fn send_drag_finished(mut s: Server, object: int, way: int) -> bool {
 pub fn replace_drag_finished(mut s: Server, object: int, way: int) -> bool {
     if !take_back(mut s.out, object, DRAG_FINISHED) then return false
     write_drag_finished(mut s.out, object, way)
+}
+
+/// Asks the application to close this window. The application decides. The answer is false if it could not be sent.
+pub fn send_closing_close_wanted(mut s: Server, object: int, turn: u64, window: int) -> bool {
+    if !may_send(s, object, CLOSING, 0) then return false
+    if !write_closing_close_wanted(mut s.out, object, turn, window) then return false
+    true
+}
+
+/// Tells the admitted shell which program is being asked and how many are left. The answer is false if it could not be sent.
+pub fn send_closing_waiting(mut s: Server, object: int, turn: u64, program: str, remaining: int) -> bool {
+    if !may_send(s, object, CLOSING, 0) then return false
+    if !write_closing_waiting(mut s.out, object, turn, program, remaining) then return false
+    true
+}
+
+/// Tells the admitted shell who declined, or the empty string when the shell cancelled. The answer is false if it could not be sent.
+pub fn send_closing_cancelled(mut s: Server, object: int, turn: u64, program: str) -> bool {
+    if !may_send(s, object, CLOSING, 0) then return false
+    if !write_closing_cancelled(mut s.out, object, turn, program) then return false
+    true
 }
 
 // ---- Reading and writing bytes. The same text stands in every generated file.

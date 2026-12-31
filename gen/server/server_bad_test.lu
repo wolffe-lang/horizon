@@ -7,7 +7,7 @@ fn staged() -> Server {
     var s = open(room, List[str](), List[str]())
     s.highest = 100
     s.sequence = 9
-    for i in 1..=25 { s.agreed[interface_group(i)] = 65535 }
+    for i in 1..=26 { s.agreed[interface_group(i)] = 65535 }
     s
 }
 
@@ -3166,6 +3166,87 @@ fn bad_drag_end(mut t: Tally) {
     judge(mut t, "drag.end number", take stage_drag_end(0, 0), "10000000 05000000 60EA0000 09000000", 6)
 }
 
+fn stage_closing_cancel_window(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[2147483653] = CLOSING
+    s.states[2147483653] = state
+    s.interfaces[6] = WINDOW
+    s.states[6] = other
+    s
+}
+
+fn bad_closing_cancel_window(mut t: Tally) {
+    judge(mut t, "closing.cancel_window whole", take stage_closing_cancel_window(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 0)
+    judge(mut t, "closing.cancel_window size", take stage_closing_cancel_window(0, 0), "00000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "closing.cancel_window size", take stage_closing_cancel_window(0, 0), "08000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "closing.cancel_window size", take stage_closing_cancel_window(0, 0), "11000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "closing.cancel_window size", take stage_closing_cancel_window(0, 0), "08000100 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "closing.cancel_window short", take stage_closing_cancel_window(0, 0), "18000000 05000080 01000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.cancel_window long", take stage_closing_cancel_window(0, 0), "28000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000*3", 1)
+    judge(mut t, "closing.cancel_window zero", take stage_closing_cancel_window(0, 0), "20000000 05000080 01000001 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "closing.cancel_window descriptors", take stage_closing_cancel_window(0, 0), "20000000 05000080 01000100 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "closing.cancel_window sequence", take stage_closing_cancel_window(0, 0), "20000000 05000080 01000000 08000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "closing.cancel_window sequence", take stage_closing_cancel_window(0, 0), "20000000 05000080 01000000 0A000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "closing.cancel_window object", take stage_closing_cancel_window(0, 0), "20000000 C0C62D00 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 3)
+    judge(mut t, "closing.cancel_window number", take stage_closing_cancel_window(0, 0), "20000000 05000080 60EA0000 09000000 0710A5D4 E8000000 06000000 00000000", 6)
+    judge(mut t, "closing.cancel_window ref", take stage_closing_cancel_window(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 C0C62D00 00000000", 3)
+    judge(mut t, "closing.cancel_window ref", take stage_closing_cancel_window(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 01000000 00000000", 5)
+    judge(mut t, "closing.cancel_window ref", take stage_closing_cancel_window(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 00000000 00000000", 3)
+    judge(mut t, "closing.cancel_window ref", take stage_closing_cancel_window(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 2D000000 00000000", 4)
+    judge(mut t, "closing.cancel_window padding", take stage_closing_cancel_window(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 01000000", 1)
+    judge(mut t, "closing.cancel_window padding", take stage_closing_cancel_window(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00010000", 1)
+    judge(mut t, "closing.cancel_window padding", take stage_closing_cancel_window(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000100", 1)
+    judge(mut t, "closing.cancel_window padding", take stage_closing_cancel_window(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000001", 1)
+}
+
+fn stage_closing_cancel_end(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[2147483653] = CLOSING
+    s.states[2147483653] = state
+    let _ = other
+    s
+}
+
+fn bad_closing_cancel_end(mut t: Tally) {
+    judge(mut t, "closing.cancel_end whole", take stage_closing_cancel_end(0, 0), "18000000 05000080 02000000 09000000 0710A5D4 E8000000", 0)
+    judge(mut t, "closing.cancel_end size", take stage_closing_cancel_end(0, 0), "00000000 05000080 02000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.cancel_end size", take stage_closing_cancel_end(0, 0), "08000000 05000080 02000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.cancel_end size", take stage_closing_cancel_end(0, 0), "11000000 05000080 02000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.cancel_end size", take stage_closing_cancel_end(0, 0), "08000100 05000080 02000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.cancel_end short", take stage_closing_cancel_end(0, 0), "10000000 05000080 02000000 09000000", 1)
+    judge(mut t, "closing.cancel_end long", take stage_closing_cancel_end(0, 0), "20000000 05000080 02000000 09000000 0710A5D4 E8000000 00000000 00000000", 1)
+    judge(mut t, "closing.cancel_end zero", take stage_closing_cancel_end(0, 0), "18000000 05000080 02000001 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.cancel_end descriptors", take stage_closing_cancel_end(0, 0), "18000000 05000080 02000100 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.cancel_end sequence", take stage_closing_cancel_end(0, 0), "18000000 05000080 02000000 08000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.cancel_end sequence", take stage_closing_cancel_end(0, 0), "18000000 05000080 02000000 0A000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.cancel_end object", take stage_closing_cancel_end(0, 0), "18000000 C0C62D00 02000000 09000000 0710A5D4 E8000000", 3)
+    judge(mut t, "closing.cancel_end number", take stage_closing_cancel_end(0, 0), "18000000 05000080 60EA0000 09000000 0710A5D4 E8000000", 6)
+}
+
+fn stage_closing_end_now(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[2147483653] = CLOSING
+    s.states[2147483653] = state
+    let _ = other
+    s
+}
+
+fn bad_closing_end_now(mut t: Tally) {
+    judge(mut t, "closing.end_now whole", take stage_closing_end_now(0, 0), "18000000 05000080 03000000 09000000 0710A5D4 E8000000", 0)
+    judge(mut t, "closing.end_now size", take stage_closing_end_now(0, 0), "00000000 05000080 03000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.end_now size", take stage_closing_end_now(0, 0), "08000000 05000080 03000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.end_now size", take stage_closing_end_now(0, 0), "11000000 05000080 03000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.end_now size", take stage_closing_end_now(0, 0), "08000100 05000080 03000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.end_now short", take stage_closing_end_now(0, 0), "10000000 05000080 03000000 09000000", 1)
+    judge(mut t, "closing.end_now long", take stage_closing_end_now(0, 0), "20000000 05000080 03000000 09000000 0710A5D4 E8000000 00000000 00000000", 1)
+    judge(mut t, "closing.end_now zero", take stage_closing_end_now(0, 0), "18000000 05000080 03000001 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.end_now descriptors", take stage_closing_end_now(0, 0), "18000000 05000080 03000100 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.end_now sequence", take stage_closing_end_now(0, 0), "18000000 05000080 03000000 08000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.end_now sequence", take stage_closing_end_now(0, 0), "18000000 05000080 03000000 0A000000 0710A5D4 E8000000", 1)
+    judge(mut t, "closing.end_now object", take stage_closing_end_now(0, 0), "18000000 C0C62D00 03000000 09000000 0710A5D4 E8000000", 3)
+    judge(mut t, "closing.end_now number", take stage_closing_end_now(0, 0), "18000000 05000080 60EA0000 09000000 0710A5D4 E8000000", 6)
+}
+
 /// The ordinary case of each message.
 fn samples() -> List[List[byte]] {
     var out = List[List[byte]]()
@@ -3274,6 +3355,9 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("38000000 05000080 01000000 09000000 65000000 07000000 0710A5D4 E8000000 08000000 01000000 09000000 55150000 55150000 00000000"))
     (mut out).push(unhex("20000000 05000080 02000000 09000000 0710A5D4 E8000000 01000000 00000000"))
     (mut out).push(unhex("10000000 05000000 00000000 09000000"))
+    (mut out).push(unhex("20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000"))
+    (mut out).push(unhex("18000000 05000080 02000000 09000000 0710A5D4 E8000000"))
+    (mut out).push(unhex("18000000 05000080 03000000 09000000 0710A5D4 E8000000"))
     out
 }
 
@@ -3385,6 +3469,9 @@ fn stage(i: int) -> Server {
         102 => stage_drags_begin(0, 3),
         103 => stage_drags_would(0, 0),
         104 => stage_drag_end(0, 0),
+        105 => stage_closing_cancel_window(0, 0),
+        106 => stage_closing_cancel_end(0, 0),
+        107 => stage_closing_end_now(0, 0),
         _ => staged(),
     }
 }
@@ -3495,6 +3582,9 @@ fn all_bad(mut t: Tally) {
     bad_drags_begin(mut t)
     bad_drags_would(mut t)
     bad_drag_end(mut t)
+    bad_closing_cancel_window(mut t)
+    bad_closing_cancel_end(mut t)
+    bad_closing_end_now(mut t)
 }
 
 /// What became of the bytes that were fed: the fault, 0 for a message that was taken, or -1 if it waits for more.

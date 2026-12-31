@@ -530,6 +530,27 @@ pub const DRAG_STATE_CARRIED: int = 0
 /// A state of drag.
 pub const DRAG_STATE_OVER: int = 1
 
+/// The interface closing: The root of session close negotiation.
+pub const CLOSING: int = 21
+
+/// The request closing.cancel_window.
+pub const CLOSING_CANCEL_WINDOW: int = 114
+
+/// The request closing.cancel_end.
+pub const CLOSING_CANCEL_END: int = 115
+
+/// The request closing.end_now.
+pub const CLOSING_END_NOW: int = 116
+
+/// The event closing.close_wanted.
+pub const CLOSING_CLOSE_WANTED: int = 117
+
+/// The event closing.waiting.
+pub const CLOSING_WAITING: int = 118
+
+/// The event closing.cancelled.
+pub const CLOSING_CANCELLED: int = 119
+
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
 
@@ -1397,6 +1418,36 @@ pub struct DragFinished {
     way: int,
 }
 
+/// The root of session close negotiation. An id of 0 is none.
+pub struct ClosingId {
+    id: int,
+}
+
+/// Asks the application to close this window. The application decides.
+pub struct ClosingCloseWanted {
+    /// The id of the closing it is for.
+    object: int,
+    turn: u64,
+    window: WindowId,
+}
+
+/// Tells the admitted shell which program is being asked and how many are left.
+pub struct ClosingWaiting {
+    /// The id of the closing it is for.
+    object: int,
+    turn: u64,
+    program: str,
+    remaining: int,
+}
+
+/// Tells the admitted shell who declined, or the empty string when the shell cancelled.
+pub struct ClosingCancelled {
+    /// The id of the closing it is for.
+    object: int,
+    turn: u64,
+    program: str,
+}
+
 struct Known {
     interface: int,
     version: int,
@@ -1437,6 +1488,12 @@ fn known_group(name: str) -> Known {
             digest: 11735470094707478304,
             granted: false,
         },
+        "session_close" => Known {
+            interface: 21,
+            version: 0,
+            digest: 13232832204505505729,
+            granted: false,
+        },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
     }
 }
@@ -1464,6 +1521,7 @@ fn interface_group(interface: int) -> int {
         18 => 16,
         19 => 19,
         20 => 19,
+        21 => 21,
         _ => 0,
     }
 }
@@ -1525,6 +1583,9 @@ fn event_kind(interface: int, number: int) -> int {
         1245187 => 110,
         1245188 => 111,
         1310721 => 113,
+        1376257 => 117,
+        1376258 => 118,
+        1376259 => 119,
         _ => 0,
     }
 }
@@ -2964,6 +3025,50 @@ fn read_drag_finished(mut c: Cursor, object: int) -> DragFinished {
     }
 }
 
+fn write_closing_cancel_window(mut w: Writer, object: int, turn: u64, window: WindowId) -> bool {
+    begin(mut w, object, 1)
+    put_u64(mut w, turn)
+    put_id(mut w, window.id, false)
+    end_message(mut w, object, CLOSING_CANCEL_WINDOW)
+}
+
+fn write_closing_cancel_end(mut w: Writer, object: int, turn: u64) -> bool {
+    begin(mut w, object, 2)
+    put_u64(mut w, turn)
+    end_message(mut w, object, CLOSING_CANCEL_END)
+}
+
+fn write_closing_end_now(mut w: Writer, object: int, turn: u64) -> bool {
+    begin(mut w, object, 3)
+    put_u64(mut w, turn)
+    end_message(mut w, object, CLOSING_END_NOW)
+}
+
+fn read_closing_close_wanted(mut c: Cursor, object: int) -> ClosingCloseWanted {
+    ClosingCloseWanted {
+        object: object,
+        turn: pull_u64(mut c),
+        window: WindowId { id: pull_ref(mut c, WINDOW, false) },
+    }
+}
+
+fn read_closing_waiting(mut c: Cursor, object: int) -> ClosingWaiting {
+    ClosingWaiting {
+        object: object,
+        turn: pull_u64(mut c),
+        program: pull_string(mut c, 256),
+        remaining: pull_u32(mut c, 0, 4294967295),
+    }
+}
+
+fn read_closing_cancelled(mut c: Cursor, object: int) -> ClosingCancelled {
+    ClosingCancelled {
+        object: object,
+        turn: pull_u64(mut c),
+        program: pull_string(mut c, 256),
+    }
+}
+
 /// Reads an event that names objects, and says whether it did. The others are checked when the program reads them,
 /// so that nothing is read twice.
 fn check_event(kind: int, mut c: Cursor) -> bool {
@@ -3021,6 +3126,10 @@ fn check_event(kind: int, mut c: Cursor) -> bool {
             true
         },
         110 => true,
+        117 => {
+            let _ = read_closing_close_wanted(mut c, 0)
+            true
+        },
         _ => false,
     }
 }
@@ -3082,6 +3191,9 @@ fn event_name(kind: int) -> str {
         110 => "drags.leave",
         111 => "drags.drop",
         113 => "drag.finished",
+        117 => "closing.close_wanted",
+        118 => "closing.waiting",
+        119 => "closing.cancelled",
         _ => "nothing",
     }
 }
@@ -3148,6 +3260,9 @@ fn own_name(kind: int) -> str {
         106 => "drags.begin",
         107 => "drags.would",
         112 => "drag.end",
+        114 => "closing.cancel_window",
+        115 => "closing.cancel_end",
+        116 => "closing.end_now",
         _ => "nothing",
     }
 }
@@ -4057,6 +4172,59 @@ pub fn as_drag_finished(e: Event) -> DragFinished ! {other} {
     if e.kind != DRAG_FINISHED then return other
     var c = cursor(take copy e.bytes)
     let m = read_drag_finished(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// The root of session_close. Its id is 0 if the group was not given.
+pub fn root_closing(c: Client) -> ClosingId {
+    ClosingId { id: root(c, "session_close") }
+}
+
+/// Declines an outstanding close of this window for this attempt. The answer is false if nothing was sent.
+pub fn closing_cancel_window(mut c: Client, closing_: ClosingId, turn: u64, window: WindowId) -> bool {
+    if !may_ask(c, closing_.id, CLOSING, 0) then return false
+    write_closing_cancel_window(mut c.out, closing_.id, turn, window)
+}
+
+/// The admitted shell cancels this pending attempt. The answer is false if nothing was sent.
+pub fn closing_cancel_end(mut c: Client, closing_: ClosingId, turn: u64) -> bool {
+    if !may_ask(c, closing_.id, CLOSING, 0) then return false
+    write_closing_cancel_end(mut c.out, closing_.id, turn)
+}
+
+/// The admitted shell confirms ending without waiting for more close replies. The answer is false if nothing was sent.
+pub fn closing_end_now(mut c: Client, closing_: ClosingId, turn: u64) -> bool {
+    if !may_ask(c, closing_.id, CLOSING, 0) then return false
+    write_closing_end_now(mut c.out, closing_.id, turn)
+}
+
+/// Asks the application to close this window. The application decides.
+pub fn as_closing_close_wanted(e: Event) -> ClosingCloseWanted ! {other} {
+    if e.kind != CLOSING_CLOSE_WANTED then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_closing_close_wanted(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// Tells the admitted shell which program is being asked and how many are left.
+pub fn as_closing_waiting(e: Event) -> ClosingWaiting ! {other} {
+    if e.kind != CLOSING_WAITING then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_closing_waiting(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// Tells the admitted shell who declined, or the empty string when the shell cancelled.
+pub fn as_closing_cancelled(e: Event) -> ClosingCancelled ! {other} {
+    if e.kind != CLOSING_CANCELLED then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_closing_cancelled(mut c, e.object)
     finished(mut c)
     if c.fault != 0 then return other
     m

@@ -1755,6 +1755,96 @@ fn golden_drag_finished(mut t: Tally) {
     read_back(mut t, "drag.finished ordinary", c2.fault, "{got2}", "{want2}")
 }
 
+fn golden_closing_cancel_window(mut t: Tally) {
+    var w0 = ninth()
+    let ok0 = write_closing_cancel_window(mut w0, 2147483653, 0, WindowId { id: 6 })
+    wrote(mut t, "closing.cancel_window smallest", ok0, w0, "20000000 05000080 01000000 09000000 00000000 00000000 06000000 00000000")
+    var w1 = ninth()
+    let ok1 = write_closing_cancel_window(mut w1, 2147483653, 18446744073709551615, WindowId { id: 6 })
+    wrote(mut t, "closing.cancel_window largest", ok1, w1, "20000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 06000000 00000000")
+    var w2 = ninth()
+    let ok2 = write_closing_cancel_window(mut w2, 2147483653, 1000000000007, WindowId { id: 6 })
+    wrote(mut t, "closing.cancel_window ordinary", ok2, w2, "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000")
+}
+
+fn golden_closing_cancel_end(mut t: Tally) {
+    var w0 = ninth()
+    let ok0 = write_closing_cancel_end(mut w0, 2147483653, 0)
+    wrote(mut t, "closing.cancel_end smallest", ok0, w0, "18000000 05000080 02000000 09000000 00000000 00000000")
+    var w1 = ninth()
+    let ok1 = write_closing_cancel_end(mut w1, 2147483653, 18446744073709551615)
+    wrote(mut t, "closing.cancel_end largest", ok1, w1, "18000000 05000080 02000000 09000000 FFFFFFFF FFFFFFFF")
+    var w2 = ninth()
+    let ok2 = write_closing_cancel_end(mut w2, 2147483653, 1000000000007)
+    wrote(mut t, "closing.cancel_end ordinary", ok2, w2, "18000000 05000080 02000000 09000000 0710A5D4 E8000000")
+}
+
+fn golden_closing_end_now(mut t: Tally) {
+    var w0 = ninth()
+    let ok0 = write_closing_end_now(mut w0, 2147483653, 0)
+    wrote(mut t, "closing.end_now smallest", ok0, w0, "18000000 05000080 03000000 09000000 00000000 00000000")
+    var w1 = ninth()
+    let ok1 = write_closing_end_now(mut w1, 2147483653, 18446744073709551615)
+    wrote(mut t, "closing.end_now largest", ok1, w1, "18000000 05000080 03000000 09000000 FFFFFFFF FFFFFFFF")
+    var w2 = ninth()
+    let ok2 = write_closing_end_now(mut w2, 2147483653, 1000000000007)
+    wrote(mut t, "closing.end_now ordinary", ok2, w2, "18000000 05000080 03000000 09000000 0710A5D4 E8000000")
+}
+
+fn golden_closing_close_wanted(mut t: Tally) {
+    var c0 = cursor(take unhex("20000000 05000080 01000000 09000000 00000000 00000000 06000000 00000000"))
+    let got0 = read_closing_close_wanted(mut c0, 2147483653)
+    finished(mut c0)
+    let want0 = ClosingCloseWanted { object: 2147483653, turn: 0, window: WindowId { id: 6 } }
+    read_back(mut t, "closing.close_wanted smallest", c0.fault, "{got0}", "{want0}")
+    var c1 = cursor(take unhex("20000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 06000000 00000000"))
+    let got1 = read_closing_close_wanted(mut c1, 2147483653)
+    finished(mut c1)
+    let want1 = ClosingCloseWanted { object: 2147483653, turn: 18446744073709551615, window: WindowId { id: 6 } }
+    read_back(mut t, "closing.close_wanted largest", c1.fault, "{got1}", "{want1}")
+    var c2 = cursor(take unhex("20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000"))
+    let got2 = read_closing_close_wanted(mut c2, 2147483653)
+    finished(mut c2)
+    let want2 = ClosingCloseWanted { object: 2147483653, turn: 1000000000007, window: WindowId { id: 6 } }
+    read_back(mut t, "closing.close_wanted ordinary", c2.fault, "{got2}", "{want2}")
+}
+
+fn golden_closing_waiting(mut t: Tally) {
+    var c0 = cursor(take unhex("20000000 05000080 02000000 09000000 00000000*4"))
+    let got0 = read_closing_waiting(mut c0, 2147483653)
+    finished(mut c0)
+    let want0 = ClosingWaiting { object: 2147483653, turn: 0, program: "", remaining: 0 }
+    read_back(mut t, "closing.waiting smallest", c0.fault, "{got0}", "{want0}")
+    var c1 = cursor(take unhex("20010000 05000080 02000000 09000000 FFFFFFFF FFFFFFFF 00010000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 FFFFFFFF"))
+    let got1 = read_closing_waiting(mut c1, 2147483653)
+    finished(mut c1)
+    let want1 = ClosingWaiting { object: 2147483653, turn: 18446744073709551615, program: filled(256), remaining: 4294967295 }
+    read_back(mut t, "closing.waiting largest", c1.fault, "{got1}", "{want1}")
+    var c2 = cursor(take unhex("28000000 05000080 02000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 07000000"))
+    let got2 = read_closing_waiting(mut c2, 2147483653)
+    finished(mut c2)
+    let want2 = ClosingWaiting { object: 2147483653, turn: 1000000000007, program: "Café/1", remaining: 7 }
+    read_back(mut t, "closing.waiting ordinary", c2.fault, "{got2}", "{want2}")
+}
+
+fn golden_closing_cancelled(mut t: Tally) {
+    var c0 = cursor(take unhex("20000000 05000080 03000000 09000000 00000000*4"))
+    let got0 = read_closing_cancelled(mut c0, 2147483653)
+    finished(mut c0)
+    let want0 = ClosingCancelled { object: 2147483653, turn: 0, program: "" }
+    read_back(mut t, "closing.cancelled smallest", c0.fault, "{got0}", "{want0}")
+    var c1 = cursor(take unhex("20010000 05000080 03000000 09000000 FFFFFFFF FFFFFFFF 00010000 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 F09F9880 61F09F98 8061F09F 988061F0 9F988061 00000000"))
+    let got1 = read_closing_cancelled(mut c1, 2147483653)
+    finished(mut c1)
+    let want1 = ClosingCancelled { object: 2147483653, turn: 18446744073709551615, program: filled(256) }
+    read_back(mut t, "closing.cancelled largest", c1.fault, "{got1}", "{want1}")
+    var c2 = cursor(take unhex("28000000 05000080 03000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000"))
+    let got2 = read_closing_cancelled(mut c2, 2147483653)
+    finished(mut c2)
+    let want2 = ClosingCancelled { object: 2147483653, turn: 1000000000007, program: "Café/1" }
+    read_back(mut t, "closing.cancelled ordinary", c2.fault, "{got2}", "{want2}")
+}
+
 fn main() -> int {
     var t = Tally { cases: 0, bad: 0 }
     golden_link_admit(mut t)
@@ -1870,5 +1960,11 @@ fn main() -> int {
     golden_drags_drop(mut t)
     golden_drag_end(mut t)
     golden_drag_finished(mut t)
+    golden_closing_cancel_window(mut t)
+    golden_closing_cancel_end(mut t)
+    golden_closing_end_now(mut t)
+    golden_closing_close_wanted(mut t)
+    golden_closing_waiting(mut t)
+    golden_closing_cancelled(mut t)
     verdict(t)
 }
