@@ -32,7 +32,7 @@ SECONDS = {
     'dress': (4, 8),
     'floating': (1, 1), 'glass': (2, 8), 'hands': (1, 1), 'hung': (8, 37), 'keeper': (1, 1), 'keymap': (1, 1), 'keys': (1, 1), 'launch': (7, 31), 'look': (4, 8),
     'kin': (7, 34), 'menu': (1, 1), 'own': (5, 18), 'pace': (1, 1), 'panels': (10, 52), 'pixels': (10, 20), 'pool': (1, 1), 'pull': (5, 16), 'record': (1, 1),
-    'room': (6, 24), 'round': (4, 16), 'said': (1, 4), 'session': (1, 1), 'session_manager': (1, 5), 'shape': (1, 1), 'shell': (10, 32),
+    'room': (6, 24), 'round': (4, 16), 'said': (1, 4), 'session': (1, 1), 'session_manager': (1, 5), 'shape': (1, 1), 'shell': (10, 32), 'spaces': (6, 8),
     'start': (7, 34), 'strip': (4, 7), 'surface': (1, 3), 'talk': (10, 46), 'tiled': (6, 8), 'unit': (9, 32), 'zone': (1, 1),
 }
 SLOWEST = (10, 52)

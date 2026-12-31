@@ -1,0 +1,996 @@
+//! Workspaces, screens and scratchpads: which windows are where, which are
+//! seen, and which has the focus. Tiles are the tiled layout's and free
+//! frames the floating layout's; this puts them together. It knows numbers
+//! and rectangles only: no client, no pixel, no clock.
+//!
+//! Every window of a workspace is in its floating layout, a tile too: so it
+//! has a free frame to go back to. The tree of a workspace that floats is
+//! kept, and is used again when it is tiled.
+
+use layout.floating
+use layout.tiled
+use std.list
+use std.map
+use zone
+
+/// How a window can lie over all others of its workspace: not at all,
+pub const PLAIN: int = 0
+
+/// over the whole screen,
+pub const COVERS: int = 1
+
+/// or over the room between the panels.
+pub const FILLS: int = 2
+
+const NONE: int = -1
+
+/// A screen as its user has set it up. Lengths are in its own pixels.
+pub struct Setup {
+    /// The whole of it on the desktop, and what the panels leave.
+    area: zone.Rect,
+    room: zone.Rect,
+    /// Between tiles, and around them.
+    gap: int,
+    outer: int,
+    /// The least tile.
+    least_w: int,
+    least_h: int,
+    /// So many pixels a point.
+    num: int,
+    den: int,
+}
+
+struct Screen {
+    used: bool,
+    id: int,
+    setup: Setup,
+    /// The workspace it shows.
+    shows: int,
+}
+
+// Where a window stood on the workspace's own screen, and where it was put
+// when that screen went.
+struct Moved {
+    window: int,
+    before: zone.Rect,
+    after: zone.Rect,
+}
+
+struct Space {
+    used: bool,
+    number: int,
+    screen: int,
+    /// The number of the screen where the user has it.
+    home: int,
+    tiled: bool,
+    tiles: tiled.Tiles,
+    loose: floating.Floating,
+    /// The window that lies over the others, and how.
+    cover: int,
+    how: int,
+    /// When it was shown last.
+    last: int,
+    moved: List[Moved],
+}
+
+struct Win {
+    window: int,
+    space: int,
+    pad: int,
+    /// It floats though its workspace is tiled.
+    apart: bool,
+    /// The window it belongs to, or 0.
+    parent: int,
+    seen: int,
+    low_w: int,
+    low_h: int,
+}
+
+struct Pad {
+    name: str,
+    /// Its windows, in the order in which they came.
+    windows: List[int],
+    /// The screen over which it is seen, or NONE.
+    screen: int,
+}
+
+// What a screen that was taken away showed.
+struct Gone {
+    id: int,
+    number: int,
+    tiled: bool,
+}
+
+/// Everything about workspaces.
+pub struct Spaces {
+    screens: List[Screen],
+    spaces: List[Space],
+    pads: List[Pad],
+    windows: List[Win],
+    /// Where each window is in the list.
+    at: Map[int, int],
+    gone: List[Gone],
+    /// The screen that has the focus. With no screen it is the last one.
+    here: int,
+    /// Whether a new workspace is tiled.
+    tiled: bool,
+    clock: int,
+}
+
+/// A window that is seen. `many` windows share its tile.
+pub struct Seen {
+    window: int,
+    frame: zone.Rect,
+    many: int,
+    tiled: bool,
+}
+
+/// No window and no screen. `setup` is what windows are laid out for until
+/// there is one. New workspaces are tiled if `tiled` says so.
+pub fn spaces(setup: Setup, tiled: bool) -> Spaces {
+    var screens = List[Screen]()
+    (mut screens).push(Screen { used: false, id: NONE, setup: copy setup, shows: NONE })
+    Spaces {
+        screens: screens,
+        spaces: List[Space](),
+        pads: List[Pad](),
+        windows: List[Win](),
+        at: Map[int, int](),
+        gone: List[Gone](),
+        here: 0,
+        tiled: tiled,
+        clock: 0,
+    }
+}
+
+fn least(a: int, b: int) -> int {
+    if a < b then a else b
+}
+
+fn most(a: int, b: int) -> int {
+    if a > b then a else b
+}
+
+fn within(n: int, low: int, high: int) -> int {
+    most(least(n, high), low)
+}
+
+fn inset(r: zone.Rect, by: int) -> zone.Rect {
+    zone.rect(r.x + by, r.y + by, most(r.w - 2 * by, 1), most(r.h - 2 * by, 1))
+}
+
+fn place(s: Spaces, window: int) -> int {
+    map.get_or(s.at, window, NONE)
+}
+
+/// Whether the window is anywhere.
+pub fn has(s: Spaces, window: int) -> bool {
+    map.has(s.at, window)
+}
+
+fn find_space(s: Spaces, number: int) -> int {
+    for i in 0..s.spaces.len {
+        if s.spaces[i].used && s.spaces[i].number == number then return i
+    }
+    NONE
+}
+
+fn find_screen(s: Spaces, id: int) -> int {
+    for i in 0..s.screens.len {
+        if s.screens[i].used && s.screens[i].id == id then return i
+    }
+    NONE
+}
+
+fn is_shown(s: Spaces, sp: int) -> bool {
+    let on = s.spaces[sp].screen
+    s.screens[on].used && s.screens[on].shows == sp
+}
+
+/// The number of the workspace that a screen shows, or 0.
+pub fn shown_on(s: Spaces, id: int) -> int {
+    let on = find_screen(s, id)
+    if on == NONE then 0 else s.spaces[s.screens[on].shows].number
+}
+
+/// The number of the workspace that a window is on, or 0.
+pub fn workspace_of(s: Spaces, window: int) -> int {
+    let i = place(s, window)
+    if i == NONE || s.windows[i].space == NONE then 0 else s.spaces[s.windows[i].space].number
+}
+
+// The window belongs to this one, over however many between.
+fn belongs(s: Spaces, window: int, to: int) -> bool {
+    var i = place(s, window)
+    while i != NONE && s.windows[i].parent != 0 {
+        if s.windows[i].parent == to then return true
+        i = place(s, s.windows[i].parent)
+    }
+    false
+}
+
+fn top_parent(s: Spaces, window: int) -> int {
+    var at = window
+    while s.windows[place(s, at)].parent != 0 { at = s.windows[place(s, at)].parent }
+    at
+}
+
+// The window and all that belong to it, from the back to the front.
+fn family(s: Spaces, window: int) -> List[int] {
+    var out = List[int]()
+    (mut out).push(window)
+    let i = place(s, window)
+    if s.windows[i].space != NONE {
+        for spot in s.spaces[s.windows[i].space].loose.spots {
+            if belongs(s, spot.window, window) { (mut out).push(spot.window) }
+        }
+    } else {
+        for other in s.pads[s.windows[i].pad].windows {
+            if belongs(s, other, window) { (mut out).push(other) }
+        }
+    }
+    out
+}
+
+fn is_tile(s: Spaces, i: int) -> bool {
+    let sp = s.windows[i].space
+    sp != NONE && s.spaces[sp].tiled && !s.windows[i].apart
+}
+
+fn spot_seen(s: Spaces, sp: int, i: int) -> Seen {
+    let spot = copy s.spaces[sp].loose.spots[i]
+    Seen { window: spot.window, frame: spot.frame, many: 1, tiled: false }
+}
+
+// What a workspace shows, whatever screen it is on, from the back to the front.
+fn seen_in(s: Spaces, sp: int) -> List[Seen] {
+    var out = List[Seen]()
+    for i in 0..s.spaces[sp].loose.spots.len { (mut out).push(spot_seen(s, sp, i)) }
+    out
+}
+
+// Two thirds of the room, in the middle.
+fn pad_frame(setup: Setup) -> zone.Rect {
+    let w = most(setup.room.w * 2 / 3, 1)
+    let h = most(setup.room.h * 2 / 3, 1)
+    zone.rect(setup.room.x + (setup.room.w - w) / 2, setup.room.y + (setup.room.h - h) / 2, w, h)
+}
+
+fn newest_of(s: Spaces, all: List[int]) -> int {
+    var best = 0
+    for window in all {
+        if best == 0 || s.windows[place(s, window)].seen > s.windows[place(s, best)].seen {
+            best = window
+        }
+    }
+    best
+}
+
+fn seen_at(s: Spaces, on: int) -> List[Seen] {
+    if !s.screens[on].used then return List[Seen]()
+    var out = seen_in(s, s.screens[on].shows)
+    for pad in s.pads {
+        if pad.screen == on {
+            let frame = pad_frame(s.screens[on].setup)
+            let window = newest_of(s, pad.windows)
+            (mut out).push(Seen {
+                window: window,
+                frame: frame,
+                many: pad.windows.len,
+                tiled: false,
+            })
+        }
+    }
+    out
+}
+
+/// The windows that are seen on a screen, from the back to the front.
+pub fn seen(s: Spaces, id: int) -> List[Seen] {
+    let on = find_screen(s, id)
+    if on == NONE then List[Seen]() else seen_at(s, on)
+}
+
+fn newest_seen(s: Spaces, all: List[Seen]) -> int {
+    var windows = List[int]()
+    for one in all { (mut windows).push(one.window) }
+    newest_of(s, windows)
+}
+
+/// The window that has the focus, or 0: the one used last of all that are
+/// seen on the screen in use.
+pub fn focused(s: Spaces) -> int {
+    newest_seen(s, seen_at(s, s.here))
+}
+
+/// The screen in use, or -1 if there is none.
+pub fn screen_in_use(s: Spaces) -> int {
+    if s.screens[s.here].used then s.screens[s.here].id else NONE
+}
+
+// The window is the one used last, and in front with all that belong to it.
+fn touch(mut s: Spaces, window: int) {
+    let i = place(s, window)
+    let sp = s.windows[i].space
+    if sp != NONE {
+        for other in family(s, window) {
+            floating.step(mut s.spaces[sp].loose, floating.Event.Raised(other))
+        }
+        if tiled.has(s.spaces[sp].tiles, window) { tiled.focus(mut s.spaces[sp].tiles, window) }
+    }
+    s.clock += 1
+    s.windows[i].seen = s.clock
+}
+
+// The tiles of a workspace are for the screen that it is on.
+fn fit(mut s: Spaces, sp: int) {
+    let setup = copy s.screens[s.spaces[sp].screen].setup
+    s.spaces[sp].tiles.least_w = most(setup.least_w, 1)
+    s.spaces[sp].tiles.least_h = most(setup.least_h, 1)
+    tiled.change_room(mut s.spaces[sp].tiles, inset(setup.room, setup.outer), setup.gap)
+    floating.step(mut s.spaces[sp].loose, floating.Event.RoomChanged(copy setup.room))
+    floating.step(mut s.spaces[sp].loose, floating.Event.ScreenChanged(copy setup.area))
+}
+
+// As far across the new room, and as many points large.
+fn carried(r: zone.Rect, from: Setup, to: Setup) -> zone.Rect {
+    let w = within(r.w * to.num * from.den / (to.den * from.num), 1, to.room.w)
+    let h = within(r.h * to.num * from.den / (to.den * from.num), 1, to.room.h)
+    let x = to.room.x + (r.x - from.room.x) * to.room.w / from.room.w
+    let y = to.room.y + (r.y - from.room.y) * to.room.h / from.room.h
+    zone.rect(
+        within(x, to.room.x, to.room.x + to.room.w - w),
+        within(y, to.room.y, to.room.y + to.room.h - h),
+        w,
+        h,
+    )
+}
+
+// The free frame of a window, whatever it fills now.
+fn free_frame(spot: floating.Spot) -> zone.Rect {
+    if spot.kind == floating.FREE || spot.kind == floating.HELD {
+        copy spot.frame
+    } else {
+        copy spot.back
+    }
+}
+
+fn set_free(mut spot: floating.Spot, r: zone.Rect) {
+    spot.back = copy r
+    if spot.kind == floating.FREE || spot.kind == floating.HELD { spot.frame = copy r }
+}
+
+fn find_moved(all: List[Moved], window: int) -> int {
+    for i in 0..all.len { if all[i].window == window then return i }
+    NONE
+}
+
+// A workspace goes to another screen. If it leaves its own, it is known
+// where its windows were, for the day it comes back.
+fn carry(mut s: Spaces, sp: int, to: int) {
+    s.spaces[sp].screen = to
+    fit(mut s, sp)
+}
+
+fn new_space(mut s: Spaces, number: int, on: int) -> int {
+    let setup = copy s.screens[on].setup
+    s.clock += 1
+    let new = Space {
+        used: true,
+        number: number,
+        screen: on,
+        home: s.screens[on].id,
+        tiled: s.tiled,
+        tiles: tiled.tiles(inset(setup.room, setup.outer), setup.gap, setup.least_w, setup.least_h),
+        loose: floating.floating(copy setup.room),
+        cover: 0,
+        how: PLAIN,
+        last: s.clock,
+        moved: List[Moved](),
+    }
+    for i in 0..s.spaces.len {
+        if !s.spaces[i].used {
+            s.spaces[i] = new
+            return i
+        }
+    }
+    (mut s.spaces).push(new)
+    s.spaces.len - 1
+}
+
+// A workspace is there as long as it is shown or has a window.
+fn drop_empty(mut s: Spaces) {
+    for i in 0..s.spaces.len {
+        if s.spaces[i].used && s.spaces[i].loose.spots.len == 0 && !is_shown(s, i) {
+            s.spaces[i].used = false
+        }
+    }
+}
+
+fn show_on(mut s: Spaces, sp: int, on: int) {
+    s.screens[on].shows = sp
+    s.clock += 1
+    s.spaces[sp].last = s.clock
+}
+
+// A screen shows its workspace that was shown last, or a new one with the
+// first number that is free.
+fn show_any(mut s: Spaces, on: int) {
+    var best = NONE
+    for i in 0..s.spaces.len {
+        if !s.spaces[i].used || s.spaces[i].screen != on { continue }
+        if best == NONE || s.spaces[i].last > s.spaces[best].last { best = i }
+    }
+    if best == NONE {
+        var number = 1
+        while find_space(s, number) != NONE { number += 1 }
+        best = new_space(mut s, number, on)
+    }
+    show_on(mut s, best, on)
+}
+
+// A place in the list of screens that no workspace is on.
+fn free_screen(mut s: Spaces, setup: Setup) -> int {
+    for i in 0..s.screens.len {
+        if s.screens[i].used || i == s.here { continue }
+        var empty = true
+        for sp in s.spaces { if sp.used && sp.screen == i { empty = false } }
+        if empty then return i
+    }
+    (mut s.screens).push(Screen { used: false, id: NONE, setup: copy setup, shows: NONE })
+    s.screens.len - 1
+}
+
+/// A screen is there, or is set up in another way. The workspaces that were
+/// on it come back to it, and it shows the one that it showed.
+pub fn put_screen(mut s: Spaces, id: int, setup: Setup) {
+    let known = find_screen(s, id)
+    if known != NONE {
+        s.screens[known].setup = copy setup
+        for i in 0..s.spaces.len {
+            if s.spaces[i].used && s.spaces[i].screen == known { fit(mut s, i) }
+        }
+        return
+    }
+    let first = !s.screens[s.here].used
+    let on = free_screen(mut s, setup)
+    s.screens[on] = Screen { used: true, id: id, setup: copy setup, shows: NONE }
+    var robbed = List[int]()
+    for i in 0..s.spaces.len {
+        if !s.spaces[i].used { continue }
+        let old = s.spaces[i].screen
+        if s.spaces[i].home != id && s.screens[old].used { continue }
+        if is_shown(s, i) { (mut robbed).push(old) }
+        carry(mut s, i, on)
+    }
+    bring_shown(mut s, id, on)
+    for other in robbed { show_any(mut s, other) }
+    if first { s.here = on }
+    drop_empty(mut s)
+}
+
+// What a screen showed when it went.
+fn bring_shown(mut s: Spaces, id: int, on: int) {
+    for g in 0..s.gone.len {
+        if s.gone[g].id != id { continue }
+        let was = copy s.gone[g]
+        let _ = list.swap_remove(mut s.gone, g)
+        var sp = find_space(s, was.number)
+        if sp == NONE {
+            sp = new_space(mut s, was.number, on)
+            s.spaces[sp].tiled = was.tiled
+        }
+        if s.spaces[sp].screen == on {
+            show_on(mut s, sp, on)
+            return
+        }
+        break
+    }
+    show_any(mut s, on)
+}
+
+/// A screen is gone. Its workspaces go to the one in use, or to the one
+/// that shows what was shown last, and are not shown there.
+pub fn take_screen(mut s: Spaces, id: int) {
+    let on = find_screen(s, id)
+    if on == NONE then return
+    let shows = s.screens[on].shows
+    (mut s.gone).push(Gone { id: id, number: s.spaces[shows].number, tiled: s.spaces[shows].tiled })
+    s.screens[on].used = false
+    for i in 0..s.pads.len { if s.pads[i].screen == on { s.pads[i].screen = NONE } }
+    var to = if s.here != on then s.here else NONE
+    if to == NONE {
+        for i in 0..s.screens.len {
+            if !s.screens[i].used { continue }
+            if to == NONE ||
+                s.spaces[s.screens[i].shows].last > s.spaces[s.screens[to].shows].last {
+                to = i
+            }
+        }
+    }
+    if to != NONE {
+        for i in 0..s.spaces.len {
+            if s.spaces[i].used && s.spaces[i].screen == on { carry(mut s, i, to) }
+        }
+        s.here = to
+    }
+    drop_empty(mut s)
+}
+
+/// The screen with this number is in use.
+pub fn use_screen(mut s: Spaces, id: int) {
+    let on = find_screen(s, id)
+    if on == NONE then return
+    s.here = on
+    let sp = s.screens[on].shows
+    s.clock += 1
+    s.spaces[sp].last = s.clock
+}
+
+// The workspace where a new window goes: the one shown on a screen, or any.
+fn space_for(mut s: Spaces, on: int) -> int {
+    if s.screens[on].used then return s.screens[on].shows
+    var best = NONE
+    for i in 0..s.spaces.len {
+        if s.spaces[i].used && (best == NONE || s.spaces[i].last > s.spaces[best].last) { best = i }
+    }
+    if best == NONE then new_space(mut s, 1, on) else best
+}
+
+// The window is in this workspace from now on; as a tile at a place if that
+// is given.
+fn enter(mut s: Spaces, i: int, sp: int, at: List[int]) {
+    let w = copy s.windows[i]
+    s.windows[i].space = sp
+    s.windows[i].pad = NONE
+    let opened = floating.Event.Opened(w.window, w.low_w, w.low_h, 0, 0)
+    floating.step(mut s.spaces[sp].loose, opened)
+    if s.spaces[sp].tiled && !w.apart { into_tiles(mut s, i, at) }
+}
+
+fn into_tiles(mut s: Spaces, i: int, at: List[int]) {
+    let w = copy s.windows[i]
+    if at.len == 2 {
+        tiled.open_at(mut s.spaces[w.space].tiles, w.window, w.low_w, w.low_h, at[0], at[1])
+    } else {
+        tiled.open(mut s.spaces[w.space].tiles, w.window, w.low_w, w.low_h)
+    }
+}
+
+/// A window opens on the workspace that a screen shows, at the pointer, or
+/// with its parent if it belongs to another window. `low_w` and `low_h` are
+/// the least frame that its program can use, or 0.
+pub fn open(
+    mut s: Spaces,
+    window: int,
+    parent: int,
+    low_w: int,
+    low_h: int,
+    id: int,
+    x: int,
+    y: int,
+) {
+    if window <= 0 || has(s, window) then return
+    let on = find_screen(s, id)
+    var over = place(s, parent)
+    let i = s.windows.len
+    (mut s.windows).push(Win {
+        window: window,
+        space: NONE,
+        pad: NONE,
+        apart: over != NONE,
+        parent: if over != NONE then parent else 0,
+        seen: 0,
+        low_w: low_w,
+        low_h: low_h,
+    })
+    s.at[window] = i
+    if over != NONE && s.windows[over].space == NONE {
+        let pad = s.windows[over].pad
+        s.windows[i].pad = pad
+        (mut s.pads[pad].windows).push(window)
+    } else {
+        let sp = if over != NONE {
+            s.windows[over].space
+        } else {
+            space_for(mut s, if on == NONE then s.here else on)
+        }
+        enter(mut s, i, sp, if on == NONE || over != NONE then List[int]() else [x, y])
+    }
+    touch(mut s, window)
+}
+
+// The window leaves its workspace or scratchpad and is nowhere.
+fn leave(mut s: Spaces, i: int) {
+    let window = s.windows[i].window
+    let sp = s.windows[i].space
+    let pad = s.windows[i].pad
+    s.windows[i].space = NONE
+    s.windows[i].pad = NONE
+    if sp != NONE {
+        tiled.close(mut s.spaces[sp].tiles, window)
+        floating.step(mut s.spaces[sp].loose, floating.Event.Closed(window))
+        if s.spaces[sp].cover == window { uncover(mut s, sp) }
+    }
+    if pad != NONE {
+        var rest = List[int]()
+        for other in s.pads[pad].windows { if other != window { (mut rest).push(other) } }
+        s.pads[pad].windows = rest
+    }
+}
+
+// An empty scratchpad is none. The last one takes its place in the list.
+fn drop_pads(mut s: Spaces) {
+    var i = s.pads.len
+    while i > 0 {
+        i -= 1
+        if s.pads[i].windows.len > 0 { continue }
+        let _ = list.swap_remove(mut s.pads, i)
+        if i < s.pads.len {
+            for window in copy s.pads[i].windows { s.windows[place(s, window)].pad = i }
+        }
+    }
+}
+
+/// The window is gone. What belonged to it stays, on its own.
+pub fn close(mut s: Spaces, window: int) {
+    let i = place(s, window)
+    if i == NONE then return
+    leave(mut s, i)
+    for j in 0..s.windows.len { if s.windows[j].parent == window { s.windows[j].parent = 0 } }
+    let _ = list.swap_remove(mut s.windows, i)
+    let _ = map.remove(mut s.at, window) else NONE
+    if i < s.windows.len { s.at[s.windows[i].window] = i }
+    drop_pads(mut s)
+    drop_empty(mut s)
+}
+
+/// The least frame that the window's program can use.
+pub fn needs(mut s: Spaces, window: int, low_w: int, low_h: int) {
+    let i = place(s, window)
+    if i == NONE then return
+    s.windows[i].low_w = low_w
+    s.windows[i].low_h = low_h
+    let sp = s.windows[i].space
+    if sp != NONE { tiled.needs(mut s.spaces[sp].tiles, window, low_w, low_h) }
+}
+
+/// Shows a workspace: where it is shown already, on its own screen, or on
+/// the one in use. That screen is in use from then on.
+pub fn show(mut s: Spaces, number: int) {
+    if number < 1 || !s.screens[s.here].used then return
+    var sp = find_space(s, number)
+    if sp == NONE { sp = new_space(mut s, number, s.here) }
+    if !is_shown(s, sp) {
+        let home = find_screen(s, s.spaces[sp].home)
+        let on = if home == NONE then s.here else home
+        carry(mut s, sp, on)
+        show_on(mut s, sp, on)
+    }
+    use_screen(mut s, s.screens[s.spaces[sp].screen].id)
+    drop_empty(mut s)
+}
+
+/// The window has the focus. Whatever hides it gives way: its workspace or
+/// scratchpad is shown, and no other window lies over it.
+pub fn focus(mut s: Spaces, window: int) {
+    let i = place(s, window)
+    if i == NONE || !s.screens[s.here].used then return
+    let sp = s.windows[i].space
+    if sp == NONE {
+        if s.screens[s.here].used && s.pads[s.windows[i].pad].screen == NONE {
+            over(mut s, s.windows[i].pad, s.here)
+        }
+        s.here = s.pads[s.windows[i].pad].screen
+    } else {
+        show(mut s, s.spaces[sp].number)
+        let cover = s.spaces[sp].cover
+        if cover != 0 && cover != window && !belongs(s, window, cover) { uncover(mut s, sp) }
+    }
+    touch(mut s, window)
+}
+
+fn uncover(mut s: Spaces, sp: int) {
+    s.spaces[sp].cover = 0
+    s.spaces[sp].how = PLAIN
+}
+
+/// The window covers the screen or fills the room, or with PLAIN goes back.
+/// The tiles stay as they are.
+pub fn cover(mut s: Spaces, window: int, how: int) -> bool {
+    let i = place(s, window)
+    if i == NONE || s.windows[i].space == NONE then return false
+    let sp = s.windows[i].space
+    let now = if s.spaces[sp].cover == window then s.spaces[sp].how else PLAIN
+    if now == how then return false
+    s.spaces[sp].cover = if how == PLAIN then 0 else window
+    s.spaces[sp].how = how
+    touch(mut s, window)
+    true
+}
+
+/// How the window lies over the others of its workspace.
+pub fn how_of(s: Spaces, window: int) -> int {
+    let i = place(s, window)
+    if i == NONE || s.windows[i].space == NONE then return PLAIN
+    let sp = s.windows[i].space
+    if s.spaces[sp].cover == window then s.spaces[sp].how else PLAIN
+}
+
+// The window with all that belong to it goes to another workspace.
+fn send_to(mut s: Spaces, window: int, sp: int, at: List[int]) {
+    for other in family(s, window) {
+        let i = place(s, other)
+        let from = s.windows[i].space
+        var frame = zone.rect(0, 0, 0, 0)
+        if from != NONE {
+            let spot = copy s.spaces[from].loose.spots[floating.find(s.spaces[from].loose, other)]
+            let old = copy s.screens[s.spaces[from].screen].setup
+            frame = carried(free_frame(spot), old, s.screens[s.spaces[sp].screen].setup)
+        }
+        leave(mut s, i)
+        enter(mut s, i, sp, at)
+        if frame.w > 0 {
+            let to = floating.find(s.spaces[sp].loose, other)
+            set_free(mut s.spaces[sp].loose.spots[to], frame)
+        }
+    }
+    drop_pads(mut s)
+}
+
+/// The window goes to another workspace, which is not shown for that. A
+/// window that belongs to another one takes that along.
+pub fn send(mut s: Spaces, window: int, number: int) -> bool {
+    if !has(s, window) || number < 1 then return false
+    let whole = top_parent(s, window)
+    var sp = find_space(s, number)
+    if sp == NONE { sp = new_space(mut s, number, s.here) }
+    if s.windows[place(s, whole)].space == sp {
+        drop_empty(mut s)
+        return false
+    }
+    send_to(mut s, whole, sp, List[int]())
+    touch(mut s, whole)
+    drop_empty(mut s)
+    true
+}
+
+fn older(a: Win, b: Win) -> bool {
+    a.seen < b.seen
+}
+
+/// The workspace is tiled or floats from now on. The tree is the one that
+/// it had, with the windows that came meanwhile after the others.
+pub fn change_mode(mut s: Spaces, number: int, tiles: bool) {
+    let sp = find_space(s, number)
+    if sp == NONE then return
+    s.spaces[sp].tiled = tiles
+    if !tiles then return
+    var new = List[Win]()
+    var newest = 0
+    for w in s.windows {
+        if w.space != sp || w.apart { continue }
+        if !tiled_has(s, sp, w.window) { (mut new).push(copy w) }
+    }
+    list.sort_by(mut new, older)
+    for w in new { into_tiles(mut s, place(s, w.window), List[int]()) }
+    for w in s.windows {
+        if w.space != sp || w.apart { continue }
+        if newest == 0 || w.seen > s.windows[place(s, newest)].seen { newest = w.window }
+    }
+    if newest != 0 { tiled.focus(mut s.spaces[sp].tiles, newest) }
+}
+
+fn tiled_has(s: Spaces, sp: int, window: int) -> bool {
+    tiled.has(s.spaces[sp].tiles, window)
+}
+
+/// The window floats over the tiles, or is a tile again, at the pointer. A
+/// window that belongs to another always floats.
+pub fn float(mut s: Spaces, window: int, on: bool, x: int, y: int) -> bool {
+    let i = place(s, window)
+    if i == NONE || s.windows[i].parent != 0 || s.windows[i].apart == on then return false
+    let sp = s.windows[i].space
+    if sp == NONE || !s.spaces[sp].tiled then return false
+    s.windows[i].apart = on
+    if on { tiled.close(mut s.spaces[sp].tiles, window) } else { into_tiles(mut s, i, [x, y]) }
+    touch(mut s, window)
+    true
+}
+
+fn is_across(direction: int) -> bool {
+    direction == tiled.LEFT || direction == tiled.RIGHT
+}
+
+// How far b is beyond a's edge on that side, or -1 if it is not wholly
+// there or shares nothing of the edge's length.
+fn beyond(a: zone.Rect, b: zone.Rect, direction: int) -> int {
+    let shares = if is_across(direction) {
+        a.y < b.y + b.h && b.y < a.y + a.h
+    } else {
+        a.x < b.x + b.w && b.x < a.x + a.w
+    }
+    if !shares then return -1
+    if direction == tiled.LEFT then return a.x - b.x - b.w
+    if direction == tiled.RIGHT then return b.x - a.x - a.w
+    if direction == tiled.UP then a.y - b.y - b.h else b.y - a.y - a.h
+}
+
+// The nearest screen on that side of this one, the first of equals.
+fn screen_beside(s: Spaces, on: int, direction: int) -> int {
+    if on < 0 || direction < 0 then s.here else NONE
+}
+
+// How far apart two middles are, twice over and squared.
+fn apart(a: zone.Rect, b: zone.Rect) -> int {
+    let dx = 2 * a.x + a.w - 2 * b.x - b.w
+    let dy = 2 * a.y + a.h - 2 * b.y - b.h
+    dx * dx + dy * dy
+}
+
+// Whether b's middle is on that side of a's.
+fn is_towards(a: zone.Rect, b: zone.Rect, direction: int) -> bool {
+    let dx = 2 * b.x + b.w - 2 * a.x - a.w
+    let dy = 2 * b.y + b.h - 2 * a.y - a.h
+    if direction == tiled.LEFT then return dx < 0
+    if direction == tiled.RIGHT then return dx > 0
+    if direction == tiled.UP then dy < 0 else dy > 0
+}
+
+fn frame_in(all: List[Seen], window: int) -> zone.Rect {
+    for one in all { if one.window == window then return copy one.frame }
+    zone.rect(0, 0, 0, 0)
+}
+
+/// The focus goes to the next window on that side, or over the edge to the
+/// next screen. Answers whether it went anywhere.
+pub fn focus_way(mut s: Spaces, direction: int) -> bool {
+    if !s.screens[s.here].used then return false
+    let on = s.here
+    let window = focused(s)
+    let all = seen_at(s, on)
+    var from = copy s.screens[on].setup.area
+    if window != 0 {
+        from = frame_in(all, window)
+        let i = place(s, window)
+        var to = 0
+        if is_tile(s, i) {
+            to = tiled.next_to(s.spaces[s.windows[i].space].tiles, window, direction)
+        } else {
+            for one in all {
+                if one.window == window || !is_towards(from, one.frame, direction) { continue }
+                if to == 0 || apart(from, one.frame) < apart(from, frame_in(all, to)) {
+                    to = one.window
+                }
+            }
+        }
+        if to != 0 {
+            focus(mut s, to)
+            return true
+        }
+    }
+    let next = screen_beside(s, on, direction)
+    if next == NONE then return false
+    var to = 0
+    let there = seen_at(s, next)
+    for one in there {
+        if to == 0 || apart(from, one.frame) < apart(from, frame_in(there, to)) { to = one.window }
+    }
+    use_screen(mut s, s.screens[next].id)
+    if to != 0 { touch(mut s, to) }
+    true
+}
+
+/// A tile changes places with the next one on that side; at the edge it
+/// goes to the next screen, into the tile nearest to where it came from.
+/// Answers whether it went anywhere.
+pub fn shift(mut s: Spaces, window: int, direction: int) -> bool {
+    let i = place(s, window)
+    if i == NONE || !is_tile(s, i) then return false
+    let sp = s.windows[i].space
+    if s.spaces[sp].cover != 0 || !is_shown(s, sp) then return false
+    if tiled.shift(mut s.spaces[sp].tiles, window, direction) {
+        touch(mut s, window)
+        return true
+    }
+    let on = s.spaces[sp].screen
+    let next = screen_beside(s, on, direction)
+    if next == NONE then return false
+    let from = frame_in(seen_in(s, sp), window)
+    let room = copy s.screens[next].setup.room
+    let across = within(from.x + from.w / 2, room.x, room.x + room.w - 1)
+    let down = within(from.y + from.h / 2, room.y, room.y + room.h - 1)
+    let x = if direction == tiled.LEFT {
+        room.x + room.w - 1
+    } else if direction == tiled.RIGHT {
+        room.x
+    } else {
+        across
+    }
+    let y = if direction == tiled.UP {
+        room.y + room.h - 1
+    } else if direction == tiled.DOWN {
+        room.y
+    } else {
+        down
+    }
+    send_to(mut s, window, s.screens[next].shows, [x, y])
+    use_screen(mut s, s.screens[next].id)
+    focus(mut s, window)
+    true
+}
+
+/// The shown workspace goes to the next screen on that side and is shown
+/// and at home there. The screen that it leaves shows another one.
+pub fn move_space(mut s: Spaces, direction: int) -> bool {
+    if !s.screens[s.here].used then return false
+    let on = s.here
+    let next = screen_beside(s, on, direction)
+    if next == NONE then return false
+    let sp = s.screens[on].shows
+    carry(mut s, sp, next)
+    s.spaces[sp].home = s.screens[next].id
+    s.spaces[sp].moved = List[Moved]()
+    show_on(mut s, sp, next)
+    show_any(mut s, on)
+    use_screen(mut s, s.screens[next].id)
+    drop_empty(mut s)
+    true
+}
+
+fn find_pad(s: Spaces, name: str) -> int {
+    for i in 0..s.pads.len { if s.pads[i].name == name then return i }
+    NONE
+}
+
+// One scratchpad at a time is over a screen.
+fn over(mut s: Spaces, pad: int, on: int) {
+    for i in 0..s.pads.len { if s.pads[i].screen == on { s.pads[i].screen = NONE } }
+    s.pads[pad].screen = on
+}
+
+/// The window goes into a scratchpad, with all that belong to it.
+pub fn stow(mut s: Spaces, window: int, name: str) -> bool {
+    if !has(s, window) then return false
+    let whole = top_parent(s, window)
+    var pad = find_pad(s, name)
+    if pad != NONE && s.windows[place(s, whole)].pad == pad then return false
+    if pad == NONE {
+        pad = s.pads.len
+        (mut s.pads).push(Pad { name: name, windows: List[int](), screen: NONE })
+    }
+    for other in family(s, whole) {
+        let i = place(s, other)
+        leave(mut s, i)
+        s.windows[i].pad = pad
+        (mut s.pads[pad].windows).push(other)
+    }
+    touch(mut s, whole)
+    drop_pads(mut s)
+    drop_empty(mut s)
+    true
+}
+
+/// The scratchpad is shown over the screen in use, or hidden if it is.
+pub fn toggle_pad(mut s: Spaces, name: str) -> bool {
+    let pad = find_pad(s, name)
+    if pad == NONE || !s.screens[s.here].used then return false
+    if s.pads[pad].screen == s.here {
+        s.pads[pad].screen = NONE
+        return true
+    }
+    over(mut s, pad, s.here)
+    let newest = newest_of(s, s.pads[pad].windows)
+    touch(mut s, newest)
+    true
+}
+
+/// The window leaves its scratchpad for the workspace in use.
+pub fn unstow(mut s: Spaces, window: int) -> bool {
+    let i = place(s, window)
+    if i == NONE || s.windows[i].pad == NONE then return false
+    let whole = top_parent(s, window)
+    let sp = space_for(mut s, s.here)
+    send_to(mut s, whole, sp, List[int]())
+    touch(mut s, whole)
+    true
+}
