@@ -157,6 +157,23 @@ fn test_ran_accepts_only_and_manager_matches_the_shell_tag() {
     assert(done.len == 1 && started(done, 0, 704, shell.START_RESULT_STARTED))
 }
 
+fn test_admitted_panel_can_request_end_session() {
+    var t = room()
+    var panel = open_shell(mut t, 29)
+    let _launcher = open_manager(mut t, 31, true)
+    let root = shell.root_control(panel.c)
+    let steps = shell.control_make_steps(mut panel.c, root)
+    assert(steps.id != 0)
+    assert(shell.steps_end_session(mut panel.c, steps))
+    assert(shell.control_run(mut panel.c, root, steps, 72))
+    assert(shell.steps_end(mut panel.c, steps))
+    let events = shell_turn(mut t, mut panel)
+    if fault(events, shell.FAULT_UNKNOWN_MESSAGE) {
+        print("end_session is not dispatched")
+    }
+    assert(ran(events, 72, shell.OUTCOME_DONE))
+}
+
 fn test_paths_and_arguments_are_refused_without_asking_the_manager() {
     for bad in ["/bin/hollow", "hollow --extra", "../hollow", ""] {
         var t = room()
