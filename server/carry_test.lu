@@ -22,6 +22,10 @@ const BOTH: int = 3
 
 const ESCAPE: int = 41
 
+const WINDOW_TAB: int = 43
+
+const WINDOW_SUPER: int = 227
+
 const CONTROL: int = 224
 
 // The cursors: the usual one, and those of a drag.
@@ -49,6 +53,7 @@ struct Peer {
     dropped: u64,
     /// The files that a paste brought.
     files: str,
+    escapes: int,
 }
 
 fn start() -> talk.Talk {
@@ -61,6 +66,11 @@ fn start() -> talk.Talk {
 
 fn word(mut p: Peer, e: app.Event) -> str {
     let name = app.name_of(e.kind)
+    if e.kind == app.KEYBOARD_KEY {
+        let m = app.as_keyboard_key(e) else return "?"
+        if m.key == ESCAPE { p.escapes += 1 }
+        return ""
+    }
     if e.kind == app.POINTER_BUTTON {
         let m = app.as_pointer_button(e) else return "?"
         if m.down { p.press = m.serial }
@@ -157,6 +167,7 @@ fn shown(mut t: talk.Talk, x: int, y: int, groups: List[str]) -> Peer {
         entered: 0,
         dropped: 0,
         files: "",
+        escapes: 0,
     }
     let _h = hear(mut t, mut p)
     let d = app.root_desk(p.c)
@@ -203,6 +214,11 @@ fn button(mut t: talk.Talk, which: int, down: bool) {
 fn key(mut t: talk.Talk, usage: int, down: bool) {
     let _k = talk.feel(mut t, MS, input.Input.KeyChanged(MS, 1, usage, down))
     talk.settle(mut t, MS)
+}
+
+fn choice_key(mut t: talk.Talk, usage: int) {
+    key(mut t, usage, true)
+    key(mut t, usage, false)
 }
 
 // Two files on their way, ready to be dragged.
@@ -448,6 +464,71 @@ fn test_it_ends_with_nothing() {
         let before = t.serial
         key(mut t, ESCAPE, true)
         assert(t.serial > before)
+    }
+}
+
+// The choice borrows Escape without ending whatever the hand was holding.
+// Keeping or canceling it gives Escape back to the hand, and only that
+// borrower's end gives the key back to the program.
+fn test_window_choice_borrows_escape_from_the_hand() {
+    for what in [0, 1, 2] {
+        for keep in [false, true] {
+            var t = start()
+            var a = shown(mut t, 100, 100, all())
+            var b = shown(mut t, 140, 100, all())
+            let source = face(t, a)
+            let other = face(t, b)
+            let home = desk.frame_of(t.desk, source)
+            if what == 0 {
+                let _drag = drags(mut t, mut a, BOTH)
+                let _begun = hear(mut t, mut a)
+                point(mut t, 155, 130)
+                assert(t.clip.carried >= 0 && t.desk.carry.over == source)
+                key(mut t, WINDOW_SUPER, true)
+            } else {
+                point(mut t, 110, 110)
+                key(mut t, WINDOW_SUPER, true)
+                button(mut t, what - 1, true)
+                assert(t.desk.layout.dragged == source + 1)
+                point(mut t, 98, 94)
+                assert(!zone.same(desk.frame_of(t.desk, source), home))
+            }
+            assert(t.desk.focused == source)
+            choice_key(mut t, WINDOW_TAB)
+            if t.desk.focused != other { print("Super+Tab did not focus the other window") }
+            assert(t.desk.focused == other)
+            if keep {
+                key(mut t, WINDOW_SUPER, false)
+            } else {
+                choice_key(mut t, ESCAPE)
+            }
+            let chosen = if keep then other else source
+            assert(t.desk.focused == chosen)
+            if what == 0 {
+                assert(t.clip.carried >= 0 && t.desk.carry.over == chosen)
+            } else {
+                assert(t.desk.layout.dragged == source + 1)
+                assert(!zone.same(desk.frame_of(t.desk, source), home))
+            }
+            let before = hear(mut t, mut a)
+            let _noted = hear(mut t, mut b)
+            assert(!before.contains("drag.finished") && a.escapes == 0 && b.escapes == 0)
+            choice_key(mut t, ESCAPE)
+            let ended = hear(mut t, mut a)
+            let _gone = hear(mut t, mut b)
+            if what == 0 {
+                assert(t.clip.carried < 0 && ended.contains("drag.finished 0\n"))
+            } else {
+                assert(t.desk.layout.dragged == 0)
+                assert(zone.same(desk.frame_of(t.desk, source), home))
+            }
+            assert(t.desk.focused == chosen && a.escapes == 0 && b.escapes == 0)
+            choice_key(mut t, ESCAPE)
+            let _after_a = hear(mut t, mut a)
+            let _after_b = hear(mut t, mut b)
+            assert(a.escapes == (if keep then 0 else 2))
+            assert(b.escapes == (if keep then 2 else 0))
+        }
     }
 }
 
