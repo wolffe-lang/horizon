@@ -238,3 +238,97 @@ ask 2 down
 want 3
 ask 9 down
 want 0
+
+# By key through a stack of three: 2 3 4, with 1 at its left and the edge of the room at its right.
+case stack-by-key
+room 0 0 1000 600 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+open 4 0 0
+gather 4
+gather 4
+look 4 left
+want 3
+look 4 right
+want 0
+look 2 left
+want 1
+look 3 down
+want 0
+shift 4 left
+show
+want 1 0 0 495 600
+want 4 505 0 495 600 : 2 4 3
+shift 3 left
+shift 3 right
+shift 3 right
+show
+want 1 0 0 495 600
+want 4 505 0 243 600 : 2 4
+want 3 758 0 242 600
+shift 2 left
+show
+want 1 0 0 495 600
+want 2 505 0 117 600
+want 4 632 0 116 600
+want 3 758 0 242 600
+shift 2 left
+show
+want 2 0 0 495 600
+want 1 505 0 117 600
+want 4 632 0 116 600
+want 3 758 0 242 600
+
+# Up and down the stack is one tile.
+case stack-across
+room 0 0 600 1000 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+gather 3
+shift 3 up
+show
+want 3 0 0 600 495 : 2 3
+want 1 0 505 600 495
+look 2 down
+want 1
+
+# Shared for want of space: at the end into the neighbour, and without one nothing.
+case shared-by-key
+room 0 0 330 200 10 160 120
+open 1 0 0
+open 2 0 0
+open 3 0 0
+shift 3 right
+show
+want 1 0 0 160 200
+want 3 170 0 160 200 : 2 3
+shift 2 left
+show
+want 2 0 0 160 200 : 1 2
+want 3 170 0 160 200
+
+# To the first place of the stack; again, alone, or not there: nothing.
+case top
+room 0 0 1000 600 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+open 4 0 0
+gather 4
+gather 4
+top 4
+show
+want 1 0 0 495 600
+want 4 505 0 495 600 : 4 2 3
+top 4
+top 1
+top 9
+show
+want 1 0 0 495 600
+want 4 505 0 495 600 : 4 2 3
+top 3
+show
+want 1 0 0 495 600
+want 4 505 0 495 600 : 3 4 2

@@ -161,3 +161,7 @@ Windows are the leaves of a tree. Each split divides its box into a first and a 
 11. `even`: every split's share is the number of tiles in its first side out of those in both, a stack counting as one.
 12. `turn W`: the split that holds W's tile divides the other way. `promote W`: W is taken out and gets the first half of the whole room, which is halved as in 2.
 13. `gather W`: the split that holds W's tile is a stack. `spread W`: if W's tile is a stack, it is none any more. A stack that loses a window is still one, while it has two.
+14. **Keys.** The windows of a shared tile lie in a row, as its tabs do. `look W SIDE` answers the window that comes next from W: left or right in a shared tile the one before or after it there; at the first or last one, and in all other cases, as `ask`.
+15. `shift W SIDE`: left or right in a shared tile W changes places with the one before or after it there. At the first or last one, if the tile is a stack and has the length for two least tiles, W is taken out, and the stack's box is halved side by side:
+    W gets that side and what is left of the stack the other. If not, it is `move`. In all other cases it is `swap`. W is the newest afterwards, if anything changed.
+16. `top W`: in a shared tile W goes to the first place, and the others keep their order. The window that is seen stays the one that is seen.

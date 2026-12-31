@@ -588,6 +588,43 @@ class Tree:
         else:
             self.put(w, goal, self.half(goal, middle))
 
+    def look(self, w, side):
+        """The next window in a shared tile, or None at its end or where the direction does not run along it."""
+        all_ = self.leaves(self.tile(w)[0])
+        to = all_.index(w) + (1 if side == 1 else -1)
+        return all_[to] if side < 2 and 0 <= to < len(all_) else None
+
+    def shift(self, w, side):
+        node, box, _ = self.tile(w)
+        other = self.look(w, side)
+        if other is not None:
+            a, b = self.find(w), self.find(other)
+            a[1], b[1] = other, w
+            self.renew(w)
+        elif side > 1 or node[0] == "leaf":
+            if self.swap(w, side):
+                self.renew(w)
+        elif node[3] and box[2] - self.gap >= 2 * self.least[0]:
+            rest = next(v for v in self.leaves(node) if v != w)
+            self.take(w)
+            old = self.tile(rest)[0]
+            pair = [["leaf", w], ["hole"]] if side == 0 else [["hole"], ["leaf", w]]
+            self.replace(old, new := ["split", 0, WHOLE // 2, False, *pair])
+            new[5 if side == 0 else 4] = old
+            self.renew(w)
+        else:
+            self.move(w, side)
+
+    def swap(self, w, side):
+        here = self.tile(w)
+        to = self.beside(here, side)
+        if to:
+            blank = ["leaf", None]
+            self.replace(here[0], blank)
+            self.replace(to[0], here[0])
+            self.replace(blank, to[0])
+        return to
+
     def even(self, n):
         if n[0] == "leaf":
             return 1
@@ -603,7 +640,7 @@ def tiles(lines):
     t = Tree()
     for line in lines:
         op, *rest = line.split()
-        side = WAYS.index(rest[1]) if op in ("ask", "swap", "move", "resize") else None
+        side = WAYS.index(rest[1]) if op in ("ask", "look", "shift", "swap", "move", "resize") else None
         n = [int(v) for v in rest if v not in WAYS]
         there = op in ("room", "open", "open_at", "show", "at", "even") or n[0] in t.low
         if op == "room":
@@ -630,7 +667,7 @@ def tiles(lines):
         elif op == "even":
             if t.root:
                 t.even(t.root)
-        elif op == "ask" and not there:
+        elif op in ("ask", "look") and not there:
             yield "0"
         elif not there:
             continue
@@ -647,13 +684,18 @@ def tiles(lines):
         elif op == "move":
             t.move(n[0], side)
         elif op == "swap":
-            here = t.tile(n[0])
-            to = t.beside(here, side)
-            if to:
-                blank = ["leaf", None]
-                t.replace(here[0], blank)
-                t.replace(to[0], here[0])
-                t.replace(blank, to[0])
+            t.swap(n[0], side)
+        elif op == "look":
+            to = t.look(n[0], side)
+            near = t.beside(t.tile(n[0]), side) if to is None else None
+            yield str(to if to is not None else t.newest(near[0]) if near else 0)
+        elif op == "top":
+            all_ = t.leaves(t.tile(n[0])[0])
+            holes = [t.find(w) for w in all_]
+            for hole, w in zip(holes, [n[0], *(w for w in all_ if w != n[0])]):
+                hole[1] = w
+        elif op == "shift":
+            t.shift(n[0], side)
         elif op == "resize":
             for split, length, cut, low, high in reversed(t.tile(n[0])[2]):
                 if split[1] == side // 2:

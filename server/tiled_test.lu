@@ -21,6 +21,16 @@ fn say(t: tiled.Tiles) -> str {
     text
 }
 
+// Who shares each tile, in order.
+fn rows(t: tiled.Tiles) -> str {
+    var text = ""
+    for s in tiled.seen(t) {
+        for w in tiled.sharing(t, s.window) { text += "{w} " }
+        text += "\n"
+    }
+    text
+}
+
 fn least(a: int, b: int) -> int {
     if a < b then a else b
 }
@@ -114,7 +124,7 @@ fn wrong_tiles(t: tiled.Tiles) -> str {
     ""
 }
 
-const KINDS: int = 17
+const KINDS: int = 19
 
 const WINDOWS: int = 24
 
@@ -148,6 +158,8 @@ fn random_step(mut t: tiled.Tiles, mut r: rand.Rng, mut open: List[bool], kind: 
     if kind == 13 { let _ = tiled.spread(mut t, w) }
     if kind == 14 { let _ = tiled.turn_over(mut t, w, way < 2) }
     if kind == 15 { tiled.needs(mut t, w, low, x) }
+    if kind == 18 { let _ = tiled.to_top(mut t, w) }
+    if kind == 17 { let _ = tiled.shift(mut t, w, way) }
     if kind == 16 && way == 0 {
         let wide = 1 + rand.below(mut r, 2600)
         let high = 1 + rand.below(mut r, 1500)
@@ -163,7 +175,7 @@ fn test_random() {
     for _ in 0..WINDOWS + 1 { (mut open).push(false) }
     var did = List[int]()
     for _ in 0..KINDS { (mut did).push(0) }
-    var before = say(t)
+    var before = ""
     for i in 0..100000 {
         let kind = rand.below(mut r, KINDS)
         random_step(mut t, mut r, mut open, kind)
@@ -171,7 +183,7 @@ fn test_random() {
         let bad = if tree != "" then tree else wrong_tiles(t)
         if bad != "" { print("step {i} of kind {kind}: {bad}\n{say(t)}") }
         assert(bad == "")
-        let now = say(t)
+        let now = say(t) + rows(t)
         if now != before { did[kind] += 1 }
         before = now
     }
@@ -224,6 +236,65 @@ fn test_deep() {
     assert(seen == 1000)
     for w in 1..1001 { tiled.close(mut t, w) }
     assert(tiled.count(t) == 0 && t.root == -1 && t.free.len == t.nodes.len)
+}
+
+// A stack of so many windows beside window 100, which is at its left.
+fn stack_of(n: int) -> tiled.Tiles {
+    var t = start()
+    tiled.open(mut t, 100, 0, 0)
+    for w in 1..n + 1 { tiled.open(mut t, w, 0, 0) }
+    for _ in 1..n { let _ = tiled.gather(mut t, n) }
+    t
+}
+
+// Each press to the right shows the next one, and the last leads nowhere at
+// the edge of the room; each to the left goes back, and the first leads out.
+fn test_through_a_stack() {
+    for n in [1, 2, 3, 9] {
+        let t = stack_of(n)
+        assert(tiled.seen(t).len == 2 && tiled.sharing(t, 1).len == n)
+        for w in 1..n + 1 {
+            assert(tiled.next_to(t, w, tiled.RIGHT) == if w == n then 0 else w + 1)
+            assert(tiled.next_to(t, w, tiled.LEFT) == if w == 1 then 100 else w - 1)
+            assert(tiled.next_to(t, w, tiled.UP) == 0 && tiled.next_to(t, w, tiled.DOWN) == 0)
+        }
+    }
+}
+
+// The first is taken along to the last place, then out at the edge of the
+// room. What is left is a stack while it has two.
+fn test_along_a_stack() {
+    for n in [2, 3, 9] {
+        var t = stack_of(n)
+        for at in 1..n {
+            assert(tiled.shift(mut t, 1, tiled.RIGHT) && tiled.newest(t) == 1)
+            let row = tiled.sharing(t, 1)
+            assert(row.len == n && row[at] == 1 && row[at - 1] == at + 1)
+        }
+        assert(tiled.shift(mut t, 1, tiled.RIGHT) && tiled.sharing(t, 1).len == 1)
+        assert(tiled.sharing(t, 2).len == n - 1 && tiled.seen(t).len == 3)
+        assert(tiled.neighbour(t, 1, tiled.LEFT) == n && tiled.neighbour(t, 1, tiled.RIGHT) == 0)
+        assert(!tiled.shift(mut t, 1, tiled.RIGHT))
+        assert(wrong_tiles(t) == "")
+    }
+}
+
+// To the first place, with the others in their order and the same one seen.
+fn test_to_the_top() {
+    for n in [2, 3, 9] {
+        var t = stack_of(n)
+        assert(tiled.to_top(mut t, n) && tiled.newest(t) == n)
+        let row = tiled.sharing(t, n)
+        assert(row.len == n && row[0] == n)
+        for i in 1..n { assert(row[i] == i) }
+        let same = say(t)
+        assert(!tiled.to_top(mut t, n) && say(t) == same)
+        assert(tiled.to_top(mut t, 1) && tiled.sharing(t, 1)[0] == 1 && say(t) == same)
+    }
+    var one = stack_of(1)
+    let before = say(one)
+    assert(!tiled.to_top(mut one, 1) && !tiled.to_top(mut one, 100) && !tiled.to_top(mut one, 5))
+    assert(say(one) == before)
 }
 
 // What is not there changes nothing, and says so.

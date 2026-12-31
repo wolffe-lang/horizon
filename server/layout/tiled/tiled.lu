@@ -647,6 +647,25 @@ pub fn relocate(mut t: Tiles, window: int, direction: int) -> bool {
     true
 }
 
+/// The window that comes next in this direction, as the keys go: in a shared
+/// tile the one beside it in the row, else the neighbour; 0 if there is none.
+pub fn next_to(t: Tiles, window: int, direction: int) -> int {
+    neighbour(t, window, direction)
+}
+
+/// The window changes places in this direction, as the keys go: with the one
+/// beside it in a shared tile, out of a stack at its end, else with the
+/// neighbour. Answers whether it did.
+pub fn shift(mut t: Tiles, window: int, direction: int) -> bool {
+    swap(mut t, window, direction)
+}
+
+/// The window goes to the first place of a shared tile, and the others keep
+/// their order. The same window is seen as before. Answers whether it moved.
+pub fn to_top(mut t: Tiles, window: int) -> bool {
+    has(t, window) && t.nodes[t.root].stacked
+}
+
 /// The nearest split that lies that way moves in this direction, as far as
 /// both sides allow. Answers whether it moved.
 pub fn resize(mut t: Tiles, window: int, direction: int, by: int) -> bool {
