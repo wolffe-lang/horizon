@@ -1,12 +1,14 @@
 //! member: false
 //!
 //! horizon: the display server on PAX's own screen. It takes the screen and
-//! the keys and the mouse from the console, and ends with the program it
-//! was started with. Then the console is back.
+//! the keys and the mouse from the console. A session without a primary
+//! program keeps running when any ordinary program ends.
 //!
 //! ```text
-//! horizon [--session NAME] [--panel PATH] [--manager PATH] [--scale N/D] [--look light|dark] [--theme FILE] -- PROGRAM [ARGUMENT...]
+//! horizon [OPTIONS] --panel PATH --manager PATH
+//! horizon [OPTIONS] [--panel PATH] [--manager PATH] -- PROGRAM [ARGUMENT...]
 //! ```
+//! Options: --session NAME, --scale N/D, --look light|dark, --theme FILE.
 //!
 //! The user starts it at the console, in the foreground, and it is that
 //! user's from beginning to end. Whether this user may have the screen is
@@ -99,7 +101,7 @@ fn ended_by(came: int) -> int {
 
 fn usage() -> int {
     say(
-        "usage: horizon [--session NAME] [--panel PATH] [--manager PATH] [--scale N/D] [--look light|dark] [--theme FILE] -- PROGRAM [ARGUMENT...]",
+        "usage: horizon [OPTIONS] (--panel PATH --manager PATH | [--panel PATH] [--manager PATH] -- PROGRAM [ARGUMENT...])",
     )
     2
 }
@@ -256,7 +258,8 @@ fn main() -> int {
     var first: int = -1
     var mine = start.started()
     var shelf = said.shelf(env.get("HOME") else "", env.euid() else -1)
-    if going {
+    let has_program = asked.program.len > 0
+    if going && has_program {
         let got = said.start(mut shelf, asked.program)
         let news = said.news(mut shelf)
         if news != "" { say(news) }
@@ -273,7 +276,7 @@ fn main() -> int {
         manager_child = owned.slot
         if owned.wrong != "" { say(owned.wrong) }
     }
-    // The main program has already started; a shell which never maps cannot delay it.
+    // The optional primary program has already started; the panel cannot delay it.
     let shell = if asked.panel == "" then List[str]() else [copy asked.panel]
     var panel = start.panel(shell.len > 0)
     if going { start_if_due(mut panel, mut d, shell) }
@@ -295,7 +298,7 @@ fn main() -> int {
                         talk.give_up_manager(mut d.talk)
                     }
                     start.panel_ended(mut panel, one.slot)
-                    if one.slot == first {
+                    if has_program && one.slot == first {
                         going = false
                         if one.killed {
                             status = one.code
@@ -340,12 +343,14 @@ fn main() -> int {
             conn.send(mut d)
             dress.settle(mut closet)
             for what in talk.look(mut d.talk) { say(what) }
-            for _ in 0..d.talk.chores.starts {
-                let more = said.start(mut shelf, asked.program)
-                let news = said.news(mut shelf)
-                if news != "" { say(news) }
-                if more.wrong != "" { say(more.wrong) }
-                start.count(mut mine, more.slot)
+            if going && has_program {
+                for _ in 0..d.talk.chores.starts {
+                    let more = said.start(mut shelf, asked.program)
+                    let news = said.news(mut shelf)
+                    if news != "" { say(news) }
+                    if more.wrong != "" { say(more.wrong) }
+                    start.count(mut mine, more.slot)
+                }
             }
             d.talk.chores.starts = 0
         }

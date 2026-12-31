@@ -36,7 +36,7 @@ pub struct Request {
     wrong: str,
 }
 
-const USAGE: str = "usage: horizon [--session NAME] [--panel PATH] [--manager PATH] -- PROGRAM [ARGUMENT...]"
+const USAGE: str = "usage: horizon [--session NAME] (--panel PATH --manager PATH | [--panel PATH] [--manager PATH] -- PROGRAM [ARGUMENT...])"
 
 fn bad_arguments() -> Request {
     Request { name: "", panel: "", manager: "", program: List[str](), wrong: USAGE }
@@ -64,6 +64,10 @@ pub fn arguments(args: List[str]) -> Request {
             return bad_arguments()
         }
         at += 2
+    }
+    if at == args.len {
+        if panel == "" || manager == "" then return bad_arguments()
+        return Request { name: name, panel: panel, manager: manager, program: List[str](), wrong: "" }
     }
     if at + 1 >= args.len || args[at + 1] == "" then return bad_arguments()
     Request {

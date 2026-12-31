@@ -179,7 +179,7 @@ fn test_the_command_line() {
     expect(words(["--", ""]), "wrong")
     expect(
         session.arguments(["x"]).wrong,
-        "usage: horizon [--session NAME] [--panel PATH] [--manager PATH] -- PROGRAM [ARGUMENT...]",
+        "usage: horizon [--session NAME] (--panel PATH --manager PATH | [--panel PATH] [--manager PATH] -- PROGRAM [ARGUMENT...])",
     )
 }
 
