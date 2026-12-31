@@ -71,15 +71,16 @@ fn program(mut t: talk.Talk, name: str, negotiated: bool) -> AppPeer {
     let groups = if negotiated then ["core", "session_close"] else ["core"]
     var p = AppPeer { slot: talk.join(mut t), client: app.open(name, groups), window: app.WindowId { id: 0 } }
     let _hello = app_events(mut t, mut p)
-    let window = mapped_window(mut t, mut p)
+    let window = mapped_window(mut t, mut p, app.WindowId { id: 0 })
     p.window = window
     p
 }
 
-fn mapped_window(mut t: talk.Talk, mut p: AppPeer) -> app.WindowId {
+fn mapped_window(mut t: talk.Talk, mut p: AppPeer, parent: app.WindowId) -> app.WindowId {
     let d = app.root_desk(p.client)
     let s = app.desk_make_surface(mut p.client, d)
     let w = app.desk_make_window(mut p.client, d, s)
+    if parent.id != 0 { assert(app.window_parent(mut p.client, w, parent)) }
     assert(app.window_open(mut p.client, w))
     let m = app.desk_make_pool(mut p.client, d, 65536)
     var serial: u64 = 0
@@ -219,7 +220,7 @@ fn test_stale_close_cannot_cross_a_window_or_reused_connection_slot() {
     var t = desktop()
     var bar = panel(mut t)
     var original = program(mut t, "Original", true)
-    let other = mapped_window(mut t, mut original)
+    let other = mapped_window(mut t, mut original, app.WindowId { id: 0 })
     request_end(mut t, mut bar, 61, shell.OUTCOME_DONE)
     talk.settle(mut t, 0)
     let turn = asked(mut t, mut original)
@@ -240,4 +241,25 @@ fn test_stale_close_cannot_cross_a_window_or_reused_connection_slot() {
     assert(app.closing_cancel_window(mut next.client, fresh, turn, next.window))
     let _declined = app_events(mut t, mut next)
     cancelled(mut t, mut bar, "Replacement", turn)
+}
+
+fn test_dismissing_an_unsaved_dialog_without_a_reply_keeps_the_attempt_waiting() {
+    var t = desktop()
+    var bar = panel(mut t)
+    var editor = program(mut t, "Editor", true)
+    request_end(mut t, mut bar, 51, shell.OUTCOME_DONE)
+    talk.settle(mut t, 0)
+    let turn = asked(mut t, mut editor)
+    assert(waiting(mut t, mut bar, "Editor", 1) == turn)
+    let main = editor.window
+    let dialog = mapped_window(mut t, mut editor, main)
+    assert(app.window_end(mut editor.client, dialog))
+    let _dialog_closed = app_events(mut t, mut editor)
+    talk.judge(mut t, editor.slot, 2 * session.silence_ns())
+    talk.settle(mut t, 2 * session.silence_ns())
+    assert(!talk.session_ended(t) && talk.next_due(t) < 0)
+    let root = app.root_closing(editor.client)
+    assert(app.closing_cancel_window(mut editor.client, root, turn, main))
+    let _declined = app_events(mut t, mut editor)
+    cancelled(mut t, mut bar, "Editor", turn)
 }
