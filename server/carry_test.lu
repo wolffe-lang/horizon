@@ -494,6 +494,76 @@ fn test_what_ends_the_wait() {
     }
 }
 
+// The user chooses another window meanwhile. That is another matter: the drop
+// still goes where it was let go, and each of the two has its own Escape.
+fn test_a_window_is_chosen_while_a_drop_waits() {
+    for how in 0..3 {
+        var t = start()
+        var a = shown(mut t, 100, 100, all())
+        var b = shown(mut t, 500, 100, all())
+        let _g = lets_go(mut t, mut a, b)
+        let _b = listen(mut t, mut b)
+        let _a = listen(mut t, mut a)
+        let before = t.desk.focused
+        key(mut t, WINDOW_SUPER, true)
+        choice_key(mut t, WINDOW_TAB)
+        let chosen = t.desk.focused
+        assert(chosen >= 0 && chosen != before)
+        later(mut t, 2)
+        assert(!listen(mut t, mut a).contains("drag.finished"))
+        expect(listen(mut t, mut b), "")
+        if how == 0 {
+            // The answer comes while the choice is still open.
+            would(mut b, copy b.entered, COPIED)
+            assert(hear(mut t, mut b).contains("drags.drop 20,30 way 1\n"))
+            assert(hear(mut t, mut a).contains("drag.finished 1\n"))
+            assert(t.desk.focused == chosen)
+            choice_key(mut t, ESCAPE)
+            assert(t.desk.focused == before)
+        } else if how == 1 {
+            // The first Escape is the choice's, the second the drop's.
+            choice_key(mut t, ESCAPE)
+            later(mut t, 3)
+            assert(t.desk.focused == before && t.clip.carried >= 0)
+            choice_key(mut t, ESCAPE)
+            later(mut t, 4)
+            assert(t.clip.carried < 0)
+            assert(listen(mut t, mut a).contains("drag.finished 0\n"))
+        } else {
+            // It is kept, and the drop comes after it.
+            key(mut t, WINDOW_SUPER, false)
+            assert(t.desk.focused == chosen)
+            would(mut b, copy b.entered, MOVED)
+            assert(hear(mut t, mut b).contains("drags.drop 20,30 way 2\n"))
+            assert(hear(mut t, mut a).contains("drag.finished 2\n"))
+        }
+        assert(a.escapes == 0 && b.escapes == 0)
+    }
+}
+
+// The choice brings another window under the hand, and the button comes up
+// before that one was even told: it is told, and waited for like any other.
+fn test_the_chosen_window_is_waited_for() {
+    var t = start()
+    var a = shown(mut t, 100, 100, all())
+    var b = shown(mut t, 140, 100, all())
+    let _g = drags(mut t, mut a, BOTH)
+    let _a = hear(mut t, mut a)
+    point(mut t, 155, 130)
+    assert(t.desk.carry.over == face(t, a))
+    let _c = hear(mut t, mut a)
+    key(mut t, WINDOW_SUPER, true)
+    choice_key(mut t, WINDOW_TAB)
+    button(mut t, 0, false)
+    later(mut t, 1)
+    assert(t.desk.focused == face(t, b) && t.desk.carry.over == face(t, b))
+    expect(listen(mut t, mut b), "drags.enter 15,30 is 2 may 3 mods {NUM | app.MODIFIERS_SUPER}\n")
+    assert(!listen(mut t, mut a).contains("drag.finished"))
+    would(mut b, copy b.entered, COPIED)
+    assert(hear(mut t, mut b).contains("drags.drop 15,30 way 1\n"))
+    assert(hear(mut t, mut a).contains("drag.finished 1\n"))
+}
+
 // The window under it moves away, and it was let go over it all the same.
 fn test_the_target_moves_while_it_is_waited_for() {
     var t = start()
