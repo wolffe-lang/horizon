@@ -346,8 +346,19 @@ pub fn paint(mut s: Screen, f: desk.Frame) {
 
 // The picture of the glass under the panel `at`, or 0 when there can be none.
 fn pane(mut s: Screen, at: int, behind: int, part: zone.Rect, tint: int, strength: int) -> int {
-    if behind >= 0 && at >= 0 && part.w + tint + strength < 0 { s.fetches += 1 }
-    0
+    if behind + 1 >= s.pictures.len then return 0
+    while s.glasses.len <= at { (mut s.glasses).push(glass()) }
+    let make = Make {
+        wallpaper: s.pictures[behind + 1].revision,
+        plate: part,
+        soft: s.soft,
+        tint: tint,
+        strength: strength,
+    }
+    var g = copy s.glasses[at]
+    let shown = frosted(mut g, mut s, behind, make, false)
+    s.glasses[at] = copy g
+    if shown then g.image else 0
 }
 
 /// The surface stands on no glass any more.
