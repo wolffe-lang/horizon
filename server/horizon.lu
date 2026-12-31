@@ -36,10 +36,12 @@ use conn
 use desk
 use dress
 use input
+use pixels
 use said
 use session
 use start
 use talk
+use theme
 use std.env
 use std.fs
 use std.poll
@@ -104,6 +106,13 @@ fn usage() -> int {
         "usage: horizon [OPTIONS] (--panel PATH --manager PATH | [--panel PATH] [--manager PATH] -- PROGRAM [ARGUMENT...])",
     )
     2
+}
+
+// Titles have the letters that the theme names, if their file can be used.
+fn write_in(mut d: conn.Door, l: dress.Letters) {
+    let why = if l.file == "" then "" else pixels.take_letters(mut d.screen, l.file, l.points)
+    let wrong = dress.missing(l, why)
+    if wrong != "" { say(wrong) }
 }
 
 fn start_if_due(mut panel: start.Panel, mut d: conn.Door, argv: List[str]) {
@@ -211,7 +220,8 @@ fn main() -> int {
     conn.set_screen(mut d, w, h, scale[0], scale[1])
     d.talk.desk.scheme = look
     talk.change_theme(mut d.talk, 0, dress.usual(), "", 0)
-    var closet = dress.closet(fs.join(dir, "theme"))
+    var closet = dress.closet(fs.join(dir, "theme"), theme.FONTS)
+    var font = dress.usual_letters(theme.FONTS)
     if clothes != "" {
         let found = dress.change(mut closet, clothes)
         if found.wrong != "" { say("theme: {found.wrong}") }
@@ -219,9 +229,11 @@ fn main() -> int {
         if found.taken {
             let to = dress.copied(closet)
             talk.change_theme(mut d.talk, 0, found.dress, to, closet.revision)
+            font = copy found.letters
         }
         dress.settle(mut closet)
     }
+    write_in(mut d, font)
     let ends = signal.terminate() | signal.interrupt() | signal.reload() | signal.quit()
     signal.listen(ends | signal.child()) else |_| {
         let _given = pax.give_back(mut screen, take glass)

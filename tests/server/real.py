@@ -304,8 +304,9 @@ def deep():
         assert os.listdir(there) == [], "something is left behind"
 
 
-def compare(scenes, there, more="", screen="160 120"):
+def compare(scenes, there, more="", screen="160 120", kind=None):
     """Every saved screen against what draw.py draws of the scene with its name."""
+    kind = f" strip round{more}" if kind is None else kind
     spec = importlib.util.spec_from_file_location("draw", os.path.join(ROOT, "tests", "server", "draw.py"))
     draw = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(draw)
@@ -313,7 +314,7 @@ def compare(scenes, there, more="", screen="160 120"):
     for name, scene in scenes.items():
         with open(os.path.join(there, name)) as f:
             got = f.read()
-        if got != draw.text(draw.draw(f"screen {screen} strip round{more}\n{scene}")):
+        if got != draw.text(draw.draw(f"screen {screen}{kind}\n{scene}")):
             bad.append(name)
     assert not bad, f"not as drawn: {', '.join(bad)}"
 
@@ -643,6 +644,32 @@ save {at("stays")}
                  "smaller": "window 55 75 179 69 tiles 3 focused\ncursor resize_falling 235 145\n",
                  "cut": own + "179 109\ncursor resize_falling 235 145\n", "free": own + "239 149\ncursor resize_falling 295 185\n",
                  "stays": own + "239 149\ncursor resize_falling 295 185\n"}, there, screen="320 200")
+
+
+def letters():
+    """The title of a real window has the letters of the desktop's font, at 1/1, 3/2 and 2/1, dark and light, whole and cut at its end: every
+    pixel is that of the second drawer. Where the file is missing or is no font, titles are as they always were, and the server says so once."""
+    fonts = os.path.join(ROOT, "server", "glyph", "fonts")
+    long = "Documents \u2014 photographs of the summer in the mountains, and what came after"
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        at = lambda name: os.path.join(there, name)
+        shown = {"1/1": "152 92 596 156", "3/2": "153 113 594 134", "2/1": "154 134 592 112"}
+        for scale, window in shown.items():
+            for title in ("home", long):
+                for look in ("dark", "light"):
+                    got = play("", STEADY, "pattern", "tiles", "1", title, screen="900x300", more=["--scale", scale, "--fonts", fonts, "--look", look],
+                               text=f"wait windows 1\nscreen 5 5\nsave {at('seen')}\n")
+                    assert got == (0, "", ""), (scale, title, look, got)
+                    of = (" light" if look == "light" else "") + " strip round" + ("" if scale == "1/1" else " scale " + scale.replace("/", " ")) + " letters"
+                    compare({"seen": f"window {window} tiles 1 focused title {title}\ncursor arrow 5 5\n"}, there, screen="900 300", kind=of)
+        os.makedirs(at("bad/inter"))
+        with open(at("bad/inter/Inter-Regular.ttf"), "wb") as f, open(os.path.join(fonts, "inter", "Inter-Regular.ttf"), "rb") as good:
+            f.write(good.read()[:200000])
+        for where, why in ((at("none"), "not_found"), (at("bad"), "bad_font")):
+            code, out, last = play("", STEADY, "pattern", "tiles", "1", "home", screen="900x300", more=["--fonts", where],
+                                   text=f"wait windows 1\nscreen 5 5\nsave {at('seen')}\n")
+            assert (code, out) == (0, "") and last == f"horizon-headless: titles have other letters: {where}/inter/Inter-Regular.ttf: {why}", (code, out, last)
+            compare({"seen": f"window {shown['1/1']} tiles 1 focused title home\ncursor arrow 5 5\n"}, there, screen="900 300")
 
 
 def drag():
@@ -1198,7 +1225,7 @@ def said_full():
 
 
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
-        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.pull", pull), ("real.drag", drag), ("real.drag_late", drag_late), ("real.large", large), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
+        ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.pull", pull), ("real.letters", letters), ("real.drag", drag), ("real.drag_late", drag_late), ("real.large", large), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
         ("real.side_strip", side_strip), ("real.side_super", side_super),
         ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.window_switch", window_switch),
         ("real.title_double_click", title_double_click),

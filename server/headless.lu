@@ -5,7 +5,7 @@
 //! draws into memory, on a screen of 1280x800 or of the size given.
 //!
 //! ```text
-//! horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--scenario FILE] [--session NAME [--accounts DIR]] [--manager PATH] [--shell "PROGRAM ARGUMENT..."] DIR [-- PROGRAM ARGUMENT...]
+//! horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--fonts DIR] [--scenario FILE] [--session NAME [--accounts DIR]] [--manager PATH] [--shell "PROGRAM ARGUMENT..."] DIR [-- PROGRAM ARGUMENT...]
 //! ```
 //!
 //! With a scale, every program is told that a length in points is N/D as many
@@ -29,6 +29,10 @@
 //! panels, and again when it ends: at once, and at most three times in a
 //! minute. The words are split at spaces in this test driver. It shares
 //! startup and restart with the real session's optional panel path.
+//!
+//! Titles have the console's letters, unless `--fonts DIR` says where the
+//! font files of the theme are.
+//!
 //! An optional absolute `--manager PATH` starts one separate test-session
 //! manager with a one-use launch connection. It is not an app launcher or
 //! a production installed-catalogue setting.
@@ -80,6 +84,13 @@ fn start_if_due(mut panel: start.Panel, mut d: conn.Door, argv: List[str]) {
 
 // The theme is this one now, if there is another one, and why not if it
 // cannot be used.
+// Titles have the letters that the theme names, if their file can be used.
+fn write_in(mut d: conn.Door, l: dress.Letters) {
+    let why = if l.file == "" then "" else pixels.take_letters(mut d.screen, l.file, l.points)
+    let wrong = dress.missing(l, why)
+    if wrong != "" { say(wrong) }
+}
+
 fn wear(mut d: conn.Door, c: dress.Closet, f: dress.Found) {
     if f.wrong != "" { say("theme: {f.wrong}") }
     for name in f.unknown { say("theme: nothing is known of {name}") }
@@ -150,7 +161,7 @@ fn settle(name: str, etc: str) -> session.Session ! {refused} {
 
 fn usage() -> int {
     say(
-        "usage: horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--scenario FILE] [--session NAME [--accounts DIR]] [--manager PATH] [--shell \"PROGRAM ARGUMENT...\"] DIR [-- PROGRAM ARGUMENT...]",
+        "usage: horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--fonts DIR] [--scenario FILE] [--session NAME [--accounts DIR]] [--manager PATH] [--shell \"PROGRAM ARGUMENT...\"] DIR [-- PROGRAM ARGUMENT...]",
     )
     2
 }
@@ -169,6 +180,7 @@ fn main() -> int {
     var is_session = false
     var shell = List[str]()
     var manager_path = ""
+    var fonts = ""
     while args.len > 1 && args[0].starts_with("--") && args[0] != "--" {
         let value = copy args[1]
         match copy args[0] {
@@ -181,6 +193,7 @@ fn main() -> int {
                 is_session = true
             },
             "--accounts" => { accounts = value },
+            "--fonts" => { fonts = value },
             "--shell" => { shell = value.split(" ") },
             "--manager" => {
                 if manager_path != "" ||
@@ -266,12 +279,16 @@ fn main() -> int {
     conn.set_screen(mut d, width, height, scale[0], scale[1])
     d.talk.desk.scheme = look
     talk.change_theme(mut d.talk, 0, dress.usual(), "", 0)
-    var closet = dress.closet(fs.join(dir, "theme"))
+    var closet = dress.closet(fs.join(dir, "theme"), fonts)
+    var font = dress.usual_letters(fonts)
     if clothes != "" {
         let found = dress.change(mut closet, clothes)
         wear(mut d, closet, found)
+        if found.taken { font = copy found.letters }
         dress.settle(mut closet)
     }
+    // Once, as the real server does; another theme later has the same letters.
+    if fonts != "" { write_in(mut d, font) }
     let _k = talk.feel(mut d.talk, 0, input.Input.KeyboardCame(1))
     let _p = talk.feel(mut d.talk, 0, input.Input.PointerCame(2))
     let ends = signal.terminate() | signal.interrupt() | signal.reload() | signal.quit()

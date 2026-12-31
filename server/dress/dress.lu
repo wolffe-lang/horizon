@@ -26,6 +26,16 @@ pub struct Closet {
     old: int,
     /// How often the bytes were read anew.
     revision: int,
+    /// Where the fonts are, or "" for none.
+    fonts: str,
+}
+
+/// Which letters titles have: the font's name, the file for it, or "" if no
+/// file is known for that name, and how large they are, in points.
+pub struct Letters {
+    name: str,
+    file: str,
+    points: int,
 }
 
 /// What came of reading a file.
@@ -37,11 +47,20 @@ pub struct Found {
     /// The names in it that nobody here knows.
     unknown: List[str],
     dress: desk.Dress,
+    letters: Letters,
 }
 
-/// No file yet; copies will be in this directory.
-pub fn closet(dir: str) -> Closet {
-    Closet { file: List[byte](), dir: copy dir, now: 0, old: 0, revision: 0 }
+/// No file yet; copies will be in this directory. The files of fonts are in
+/// `fonts`, or nowhere if that is "".
+pub fn closet(dir: str, fonts: str) -> Closet {
+    Closet {
+        file: List[byte](),
+        dir: copy dir,
+        now: 0,
+        old: 0,
+        revision: 0,
+        fonts: copy fonts,
+    }
 }
 
 // What the server draws itself, in one of the two looks.
@@ -77,13 +96,37 @@ pub fn of(t: theme.Theme) -> desk.Dress {
     }
 }
 
+/// The letters of a window's title are those of what is in the window: every
+/// program asks for them in the same way. `fonts` is where the fonts are.
+pub fn letters(t: theme.Theme, fonts: str) -> Letters {
+    Letters { name: copy t.interface, file: copy fonts, points: 0 }
+}
+
+/// Why the letters that were asked for are not there, for the log. `why` is
+/// what the painter says of the file.
+pub fn missing(l: Letters, why: str) -> str {
+    if l.file == "" then return "titles have other letters: no file is known for the font {l.name}"
+    if why == "" then "" else "titles have other letters: {l.file}: {why}"
+}
+
+/// Those of the theme that is built in.
+pub fn usual_letters(fonts: str) -> Letters {
+    letters(theme.usual(), fonts)
+}
+
 /// The theme that is built in.
 pub fn usual() -> desk.Dress {
     of(theme.usual())
 }
 
 fn nothing(wrong: str) -> Found {
-    Found { taken: false, wrong: wrong, unknown: List[str](), dress: usual() }
+    Found {
+        taken: false,
+        wrong: wrong,
+        unknown: List[str](),
+        dress: usual(),
+        letters: usual_letters(""),
+    }
 }
 
 fn path(c: Closet, number: int) -> str {
@@ -113,7 +156,13 @@ pub fn reload(mut c: Closet) -> Found {
         c.old = c.now
         c.now = 0
         c.revision += 1
-        return Found { taken: true, wrong: "", unknown: List[str](), dress: usual() }
+        return Found {
+            taken: true,
+            wrong: "",
+            unknown: List[str](),
+            dress: usual(),
+            letters: usual_letters(c.fonts),
+        }
     }
     let first = theme.load(file)
     if !first.taken then return nothing(spell(file, first.line, first.why))
@@ -133,7 +182,13 @@ pub fn reload(mut c: Closet) -> Found {
     c.old = c.now
     c.revision += 1
     c.now = c.revision
-    Found { taken: true, wrong: "", unknown: copy r.unknown, dress: of(r.theme) }
+    Found {
+        taken: true,
+        wrong: "",
+        unknown: copy r.unknown,
+        dress: of(r.theme),
+        letters: letters(r.theme, c.fonts),
+    }
 }
 
 fn spell(file: str, line: int, why: str) -> str {

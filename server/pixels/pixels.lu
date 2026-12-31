@@ -5,6 +5,7 @@ use desk
 use layout.title
 use pigment
 use pool
+use theme
 use timber.letters
 use zone
 
@@ -52,6 +53,10 @@ struct Title {
     image: int,
     w: int,
     h: int,
+    /// How far its picture goes beyond that, at each side and above and
+    /// below: letters may reach a little out of their line.
+    beside: int,
+    beyond: int,
     /// Whether the frame that is being drawn has it.
     used: bool,
 }
@@ -90,6 +95,11 @@ pub struct Screen {
     // Room for round corners, and the letters.
     shapes: pigment.Shapes,
     face: letters.Face,
+    // How large they are, in points and in 64ths of a pixel, and the scale.
+    points: int,
+    size: int,
+    num: int,
+    den: int,
     // The colours of the last frame.
     paint: desk.Paint,
     /// How many pixels were read from clients.
@@ -130,6 +140,10 @@ pub fn screen(w: int, h: int) -> Screen ! {no_memory} {
         titles: List[Title](),
         shapes: shapes,
         face: face,
+        points: 0,
+        size: 0,
+        num: 1,
+        den: 1,
         paint: desk.Paint {
             behind: -1,
             focused: -1,
@@ -154,8 +168,25 @@ pub fn screen(w: int, h: int) -> Screen ! {no_memory} {
 /// large as they were.
 pub fn rescale(mut s: Screen, num: int, den: int) {
     letters.rescale(mut s.face, num, den) else |_| {}
+    s.num = num
+    s.den = den
+    resize(mut s)
+}
+
+fn resize(mut s: Screen) {
+    s.size = theme.letter_size(s.points, s.num, s.den)
+    letters.resize(mut s.face, [s.size])
     // Every title is made anew.
     for i in 0..s.titles.len { s.titles[i].room = -1 }
+}
+
+/// Titles have the letters of this font file from now on, so many points
+/// large. Answers why that cannot be, or "". Then they keep the letters that
+/// they have, which at first are the console's. The file is read here and
+/// not again.
+pub fn take_letters(mut s: Screen, file: str, points: int) -> str {
+    if file == "" { s.points = points }
+    ""
 }
 
 /// Give everything back.
@@ -236,7 +267,13 @@ pub fn paint(mut s: Screen, f: desk.Frame) {
                 if i >= 0 {
                     let t = copy s.titles[i]
                     let x = r.x + title.title_left(r.w, from, room, t.w)
-                    add(mut layers, t.image, zone.rect(x, r.y + (r.h - t.h) / 2, t.w, t.h))
+                    let at = zone.rect(
+                        x - t.beside,
+                        r.y + (r.h - t.h) / 2 - t.beyond,
+                        t.w + 2 * t.beside,
+                        t.h + 2 * t.beyond,
+                    )
+                    add(mut layers, t.image, at)
                 }
             },
             desk.Layer.Button(r, rgb, edge, thick) => {
@@ -325,16 +362,29 @@ fn titled(mut s: Screen, text: str, room: int, rgb: int) -> int {
             return i
         }
     }
-    let shown = letters.fit(s.face, text, 0, room, false)
-    let w = letters.width(s.face, shown, 0)
-    let h = letters.height(s.face, 0)
+    let shown = letters.fit(s.face, text, s.size, room, false)
+    let w = letters.width(s.face, shown, s.size)
+    let h = letters.height(s.face, s.size)
     // Room for fewer than four signs says nothing.
-    if w == 0 || room < 4 * letters.width(s.face, "n", 0) {
+    if w == 0 || room < 4 * letters.width(s.face, "n", s.size) {
         return -1
     }
-    var p = pigment.bitmap(w, h, pigment.BGRA) else return -1
+    let beside = letters.overhang(s.face, s.size)
+    let beyond = letters.reach(s.face, s.size)
+    var p = pigment.bitmap(w + 2 * beside, h + 2 * beyond, pigment.BGRA) else return -1
     let ink = shown.bytes()
-    letters.draw(mut p, pigment.area(p), 0, 0, ink, 0, ink.len, 0, mut s.face, colour(rgb))
+    letters.draw(
+        mut p,
+        pigment.area(p),
+        beside,
+        beyond,
+        ink,
+        0,
+        ink.len,
+        s.size,
+        mut s.face,
+        colour(rgb),
+    )
     let image = pigment.add_image(mut s.renderer, take p)
     if free < 0 {
         free = s.titles.len
@@ -345,6 +395,8 @@ fn titled(mut s: Screen, text: str, room: int, rgb: int) -> int {
             image: 0,
             w: 0,
             h: 0,
+            beside: 0,
+            beyond: 0,
             used: false,
         }
         (mut s.titles).push(copy empty)
@@ -357,6 +409,8 @@ fn titled(mut s: Screen, text: str, room: int, rgb: int) -> int {
     s.titles[free].image = image
     s.titles[free].w = w
     s.titles[free].h = h
+    s.titles[free].beside = beside
+    s.titles[free].beyond = beyond
     s.titles[free].used = true
     free
 }

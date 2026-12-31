@@ -11,9 +11,11 @@ windows by their layer, in the order background, below, windows, above, menus, o
 over all that stands on its window: the box with the buttons, at the left of a strip. Where it can be seen, neither a hint nor a menu
 of its own window is drawn, nor their shadow. Values are blended as they are stored, and x/255 is rounded to the nearest whole number.
 
-    screen W H [light] [strip] [round] [scale N D]
+    screen W H [light] [strip] [round] [scale N D] [letters]
                                         first line; dark, if it does not say light; windows have a strip only if it says so, and
-                                        windows and popups have round corners and a shadow only if it says that
+                                        windows and popups have round corners and a shadow only if it says that; with `letters` titles
+                                        have those of the desktop's font, drawn by the second drawer of the library for letters, and
+                                        else the console's
     window X Y W H PATTERN SEED [focused] [offer X Y W H] [opaque X Y W H] [own] [hung] [in W H | covers]
                                         [colour RRGGBB] [title WORDS]
                                         X Y W H is the content; the strip stands above it and the border around both. With `own` the
@@ -74,6 +76,7 @@ with open(THEME, encoding="utf-8") as opened:
 LOOKS = {look: Look(BUILT_IN, look) for look in ("dark", "light")}
 
 
+GLYPH = os.path.join(os.path.dirname(os.path.dirname(HERE)), "server", "glyph")
 FONT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "server", "pigment", "font", "spleen-8x16.bdf")
 # In points: a button, the side to the first, one to the next, the box without the strip's height, beside a title.
 SIDE, FIRST, NEXT, BUTTONS, GAP = 12, 14, 20, 66, 8
@@ -207,7 +210,30 @@ def is_light(rgb):
     return 299 * (rgb >> 16 & 255) + 587 * (rgb >> 8 & 255) + 114 * (rgb & 255) >= 128000
 
 
-def strip(put, left, top, wide, high, scale, look, own, focused, title, hung=False):
+def line_of(title, room, scale, rgb):
+    """A title in the desktop's font of 13 points as {(x, y): 0xAARRGGBB} from the corner of its line, and the width and height of that; or None.
+    The library's own tests draw with this second drawer, which shares nothing with it."""
+    sys.path.insert(0, os.path.join(GLYPH, "tools"))
+    import lines
+    import pictures
+    import reader
+    with open(os.path.join(GLYPH, "fonts", "inter", "Inter-Regular.ttf"), "rb") as f:
+        size = points(13 * 64, scale)
+        face = lines.Face(reader.Font(f.read()), size)
+    if room < 4 * face.width("n"):
+        return None
+    shown = face.shorten(title, room, False)
+    wide, high = face.width(shown), face.height()
+    beside, beyond = (size + 255) // 256, (size + 1023) // 1024
+    pen = pictures.Pictures(face)
+    pen.name = "title"
+    canvas = pictures.Canvas(wide + 2 * beside, high + 2 * beyond, "BGRA", (0, 0, 0, 0), pictures.Shelf())
+    canvas.text(pen, beside, beyond + face.ascent(), shown, (255, rgb >> 16, rgb >> 8 & 255, rgb & 255))
+    return {(x - beside, y - beyond): p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]
+            for y, row in enumerate(canvas.px) for x, p in enumerate(row) if p[0]}, wide, high
+
+
+def strip(put, left, top, wide, high, scale, look, own, focused, title, hung=False, letters=False):
     """The strip with its corner at left, top. Titles here are of signs that take one cell each."""
     ground, ink = look.desk, look
     if own is not None:
@@ -218,7 +244,14 @@ def strip(put, left, top, wide, high, scale, look, own, focused, title, hung=Fal
     step = max(1, points(1, scale))
     begin, gap = points(BUTTONS, scale) + high + points(GAP, scale), points(GAP, scale)
     signs = (wide - gap - begin) // (8 * step)
-    if title and signs >= 4:
+    if title and letters:
+        made = line_of(title, wide - gap - begin, scale, ink.text if focused else ink.quiet)
+        if made:
+            pixels, long, tall = made
+            at = min(max((wide - long) // 2, begin), wide - gap - long)
+            for (x, y), argb in pixels.items():
+                put(left + at + x, top + (high - tall) // 2 + y, argb)
+    elif title and signs >= 4:
         if len(title) > signs:
             title = title[:signs - 1] + "\u2026"
         long = 8 * step * len(title)
@@ -338,6 +371,7 @@ def draw(scene):
     has_strips, more = more[:1] == ["strip"], more[more[:1] == ["strip"]:]
     is_round, more = more[:1] == ["round"], more[more[:1] == ["round"]:]
     scale, more = ((int(more[1]), int(more[2])), more[3:]) if more[:1] == ["scale"] else ((1, 1), more)
+    letters, more = more[:1] == ["letters"], more[more[:1] == ["letters"]:]
     if more:
         raise SystemExit("draw: a scene begins with its screen")
     width, height = int(lines[0][1]), int(lines[0][2])
@@ -426,7 +460,7 @@ def draw(scene):
                 shadow(put, inside, scale, look.strength[0])
             draw_on = cut(inside)
             if above:
-                strip(draw_on, left, top - high, wide, high, scale, look, own, colour == look.focused, title, hung)
+                strip(draw_on, left, top - high, wide, high, scale, look, own, colour == look.focused, title, hung, letters)
             for y in range(-border - above, full + border):
                 for x in range(-border, wide + border):
                     if 0 <= x < wide and -above <= y < 0:

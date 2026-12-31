@@ -69,7 +69,7 @@ fn test_the_copy() {
     let file = "{dir}/home/theme.conf"
     let text = "# mine\n[dark]\nstrip = #102030\n\n[size]\nrow = 30\nnew_name = 3\n"
     write(file, text)
-    var c = dress.closet("{dir}/theme")
+    var c = dress.closet("{dir}/theme", "/fonts")
     let f = dress.change(mut c, file)
     assert(f.taken && f.wrong == "" && f.dress.dark.behind == 0x102030)
     assert(f.unknown.len == 1 && f.unknown[0] == "size.new_name")
@@ -98,7 +98,7 @@ fn test_one_copy_after_the_other() {
     let dir = base("next")
     let file = "{dir}/home/theme.conf"
     write(file, "[window]\nborder = 3\n")
-    var c = dress.closet("{dir}/theme")
+    var c = dress.closet("{dir}/theme", "/fonts")
     assert(dress.change(mut c, file).dress.border == 3)
     dress.settle(mut c)
     let first = copy dress.copied(c)
@@ -124,7 +124,7 @@ fn test_the_icons_directory() {
     let dir = base("icons")
     let file = "{dir}/home/theme.conf"
     write(file, "[icons]\n# directory = no\n  directory =  mine \n[dark]\n# the end")
-    var c = dress.closet("{dir}/theme")
+    var c = dress.closet("{dir}/theme", "/fonts")
     assert(dress.change(mut c, file).taken)
     expect(
         text_of(dress.copied(c)),
@@ -139,7 +139,7 @@ fn test_every_refusal() {
     let dir = base("refusals")
     let good = "{dir}/home/good.conf"
     write(good, "[window]\nborder = 5\n")
-    var c = dress.closet("{dir}/theme")
+    var c = dress.closet("{dir}/theme", "/fonts")
     assert(dress.change(mut c, good).taken)
     let was = copy dress.copied(c)
     let bad = "{dir}/home/bad.conf"
@@ -175,7 +175,7 @@ fn test_a_copy_that_cannot_be_made() {
     let file = "{dir}/home/theme.conf"
     write(file, "[window]\nborder = 5\n")
     write("{dir}/theme", "in the way")
-    var c = dress.closet("{dir}/theme")
+    var c = dress.closet("{dir}/theme", "/fonts")
     let f = dress.change(mut c, file)
     assert(!f.taken && c.revision == 0 && dress.copied(c) == "")
     expect(f.wrong, "{file}: no copy of it can be made in {dir}/theme: foreign")
@@ -190,5 +190,26 @@ fn test_a_copy_that_cannot_be_made() {
     assert(dress.change(mut c, file).taken)
     expect(text_of(dress.copied(c)), "[window]\nborder = 5\n")
     dress.end(mut c)
+    gone(dir)
+}
+
+// title.font: which letters titles have is the theme's to say, and the file
+// is where every program finds it. A font that nobody knows has no file.
+fn test_the_letters_of_titles() {
+    let dir = base("letters")
+    var c = dress.closet("{dir}/theme", "/fonts")
+    let u = dress.usual_letters("/fonts")
+    expect(u.file, "/fonts/inter/Inter-Regular.ttf")
+    assert(u.name == "Inter" && u.points == 13)
+    let file = "{dir}/home/theme.conf"
+    write(file, "[type]\ninterface = JetBrains Mono\nbody = 15\n")
+    let other = dress.change(mut c, file)
+    assert(other.taken && other.letters.points == 15)
+    expect(other.letters.file, "/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf")
+    write(file, "[type]\ninterface = Some Other\n")
+    let strange = dress.reload(mut c)
+    assert(strange.taken && strange.letters.name == "Some Other" && strange.letters.file == "")
+    fs.remove(file) else |_| {}
+    expect(dress.reload(mut c).letters.file, "/fonts/inter/Inter-Regular.ttf")
     gone(dir)
 }

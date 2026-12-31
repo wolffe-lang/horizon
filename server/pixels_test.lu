@@ -1178,3 +1178,82 @@ fn test_a_title_in_another_room() {
     assert(lengths[2] >= 122 && lengths[2] < 132 && lengths[3] == 0)
     pixels.end(take s)
 }
+
+struct Reach {
+    right: int,
+    down: int,
+    between: int,
+}
+
+// How far to the right and down a title of this text reaches in a room of
+// 150, on a black strip of 40, and how many colours it has.
+fn title_seen(mut s: pixels.Screen, text: str) -> Reach {
+    let all = zone.rect(0, 0, 200, 60)
+    pixels.paint(mut s, desk.Frame {
+        damage: area([copy all]),
+        paint: dress.usual().dark,
+        layers: [
+            desk.Layer.Plain(copy all, 0),
+            desk.Layer.Title(zone.rect(0, 10, 200, 40), 40, 150, text, 0xFFFFFF),
+        ],
+        families: List[int](),
+        boxes: List[desk.Box](),
+    })
+    var right = 0
+    var down = 0
+    var between = 0
+    for y in 0..60 {
+        for x in 0..200 {
+            let c = pixels.pixel(s, x, y)
+            if c != 0 {
+                right = if x > right then x else right
+                down = y
+            }
+            if c != 0 && c != 0xFFFFFF { between += 1 }
+        }
+    }
+    Reach { right: right, down: down, between: between }
+}
+
+fn is_as(a: Reach, b: Reach) -> bool {
+    a.right == b.right && a.down == b.down && a.between == b.between
+}
+
+// title.file: the file is read once. A title that comes when it is gone has
+// its letters all the same; one that cannot be read changes nothing.
+fn test_the_file_of_the_letters_is_read_once() {
+    let from = "server/glyph/fonts/inter/Inter-Regular.ttf"
+    let file = "{env.get("TMPDIR") else "/tmp"}/hz-{env.pid()}-letters"
+    let bytes = fs.read_bytes(from) else |_| List[byte]()
+    assert(bytes.len > 0)
+    var s = pixels.screen(200, 60) else |_| {
+        assert(false)
+        return
+    }
+    // The console's letters have nothing between ink and ground.
+    let old = title_seen(mut s, "gap")
+    assert(old.right > 0 && old.between == 0)
+    assert(pixels.take_letters(mut s, file, 13) == "not_found")
+    assert(is_as(title_seen(mut s, "gap"), old))
+    fs.write_bytes(file, bytes[0..5000]) else |_| {}
+    assert(
+        pixels.take_letters(mut s, file, 13) == "bad_font" && is_as(title_seen(mut s, "gap"), old),
+    )
+    fs.write_bytes(file, bytes) else |_| {}
+    assert(pixels.take_letters(mut s, file, 13) == "")
+    fs.remove(file) else |_| {}
+    let new = title_seen(mut s, "gap")
+    assert(!is_as(new, old) && new.between > 0)
+    let other = title_seen(mut s, "page")
+    assert(other.between > 0 && other.right != new.right)
+    // Larger letters, from what was read.
+    pixels.rescale(mut s, 2, 1)
+    let large = title_seen(mut s, "gap")
+    assert(large.between > new.between && large.down > new.down)
+    // One that is not to be read any more leaves them as they are.
+    assert(
+        pixels.take_letters(mut s, file, 13) == "not_found" &&
+            is_as(title_seen(mut s, "gap"), large),
+    )
+    pixels.end(take s)
+}
