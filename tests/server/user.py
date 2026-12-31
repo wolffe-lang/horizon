@@ -27,6 +27,9 @@ ENOENT, EPERM, EACCES, EBUSY, ENODEV, EINVAL = 2, 1, 13, 16, 19, 22
 W, H, STRIDE, PIXELS = 320, 200, 1280, 65536
 HOLD, RELEASE, PRESENT = 1, 2, 3
 NOTHING_ASKED = bytes(32)
+# Every desktop that starts looks for the font of its titles. Where it is not installed the server says so, once, and nothing where it is.
+FONT = "/usr/share/fonts/inter/Inter-Regular.ttf"
+LETTERS = "" if os.path.exists(FONT) else f"horizon: titles have other letters: {FONT}: not_found\n"
 
 
 def screen(state=0, bits=32):
@@ -269,7 +272,7 @@ def session(seat, status=0, says="", args=(), as_root=False, end="exit 0"):
     # A session's requests are written over the display's answers, which the next one reads. The device keeps the two apart.
     seat.file("display0", screen())
     script = f"cd {seat.home}; {FACTS.format('program')}; n=0; until [ -e all-panel ] || [ $n = 200 ]; do n=$((n+1)); sleep 0.05; done; {end}"
-    is_(seat.play("/bin/sh", "-c", script, says=says, args=[*args, *panel(seat)], as_root=as_root), (status, "", ""))
+    is_(seat.play("/bin/sh", "-c", script, says=says, args=[*args, *panel(seat)], as_root=as_root), (status, "", LETTERS))
     want = [[str(USER)] * 4, [str(OWN)] * 4, sorted([OWN, *MORE])]
     for who in ("program", "panel"):
         # The login's own user and groups, in the program and in the server it came from.
@@ -315,7 +318,7 @@ def whole(seat):
 
 def said(seat):
     """What the first program says is in the user's own file, not at the console. Without a file it starts all the same."""
-    is_(seat.play("/bin/sh", "-c", "echo heard; echo wrong >&2; exit 3"), (0, "", ""))
+    is_(seat.play("/bin/sh", "-c", "echo heard; echo wrong >&2; exit 3"), (0, "", LETTERS))
     name = ".local/state/aurora/programs/sh.log"
     text = seat.left(name) or ""
     assert text.startswith("-- /bin/sh, started 20") and "Z\nheard\nwrong\n\n-- ended with 3 after " in text, text
@@ -333,7 +336,7 @@ def short(seat):
     program starts without a file."""
     subprocess.run(["mount", "-t", "tmpfs", "-o", f"size=4m,mode=755,uid={USER},gid={OWN}", "none", seat.home], check=True)
     try:
-        is_(seat.play("/bin/sh", "-c", "yes a line of many | head -c 3000000; echo; echo words; exit 3"), (0, "", ""))
+        is_(seat.play("/bin/sh", "-c", "yes a line of many | head -c 3000000; echo; echo words; exit 3"), (0, "", LETTERS))
         text = seat.left(".local/state/aurora/programs/sh.log") or ""
         assert len(text) < 70000 and "bytes are left out here" in text.split("\n")[1] and "\nwords\n\n-- ended with 3 after " in text, (len(text), text[:200])
         with open(os.path.join(seat.home, "other"), "wb") as f:
@@ -408,7 +411,7 @@ def signals(seat):
             if p.poll() is None:
                 p.kill()
                 p.wait()
-        is_((number, p.returncode, out, err), (number, 128 + number, "", ""))
+        is_((number, p.returncode, out, err), (number, 128 + number, "", LETTERS))
         is_(seat.asked()[-1], (RELEASE, 0))
         is_(sorted(os.listdir(os.path.join(MINE, "horizon"))), ["mem"])
         # The panel went with the server. The program is no client, so it notices nothing, and is ended here.
@@ -426,7 +429,8 @@ def program_killed(seat):
     for number in (9, 11):
         seat.file("display0", screen())
         got, out, err = seat.play("/bin/sh", "-c", f"kill -{number} $$")
-        is_((got, out, err.count("\n")), (128 + number, "", 1))
+        assert err.startswith(LETTERS), err
+        is_((got, out, err[len(LETTERS):].count("\n")), (128 + number, "", 1))
         is_(seat.asked()[-1], (RELEASE, 0))
 
 
