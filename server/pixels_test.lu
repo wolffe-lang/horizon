@@ -667,21 +667,27 @@ fn shot(s: pixels.Screen, w: int, h: int, mut all: List[int]) {
 // is what it would be if all of it were painted anew. A place that somebody
 // forgot to mark as damaged shows here, wherever it is.
 fn test_every_frame_is_as_if_painted_anew() {
-    story(false, false)
+    story(false, false, false)
 }
 
 // The same with round corners and shadows, which reach beyond their windows.
 fn test_every_round_frame_is_as_if_painted_anew() {
-    story(true, false)
+    story(true, false, false)
 }
 
 // And with strips, the second window's its own: smaller than its box at
 // times.
 fn test_every_frame_with_strips_is_as_if_painted_anew() {
-    story(true, true)
+    story(true, true, false)
 }
 
-fn story(round: bool, strips: bool) {
+// And where the hand often goes to the screen's sides, so that a moved window
+// is offered a half of the room and takes it. In the others it stays off them.
+fn test_every_frame_with_sides_is_as_if_painted_anew() {
+    story(true, false, true)
+}
+
+fn story(round: bool, strips: bool, sides: bool) {
     var d = desk.desk(80, 60, 20 * MS)
     var o = effect.out()
     if round {
@@ -732,17 +738,27 @@ fn story(round: bool, strips: bool) {
     var closed = 0
     var died = 0
     var exchanged = 0
-    // Windows with a strip are wider here than high and hide each other: it
-    // takes longer until enough of them were raised.
-    for turn in 0..if strips then 10000 else 2000 {
+    var offered = 0
+    var halves = 0
+    var left_side = 0
+    var stood = 0
+    // Three or four windows are raised in 1000 turns.
+    for turn in 0..if strips || sides then 10000 else 4000 {
         now += 20 * MS
         let what = next(mut seed, 22)
         let at = next(mut seed, 3)
         let top = d.layout.spots[2].window
         let shape = d.shape
         if what < 3 {
-            let dx = next(mut seed, 25) - 12
+            var dx = next(mut seed, 25) - 12
             let dy = next(mut seed, 21) - 10
+            if !sides && d.layout.dragged > 0 {
+                if d.x + dx < 1 { dx = 1 - d.x }
+                if d.x + dx > 78 { dx = 78 - d.x }
+            }
+            if sides && d.layout.dragged > 0 && next(mut seed, 2) == 0 {
+                dx = if next(mut seed, 2) == 0 then 0 - d.x else 79 - d.x
+            }
             let _m = desk.hear(mut d, mut o, now, input.Input.Moved(now, 2, dx, dy))
         }
         if what == 3 && d.layout.dragged == 0 {
@@ -889,10 +905,18 @@ fn story(round: bool, strips: bool) {
             if !d.faces[i].used { pixels.forget(mut s, i) }
         }
         if d.over >= 0 { over += 1 }
+        if floating.is_half(d.side) { offered += 1 }
         if d.layout.dragged > 0 { dragged += 1 }
         if d.shape != shape { shapes += 1 }
         if d.layout.spots[2].window != top { raised += 1 }
         desk.settle(mut d, mut o)
+        var stand = 0
+        for spot in d.layout.spots {
+            if floating.is_half(spot.kind) { stand += 1 }
+        }
+        if stand > stood { halves += 1 }
+        if stand < stood { left_side += 1 }
+        stood = stand
         let _told = effect.drain(mut o)
         for r in desk.reads(d) {
             let from = copy d.book.buffers[r.buffer]
@@ -928,6 +952,13 @@ fn story(round: bool, strips: bool) {
         print("{hints} hints, {menus} menus, {submenus} submenus")
         print("{placed} placed, {ended} ended, {dismissed} dismissed")
     }
+    let sided = if sides {
+        offered > 100 && halves > 10 && left_side > 5
+    } else {
+        offered + halves == 0
+    }
+    if !sided { print("{offered} offered, {halves} halves, {left_side} left") }
+    assert(sided)
     assert(popping)
     let barred = opened > 60 && changed > 40 && closed > 8 && died > 8 && exchanged > 4
     if !barred {
