@@ -1259,22 +1259,76 @@ fn test_an_unplugged_pointer_does_not_drop_the_window() {
     assert(w.d.layout.dragged == 0 && w.d.aim_until == -1)
 }
 
-fn test_a_switch_cannot_take_escape_from_an_offered_side() {
+fn change_key(mut w: World, code: int, down: bool) {
+    let _k = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.KeyChanged(0, 1, code, down))
+    turn(mut w)
+}
+
+// Choosing another window borrows Escape. It does not take the move or
+// its outline. On leaving the choice, Escape belongs to the hand again.
+fn test_a_switch_returns_escape_to_an_offered_side() {
+    for keep in [false, true] {
+        var w = world()
+        let other = window(mut w, 2, 400, 400)
+        let at = window(mut w, 1, 100, 100)
+        point(mut w, 300, 120)
+        hold(mut w, true)
+        point(mut w, 0, 240)
+        preview(mut w, at, 0, true)
+        change_key(mut w, SUPER, true)
+        change_key(mut w, 43, true)
+        change_key(mut w, 43, false)
+        assert(w.d.layout.dragged == at + 1 && w.d.focused == other)
+        if keep { change_key(mut w, SUPER, false) } else { escape(mut w) }
+        let chosen = if keep then other else at
+        assert(w.d.layout.dragged == at + 1 && w.d.focused == chosen)
+        assert(frame(w, at) == "-200,220 404x344")
+        if !keep { preview(mut w, at, 0, false) }
+        escape(mut w)
+        hold(mut w, false)
+        if !keep { change_key(mut w, SUPER, false) }
+        obey(mut w, at)
+        assert(frame(w, at) == "100,100 404x344" && w.d.focused == chosen)
+        assert(w.d.layout.dragged == 0 && w.d.aim_until == -1)
+    }
+}
+
+fn test_releasing_during_the_choice_places_only_the_window_in_the_hand() {
     var w = world()
-    let _other = window(mut w, 2, 400, 400)
+    let other = window(mut w, 2, 400, 400)
     let at = window(mut w, 1, 100, 100)
     point(mut w, 300, 120)
     hold(mut w, true)
+    point(mut w, 1199, 240)
+    change_key(mut w, SUPER, true)
+    change_key(mut w, 43, true)
+    change_key(mut w, 43, false)
+    assert(w.d.focused == other)
+    hold(mut w, false)
+    change_key(mut w, SUPER, false)
+    obey(mut w, at)
+    obey(mut w, other)
+    assert(frame(w, at) == "600,30 600x870" && desk.state_of(w.d, at) == 452)
+    assert(frame(w, other) == "400,400 404x344" && w.d.focused == other)
+}
+
+fn test_carrying_to_a_screen_edge_never_offers_a_half() {
+    var w = world()
+    let at = window(mut w, 1, 100, 100)
+    point(mut w, 300, 220)
+    hold(mut w, true)
+    let serial = w.d.press
+    assert(desk.may_carry(w.d, 1, at, serial))
+    desk.begin_carry(mut w.d, mut w.o, 1, 40, serial, 0, desk.COPIED)
     point(mut w, 0, 240)
-    for down in [true, false] {
-        for key in [SUPER, 43] {
-            let _k = desk.hear(mut w.d, mut w.o, w.ms * MS, input.Input.KeyChanged(0, 1, key, down))
+    assert(w.d.layout.dragged == 0 && desk.drop_now(w.d) == "nothing")
+    let f = desk.draw(mut w.d, mut w.o, w.ms * MS)
+    for l in f.layers {
+        match l {
+            desk.Layer.Border(r, _, _, _, _) => { assert(r.w != 600 || r.h != 870) },
+            _ => {},
         }
     }
-    assert(w.d.layout.dragged == at + 1 && w.d.focused == at)
-    preview(mut w, at, 0, true)
-    escape(mut w)
     hold(mut w, false)
     assert(frame(w, at) == "100,100 404x344" && asked(w, at) == "nothing")
-    assert(w.d.layout.dragged == 0 && w.d.aim_until == -1)
 }
