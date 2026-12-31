@@ -1,33 +1,41 @@
-"""Split the files of a group of rows into parts by the time that they take, so that the hosted jobs take about as long as each other.
+"""Divide the rows into parts by the time that they take, so that the hosted jobs take about as long as each other.
 
     parts.py run GROUP PART WOLF TIER FILE...    the rows of one part; each of them has to have run, once
     parts.py list GROUP PART FILE...             its files
-    parts.py check TALK_FILE... -- REST_FILE...  the parts hold every row under server/ once, and the hosted jobs run every part
+    parts.py check TALK_FILE... -- REST_FILE...  for each build the parts hold every row under server/ once, and the hosted jobs run
+                                                 every part
+    parts.py took BEGAN JOB                      how long a hosted job took, for its summary; BEGAN is the clock when it began
+
+The rows of the default build are one group, `default`. Those of the release build are two, `talk` and `rest`.
 """
 
 from collections import Counter
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import time
 
 
 # These files use the canonical top-level, zero-argument test declarations.
 DECLARED = re.compile(r'^(?:pub[ \t]+)?fn[ \t]+(test_[A-Za-z0-9_]+)[ \t]*\(\s*\)', re.M)
-WORKFLOW = '.github/workflows/server.yml'
-PARTS = 3
-# Seconds for each row in the release build, as measured on a hosted Linux machine. Each row is compiled as a program of its own,
-# and nearly all of the time is the compiler's: a row that needs more of the server takes longer, whatever it does then. A file that
-# is not named here counts as one of the slowest.
+WORKFLOW = '.github/workflows/server-parts.yml'
+CALLER = '.github/workflows/server.yml'
+PARTS = {'default': 4, 'talk': 3, 'rest': 4}
+# Seconds for each row in the default and in the release build, on the slowest hosted Linux machine that was seen; a quick one takes little
+# more than half of it. Each row is compiled as a program of its own, and nearly all of the time is the compiler's: a row that needs
+# more of the server takes longer, whatever it does then. A file that is not named here counts as one of the slowest.
 SECONDS = {
-    'box': 12, 'clip': 29, 'conn': 40, 'control': 26, 'desk': 16, 'dress': 7, 'hung': 35, 'launch': 26, 'look': 7, 'own': 12, 'panels': 40,
-    'pixels': 20, 'pull': 12, 'room': 13, 'round': 10, 'session_manager': 5, 'shell': 31, 'start': 27, 'strip': 7, 'talk': 41,
-    'areas': 1, 'floating': 1, 'hands': 1, 'keeper': 1, 'keymap': 1, 'keys': 1, 'menu': 1, 'pace': 1, 'pool': 1, 'record': 1, 'said': 2,
-    'session': 1, 'shape': 1, 'surface': 2, 'zone': 1,
+    'areas': (1, 2), 'box': (4, 12), 'carry': (9, 25), 'clip': (8, 29), 'conn': (10, 46), 'control': (7, 27), 'desk': (9, 16), 'dress': (4, 8),
+    'floating': (1, 1), 'hands': (1, 1), 'hung': (8, 36), 'keeper': (1, 1), 'keymap': (1, 1), 'keys': (1, 1), 'launch': (7, 31), 'look': (4, 8),
+    'menu': (1, 1), 'own': (5, 18), 'pace': (1, 1), 'panels': (10, 52), 'pixels': (10, 20), 'pool': (1, 1), 'pull': (5, 14), 'record': (1, 1),
+    'room': (6, 24), 'round': (4, 16), 'said': (1, 4), 'session': (1, 1), 'session_manager': (1, 5), 'shape': (1, 1), 'shell': (10, 32),
+    'start': (7, 34), 'strip': (4, 7), 'surface': (1, 3), 'talk': (10, 46), 'zone': (1, 1),
 }
-SLOWEST = 41
-# What the hosted job of the last part of `rest` does besides its rows: the build of the programs, and the programs themselves.
-PROGRAMS = 300
+SLOWEST = (10, 52)
+# What the hosted job of a group's last part does besides its rows: the build of the programs, the programs themselves and all else.
+PROGRAMS = {'default': 420, 'talk': 0, 'rest': 320}
 RAN = re.compile(r'^test ([^\s:]+)::(test_[A-Za-z0-9_]+) \.\.\. ')
 
 
@@ -51,25 +59,32 @@ def module(file):
     return Path(file).name[:-len('_test.lu')]
 
 
+def seconds(group, file):
+    """How long one row of this file takes in this group's build."""
+    return SECONDS.get(module(file), SLOWEST)[0 if group == 'default' else 1]
+
+
 def plan(group, files):
-    if len(files) < PARTS or len(set(files)) != len(files):
-        raise ValueError(f'need at least {PARTS} distinct files')
+    count = PARTS[group]
+    if len(files) < count or len(set(files)) != len(files):
+        raise ValueError(f'need at least {count} distinct files')
     inventory = {file: rows(file) for file in files}
-    takes = {file: len(inventory[file]) * SECONDS.get(module(file), SLOWEST) for file in files}
-    assigned = [set() for _ in range(PARTS)]
-    load = [0] * PARTS
-    if group == 'rest':
-        load[-1] = PROGRAMS
+    takes = {file: len(inventory[file]) * seconds(group, file) for file in files}
+    assigned = [set() for _ in range(count)]
+    load = [0] * count
+    load[-1] = PROGRAMS[group]
     # Keep a file intact. Give the next longest file to the part that has least to do.
     # Ties preserve the input file order and prefer the first part.
     for file in sorted(files, key=lambda f: -takes[f]):
         use = load.index(min(load))
         assigned[use].add(file)
         load[use] += takes[file]
-    parts = [[file for file in files if file in group] for group in assigned]
+    parts = [[file for file in files if file in group_] for group_ in assigned]
     expected = [row for file in files for row in inventory[file]]
     members = [[row for file in part for row in inventory[file]] for part in parts]
     require_exact(expected, [row for part in members for row in part])
+    if not all(members):
+        raise ValueError(f'{group}: a part without a row: make fewer parts')
     return parts, members, expected, load
 
 
@@ -79,7 +94,7 @@ def jobs(text):
 
 
 def minutes(text):
-    """How long a hosted job may take."""
+    """How long a hosted job of a part may take."""
     found = re.findall(r'^    timeout-minutes: (\d+)$', text, re.M)
     if len(found) != 1:
         raise ValueError(f'{WORKFLOW}: expected one limit of time, not {found}')
@@ -88,9 +103,9 @@ def minutes(text):
 
 def in_time(group, load, limit):
     """A part that is expected to need more than four fifths of the limit is to be divided before it is stopped in the middle."""
-    for i, seconds in enumerate(load):
-        if seconds > limit * 60 * 4 // 5:
-            raise ValueError(f'{group}-{i + 1} would take about {seconds // 60} of {limit} minutes: make more parts')
+    for i, takes in enumerate(load):
+        if takes > limit * 60 * 4 // 5:
+            raise ValueError(f'{group}-{i + 1} would take about {takes // 60} of {limit} minutes: make more parts')
 
 
 def check(group, expected):
@@ -103,8 +118,16 @@ def check(group, expected):
             raise ValueError(f'{kind} row was not rejected')
 
 
+def summary(text):
+    """For the page of a hosted run. Elsewhere nobody reads it."""
+    path = os.environ.get('GITHUB_STEP_SUMMARY')
+    if path:
+        with open(path, 'a', encoding='utf-8') as f:
+            f.write(text)
+
+
 def run(group, wolf, tier, files, expected):
-    seen = []
+    seen, took, last = [], Counter(), time.monotonic()
     with subprocess.Popen([wolf, 'test', '--deny-warnings', '--error-limit=6', tier, *files],
                           stdout=subprocess.PIPE, text=True, encoding='utf-8', errors='replace') as proc:
         for line in proc.stdout:
@@ -112,7 +135,13 @@ def run(group, wolf, tier, files, expected):
             match = RAN.match(line)
             if match:
                 seen.append(match.groups())
+                now = time.monotonic()
+                took[match[1]] += now - last
+                last = now
         code = proc.wait()
+    ran = Counter(file for file, _ in seen)
+    summary('| file | rows | seconds | a row | counted with |\n|---|---|---|---|---|\n' + ''.join(
+        f'| {module(file)} | {ran[file]} | {s:.0f} | {s / ran[file]:.1f} | {seconds(group, file)} |\n' for file, s in took.most_common()) + '\n')
     if code:
         return code
     require_exact(expected, seen)
@@ -120,40 +149,67 @@ def run(group, wolf, tier, files, expected):
     return 0
 
 
+def took(began, job):
+    """The line for a job's summary. It never fails a job."""
+    limit = minutes(Path(WORKFLOW).read_text(encoding='utf-8'))
+    spent = (time.time() - int(began)) / 60
+    line = f'{job}: {spent:.0f} of {limit} minutes' + (', more than half of what it may take' if spent > limit / 2 else '')
+    summary(line + '\n')
+    print(line)
+
+
 def check_all(files):
     middle = files.index('--')
-    groups = {'talk': files[:middle], 'rest': files[middle + 1:]}
+    talk, rest = files[:middle], files[middle + 1:]
     whole = [row for file in sorted(map(str, Path('server').glob('*_test.lu'))) for row in rows(file)]
     unknown = sorted(set(SECONDS) - {module(file) for file, _ in whole})
     if unknown:
         raise ValueError(f'no such files, but a time for each row: {unknown}')
     text = Path(WORKFLOW).read_text(encoding='utf-8')
     limit = minutes(text)
-    found, names = [], ['default']
-    for group, those in groups.items():
-        _, members, expected, load = plan(group, those)
-        check(group, expected)
-        in_time(group, load, limit)
-        try:
-            in_time(group, [limit * 60], limit)
-        except ValueError as exc:
-            print(f'PASS {group}.control.time: {exc}')
-        else:
-            raise ValueError('a part that is too long was not rejected')
-        for i, part in enumerate(members):
-            print(f'PASS {group}.partition part{i + 1}={len(part)} of {len(expected)} rows, about {load[i] // 60} of {limit} minutes')
-            found += part
-            names.append(f'release {group} {i + 1}')
-    require_exact(whole, found)
+    names = []
+    for build, groups in (('default', {'default': sorted(talk + rest)}), ('release', {'talk': talk, 'rest': rest})):
+        found = []
+        for group, those in groups.items():
+            _, members, expected, load = plan(group, those)
+            check(group, expected)
+            in_time(group, load, limit)
+            try:
+                in_time(group, [limit * 60], limit)
+            except ValueError as exc:
+                print(f'PASS {group}.control.time: {exc}')
+            else:
+                raise ValueError('a part that is too long was not rejected')
+            for i, part in enumerate(members):
+                print(f'PASS {group}.partition part{i + 1}={len(part)} of {len(expected)} rows, about {load[i] // 60} of {limit} minutes')
+                found += part
+                names.append(f'{group} {i + 1}' if build == group else f'{build} {group} {i + 1}')
+        require_exact(whole, found)
+        print(f'PASS {build}.all rows={len(whole)}')
     if jobs(text) != [', '.join(names)]:
         raise ValueError(f'{WORKFLOW}: the builds are {jobs(text)} and should be {names}')
-    print(f'PASS parts.all rows={len(whole)}, and a hosted job for each part')
+    print(f'PASS parts.all {len(names)} parts, and a hosted job for each')
+    gate(Path(CALLER).read_text(encoding='utf-8'))
+
+
+def gate(text):
+    """One job says whether all parts are green on Linux, and does not wait for the others."""
+    for what, want in (
+            ('it does not call the parts for Linux', r'^  linux:\n    uses: \./\.github/workflows/server-parts\.yml\n    with:\n      os: ubuntu-24\.04$'),
+            ('all-linux has to need linux alone, and to run always', r'^  all-linux:\n(?:    .*\n)*?    needs: \[linux\]\n(?:    .*\n)*?    if: \$\{\{ always\(\) \}\}$'),
+            ('all-linux has to be red unless linux ended green', r'^          ENDED: \$\{\{ needs\.linux\.result \}\}\n        run: test "\$ENDED" = success$')):
+        if len(re.findall(want, text, re.M)) != 1:
+            raise ValueError(f'{CALLER}: {what}')
+    print('PASS parts.gate one job for all of Linux')
 
 
 def main(args):
     mode, *rest = args
     if mode == 'check':
         check_all(rest)
+        return 0
+    if mode == 'took':
+        took(*rest)
         return 0
     if mode == 'run':
         group, part, wolf, tier, *files = rest
@@ -162,7 +218,7 @@ def main(args):
     else:
         raise ValueError(f'unknown mode: {mode}')
     parts, members, *_ = plan(group, files)
-    if part not in [str(i + 1) for i in range(PARTS)]:
+    if part not in [str(i + 1) for i in range(PARTS[group])]:
         raise ValueError(f'unknown part: {part}')
     index = int(part) - 1
     if mode == 'list':

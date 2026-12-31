@@ -10,57 +10,24 @@ concurrency:
   group: server-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  server:
-    name: server (${{ matrix.os }}, ${{ matrix.build }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, macos-15]
-        # The rows of the release build are divided by the time they take: conversations and all others, three parts each. The programs
-        # themselves are with the last. tools/server-test --check-parts reads this line.
-        build: [default, release talk 1, release talk 2, release talk 3, release rest 1, release rest 2, release rest 3]
-    runs-on: ${{ matrix.os }}
-    # Each row is built by itself, and those with both ends of a conversation
-    # take seconds each in the release build.
-    timeout-minutes: 45
+  linux:
+    uses: ./.github/workflows/server-parts.yml
+    with:
+      os: ubuntu-24.04
+  # What a merge asks for. It does not wait for macOS, where a machine is often long in coming.
+  all-linux:
+    name: server, all parts on Linux
+    needs: [linux]
+    # Also when a part was red, stopped or never ran: then this one is red.
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - run: tools/fetch-toolchain
-      - run: tools/server-build
-        if: matrix.build == 'default'
-      - run: tools/server-test
-        if: matrix.build == 'default'
-      - name: the start of a session with mistakes that must be found
-        if: matrix.build == 'default'
-        run: python3 -I tests/server/session.py --plants
-      - name: the start of a session as root, and mistakes there
-        # Also after a row that failed, so that one run shows everything.
-        if: ${{ !cancelled() && matrix.build == 'default' }}
-        run: sudo -n "$(command -v python3)" -I tests/server/session.py --root --plants
-      - name: the parts of the release build have every row once
-        if: startsWith(matrix.build, 'release ')
-        run: tools/server-test --check-parts
-      - run: tools/server-build --release
-        if: matrix.build == 'release rest 3'
-      - name: the rows of this part with the release build
-        if: startsWith(matrix.build, 'release ')
+      - name: every part ended green
         env:
-          BUILD: ${{ matrix.build }}
-        run: |
-          part=${BUILD#release }
-          tools/server-test --release --part "${part% *}-${part#* }"
-      - name: the pictures, the tables and the programs themselves with the release build
-        # Also after a row that failed, so that one run shows everything.
-        if: ${{ !cancelled() && matrix.build == 'release rest 3' }}
-        run: tools/server-test --release --part programs
-      - name: the start of a session as root with the release build
-        # Also after a row that failed, so that one run shows everything.
-        if: ${{ !cancelled() && matrix.build == 'release rest 3' }}
-        run: sudo -n "$(command -v python3)" -I tests/server/session.py --root --release
-      - name: a user's own desktop, from the keys to the last program
-        # The user's directory under /run/user can only be made by root. Linux alone lets us stand in for everything that is waited on.
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.build == 'default' }}
-        run: sudo -n "$(command -v python3)" -I tests/server/user.py --root
-      - name: a user's own desktop with the release build
-        if: ${{ !cancelled() && matrix.os == 'ubuntu-24.04' && matrix.build == 'release rest 3' }}
-        run: sudo -n "$(command -v python3)" -I tests/server/user.py --root --release
+          ENDED: ${{ needs.linux.result }}
+        run: test "$ENDED" = success
+  macos:
+    uses: ./.github/workflows/server-parts.yml
+    with:
+      os: macos-15

@@ -1,0 +1,73 @@
+# The display server's rows on one system, in parts that a hosted machine gets through in good time. server.yml calls it for each system.
+name: server parts
+on:
+  workflow_call:
+    inputs:
+      os:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  server:
+    name: server (${{ inputs.os }}, ${{ matrix.build }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # The rows of each build are divided by the time they take: those of the default build in one group, those of the release build in
+        # two, conversations and all others. The programs themselves are with the last part of each build. tools/server-test
+        # --check-parts reads this line.
+        build: [default 1, default 2, default 3, default 4, release talk 1, release talk 2, release talk 3, release rest 1, release rest 2, release rest 3, release rest 4]
+    runs-on: ${{ inputs.os }}
+    # Each row is built by itself, and those with both ends of a conversation
+    # take seconds each in the release build. A part that gets near this is to
+    # be divided, and not to be given more time.
+    timeout-minutes: 45
+    steps:
+      - name: the clock
+        run: echo "BEGAN=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: tools/fetch-toolchain
+      - name: the parts of each build have every row once
+        run: tools/server-test --check-parts
+      # Only the last part of a build has more than rows, and those are built one by one.
+      - run: tools/server-build
+        if: matrix.build == 'default 4'
+      - run: tools/server-build --release
+        if: matrix.build == 'release rest 4'
+      - name: the rows of this part
+        env:
+          BUILD: ${{ matrix.build }}
+        run: |
+          part=${BUILD#release }
+          tier=
+          [ "$part" = "$BUILD" ] || tier=--release
+          tools/server-test $tier --part "${part% *}-${part#* }"
+      - name: the pictures, the tables and the programs themselves
+        # Also after a row that failed, so that one run shows everything.
+        if: ${{ !cancelled() && matrix.build == 'default 4' }}
+        run: tools/server-test --part programs
+      - name: the start of a session with mistakes that must be found
+        if: ${{ !cancelled() && matrix.build == 'default 4' }}
+        run: python3 -I tests/server/session.py --plants
+      - name: the start of a session as root, and mistakes there
+        if: ${{ !cancelled() && matrix.build == 'default 4' }}
+        run: sudo -n "$(command -v python3)" -I tests/server/session.py --root --plants
+      - name: the pictures, the tables and the programs themselves with the release build
+        if: ${{ !cancelled() && matrix.build == 'release rest 4' }}
+        run: tools/server-test --release --part programs
+      - name: the start of a session as root with the release build
+        if: ${{ !cancelled() && matrix.build == 'release rest 4' }}
+        run: sudo -n "$(command -v python3)" -I tests/server/session.py --root --release
+      - name: a user's own desktop, from the keys to the last program
+        # The user's directory under /run/user can only be made by root. Linux alone lets us stand in for everything that is waited on.
+        if: ${{ !cancelled() && inputs.os == 'ubuntu-24.04' && matrix.build == 'default 4' }}
+        run: sudo -n "$(command -v python3)" -I tests/server/user.py --root
+      - name: a user's own desktop with the release build
+        if: ${{ !cancelled() && inputs.os == 'ubuntu-24.04' && matrix.build == 'release rest 4' }}
+        run: sudo -n "$(command -v python3)" -I tests/server/user.py --root --release
+      - name: how long this job took
+        if: ${{ always() }}
+        env:
+          JOB: ${{ inputs.os }}, ${{ matrix.build }}
+        run: python3 -I tests/server/parts.py took "$BEGAN" "$JOB"
