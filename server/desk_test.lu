@@ -1877,6 +1877,7 @@ fn picture(d: desk.Desk, f: desk.Frame) -> str {
                 text += "\n"
             },
             desk.Layer.Inside(r, radius) => { text += "inside {spell(r)} {radius}\n" },
+            desk.Layer.Glass(r, _, _, _, _, _, _) => { text += "glass {spell(r)}\n" },
             desk.Layer.Shadow(r, _, _, _, _) => { text += "shadow {spell(r)}\n" },
             desk.Layer.Border(r, _, _, _, _) => { text += "border {spell(r)}\n" },
             desk.Layer.Title(r, _, _, _, _) => { text += "title {spell(r)}\n" },

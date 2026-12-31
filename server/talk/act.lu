@@ -487,7 +487,18 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             let code = if at >= 0 then desk.place_panel(mut t.desk, mut o, at, spot(m.spot)) else 0
             if code != 0 then return wrong(m.object, code)
         },
-        wire.Request.GlassPlate(_m) => {},
+        wire.Request.GlassPlate(m) => {
+            let at = find(t, slot, m.panel)
+            if at >= 0 {
+                desk.put_plate(mut t.desk, at, desk.Plate {
+                    r: zone.rect(m.x, m.y, m.width, m.height),
+                    radius: m.radius,
+                    tint: m.tint,
+                    strength: m.strength,
+                    plain: m.plain,
+                })
+            }
+        },
         wire.Request.PanelKeyboard(m) => {
             let at = find(t, slot, m.object)
             if at >= 0 then desk.type_into(mut t.desk, at, m.when_)

@@ -360,6 +360,7 @@ fn chores(mut d: Door) {
     for at in 0..d.talk.desk.faces.len {
         let f = copy d.talk.desk.faces[at].used
         if !f || !surface.is_shown(d.talk.desk.faces[at].s) { pixels.forget(mut d.screen, at) }
+        if !desk.stands_on_glass(d.talk.desk, at) { pixels.break_glass(mut d.screen, at) }
     }
     if !desk.has_carried(d.talk.desk) { pixels.forget(mut d.screen, desk.CARRIED) }
     (mut d.talk.chores.unname).reset()

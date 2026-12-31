@@ -1043,6 +1043,33 @@ wait panels 0
     assert (code, out, last) == (0, "", ""), (code, out, last)
 
 
+def glass():
+    """A part of a bar stands on glass, at 1/1 and 2/1: the wallpaper is seen through it, blurred, with the bar's own see-through over that.
+    With a window over some of it, it is one colour, and glass again when that has gone. Every pixel is as draw.py makes it from the scene."""
+    wall = "panel background 0 0 320 240 tiles 5\n"
+    bar = "panel above 0 0 320 60 glass 6 plate 40 8 200 44 14 203040 96 506070\ncursor arrow 160 235\n"
+    for scale, more, x, y, size in (("1/1", "", 55, 104, "209 116"), ("2/1", " scale 2 1", 54, 146, "212 72")):
+        with tempfile.TemporaryDirectory(prefix="hz-") as there:
+            def at(name):
+                return os.path.join(there, name)
+
+            def pulled(way):
+                return f"screen 160 {150 + max(0, -way) - 60}\ndown super\npress left\nmove 0 {way}\nrelease left\nup super\nscreen 160 235\n"
+            got = play("", STEADY, "pattern", "tiles", "4", screen="320x240", more=["--scale", scale],
+                       shell=f"{BAR} glass 5 60 40 8 200 44 14", text=f"""
+wait shell 1
+wait panels 2
+wait windows 1
+screen 160 235
+save {at("clear")}
+{pulled(-60)}save {at("under")}
+{pulled(60)}save {at("again")}
+""")
+            assert got == (0, "", ""), (scale, got)
+            clear, under = (f"{wall}window {x} {top} {size} tiles 4 focused\n{bar}" for top in (y, y - 60))
+            compare({"clear": clear, "under": under, "again": clear}, there, more=more, screen="320 240")
+
+
 def hung():
     """A shell that stops reading when it gets a press is ended and started again."""
     with tempfile.TemporaryDirectory(prefix="hz-") as there:
@@ -1309,7 +1336,7 @@ def said_full():
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
         ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.pull", pull), ("real.letters", letters), ("real.drag", drag), ("real.drag_late", drag_late), ("real.large", large), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
         ("real.side_strip", side_strip), ("real.side_super", side_super),
-        ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.window_switch", window_switch),
+        ("real.glass", glass), ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.window_switch", window_switch),
         ("real.title_double_click", title_double_click),
         ("real.manager_starts_and_reaps", manager_starts_and_reaps), ("real.units", units),
         ("real.said_costs_nothing", said_costs_nothing), ("real.said_full", said_full)]

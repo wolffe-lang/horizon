@@ -1,7 +1,8 @@
 //! member: false
 //!
 //! A small shell for the rows: a wallpaper and a bar along the top, drawn
-//! with patterns. `horizon-bar KIND SEED HEIGHT`. A press on the bar with the
+//! with patterns. `horizon-bar KIND SEED HEIGHT [X Y W H RADIUS]`, the last
+//! five for a part of the bar that stands on glass. A press on the bar with the
 //! left button opens a menu under it, one with the right button ends the
 //! program on the spot, as a crash would, and one with the middle button lets
 //! it hang.
@@ -100,10 +101,11 @@ fn main() -> int {
     if args.len == 3 && args[0] == "start-unit" then return start_unit(args[1], args[2], "")
     if args.len == 4 && args[0] == "start-unit" then return start_unit(args[1], args[2], args[3])
     if args.len == 1 && args[0] == "nomap" then return never_maps()
-    if args.len != 3 then return 2
+    if args.len != 3 && args.len != 8 then return 2
     let seed = args[1].to_int() else 0
     let height = args[2].to_int() else 12
-    var k = far.connect("bar", ["core", "shell"]) else |e| {
+    let groups = if args.len == 8 then ["core", "shell", "glass"] else ["core", "shell"]
+    var k = far.connect("bar", groups) else |e| {
         print("bar: {e}")
         return 3
     }
@@ -126,6 +128,23 @@ fn main() -> int {
     // Both are open before the first is drawn, so that they come together.
     let top = panel(mut k, out, far.LAYER_ABOVE, far.EDGE_TOP, height, height + 2)
     let back = panel(mut k, out, far.LAYER_BACKGROUND, far.EDGE_EVERYWHERE, 0, 0)
+    if args.len == 8 {
+        var n = List[int]()
+        for i in 3..8 { (mut n).push(args[i].to_int() else 0) }
+        let _g = far.glass_plate(
+            mut k.client,
+            far.root_glass(k.client),
+            top.p,
+            n[0],
+            n[1],
+            n[2],
+            n[3],
+            n[4],
+            0x203040,
+            96,
+            0x506070,
+        )
+    }
     // The menu and its surface, by number; 0 for none.
     var popup: int = 0
     var menu: int = 0
@@ -138,10 +157,12 @@ fn main() -> int {
             let n = if e.object == back.s.id then 0 else if e.object == top.s.id then 1 else 2
             let s = far.SurfaceId { id: e.object }
             let offset = [0, 5242880, 6291456][n]
-            let bytes = patterns.bytes(args[0], seed + n, c.width, c.height)
+            // Behind glass the wallpaper is whole, whatever the bar is.
+            let kind = if args.len == 8 && n == 0 then "tiles" else copy args[0]
+            let bytes = patterns.bytes(kind, seed + n, c.width, c.height)
             let _at = fs.seek(mut file, offset) else |_| -1
             fs.write_chunk(mut file, bytes) else |_| {}
-            let format = if args[0] == "tiles" then far.FORMAT_BGRX else far.FORMAT_BGRA
+            let format = if kind == "tiles" then far.FORMAT_BGRX else far.FORMAT_BGRA
             let b = far.pool_make_buffer(
                 mut k.client,
                 m,

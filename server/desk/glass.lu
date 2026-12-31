@@ -1,0 +1,107 @@
+use zone
+
+/// The part of a panel that stands on glass, in the pixels of its picture,
+/// and what the glass is made of. Without width or height there is none.
+pub struct Plate {
+    r: zone.Rect,
+    radius: int,
+    /// The material's colour as 0xRRGGBB, and how much of it, 0 to 255.
+    tint: int,
+    strength: int,
+    /// The colour instead of glass.
+    plain: int,
+}
+
+fn no_plate() -> Plate {
+    Plate { r: zone.rect(0, 0, 0, 0), radius: 0, tint: 0, strength: 0, plain: 0 }
+}
+
+/// The panel stands on this, from its next picture on.
+pub fn put_plate(mut d: Desk, at: int, p: Plate) {
+    d.faces[at].next_plate = copy p
+    d.faces[at].has_plate = false
+}
+
+/// Whether this is a panel with a plate.
+pub fn stands_on_glass(d: Desk, at: int) -> bool {
+    d.faces[at].used && d.faces[at].panel != 0 && !zone.is_empty(d.faces[at].plate.r)
+}
+
+// The plate comes with the picture.
+fn change_plate(mut d: Desk, at: int) {
+    if !d.faces[at].has_plate then return
+    harm_plate(mut d, at)
+    d.faces[at].plate = copy d.faces[at].next_plate
+    d.faces[at].has_plate = false
+    d.faces[at].behind = -1
+    harm_plate(mut d, at)
+}
+
+fn harm_plate(mut d: Desk, at: int) {
+    if stands_on_glass(d, at) then harm(mut d, plate_of(d, at))
+}
+
+// Where it is on the screen. What its picture does not have is cut off.
+fn plate_of(d: Desk, at: int) -> zone.Rect {
+    let c = content_of(d, at)
+    let p = copy d.faces[at].plate.r
+    zone.overlap(zone.rect(c.x + p.x, c.y + p.y, p.w, p.h), c)
+}
+
+// The wallpaper that is alone behind this plate and holds all of it, or -1. A
+// window over any of it, another panel or a hint is in the way.
+fn wallpaper_of(d: Desk, at: int) -> int {
+    let p = plate_of(d, at)
+    if zone.is_empty(p) || !zone.same(zone.overlap(p, d.screen), p) then return -1
+    var found = -1
+    for i in stack(d) {
+        if i == at then return found
+        let r = if d.faces[i].window != 0 then frame_of(d, i) else content_of(d, i)
+        let part = zone.overlap(r, p)
+        if zone.is_empty(part) { continue }
+        // One wallpaper over another hides that.
+        if d.faces[i].panel == 0 || d.faces[i].spot.layer != BACKGROUND || !zone.same(part, p) {
+            return -1
+        }
+        found = i
+    }
+    -1
+}
+
+// A frame begins: where glass becomes plain or plain glass, and where the
+// wallpaper behind it changed, all of the plate is drawn again.
+fn settle_glass(mut d: Desk) {
+    for i in 0..d.faces.len {
+        if !stands_on_glass(d, i) || !is_visible(d, i) { continue }
+        let behind = wallpaper_of(d, i)
+        let changed = behind >= 0 && !zone.is_clear(d.faces[behind].s.damage)
+        if behind != d.faces[i].behind || changed {
+            d.faces[i].behind = behind
+            harm_plate(mut d, i)
+        }
+    }
+}
+
+fn pile_plate(d: Desk, mut all: List[Layer], at: int) {
+    let r = plate_of(d, at)
+    if !stands_on_glass(d, at) || zone.is_empty(r) then return
+    let p = copy d.faces[at].plate
+    (mut all).push(Layer.Inside(copy r, bent(p.radius, r)))
+    if d.faces[at].behind < 0 {
+        (mut all).push(Layer.Plain(r, p.plain))
+    } else {
+        let c = content_of(d, d.faces[at].behind)
+        (mut all).push(
+            Layer.Glass(
+                copy r,
+                at,
+                d.faces[at].behind,
+                zone.moved(r, 0 - c.x, 0 - c.y),
+                p.tint,
+                p.strength,
+                p.plain,
+            ),
+        )
+    }
+    (mut all).push(Layer.Inside(zone.rect(0, 0, 0, 0), 0))
+}

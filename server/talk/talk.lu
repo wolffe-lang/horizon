@@ -179,7 +179,7 @@ pub fn join(mut t: Talk) -> int {
         name: List[byte](),
         wire: wire.open(
             room(),
-            ["core", "shell", "clipboard", "drag", "commands", "launch", "session_close"],
+            ["core", "shell", "clipboard", "drag", "commands", "launch", "session_close", "glass"],
             [],
         ),
         slots: Map[int, int](),
@@ -354,6 +354,7 @@ pub fn grant_shell(mut t: Talk, slot: int) {
     stop_watching(mut t, slot)
     desk.lose_shell(mut t.desk)
     wire.permit(mut t.lines[slot].wire, "shell")
+    wire.permit(mut t.lines[slot].wire, "glass")
     wire.permit(mut t.lines[slot].wire, "commands")
     if old >= 0 {
         let root = wire.root(t.lines[old].wire, "shell")

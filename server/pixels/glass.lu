@@ -21,7 +21,8 @@ pub struct Make {
 
 /// The kept picture, and what it was made of.
 pub struct Glass {
-    picture: pigment.Bitmap,
+    /// The renderer's number for it, or 0 while there is none.
+    image: int,
     of: Make,
     /// Which surface the wallpaper was.
     at: int,
@@ -38,10 +39,9 @@ pub fn softness(num: int, den: int) -> int {
 }
 
 /// A glass with nothing made yet.
-pub fn glass() -> Glass ! {no_memory} {
-    let picture = pigment.bitmap(0, 0, pigment.BGRX) else return no_memory
+pub fn glass() -> Glass {
     Glass {
-        picture: picture,
+        image: 0,
         of: Make {
             wallpaper: 0,
             plate: zone.rect(0, 0, 0, 0),
@@ -57,8 +57,10 @@ pub fn glass() -> Glass ! {no_memory} {
 }
 
 /// Give the picture back.
-pub fn end_glass(take g: Glass) {
-    pigment.end_bitmap(take g.picture)
+pub fn end_glass(mut g: Glass, mut s: Screen) {
+    if g.image != 0 { pigment.drop_image(mut s.renderer, g.image) else |_| {} }
+    g.image = 0
+    g.ready = false
 }
 
 /// Whether the kept picture is to be shown for this, with the wallpaper that
@@ -69,26 +71,44 @@ pub fn frosted(mut g: Glass, mut s: Screen, at: int, m: Make, covered: bool) -> 
     if covered then return false
     if g.ready && g.at == at && is_same_make(g.of, m) then return true
     if at < 0 || at + 1 >= s.pictures.len || s.pictures[at + 1].image == 0 then return false
+    // Of what can be seen through, more is behind it than this.
+    if s.pictures[at + 1].format == SEE_THROUGH {
+        return false
+    }
     let p = copy m.plate
     let whole = zone.rect(0, 0, s.pictures[at + 1].w, s.pictures[at + 1].h)
     if zone.is_empty(p) || !is_inside(p, whole) then return false
-    // What was kept is written over from here on.
+    // What was kept is written over from here on. The renderer lends a
+    // picture and takes it back under another number.
     g.ready = false
-    pigment.resize(mut g.picture, p.w, p.h) else |_| return false
-    // The renderer lends the picture and takes it back under another number.
-    let wallpaper = pigment.take_image(mut s.renderer, s.pictures[at + 1].image) else |_| return false
+    if g.image == 0 {
+        let empty = pigment.bitmap(p.w, p.h, pigment.BGRX) else return false
+        g.image = pigment.add_image(mut s.renderer, take empty)
+    }
+    pigment.resize_image(mut s.renderer, g.image, p.w, p.h) else |_| return false
+    let wallpaper = pigment.take_image(
+        mut s.renderer,
+        s.pictures[at + 1].image,
+    ) else |_| return false
+    var picture = pigment.take_image(mut s.renderer, g.image) else |_| {
+        s.pictures[at + 1].image = pigment.add_image(mut s.renderer, take wallpaper)
+        return false
+    }
     let from = pigment.rect(p.x, p.y, p.w, p.h)
     var made: bool = true
-    let reads = pigment.blur(mut g.picture, wallpaper, from, m.soft) else |_| {
+    let reads = pigment.blur(mut picture, wallpaper, from, m.soft) else |_| {
         made = false
         0
     }
+    if made {
+        let rgb = m.tint
+        let c = pigment.rgba(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, m.strength)
+        let a = pigment.area(picture)
+        pigment.tint(mut picture, a, pigment.rect(0, 0, p.w, p.h), c)
+    }
     s.pictures[at + 1].image = pigment.add_image(mut s.renderer, take wallpaper)
+    g.image = pigment.add_image(mut s.renderer, take picture)
     if !made then return false
-    let rgb = m.tint
-    let c = pigment.rgba(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255, m.strength)
-    let a = pigment.area(g.picture)
-    pigment.tint(mut g.picture, a, pigment.rect(0, 0, p.w, p.h), c)
     g.of = copy m
     g.at = at
     g.ready = true
@@ -98,8 +118,11 @@ pub fn frosted(mut g: Glass, mut s: Screen, at: int, m: Make, covered: bool) -> 
 }
 
 /// A pixel of the kept picture as 0xRRGGBB, the plate's own numbers. For rows.
-pub fn glass_pixel(g: Glass, x: int, y: int) -> int {
-    pigment.pixel(g.picture, x, y) & 0xFFFFFF
+pub fn glass_pixel(mut g: Glass, mut s: Screen, x: int, y: int) -> int {
+    let picture = pigment.take_image(mut s.renderer, g.image) else |_| return -1
+    let p = pigment.pixel(picture, x, y) & 0xFFFFFF
+    g.image = pigment.add_image(mut s.renderer, take picture)
+    p
 }
 
 /// How often the picture was made. For rows.

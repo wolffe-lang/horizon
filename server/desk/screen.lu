@@ -156,6 +156,10 @@ pub enum Layer {
     /// where, face, and the parts that its client says hide what is
     /// behind, counted from the picture's corner
     Picture(zone.Rect, int, List[zone.Rect]),
+    /// where, the panel that it is for, the wallpaper's face and the part of
+    /// its picture, the material's colour and how much of it, and the colour
+    /// instead of glass
+    Glass(zone.Rect, int, int, zone.Rect, int, int, int),
     /// where, shape: a cursor
     Cursor(zone.Rect, int),
 }
@@ -211,6 +215,7 @@ pub fn draw(mut d: Desk, mut o: effect.Out, now: int) -> Frame {
             ask_size(mut d, mut o, i)
         }
     }
+    settle_glass(mut d)
     var gone = List[int]()
     for i in 0..d.faces.len {
         if !is_visible(d, i) || d.faces[i].held { continue }
@@ -539,6 +544,7 @@ fn pile_face(d: Desk, mut all: List[Layer], at: int) {
             pile_shadow(d, mut all, c, bent(d.menu_round, c), d.paint.strong)
         }
         if is_round { (mut all).push(Layer.Inside(copy c, bent(d.menu_round, c))) }
+        pile_plate(d, mut all, at)
         (mut all).push(Layer.Picture(c, at, hidden_by(d, at)))
         if is_round { (mut all).push(Layer.Inside(zone.rect(0, 0, 0, 0), 0)) }
         return

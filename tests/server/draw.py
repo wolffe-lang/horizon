@@ -27,7 +27,10 @@ of its own window is drawn, nor their shadow. Values are blended as they are sto
                                         screen, without border, strip, corners and shadow
     popup KIND ON X Y W H PATTERN SEED  a menu or a hint, without a border, on the ON-th window or popup of the scene, counted
                                         from 1; X Y is from the corner of that one's content
-    panel LAYER X Y W H PATTERN SEED    a panel, without a border, where it stands on the screen
+    panel LAYER X Y W H PATTERN SEED [plate X Y W H RADIUS TINT STRENGTH PLAIN]
+                                        a panel, without a border, where it stands on the screen. The plate is a part of its picture
+                                        that stands on glass: if a panel of the background is all that is behind it, that one blurred,
+                                        with STRENGTH / 255 of TINT over it; else the colour PLAIN
     dragged X Y W H PATTERN SEED        what the user drags: without a border, over all that is named before it
     cursor SHAPE X Y                    the point it points at
 
@@ -283,6 +286,28 @@ def strip(put, left, top, wide, high, scale, look, own, focused, title, hung=Fal
                     put(left + begin + x, top + (high - size) // 2 + y, 0xFF000000 | (ink.text if focused else ink.quiet))
 
 
+def glass(behind, x, y, w, h, scale, tint, strength):
+    """What is seen through a plate at x, y in the pattern `behind`, given as (kind, seed, width, height): two boxes of 2 soft + 1 ones in
+    each direction, the edge going on outside, rounded once; then the tint over it. {(x, y) from the plate's corner: 0xRRGGBB}"""
+    kind, seed, wide, high = behind
+    soft = 883 * scale[0] // (100 * scale[1])
+    weight = [2 * soft + 1 - abs(n) for n in range(-2 * soft, 2 * soft + 1)]
+    whole, reach = sum(weight) ** 2, 2 * soft
+    out = {}
+    for shift in (16, 8, 0):
+        value = lambda px, py: pattern(kind, seed, min(max(px, 0), wide - 1), min(max(py, 0), high - 1)) >> shift & 255
+        lines = {}
+        for py in range(y - reach, y + h + reach):
+            line = [value(px, py) for px in range(x - reach, x + w + reach)]
+            lines[py] = [sum(map(int.__mul__, weight, line[i:i + 2 * reach + 1])) for i in range(w)]
+        for i in range(w):
+            for j in range(h):
+                total = sum(k * lines[y + j - reach + n][i] for n, k in enumerate(weight))
+                mixed = nearest((2 * total + whole) // (2 * whole) * (255 - strength)) + nearest((tint >> shift & 255) * strength)
+                out[i, j] = out.get((i, j), 0) | mixed << shift
+    return out
+
+
 def nearest(n):
     """n / 255, to the nearest whole number. There are no ties: 255 is odd."""
     return (2 * n + 255) // 510
@@ -326,7 +351,7 @@ def cursors():
 
 def in_order(lines):
     """The windows and popups from the back to the front, with X and Y from the corner of the screen, each after the number of the
-    window that it is or stands on; None for a panel and what stands on one."""
+    window that it is or stands on, or the layer of the panel."""
     faces, roots = [], []
     for words in lines:
         if words[0] == "window":
@@ -344,7 +369,7 @@ def in_order(lines):
             if words[1] not in ("background", "below", "above", "overlay"):
                 raise SystemExit(f"draw: what is {words}?")
             faces.append([words[1], None, ["panel", *words[2:]]])
-            roots.append(None)
+            roots.append(words[1])
 
     def with_hints(i):
         found = [(roots[i], faces[i][2])]
@@ -378,6 +403,8 @@ def draw(scene):
     rows = [[look.desk] * width for _ in range(height)]
     # Where the box of which window is in front of all but popups, and the window whose popup is being drawn.
     boxes, popup_of = {}, None
+    # What was drawn so far: the layer if it is a panel, where, and its pattern.
+    drawn = []
 
     def put(x, y, argb):
         if 0 <= x < width and 0 <= y < height and (popup_of is None or boxes.get((x, y)) != popup_of):
@@ -414,6 +441,9 @@ def draw(scene):
             given = None
             if rest[:1] == ["in"]:
                 given, rest = (int(rest[1]), int(rest[2])), rest[3:]
+            plate = None
+            if rest[:1] == ["plate"]:
+                plate, rest = [int(n) for n in rest[1:6]] + [int(rest[6], 16), int(rest[7]), int(rest[8], 16)], rest[9:]
             own, title = None, ""
             if rest[:1] == ["colour"]:
                 own, rest = int(rest[1], 16), rest[2:]
@@ -461,6 +491,22 @@ def draw(scene):
             draw_on = cut(inside)
             if above:
                 strip(draw_on, left, top - high, wide, high, scale, look, own, colour == look.focused, title, hung, letters)
+            if plate:
+                x, y, pw, ph, radius, tint, strength, plain = plate
+                pw, ph = min(pw, w - x), min(ph, h - y)
+                x, y = left + x, top + y
+                under = [one for one in drawn if one[1] < x + pw and x < one[1] + one[3] and one[2] < y + ph and y < one[2] + one[4]]
+                clear = under and all(one[0] == "background" and one[1] <= x and one[2] <= y and x + pw <= one[1] + one[3]
+                                      and y + ph <= one[2] + one[4] for one in under) and 0 <= x <= width - pw and 0 <= y <= height - ph
+                if clear:
+                    _, bx, by, bw, bh, *kind = under[-1]
+                    seen = glass((*kind, bw, bh), x - bx, y - by, pw, ph, scale, tint, strength)
+                shape = Shape(x, y, pw, ph, radius)
+                for i in range(pw):
+                    for j in range(ph):
+                        put(x + i, y + j, through(0xFF000000 | (seen[i, j] if clear else plain), shape.at(x + i, y + j)))
+            drawn.append((root if words[0] == "panel" else None, left - border, top - above - border, wide + 2 * border,
+                          above + full + 2 * border, words[5], seed))
             for y in range(-border - above, full + border):
                 for x in range(-border, wide + border):
                     if 0 <= x < wide and -above <= y < 0:
@@ -590,10 +636,22 @@ def self_test():
     hung = draw("screen 5 3\nwindow 1 1 3 1 tiles 1\npopup menu 1 0 0 1 1 tiles 2\ndragged -1 1 4 9 tiles 3\n")
     row = lambda seed, x: pattern("tiles", seed, x, 0) & 0xFFFFFF
     assert hung[1] == [row(3, 1), row(3, 2), row(3, 3), row(1, 2), OTHER], hung[1]
-    glass = draw("screen 40 40\nwindow 0 0 40 40 tiles 1\ndragged 4 4 32 32 glass 5\n")
+    lit = draw("screen 40 40\nwindow 0 0 40 40 tiles 1\ndragged 4 4 32 32 glass 5\n")
     below, above = [pattern("tiles", 1, x, 8) & 0xFFFFFF for x in range(40)], [pattern("glass", 5, x - 4, 4) & 0xFFFFFF for x in range(40)]
-    assert glass[3] == [pattern("tiles", 1, x, 3) & 0xFFFFFF for x in range(40)] and glass[8][:4] == below[:4]
-    assert any(glass[8][x] not in (below[x], above[x]) for x in range(4, 36))
+    assert lit[3] == [pattern("tiles", 1, x, 3) & 0xFFFFFF for x in range(40)] and lit[8][:4] == below[:4]
+    assert any(lit[8][x] not in (below[x], above[x]) for x in range(4, 36))
+    # Glass: one light pixel of a wall is seen as the square of 1 2 3 2 1, of 81; the tint is over it, and a window in the way is no glass.
+    held = pattern
+    globals()["pattern"] = lambda kind, seed, x, y: 0xFFFFFFFF if (x, y) == (6, 6) else 0xFF000000
+    lit = glass(("tiles", 0, 13, 13), 0, 0, 13, 13, (12, 100), 0, 0)
+    tinted = glass(("tiles", 0, 13, 13), 6, 6, 1, 1, (12, 100), 0xFF0000, 51)
+    globals()["pattern"] = held
+    assert [lit[x, 6] & 255 for x in range(3, 10)] == [round(255 * 3 * k / 81) for k in (0, 1, 2, 3, 2, 1, 0)] and lit[4, 4] == 0x030303
+    assert tinted == {(0, 0): nearest(28 * 204) * 0x010101 + (51 << 16)}
+    wall, dock = "panel background 0 0 40 20 tiles 1\n", "panel above 5 5 20 10 glass 1 plate 2 2 30 6 3 ffffff 128 123456\n"
+    clear, hidden = draw("screen 40 20\n" + wall + dock), draw("screen 40 20\n" + wall + "window 24 12 4 4 tiles 1\n" + dock)
+    bare = draw("screen 40 20\npanel below 0 0 40 20 tiles 1\n" + dock)
+    assert clear[8][12] != hidden[8][12] == bare[8][12] and clear[4] == hidden[4] and clear[14][5:20] == hidden[14][5:20]
     print("PASS draw.self-test")
 
 

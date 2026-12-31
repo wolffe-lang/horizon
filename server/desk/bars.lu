@@ -261,6 +261,7 @@ fn show_panel(mut d: Desk, mut o: effect.Out, at: int, claimed: zone.Zone, first
         d.faces[at].spot = copy d.faces[at].next_spot
         d.faces[at].has_spot = false
     }
+    change_plate(mut d, at)
     let before = d.faces[at].typing
     let now = d.faces[at].next_typing
     d.faces[at].typing = now

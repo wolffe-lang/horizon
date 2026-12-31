@@ -2,6 +2,7 @@
 // between it and the server but bytes in memory.
 use desk
 use input
+use layout.floating
 use pool
 use shell
 use talk
@@ -1102,4 +1103,170 @@ fn test_a_menu_beside_the_panel_that_is_typed_into() {
     let told = hear(mut t, mut p)
     if !told.contains("popup.dismissed") { print(told) }
     assert(told.contains("popup.dismissed"))
+}
+
+// A desk with a wallpaper and a bar at the top, whose lower part stands on
+// glass once `glass` asks for it.
+struct Glazed {
+    t: talk.Talk,
+    p: Peer,
+    m: shell.PoolId,
+    back: Panel,
+    bar: Panel,
+    now: int,
+}
+
+fn glazed() -> Glazed {
+    var t = start()
+    hands(mut t)
+    var p = joins_for(mut t, true, ["core", "shell", "glass"])
+    let m = memory(mut t, mut p)
+    let back = opens(mut p, shell.LAYER_BACKGROUND, shell.EDGE_EVERYWHERE, 0, 0, 0)
+    let bar = opens(mut p, shell.LAYER_ABOVE, shell.EDGE_TOP, 0, 40, 0)
+    let _a = hear(mut t, mut p)
+    shows(mut p, m, back, 1200, 900)
+    shows(mut p, m, bar, 1200, 40)
+    let _b = hear(mut t, mut p)
+    Glazed { t: t, p: p, m: m, back: back, bar: bar, now: 0 }
+}
+
+fn asks_glass(mut g: Glazed, x: int, y: int, w: int, h: int) {
+    let root = shell.root_glass(g.p.c)
+    assert(root.id != 0)
+    assert(shell.glass_plate(mut g.p.c, root, g.bar.p, x, y, w, h, 9, 0x102030, 90, 0x405060))
+    let told = hear(mut g.t, mut g.p)
+    assert(!told.contains("fault"))
+}
+
+// The next frame: what the bar stands on in it, and whether all of that is
+// drawn again.
+fn glass_seen(mut g: Glazed) -> str {
+    g.now += 100 * MS
+    let f = talk.draw(mut g.t, g.now)
+    var text = "nothing"
+    var cut = ""
+    for l in f.layers {
+        match copy l {
+            desk.Layer.Inside(r, radius) => { cut = "{spell(r)} round {radius}" },
+            desk.Layer.Glass(r, _at, _behind, part, tint, strength, plain) => {
+                assert(tint == 0x102030 && strength == 90 && plain == 0x405060)
+                text = "glass {spell(r)} of {spell(part)} in {cut}{drawn_again(f, r)}"
+            },
+            desk.Layer.Plain(r, rgb) => {
+                if rgb == 0x405060 { text = "plain {spell(r)} in {cut}{drawn_again(f, r)}" }
+            },
+            _ => {},
+        }
+    }
+    text
+}
+
+fn drawn_again(f: desk.Frame, r: zone.Rect) -> str {
+    var missing = zone.empty()
+    zone.add(mut missing, r)
+    for d in f.damage.rects { zone.cut(mut missing, d) }
+    if zone.is_clear(missing) then " again" else ""
+}
+
+fn expect_glass(mut g: Glazed, want: str) {
+    let got = glass_seen(mut g)
+    if got != want { print("got:  {got}\nwant: {want}") }
+    assert(got == want)
+}
+
+// The next picture of this panel, as large as the last.
+fn shows_again(mut g: Glazed, q: Panel, w: int, h: int) {
+    let m = copy g.m
+    let b = shell.pool_make_buffer(mut g.p.c, m, 0, w, h, w * 4, 0)
+    let _a = shell.surface_attach(mut g.p.c, q.s, b)
+    assert(
+        shell.surface_damage(mut g.p.c, q.s, [shell.Rect { x: 0, y: h - 1, width: 1, height: 1 }]),
+    )
+    let _c = shell.surface_commit(mut g.p.c, q.s)
+    let _e = shell.buffer_end(mut g.p.c, b)
+    let told = hear(mut g.t, mut g.p)
+    if told.contains("fault") { print(told) }
+    assert(!told.contains("fault"))
+}
+
+fn shows_bar(mut g: Glazed) {
+    let bar = copy g.bar
+    shows_again(mut g, bar, 1200, 40)
+}
+
+// glass.with: it comes with the next picture and not before, another takes
+// its place, and one without a width takes it away.
+fn test_glass_comes_with_the_picture() {
+    var g = glazed()
+    expect_glass(mut g, "nothing")
+    asks_glass(mut g, 100, 5, 300, 30)
+    expect_glass(mut g, "nothing")
+    shows_bar(mut g)
+    expect_glass(mut g, "glass 100,5 300x30 of 100,5 300x30 in 100,5 300x30 round 9 again")
+    expect_glass(mut g, "glass 100,5 300x30 of 100,5 300x30 in 100,5 300x30 round 9")
+    asks_glass(mut g, 200, 5, 300, 16)
+    shows_bar(mut g)
+    expect_glass(mut g, "glass 200,5 300x16 of 200,5 300x16 in 200,5 300x16 round 8 again")
+    asks_glass(mut g, 200, 5, 0, 16)
+    shows_bar(mut g)
+    expect_glass(mut g, "nothing")
+}
+
+// glass.cut: what the picture does not have is cut off, and that is no fault.
+fn test_a_plate_beyond_the_picture_is_cut() {
+    var g = glazed()
+    asks_glass(mut g, 1100, 20, 400, 400)
+    shows_bar(mut g)
+    expect_glass(mut g, "glass 1100,20 100x20 of 1100,20 100x20 in 1100,20 100x20 round 9 again")
+    asks_glass(mut g, 5000, 20, 400, 400)
+    shows_bar(mut g)
+    expect_glass(mut g, "nothing")
+}
+
+// glass.way: a window over any of it, and all of it is plain; when that goes
+// it is glass again. Each time all of the plate is drawn, not only where the
+// window is.
+fn test_a_window_in_the_way_makes_it_plain() {
+    var g = glazed()
+    asks_glass(mut g, 100, 5, 300, 30)
+    shows_bar(mut g)
+    expect_glass(mut g, "glass 100,5 300x30 of 100,5 300x30 in 100,5 300x30 round 9 again")
+    let w = named_window(mut g.t, "one")
+    let at = g.t.desk.focused
+    let i = floating.find(g.t.desk.layout, at + 1)
+    let f = desk.frame_of(g.t.desk, at)
+    g.t.desk.layout.spots[i].frame = zone.rect(396, 34, f.w, f.h)
+    let _x = hear(mut g.t, mut g.p)
+    expect_glass(mut g, "plain 100,5 300x30 in 100,5 300x30 round 9 again")
+    expect_glass(mut g, "plain 100,5 300x30 in 100,5 300x30 round 9")
+    // Beside it by one pixel.
+    g.t.desk.layout.spots[i].frame = zone.rect(400, 34, f.w, f.h)
+    let _y = hear(mut g.t, mut g.p)
+    expect_glass(mut g, "glass 100,5 300x30 of 100,5 300x30 in 100,5 300x30 round 9 again")
+    g.t.desk.layout.spots[i].frame = zone.rect(396, 34, f.w, f.h)
+    expect_glass(mut g, "plain 100,5 300x30 in 100,5 300x30 round 9 again")
+    talk.part(mut g.t, w.peer.slot)
+    expect_glass(mut g, "glass 100,5 300x30 of 100,5 300x30 in 100,5 300x30 round 9 again")
+}
+
+// glass.wall: another wallpaper, and the plate is drawn again though its own
+// picture is the same. Without one it is plain.
+fn test_another_wallpaper_is_seen_through_it() {
+    var g = glazed()
+    asks_glass(mut g, 100, 5, 300, 30)
+    shows_bar(mut g)
+    let _first = glass_seen(mut g)
+    let back = copy g.back
+    shows_again(mut g, back, 1200, 900)
+    expect_glass(mut g, "glass 100,5 300x30 of 100,5 300x30 in 100,5 300x30 round 9 again")
+    assert(shell.panel_end(mut g.p.c, back.p))
+    let _u = hear(mut g.t, mut g.p)
+    expect_glass(mut g, "plain 100,5 300x30 in 100,5 300x30 round 9 again")
+}
+
+// glass.granted: only the shell may have the group.
+fn test_glass_is_the_shells() {
+    var t = start()
+    let p = joins_for(mut t, false, ["core", "glass"])
+    assert(shell.root(p.c, "core") > 0 && shell.root(p.c, "glass") == 0)
 }

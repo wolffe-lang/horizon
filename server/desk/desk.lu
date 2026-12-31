@@ -107,6 +107,12 @@ pub struct Face {
     next_spot: Spot,
     has_spot: bool,
     placed: bool,
+    /// What a panel stands on, and will with the next picture; and the
+    /// wallpaper behind it as it was drawn last, or -1.
+    plate: Plate,
+    next_plate: Plate,
+    has_plate: bool,
+    behind: int,
     /// When it has the keyboard, and from the next commit on.
     typing: int,
     next_typing: int,
@@ -425,6 +431,10 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
             next_spot: no_spot(),
             has_spot: false,
             placed: false,
+            plate: no_plate(),
+            next_plate: no_plate(),
+            has_plate: false,
+            behind: -1,
             typing: NEVER,
             next_typing: NEVER,
             called: false,
@@ -474,6 +484,9 @@ pub fn make_surface(mut d: Desk, client: int, object: int) -> int {
     d.faces[at].panel = 0
     d.faces[at].has_spot = false
     d.faces[at].placed = false
+    d.faces[at].plate = no_plate()
+    d.faces[at].has_plate = false
+    d.faces[at].behind = -1
     d.faces[at].typing = NEVER
     d.faces[at].next_typing = NEVER
     d.faces[at].called = false
