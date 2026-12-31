@@ -1,4 +1,5 @@
 //! member: false
+
 // A separate admitted shell and an independent app for the session-end rows.
 use far
 use std.env
@@ -25,12 +26,19 @@ fn until_file(dir: str, file: str) -> bool {
 fn form(mut k: far.Connection, unit: str, tag: int) -> bool {
     let root = far.root_control(k.client)
     let steps = far.control_make_steps(mut k.client, root)
-    let set = if unit == "" then far.steps_end_session(mut k.client, steps) else far.steps_start(mut k.client, steps, unit)
+    let set = if unit == "" {
+        far.steps_end_session(mut k.client, steps)
+    } else {
+        far.steps_start(mut k.client, steps, unit)
+    }
     set && far.control_run(mut k.client, root, steps, tag) && far.steps_end(mut k.client, steps)
 }
 
 fn panel(dir: str, kind: str) -> int {
-    var k = far.connect("Test bar", ["core", "shell", "commands", "session_close"]) else |_| return 2
+    var k = far.connect(
+        "Test bar",
+        ["core", "shell", "commands", "session_close"],
+    ) else |_| return 2
     let root = far.root_closing(k.client)
     if root.id == 0 || !mark(dir, "panel-ready", "ready") || !until_file(dir, "start") then return 3
     if !form(mut k, "hollow", 1) then return 4
@@ -80,10 +88,7 @@ fn show(mut k: far.Connection) -> far.WindowId ! {broken} {
     }
     if !far.pool_opened(mut k.client, pool) then return broken
     let buffer = far.pool_make_buffer(mut k.client, pool, 0, 100, 80, 400, 0)
-    if !far.surface_accept(mut k.client, surface, serial) ||
-        !far.surface_attach(mut k.client, surface, buffer) ||
-        !far.surface_want_frame(mut k.client, surface) ||
-        !far.surface_commit(mut k.client, surface) then return broken
+    if !far.surface_accept(mut k.client, surface, serial) || !far.surface_attach(mut k.client, surface, buffer) || !far.surface_want_frame(mut k.client, surface) || !far.surface_commit(mut k.client, surface) then return broken
     loop {
         let e = far.next_event(mut k) else |_| return broken
         if e.kind == far.SURFACE_FRAME then return window
@@ -97,7 +102,11 @@ fn silent(dir: str) -> int {
     loop {
         let left = ceiling - time.monotonic_ns()
         if left <= 0 then return 25
-        let events = poll.wait(mut waiter, signal.terminate(), (left + 999999) / 1000000) else |_| return 25
+        let events = poll.wait(
+            mut waiter,
+            signal.terminate(),
+            (left + 999999) / 1000000,
+        ) else |_| return 25
         if events.meaning & signal.terminate() != 0 && !mark(dir, "term", "TERM") { return 26 }
     }
 }

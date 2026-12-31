@@ -67,7 +67,11 @@ fn run(mut shelf: said.Shelf, path: str) -> Started {
     // std reports exec failure synchronously. Even a child that exits
     // immediately after exec counts as started and is reaped later.
     let got = said.start(mut shelf, [path])
-    if got.slot < 0 then refused(manager.START_RESULT_FAILED) else Started { result: manager.START_RESULT_STARTED, slot: got.slot }
+    if got.slot < 0 {
+        refused(manager.START_RESULT_FAILED)
+    } else {
+        Started { result: manager.START_RESULT_STARTED, slot: got.slot }
+    }
 }
 
 /// Start an offered unit or report why the OS did not create a program. What

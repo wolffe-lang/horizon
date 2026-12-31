@@ -72,7 +72,13 @@ pub fn arguments(args: List[str]) -> Request {
     }
     if at == args.len {
         if panel == "" || manager == "" then return bad_arguments()
-        return Request { name: name, panel: panel, manager: manager, program: List[str](), wrong: "" }
+        return Request {
+            name: name,
+            panel: panel,
+            manager: manager,
+            program: List[str](),
+            wrong: "",
+        }
     }
     if at + 1 >= args.len || args[at + 1] == "" then return bad_arguments()
     Request {

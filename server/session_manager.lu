@@ -81,7 +81,9 @@ fn serve(
             }
             let events = poll.wait(mut waiter, ends | children, -1) else |_| return 1
             if events.meaning & ends != 0 then return 0
-            if events.meaning & children != 0 { let _ended = app_table.reap_owned(mut shelf, mut owned) }
+            if events.meaning & children != 0 {
+                let _ended = app_table.reap_owned(mut shelf, mut owned)
+            }
             for ready in events.ready {
                 if ready.key != key then continue
                 if ready.facts & (poll.READ | poll.HANGUP | poll.ERROR) != 0 {

@@ -61,7 +61,10 @@ fn desktop() -> talk.Talk {
 fn panel(mut t: talk.Talk) -> PanelPeer {
     let slot = talk.join(mut t)
     talk.grant_shell(mut t, slot)
-    var p = PanelPeer { slot: slot, client: shell.open("canopy", ["core", "commands", "session_close"]) }
+    var p = PanelPeer {
+        slot: slot,
+        client: shell.open("canopy", ["core", "commands", "session_close"]),
+    }
     let _hello = panel_events(mut t, mut p)
     assert(shell.root_closing(p.client).id != 0)
     p
@@ -69,7 +72,11 @@ fn panel(mut t: talk.Talk) -> PanelPeer {
 
 fn program(mut t: talk.Talk, name: str, negotiated: bool) -> AppPeer {
     let groups = if negotiated then ["core", "session_close"] else ["core"]
-    var p = AppPeer { slot: talk.join(mut t), client: app.open(name, groups), window: app.WindowId { id: 0 } }
+    var p = AppPeer {
+        slot: talk.join(mut t),
+        client: app.open(name, groups),
+        window: app.WindowId { id: 0 },
+    }
     let _hello = app_events(mut t, mut p)
     let window = mapped_window(mut t, mut p, app.WindowId { id: 0 })
     p.window = window
