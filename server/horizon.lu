@@ -381,8 +381,8 @@ fn main() -> int {
     pax.close_inputs(take inputs)
     let ended = talk.session_ended(d.talk)
     conn.close(take d)
-    start.close_panel(take panel)
-    if ended { start.finish_manager(manager_child) } else { start.close_manager(manager_child) }
+    let late = start.finish(take panel, manager_child, ended)
+    if late != "" { say(late) }
     dress.end(mut closet)
     for one in wrongs { say(one) }
     if status == 0 && wrongs.len > 0 then 1 else status

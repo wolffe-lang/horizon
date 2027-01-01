@@ -34,6 +34,28 @@ fn form(mut k: far.Connection, unit: str, tag: int) -> bool {
     set && far.control_run(mut k.client, root, steps, tag) && far.steps_end(mut k.client, steps)
 }
 
+// A shell that stays until the session's end, asks for that end itself unless
+// it comes by a signal, and then does what its kind says.
+fn lasting(dir: str, kind: str) -> int {
+    if kind != "prompt" { signal.listen(signal.terminate()) else |_| return 30 }
+    var k = far.connect(
+        "Test bar",
+        ["core", "shell", "commands", "session_close"],
+    ) else |_| return 31
+    if far.root_shell(k.client).id == 0 || !mark(dir, "panel-ready", "{env.pid()}") then return 32
+    if kind != "signal" && (!until_file(dir, "start") || !form(mut k, "", 2)) then return 33
+    loop {
+        let e = far.next_event(mut k) else |_| return 34
+        if e.kind == far.LINK_GOODBYE then break
+    }
+    if kind == "prompt" then return 0
+    if kind == "stays" || kind == "both" then return silent(dir)
+    // Long enough that a server which does not wait is gone before the mark.
+    let by = time.monotonic_ns() + 300000000
+    while time.monotonic_ns() < by { time.sleep(time.millis(20)) }
+    if mark(dir, "saved", "goodbye") then 0 else 35
+}
+
 fn panel(dir: str, kind: str) -> int {
     var k = far.connect(
         "Test bar",
@@ -133,5 +155,6 @@ fn main() -> int {
     let args = env.args()
     if args.len != 3 then return 1
     if args[0] == "panel" then return panel(args[1], args[2])
+    if args[0] == "shell" then return lasting(args[1], args[2])
     application(args[1], args[2])
 }

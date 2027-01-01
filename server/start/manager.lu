@@ -1,4 +1,5 @@
 //! The session starter hands only the owned manager the one-use launch channel.
+//! At the session's end it lets the manager and the shell finish.
 
 use app
 use conn
@@ -64,31 +65,64 @@ pub fn start_manager(mut d: conn.Door, path: str, secret: List[byte]) -> Launche
     Launched { slot: slot, wrong: "" }
 }
 
-/// At session shutdown, end and reap only the manager child we started.
-pub fn close_manager(slot: int) {
+// End and reap one child at once. -1 is none.
+fn end_child(slot: int) {
     if slot < 0 then return
     var child = process.Child { slot: slot }
     process.kill(mut child) else |_| {}
     let _ = process.wait_status(take child) else |_| -1
 }
 
-/// Let the manager work through its TERM interval after the connection ends.
-/// A second interval covers its notification and reap without holding the seat.
-pub fn finish_manager(slot: int) {
-    if slot < 0 then return
-    var waiter = poll.open() else |_| {
-        close_manager(slot)
-        return
+/// The connections are closed and the session is over: end the shell and the
+/// manager that we started, and reap both. The shell is told to terminate and
+/// has the closing interval from then on. After a managed end (`managed`) the
+/// manager works through the same interval with its programs, and has a second
+/// one to tell of them and reap them; otherwise it ends at once. Both are
+/// waited for together, and only as long as one is there. Answers what there
+/// is to say, or "".
+pub fn finish(take p: Panel, manager: int, managed: bool) -> str {
+    var shell = p.slot
+    var other = manager
+    if !managed {
+        end_child(other)
+        other = -1
     }
-    let by = time.monotonic_ns() + 2 * session.silence_ns()
-    var gone = false
-    while !gone {
-        for child in reap() { if child.slot == slot { gone = true } }
-        if gone then break
-        let left = by - time.monotonic_ns()
-        if left <= 0 then break
-        let _ = poll.wait(mut waiter, signal.child(), (left + 999999) / 1000000) else |_| { break }
+    let begun = time.monotonic_ns()
+    if shell >= 0 {
+        // Its process alone: it is in the server's own group.
+        let pid = process.pid(process.Child { slot: shell }) else -1
+        if pid > 0 { signal.send(pid, signal.terminate()) else |_| {} }
+    }
+    var late = false
+    var waiter = poll.open() else |_| {
+        end_child(shell)
+        end_child(other)
+        return ""
+    }
+    loop {
+        for child in reap() {
+            if child.slot == shell { shell = -1 }
+            if child.slot == other { other = -1 }
+        }
+        let spent = time.monotonic_ns() - begun
+        if shell >= 0 && spent >= session.silence_ns() {
+            end_child(shell)
+            shell = -1
+            late = true
+        }
+        if other >= 0 && spent >= 2 * session.silence_ns() {
+            end_child(other)
+            other = -1
+        }
+        if shell < 0 && other < 0 then break
+        let most = if shell >= 0 then session.silence_ns() else 2 * session.silence_ns()
+        let _ = poll.wait(mut waiter, signal.child(), (most - spent + 999999) / 1000000) else |_| {
+            break
+        }
     }
     poll.close(take waiter) else |_| {}
-    if !gone { close_manager(slot) }
+    // Only when the wait itself failed is one of them still there.
+    end_child(shell)
+    end_child(other)
+    if late then "the shell did not end in time and is ended" else ""
 }
