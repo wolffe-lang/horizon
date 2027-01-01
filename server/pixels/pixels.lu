@@ -602,21 +602,25 @@ pub fn pixel(s: Screen, x: int, y: int) -> int {
 
 /// A row of the screen as text, each run of N pixels as `N*rrggbb`.
 pub fn row(s: Screen, y: int) -> str {
-    var text = ""
+    // One list that grows: a text would be copied for each run of a colour.
+    var b = List[byte]()
     var x = 0
     let w = pigment.width(s.frame)
     while x < w {
         let c = pixel(s, x, y)
         let start = x
         while x < w && pixel(s, x, y) == c { x += 1 }
-        if start > 0 { text += " " }
-        if x - start > 1 { text += "{x - start}*" }
+        if start > 0 { (mut b).push(' ' as int as byte) }
+        if x - start > 1 {
+            for one in "{x - start}*".bytes() { (mut b).push(one) }
+        }
         for i in 0..6 {
             let d = c >> 20 - 4 * i & 15
-            text += "0123456789abcdef"[d..d + 1]
+            (mut b).push((if d < 10 then '0' as int + d else 'a' as int + d - 10) as byte)
         }
     }
-    text + "\n"
+    (mut b).push('\n' as int as byte)
+    str_from_utf8(b) else ""
 }
 
 fn nothing() -> Picture {
