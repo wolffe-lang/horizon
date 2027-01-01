@@ -159,6 +159,9 @@ fn main() -> int {
     } else {
         app_table.load(dir, programs)
     }
+    for line in app_table.notes(table) {
+        print("{line}")
+    }
     let ends = signal.terminate() | signal.interrupt() | signal.quit()
     signal.listen(ends | signal.child()) else |_| return error("cannot wait for children")
     var k = manager.connect("horizon-manager", ["launch"]) else |_| return error(

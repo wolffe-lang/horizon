@@ -1,42 +1,231 @@
 //! The session manager’s read-once package snapshot and exact unit resolver.
+//!
+//! What a load passes over is kept as lines for the manager's output: each file
+//! that is named as a program's file and could not be read, and each diagnostic
+//! of the catalogue, in the order of file names. At most 32 lines and one that
+//! counts the rest; a line is at most 512 bytes, and no file name or key in it
+//! can start a line of its own or drive a terminal.
 
 use catalogue
 use manager
 use said
+use std.cmp
 use std.fs
 use std.process
+use std.sort
+
+const MOST_LINES: int = 32
+
+const MOST_BYTES: int = 512
 
 /// A manager's read-once view of the offered units and trusted program directories.
 pub struct Table {
     apps: List[catalogue.App],
     primary: str,
     secondary: str,
+    notes: List[str],
+}
+
+// A file that a load has something to say about: its name's bytes and why.
+struct Note {
+    file: List[byte],
+    why: str,
+}
+
+fn note_order(a: Note, b: Note) -> cmp.Ordering {
+    var at: int = 0
+    while at < a.file.len && at < b.file.len {
+        if a.file[at] as int < b.file[at] as int then return cmp.Ordering.Less
+        if a.file[at] as int > b.file[at] as int then return cmp.Ordering.Greater
+        at += 1
+    }
+    if a.file.len < b.file.len then return cmp.Ordering.Less
+    if a.file.len > b.file.len then return cmp.Ordering.Greater
+    if a.why < b.why then return cmp.Ordering.Less
+    if b.why < a.why then return cmp.Ordering.Greater
+    cmp.Ordering.Equal
+}
+
+// Add the text to a line, with '?' for each control character: the bytes below
+// 32, 127, and U+0080 to U+009F. It stops once the line has to be cut.
+fn say(mut line: List[byte], text: str) {
+    var held = false
+    for b in text.bytes() {
+        if line.len > MOST_BYTES then return
+        let n = b as int
+        // 0xC2 starts both the C1 controls and characters that stay.
+        if held {
+            held = false
+            if n >= 128 && n <= 159 {
+                (mut line).push(63 as byte)
+                continue
+            }
+            (mut line).push(194 as byte)
+        }
+        if n == 194 {
+            held = true
+        } else if n < 32 || n == 127 {
+            (mut line).push(63 as byte)
+        } else {
+            (mut line).push(b)
+        }
+    }
+}
+
+// The line as text, cut between two characters where it is too long.
+fn ended(line: List[byte]) -> str {
+    if line.len <= MOST_BYTES {
+        return str_from_utf8(line) else ""
+    }
+    var end = MOST_BYTES - 3
+    while end > 0 && line[end] as int >= 128 && line[end] as int < 192 {
+        end -= 1
+    }
+    let start = str_from_utf8(line[0..end]) else ""
+    "{start}..."
+}
+
+fn hex(n: int) -> str {
+    "0123456789abcdef"[n..n + 1]
+}
+
+// A name that is not text, with each byte that is not plain ASCII, and each
+// backslash, written as \xHH.
+fn by_bytes(name: List[byte]) -> str {
+    var out = ""
+    for b in name {
+        let n = b as int
+        if n >= 32 && n < 127 && n != 92 {
+            let one = str_from_utf8([b]) else "?"
+            out = "{out}{one}"
+        } else {
+            out = "{out}\\x{hex(n / 16)}{hex(n % 16)}"
+        }
+    }
+    out
+}
+
+fn shown(name: List[byte]) -> str {
+    str_from_utf8(name) else by_bytes(name)
+}
+
+/// One line about the file of this name in `dir`.
+pub fn note_line(dir: str, file: List[byte], why: str) -> str {
+    var line = List[byte]()
+    say(mut line, "horizon-manager: ")
+    say(mut line, dir)
+    say(mut line, "/")
+    say(mut line, shown(file))
+    say(mut line, ": ")
+    say(mut line, why)
+    ended(line)
+}
+
+// The line about the directory itself.
+fn dir_line(dir: str, why: str) -> str {
+    var line = List[byte]()
+    say(mut line, "horizon-manager: ")
+    say(mut line, dir)
+    say(mut line, ": ")
+    say(mut line, why)
+    ended(line)
+}
+
+// The first lines by file name, and how many more there are.
+fn written(dir: str, mut notes: List[Note]) -> List[str] {
+    sort.sort_by(mut notes, note_order)
+    var out = List[str]()
+    var at: int = 0
+    while at < notes.len && at < MOST_LINES {
+        (mut out).push(note_line(dir, notes[at].file, notes[at].why))
+        at += 1
+    }
+    let more = notes.len - at
+    if more > 0 {
+        var line = List[byte]()
+        let lines = if more == 1 then "line" else "lines"
+        say(mut line, "horizon-manager: {more} more {lines} about ")
+        say(mut line, dir)
+        say(mut line, " not written")
+        (mut out).push(ended(line))
+    }
+    out
+}
+
+fn program_file(name: List[byte]) -> bool {
+    let end = ".aurora-app".bytes()
+    if name.len < end.len then return false
+    for i in 0..end.len {
+        if name[name.len - end.len + i] != end[i] then return false
+    }
+    true
 }
 
 /// Read regular display descriptors and resolve programs in two fixed directories in order.
 pub fn load_from(descriptors: str, primary: str, secondary: str) -> Table {
     var sources = List[catalogue.Source]()
-    let names = fs.read_dir(descriptors) else List[str]()
-    for file in names {
-        if !file.ends_with(".aurora-app") then continue
+    var notes = List[Note]()
+    // By bytes: one name that is not text must not lose all the others.
+    var unlisted = false
+    let entries = fs.entries(descriptors) else |e| match e {
+        not_found => List[fs.Entry](),
+        _ => {
+            unlisted = true
+            List[fs.Entry]()
+        },
+    }
+    for entry in entries {
+        if !program_file(entry.name) then continue
+        let file = str_from_utf8(entry.name) else |_| {
+            (mut notes).push(Note { file: copy entry.name, why: "file name is not text" })
+            continue
+        }
         let path = fs.join(descriptors, file)
-        let info = fs.lstat(path) else |_| continue
-        if info.kind != 0 then continue
-        let text = fs.read_text(path) else |_| continue
+        let info = fs.lstat(path) else |_| {
+            (mut notes).push(Note { file: file.bytes(), why: "cannot be read" })
+            continue
+        }
+        if info.kind != 0 {
+            (mut notes).push(Note { file: file.bytes(), why: "is not a regular file" })
+            continue
+        }
+        var binary = false
+        let text = fs.read_text(path) else |e| match e {
+            utf8 => {
+                binary = true
+                ""
+            },
+            _ => {
+                let why = "cannot be read"
+                (mut notes).push(Note { file: file.bytes(), why: why })
+                continue
+            },
+        }
+        if binary {
+            (mut notes).push(Note { file: file.bytes(), why: "is not text" })
+            continue
+        }
         (mut sources).push(catalogue.Source { file: copy file, text: text })
     }
     let snapshot = catalogue.collect(sources)
-    Table { apps: snapshot.apps, primary: copy primary, secondary: copy secondary }
+    for d in snapshot.diagnostics {
+        (mut notes).push(Note { file: d.file.bytes(), why: copy d.why })
+    }
+    var lines = written(descriptors, mut notes)
+    if unlisted {
+        (mut lines).push(dir_line(descriptors, "cannot be read"))
+    }
+    Table {
+        apps: snapshot.apps,
+        primary: copy primary,
+        secondary: copy secondary,
+        notes: lines,
+    }
 }
 
 /// The lines the manager writes for this load.
 pub fn notes(table: Table) -> List[str] {
-    List[str]()
-}
-
-/// One line about the file of this name in `dir`.
-pub fn note_line(dir: str, file: List[byte], why: str) -> str {
-    ""
+    copy table.notes
 }
 
 /// Take a snapshot with one trusted program directory, for a fixture.
