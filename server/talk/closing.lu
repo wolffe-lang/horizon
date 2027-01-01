@@ -1,4 +1,8 @@
 //! A pending end is a dialogue, not a process exit or a count of windows.
+//!
+//! When no window of the attempt is of a program that holds session_ask, they are asked to close one at a time, and any
+//! of them may decline. Otherwise every window that can be asked is asked first and nothing closes; only when all have
+//! agreed are all told to close, and from then on nothing is declined.
 
 use desk
 use session
@@ -9,11 +13,29 @@ use wire
 // Close pings use the high half, separate from ordinary watch pings.
 const CLOSE_TOKEN: u64 = 9223372036854775808
 
+// How an attempt goes: window by window, or all of them asked and then all of them closed.
+const ONE_BY_ONE: int = 0
+
+const ASKING: int = 1
+
+const CLOSING: int = 2
+
 struct CloseWindow {
     at: int,
     id: u64,
     slot: int,
     object: int,
+    // Something about the end of the session has been sent for it.
+    sent: bool,
+    // The ping that went with that: its number, its deadline (-2 until the turn ends, -1 when answered or judged), and
+    // whether it was answered.
+    token: u64,
+    due: int,
+    heard: bool,
+    // It would close; and whether a key or a button reached it while the question was on its way.
+    ready: bool,
+    again: bool,
+    raised: bool,
 }
 
 /// The current attempt, its stable close queue, and its one silence deadline.
@@ -28,6 +50,10 @@ pub struct Closing {
     next: int,
     asked: bool,
     due: int,
+    mode: int,
+    // What the shell was last told: the connection and the count.
+    told_slot: int,
+    told_left: int,
 }
 
 fn closing() -> Closing {
@@ -42,6 +68,9 @@ fn closing() -> Closing {
         next: 0,
         asked: false,
         due: -1,
+        mode: ONE_BY_ONE,
+        told_slot: -1,
+        told_left: 0,
     }
 }
 
@@ -56,6 +85,11 @@ fn close_root(t: Talk, slot: int) -> int {
     wire.root(t.lines[slot].wire, "session_close")
 }
 
+fn ask_root(t: Talk, slot: int) -> int {
+    if slot < 0 || !t.lines[slot].used || is_over(t, slot) then return 0
+    wire.root(t.lines[slot].wire, "session_ask")
+}
+
 fn opening_order(a: CloseWindow, b: CloseWindow) -> bool { a.id < b.id }
 
 // Called on a window's first picture, and once for each face at acceptance.
@@ -68,7 +102,19 @@ fn collect_close(mut t: Talk, at: int) {
     if slot == t.shell || slot == t.launch.manager || !t.lines[slot].used then return
     let parent = t.lines[slot].close_parents[object] else 0
     if parent != 0 then return
-    (mut t.closing.queue).push(CloseWindow { at: at, id: id, slot: slot, object: object })
+    (mut t.closing.queue).push(CloseWindow {
+        at: at,
+        id: id,
+        slot: slot,
+        object: object,
+        sent: false,
+        token: 0,
+        due: -1,
+        heard: false,
+        ready: false,
+        again: false,
+        raised: false,
+    })
 }
 
 fn live_close(t: Talk, w: CloseWindow) -> bool {
@@ -116,6 +162,10 @@ fn begin_close(mut t: Talk, slot: int, root: int, tag: int) -> bool {
     t.closing.turn += 1
     for at in 0..t.desk.faces.len { collect_close(mut t, at) }
     list.sort_by(mut t.closing.queue, opening_order)
+    t.closing.mode = ONE_BY_ONE
+    for i in 0..t.closing.queue.len {
+        if ask_root(t, t.closing.queue[i].slot) != 0 { t.closing.mode = ASKING }
+    }
     true
 }
 
@@ -124,11 +174,31 @@ fn clear_close(mut c: Closing) {
     c.asked = false
     c.next = 0
     c.due = -1
+    c.mode = ONE_BY_ONE
+    c.told_slot = -1
+    c.told_left = 0
     (mut c.queue).reset()
     for slot in map.keys(c.silent) { forget_close_line(mut c, slot) }
 }
 
+// Every program that was sent something about this attempt and can be told that it is off, once each.
+fn send_kept(mut t: Talk) {
+    for i in 0..t.closing.queue.len {
+        let w = copy t.closing.queue[i]
+        let root = ask_root(t, w.slot)
+        if !w.sent || root == 0 { continue }
+        var told = false
+        for j in 0..i {
+            if t.closing.queue[j].sent && t.closing.queue[j].slot == w.slot { told = true }
+        }
+        if !told && window_room(mut t, w.slot) {
+            let _ = wire.send_asking_kept(mut t.lines[w.slot].wire, root, t.closing.turn)
+        }
+    }
+}
+
 fn cancel_close(mut t: Talk, program: str) {
+    send_kept(mut t)
     let slot = t.shell
     let root = close_root(t, slot)
     if root != 0 && window_room(mut t, slot) {
@@ -141,15 +211,212 @@ fn pending_turn(t: Talk, turn: u64) -> bool {
     t.closing.active && !t.closing.ready && t.closing.turn == turn
 }
 
+// The place in the queue of a window that still stands, or -1.
+fn place(t: Talk, slot: int, object: int) -> int {
+    for i in 0..t.closing.queue.len {
+        let w = copy t.closing.queue[i]
+        if w.slot == slot && w.object == object && live_close(t, w) then return i
+    }
+    -1
+}
+
 fn application_cancel(mut t: Talk, slot: int, turn: u64, object: int) {
-    if !pending_turn(t, turn) || !t.closing.asked then return
+    if !pending_turn(t, turn) then return
+    if t.closing.mode == ASKING {
+        let i = place(t, slot, object)
+        if i < 0 || !t.closing.queue[i].sent then return
+        let name = close_name(t, slot)
+        cancel_close(mut t, name)
+        return
+    }
+    if t.closing.mode == CLOSING || !t.closing.asked then return
     let w = copy t.closing.queue[t.closing.next]
     if w.slot != slot || w.object != object || !live_close(t, w) then return
     let program = close_name(t, slot)
     cancel_close(mut t, program)
 }
 
+// A window says that it would close.
+fn application_ready(mut t: Talk, slot: int, turn: u64, object: int) {
+    if !pending_turn(t, turn) || t.closing.mode != ASKING then return
+    let i = place(t, slot, object)
+    if i < 0 || !t.closing.queue[i].sent then return
+    if t.closing.queue[i].again {
+        send_asked(mut t, i)
+        return
+    }
+    t.closing.queue[i].ready = true
+    t.closing.queue[i].due = -1
+}
+
+// This program was given a key or a button. A window of it that had agreed, or was taken to, may have something to lose
+// by now, and is asked again.
+fn pressed_close(mut t: Talk, slot: int) {
+    if !t.closing.active || t.closing.ready || t.closing.mode != ASKING || ask_root(t, slot) == 0 then return
+    for i in 0..t.closing.queue.len {
+        let w = copy t.closing.queue[i]
+        if w.slot != slot || !w.sent || !live_close(t, w) { continue }
+        if w.ready || (t.closing.silent[slot] else false) {
+            send_asked(mut t, i)
+        } else if !w.heard {
+            t.closing.queue[i].again = true
+        }
+    }
+    forget_close_line(mut t.closing, slot)
+}
+
+fn send_ping(mut t: Talk, i: int) {
+    let slot = t.closing.queue[i].slot
+    t.closing.ping += 1
+    t.closing.queue[i].token = t.closing.ping
+    t.closing.queue[i].due = -2
+    t.closing.queue[i].heard = false
+    let _ = wire.send_link_ping(mut t.lines[slot].wire, 1, t.closing.ping)
+}
+
+fn send_asked(mut t: Talk, i: int) {
+    let w = copy t.closing.queue[i]
+    let root = ask_root(t, w.slot)
+    if root == 0 || !window_room(mut t, w.slot) then return
+    let _ = wire.send_asking_asked(mut t.lines[w.slot].wire, root, t.closing.turn, w.object)
+    t.closing.queue[i].sent = true
+    t.closing.queue[i].ready = false
+    t.closing.queue[i].again = false
+    t.closing.queue[i].raised = false
+    send_ping(mut t, i)
+}
+
+fn send_close(mut t: Talk, w: CloseWindow) {
+    let root = close_root(t, w.slot)
+    if root == 0 {
+        let _ = wire.send_window_close_wanted(mut t.lines[w.slot].wire, w.object)
+    } else {
+        let _ = wire.send_closing_close_wanted(
+            mut t.lines[w.slot].wire,
+            root,
+            t.closing.turn,
+            w.object,
+        )
+    }
+}
+
+// Whether the window still keeps the attempt where it is.
+fn holds_out(t: Talk, w: CloseWindow) -> bool {
+    if !live_close(t, w) || (t.closing.silent[w.slot] else false) then return false
+    t.closing.mode == CLOSING || ask_root(t, w.slot) != 0 && !w.ready
+}
+
+// Name the oldest window that is waited for, say how many are, and show that one to the user once it is known to have
+// read what it was sent and not to have answered.
+fn show_holding(mut t: Talk) {
+    var first = -1
+    var left = 0
+    for i in 0..t.closing.queue.len {
+        if holds_out(t, t.closing.queue[i]) {
+            if first < 0 { first = i }
+            left += 1
+        }
+    }
+    if first < 0 then return
+    let w = copy t.closing.queue[first]
+    if w.heard && !w.raised {
+        t.closing.queue[first].raised = true
+        var effects = begin(t)
+        desk.raise_window(mut t.desk, mut effects, w.at)
+        carry(mut t, effects)
+    }
+    if w.slot == t.closing.told_slot && left == t.closing.told_left then return
+    let root = close_root(t, t.shell)
+    if root == 0 || !window_room(mut t, t.shell) then return
+    t.closing.told_slot = w.slot
+    t.closing.told_left = left
+    let program = close_name(t, w.slot)
+    let _ = wire.send_closing_waiting(
+        mut t.lines[t.shell].wire,
+        root,
+        t.closing.turn,
+        program,
+        left,
+    )
+}
+
+// Every window has agreed: tell the shell, then tell them all.
+fn commit(mut t: Talk) {
+    t.closing.mode = CLOSING
+    t.closing.told_slot = -1
+    let root = ask_root(t, t.shell)
+    if root != 0 && window_room(mut t, t.shell) {
+        let _ = wire.send_asking_committed(mut t.lines[t.shell].wire, root, t.closing.turn)
+    }
+    for i in 0..t.closing.queue.len {
+        let w = copy t.closing.queue[i]
+        if !live_close(t, w) || !window_room(mut t, w.slot) { continue }
+        send_close(mut t, w)
+        t.closing.queue[i].sent = true
+        // Agreeing was for the question. One that answers no ping from here on is silent like any other.
+        t.closing.queue[i].ready = false
+        t.closing.queue[i].raised = false
+        send_ping(mut t, i)
+    }
+}
+
+// One step of asking all and then closing all.
+fn settle_all(mut t: Talk, now: int) {
+    for i in 0..t.closing.queue.len {
+        let w = copy t.closing.queue[i]
+        if w.sent || !live_close(t, w) { continue }
+        // A window that has just opened. Before the commit it is asked; after it, it is asked and told at once, and
+        // what it answers changes nothing.
+        if ask_root(t, w.slot) != 0 {
+            send_asked(mut t, i)
+        }
+        if t.closing.mode == CLOSING && window_room(mut t, w.slot) {
+            send_close(mut t, w)
+            t.closing.queue[i].sent = true
+            send_ping(mut t, i)
+        }
+    }
+    if t.closing.mode == ASKING {
+        var waited = false
+        for i in 0..t.closing.queue.len {
+            if holds_out(t, t.closing.queue[i]) { waited = true }
+        }
+        if !waited { commit(mut t) }
+    }
+    var left = false
+    for i in 0..t.closing.queue.len {
+        if t.closing.queue[i].due == -2 { t.closing.queue[i].due = now + session.silence_ns() }
+        if holds_out(t, t.closing.queue[i]) { left = true }
+    }
+    if t.closing.mode == CLOSING && !left {
+        t.closing.ready = true
+        return
+    }
+    show_holding(mut t)
+}
+
+// The earliest deadline of the attempt, or -1.
+fn closing_due(t: Talk) -> int {
+    if t.closing.mode == ONE_BY_ONE then return t.closing.due
+    var first = -1
+    for i in 0..t.closing.queue.len {
+        let due = t.closing.queue[i].due
+        if due >= 0 && (first < 0 || due < first) { first = due }
+    }
+    first
+}
+
 fn answer_close(mut t: Talk, slot: int, token: u64) {
+    if t.closing.active && t.closing.mode != ONE_BY_ONE {
+        for i in 0..t.closing.queue.len {
+            let w = copy t.closing.queue[i]
+            if w.slot == slot && w.token == token && w.due != -1 {
+                t.closing.queue[i].due = -1
+                t.closing.queue[i].heard = true
+            }
+        }
+        return
+    }
     if !t.closing.active || !t.closing.asked || t.closing.due < 0 || t.closing.ping != token then return
     if t.closing.queue[t.closing.next].slot == slot { t.closing.due = -1 }
 }
@@ -172,6 +439,11 @@ fn ask_close(mut t: Talk, w: CloseWindow, now: int) {
     t.closing.asked = true
     t.closing.ping += 1
     t.closing.due = now + session.silence_ns()
+    for i in 0..t.closing.queue.len {
+        if t.closing.queue[i].slot == w.slot && t.closing.queue[i].object == w.object {
+            t.closing.queue[i].sent = true
+        }
+    }
     let _ = wire.send_link_ping(mut t.lines[w.slot].wire, 1, t.closing.ping)
     send_waiting(mut t)
 }
@@ -183,6 +455,15 @@ fn forget_close_line(mut c: Closing, slot: int) {
 // As with normal liveness, judge only after the connection's available
 // requests have been served. The matching pong may be behind other input.
 fn judge_close(mut t: Talk, slot: int, now: int) {
+    if t.closing.active && t.closing.mode != ONE_BY_ONE {
+        for i in 0..t.closing.queue.len {
+            let w = copy t.closing.queue[i]
+            if w.slot != slot || w.due < 0 || now < w.due { continue }
+            t.closing.queue[i].due = -1
+            if !w.ready { t.closing.silent[slot] = true }
+        }
+        return
+    }
     if !t.closing.active || !t.closing.asked || t.closing.due < 0 || now < t.closing.due then return
     if t.closing.queue[t.closing.next].slot != slot then return
     t.closing.silent[slot] = true
@@ -191,6 +472,10 @@ fn judge_close(mut t: Talk, slot: int, now: int) {
 
 fn settle_close(mut t: Talk, now: int) {
     if !t.closing.active || t.closing.ready || t.launch.due >= 0 then return
+    if t.closing.mode != ONE_BY_ONE {
+        settle_all(mut t, now)
+        return
+    }
     while t.closing.next < t.closing.queue.len {
         let w = copy t.closing.queue[t.closing.next]
         if live_close(t, w) && !(t.closing.silent[w.slot] else false) {
