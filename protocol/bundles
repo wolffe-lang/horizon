@@ -1,3 +1,4 @@
 app link core menus notices clipboard drag session_close
 shell link core commands shell session_close glass
 manager link core commands launch
+settings link core settings
