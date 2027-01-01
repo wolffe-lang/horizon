@@ -9,7 +9,7 @@ fn read(text: str) -> settings.Reading { settings.read(text, "/home/ada/.config/
 
 fn wrong(text: str) -> str {
     var all = ""
-    for one in read(text).wrong { all += one + "\n" }
+    for one in read(text).wrong { all += settings.said(one) + "\n" }
     all
 }
 
@@ -95,14 +95,66 @@ fn test_a_file_that_is_none() {
     // A directory in its place is a mistake, and so is what is no text.
     let other = settings.load(dir)
     assert(is_nothing(other.set) && other.wrong.len == 1)
-    expect(other.wrong[0], "it is not an ordinary file")
+    expect(settings.said(other.wrong[0]), "it is not an ordinary file")
     fs.write_bytes("{dir}/bytes", [108 as byte, 0xff as byte]) else |_| { assert(false) }
     let bytes = settings.load("{dir}/bytes")
     assert(bytes.wrong.len == 1)
-    expect(bytes.wrong[0], "it is not UTF-8")
+    expect(settings.said(bytes.wrong[0]), "it is not UTF-8")
     fs.write_text("{dir}/good", "theme = a.conf\nlook = light\n") else |_| { assert(false) }
     let good = settings.load("{dir}/good")
     assert(good.wrong.len == 0 && good.set.look == desk.LIGHT)
     expect(good.set.theme, "{dir}/a.conf")
     fs.remove_dir_all(dir) else |_| {}
+}
+
+fn test_the_times_of_repeat_have_a_range() {
+    let r = read("repeat_delay = 250\nrepeat_interval = 60\n")
+    assert(r.wrong.len == 0 && r.set.delay == 250 && r.set.interval == 60)
+    let ends = read("repeat_delay = 100\nrepeat_interval = 10\n").set
+    assert(ends.delay == 100 && ends.interval == 10)
+    let others = read("repeat_delay = 2000\nrepeat_interval = 500\n").set
+    assert(others.delay == 2000 && others.interval == 500)
+    for bad in ["99", "2001", "fast", "-250", "250 ms", ""] {
+        assert(read("repeat_delay = {bad}").set.delay == 0)
+        expect(
+            wrong("repeat_delay = {bad}"),
+            "line 1: repeat_delay is a number of milliseconds from 100 to 2000\n",
+        )
+    }
+    for bad in ["9", "501", "fast", ""] {
+        assert(read("repeat_interval = {bad}").set.interval == 0)
+        expect(
+            wrong("repeat_interval = {bad}"),
+            "line 1: repeat_interval is a number of milliseconds from 10 to 500\n",
+        )
+    }
+}
+
+fn hold(now: settings.Holds, text: str) -> str {
+    let h = settings.next(now, read(text))
+    "{h.look} {h.delay} {h.interval}"
+}
+
+// While the desktop runs the file is read again. What is gone from it is as
+// usual; what is wrong in it changes nothing.
+fn test_what_holds_after_another_reading() {
+    let usual = settings.usual()
+    assert(usual.look == desk.DARK && usual.delay == 400 && usual.interval == 30)
+    let now = settings.Holds { look: desk.LIGHT, delay: 250, interval: 60 }
+    expect(hold(usual, "look = light\nrepeat_delay = 250\nrepeat_interval = 60"), "0 250 60")
+    expect(hold(now, ""), "1 400 30")
+    expect(hold(now, "repeat_delay = 700"), "1 700 30")
+    expect(hold(now, "look = pink\nrepeat_delay = 1\nrepeat_interval = x"), "0 250 60")
+    // Of two lines a good one counts, wherever the bad one stands.
+    expect(hold(now, "look = dark\nlook = pink"), "1 400 30")
+    let broken = settings.next(now, settings.load("/"))
+    assert(broken.look == desk.LIGHT && broken.delay == 250 && broken.interval == 60)
+}
+
+// A name may be as long as the file. What is said of it is not.
+fn test_a_long_name_is_cut_in_what_is_said() {
+    var name = "é"
+    for _ in 0..10 { name += name }
+    let said = read("{name} = 1").wrong[0].why
+    assert(said.len <= 256 && said.starts_with("nothing is known of éé") && said.ends_with("..."))
 }

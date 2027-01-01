@@ -1,0 +1,203 @@
+// What the user has set, as a program is told: the generated client on one
+// side and the server on the other, and nothing between them but bytes in
+// memory. No row reads a file; that is the programs' part.
+use app
+use chooser
+use desk
+use input
+use talk
+
+const MS: int = 1000000
+
+const FILE: str = "/home/ada/.config/aurora/settings"
+
+struct Peer {
+    c: chooser.Client,
+    slot: int,
+    told: str,
+}
+
+// A server that knows the file, and has read it once.
+fn start(decided: bool) -> talk.Talk {
+    var t = talk.talk(1200, 900, 20 * MS)
+    talk.know_settings(mut t, FILE, decided)
+    talk.take_settings(mut t, 0, desk.DARK, 400, 30, List[int](), List[str]())
+    t
+}
+
+fn expect(got: str, want: str) {
+    if got != want { print("got:\n{got}want:\n{want}") }
+    assert(got == want)
+}
+
+fn note(mut p: Peer, e: chooser.Event) {
+    if e.kind == chooser.LINK_GROUP_REFUSED {
+        p.told += "refused\n"
+    } else if e.kind == chooser.LINK_FAULT {
+        p.told += "fault\n"
+    } else if e.kind == chooser.SETTINGS_FILE {
+        let m = chooser.as_settings_file(e) else return
+        p.told += "file {str_from_utf8(m.path) else "?"}\n"
+    } else if e.kind == chooser.SETTINGS_WRONG {
+        let m = chooser.as_settings_wrong(e) else return
+        p.told += "wrong {m.line} {m.why}\n"
+    } else if e.kind == chooser.SETTINGS_TAKEN {
+        let m = chooser.as_settings_taken(e) else return
+        p.told += "taken {m.tag}: {m.look} {m.repeat_delay} {m.repeat_interval}, decided {m.decided}, wrong {m.wrong}\n"
+    }
+}
+
+// Both ways, once. Answers what it was told since the last look.
+fn hear(mut t: talk.Talk, mut p: Peer) -> str {
+    let up = chooser.output(p.c)
+    chooser.taken(mut p.c, up.len)
+    talk.hear(mut t, p.slot, up)
+    while talk.serve(mut t, p.slot, 7) {}
+    talk.settle(mut t, 0)
+    let down = talk.to_send(t, p.slot)
+    talk.sent(mut t, p.slot, down.len)
+    chooser.feed(mut p.c, down)
+    loop {
+        let e = chooser.next(mut p.c)
+        if e.kind == chooser.NOTHING || e.kind == chooser.BROKEN { break }
+        note(mut p, e)
+    }
+    let told = copy p.told
+    p.told = ""
+    told
+}
+
+fn join(mut t: talk.Talk) -> Peer {
+    Peer { c: chooser.open("peer", ["settings"]), slot: talk.join(mut t), told: "" }
+}
+
+fn ask(mut p: Peer, tag: int) {
+    let root = chooser.root_settings(p.c)
+    let _ = chooser.settings_read_again(mut p.c, root, tag)
+}
+
+fn test_who_connects_is_told_the_file_and_what_holds() {
+    var t = start(false)
+    talk.take_settings(
+        mut t,
+        0,
+        desk.LIGHT,
+        250,
+        60,
+        [3, 9],
+        ["look is light or dark", "nothing is known of lok"],
+    )
+    var p = join(mut t)
+    expect(
+        hear(mut t, mut p),
+        "file {FILE}\nwrong 3 look is light or dark\nwrong 9 nothing is known of lok\ntaken 0: 0 250 60, decided 0, wrong 2\n",
+    )
+    assert(!talk.wants_settings(t))
+    expect(hear(mut t, mut p), "")
+}
+
+// Whoever asks is answered with the number of the last question; the others
+// hear the same, and that they did not ask.
+fn test_all_hear_what_one_has_asked_for() {
+    var t = start(false)
+    var a = join(mut t)
+    var b = join(mut t)
+    let _a = hear(mut t, mut a)
+    let _b = hear(mut t, mut b)
+    ask(mut a, 7)
+    expect(hear(mut t, mut a), "")
+    assert(talk.wants_settings(t))
+    talk.take_settings(mut t, 0, desk.LIGHT, 400, 30, [1], ["it may not be read"])
+    assert(!talk.wants_settings(t))
+    expect(
+        hear(mut t, mut a),
+        "wrong 1 it may not be read\ntaken 7: 0 400 30, decided 0, wrong 1\n",
+    )
+    expect(
+        hear(mut t, mut b),
+        "wrong 1 it may not be read\ntaken 0: 0 400 30, decided 0, wrong 1\n",
+    )
+    // What was wrong and is mended is gone, and so is the question.
+    talk.take_settings(mut t, 0, desk.LIGHT, 400, 30, List[int](), List[str]())
+    expect(hear(mut t, mut a), "taken 0: 0 400 30, decided 0, wrong 0\n")
+}
+
+fn test_many_questions_are_one_reading() {
+    var t = start(false)
+    var p = join(mut t)
+    let _p = hear(mut t, mut p)
+    for i in 1..1001 { ask(mut p, i) }
+    expect(hear(mut t, mut p), "")
+    var readings = 0
+    while talk.wants_settings(t) {
+        readings += 1
+        talk.take_settings(mut t, 0, desk.DARK, 400, 30, List[int](), List[str]())
+    }
+    assert(readings == 1)
+    expect(hear(mut t, mut p), "taken 1000: 1 400 30, decided 0, wrong 0\n")
+}
+
+// What holds reaches the programs and the keyboard.
+fn test_the_look_and_the_repeat_change() {
+    var t = start(false)
+    let _k = talk.feel(mut t, 0, input.Input.KeyboardCame(1))
+    var c = app.open("peer", ["core"])
+    let slot = talk.join(mut t)
+    talk.hear(mut t, slot, app.output(c))
+    while talk.serve(mut t, slot, 7) {}
+    talk.sent(mut t, slot, talk.waiting(t, slot))
+    talk.take_settings(mut t, 0, desk.LIGHT, 250, 60, List[int](), List[str]())
+    assert(t.desk.scheme == desk.LIGHT)
+    assert(talk.waiting(t, slot) > 0)
+    assert(t.desk.keys.delay == 250 * MS && t.desk.keys.interval == 60 * MS)
+    // The same once more is no change, and who is no part of the group hears nothing of it.
+    talk.sent(mut t, slot, talk.waiting(t, slot))
+    talk.take_settings(mut t, 0, desk.LIGHT, 250, 60, List[int](), List[str]())
+    assert(talk.waiting(t, slot) == 0)
+}
+
+fn test_an_option_at_the_start_goes_before_the_file() {
+    var t = start(true)
+    var p = join(mut t)
+    expect(hear(mut t, mut p), "file {FILE}\ntaken 0: 1 400 30, decided 1, wrong 0\n")
+    talk.take_settings(mut t, 0, desk.LIGHT, 250, 30, List[int](), List[str]())
+    assert(t.desk.scheme == desk.DARK)
+    expect(hear(mut t, mut p), "taken 0: 1 250 30, decided 1, wrong 0\n")
+}
+
+// A server of a desktop without a file has no such group.
+fn test_without_a_file_there_is_no_group() {
+    var t = talk.talk(1200, 900, 20 * MS)
+    var p = join(mut t)
+    expect(hear(mut t, mut p), "refused\n")
+}
+
+// However many lines are wrong, nobody is put out for not having read them.
+fn test_a_file_that_is_all_wrong_puts_nobody_out() {
+    var t = start(false)
+    var p = join(mut t)
+    let _p = hear(mut t, mut p)
+    var lines = List[int]()
+    var reasons = List[str]()
+    for i in 1..100001 {
+        (mut lines).push(i)
+        (mut reasons).push("this is not NAME = VALUE")
+    }
+    talk.take_settings(mut t, 0, desk.DARK, 400, 30, lines, reasons)
+    talk.settle(mut t, 0)
+    assert(!talk.is_over(t, p.slot))
+    // Counted and not put together: each addition would copy all before it.
+    chooser.feed(mut p.c, talk.to_send(t, p.slot))
+    var told = 0
+    var all = 0
+    loop {
+        let e = chooser.next(mut p.c)
+        if e.kind == chooser.NOTHING || e.kind == chooser.BROKEN { break }
+        if e.kind == chooser.SETTINGS_WRONG { told += 1 }
+        if e.kind == chooser.SETTINGS_TAKEN {
+            let m = chooser.as_settings_taken(e) else break
+            all = m.wrong
+        }
+    }
+    assert(all == 100000 && told >= 1000 && told < all)
+}

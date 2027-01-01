@@ -270,7 +270,7 @@ fn main() -> int {
         uid = s.uid
         let chosen = fs.join(s.home, settings.FILE)
         let wishes = settings.load(chosen)
-        for what in wishes.wrong { say("settings: {chosen}: {what}") }
+        for what in wishes.wrong { say("settings: {chosen}: {settings.said(what)}") }
         if look < 0 { look = wishes.set.look }
         if scale[0] == 0 && wishes.set.num != 0 { scale = [wishes.set.num, wishes.set.den] }
         if clothes == "" { clothes = copy wishes.set.theme }

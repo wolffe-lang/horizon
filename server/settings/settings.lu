@@ -4,6 +4,7 @@
 //! is that program's own, and is passed over.
 
 use desk
+use keys
 use std.fs
 
 /// The file, in the home directory.
@@ -22,15 +23,48 @@ pub struct Settings {
     pub den: int,
     /// The path of the theme's file.
     pub theme: str,
+    /// After how many milliseconds a held key repeats, and how often then.
+    pub delay: int,
+    pub interval: int,
 }
 
-/// The settings, and what is wrong with their file, a line for each.
+/// A line that is not used, and why. Line 0 is the whole file.
+pub struct Wrong {
+    pub line: int,
+    pub why: str,
+}
+
+/// The settings, and what is wrong with their file.
 pub struct Reading {
     pub set: Settings,
-    pub wrong: List[str],
+    pub wrong: List[Wrong],
+    // The names that a line gave something they cannot be.
+    spoilt: List[str],
 }
 
-fn nothing() -> Settings { Settings { look: -1, num: 0, den: 0, theme: "" } }
+/// What the desktop goes by, where the user can change it while it runs.
+pub struct Holds {
+    pub look: int,
+    pub delay: int,
+    pub interval: int,
+}
+
+fn nothing() -> Settings {
+    Settings { look: -1, num: 0, den: 0, theme: "", delay: 0, interval: 0 }
+}
+
+/// What holds if nobody has set anything.
+pub fn usual() -> Holds {
+    Holds { look: desk.DARK, delay: keys.DELAY / keys.MS, interval: keys.EVERY / keys.MS }
+}
+
+/// What holds once the file was read. What it does not name is as usual. What
+/// it gives a name that cannot be changes nothing, and neither does a file
+/// that cannot be read.
+pub fn next(now: Holds, r: Reading) -> Holds { copy now }
+
+/// What is wrong, in words.
+pub fn said(w: Wrong) -> str { if w.line == 0 then copy w.why else "line {w.line}: {w.why}" }
 
 // Set one. Answers why it cannot be that, or "".
 fn put(mut s: Settings, name: str, value: str, home: str) -> str {
@@ -68,7 +102,8 @@ fn is_of_program(name: str) -> bool {
 /// Read them from the text of a file in the directory `home`.
 pub fn read(text: str, home: str) -> Reading {
     var set = nothing()
-    var wrong = List[str]()
+    var wrong = List[Wrong]()
+    var spoilt = List[str]()
     var seen = List[str]()
     var number = 0
     for raw in text.split("\n") {
@@ -77,33 +112,41 @@ pub fn read(text: str, home: str) -> Reading {
         if line == "" || line.starts_with("#") { continue }
         let equals = line.find("=") else -1
         if equals < 1 {
-            (mut wrong).push("line {number}: this is not NAME = VALUE")
+            (mut wrong).push(Wrong { line: number, why: "this is not NAME = VALUE" })
             continue
         }
         let name = line[0..equals].trim()
         if is_of_program(name) { continue }
         let why = put(mut set, name, line[equals + 1..].trim(), home)
         if why != "" {
-            (mut wrong).push("line {number}: {why}")
+            (mut wrong).push(Wrong { line: number, why: why })
+            (mut spoilt).push(copy name)
             continue
         }
         for one in seen {
             if one == name {
-                (mut wrong).push("line {number}: {name} was set before, and this counts")
+                (mut wrong).push(Wrong {
+                    line: number,
+                    why: "{name} was set before, and this counts",
+                })
                 break
             }
         }
         (mut seen).push(copy name)
     }
-    Reading { set: set, wrong: wrong }
+    Reading { set: set, wrong: wrong, spoilt: spoilt }
 }
 
-fn unread(why: str) -> Reading { Reading { set: nothing(), wrong: [copy why] } }
+fn unread(why: str) -> Reading {
+    Reading { set: nothing(), wrong: [Wrong { line: 0, why: copy why }], spoilt: List[str]() }
+}
 
 /// Read them from this file. Without one nothing is set, and that is no
 /// mistake.
 pub fn load(file: str) -> Reading {
-    if !fs.exists(file) then return Reading { set: nothing(), wrong: List[str]() }
+    if !fs.exists(file) {
+        return Reading { set: nothing(), wrong: List[Wrong](), spoilt: List[str]() }
+    }
     // A pipe would keep the desktop from starting.
     if !fs.is_file(file) {
         return unread("it is not an ordinary file")

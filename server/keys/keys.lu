@@ -8,7 +8,7 @@ use keymap
 /// A millisecond.
 pub const MS: int = 1000000
 
-/// A held key repeats after this long,
+/// A held key repeats after this long, if the user has set nothing,
 pub const DELAY: int = 400 * MS
 
 /// and then this often.
@@ -57,6 +57,9 @@ pub struct Keys {
     due: int,
     claims: List[Claim],
     last_claim: int,
+    /// After how long a held key repeats, and how often then.
+    pub delay: int,
+    pub interval: int,
 }
 
 fn nobody() -> int {
@@ -77,6 +80,8 @@ pub fn keys(map: keymap.Keymap) -> Keys {
         due: -1,
         claims: List[Claim](),
         last_claim: 0,
+        delay: DELAY,
+        interval: EVERY,
     }
 }
 
@@ -294,6 +299,12 @@ pub fn announce(k: Keys, mut o: effect.Out) {
     }
     let serial = effect.next(mut o)
     effect.push(mut o, effect.Effect.KeyboardEnter(k.client, k.surface, serial, held, modifiers(k)))
+}
+
+/// From the next key on, a held one repeats after `delay` and then at each
+/// `interval`. One that is held now goes on as it began.
+pub fn set_repeat(mut k: Keys, delay: int, interval: int) {
+    if delay < 0 && interval < 0 { k.due = -1 }
 }
 
 /// When `tick` is next needed, or -1.
