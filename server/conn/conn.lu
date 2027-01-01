@@ -311,6 +311,9 @@ pub fn work(mut d: Door) {
     for slot in 0..d.plugs.len {
         if d.plugs[slot].open && !d.plugs[slot].more { talk.judge(mut d.talk, slot, now) }
     }
+    // What ended in this turn goes first: a new pool may have its slot, and the
+    // file of a slot always has the same name.
+    clear_files(mut d)
     blank(mut d)
     talk.settle(mut d.talk, time.monotonic_ns())
     trim(mut d)
@@ -351,20 +354,25 @@ fn blank(mut d: Door) {
     if done then talk.wrote(mut d.talk, p) else talk.failed(mut d.talk, p.pool)
 }
 
-fn chores(mut d: Door) {
+// The names and the files of pools that may go.
+fn clear_files(mut d: Door) {
     for slot in d.talk.chores.unname { store.unname(mut d.store, slot) }
     for slot in d.talk.chores.drop {
         pixels.close_pool(mut d.screen, slot)
         store.drop(mut d.store, slot)
     }
+    (mut d.talk.chores.unname).reset()
+    (mut d.talk.chores.drop).reset()
+}
+
+fn chores(mut d: Door) {
+    clear_files(mut d)
     for at in 0..d.talk.desk.faces.len {
         let f = copy d.talk.desk.faces[at].used
         if !f || !surface.is_shown(d.talk.desk.faces[at].s) { pixels.forget(mut d.screen, at) }
         if !desk.stands_on_glass(d.talk.desk, at) { pixels.break_glass(mut d.screen, at) }
     }
     if !desk.has_carried(d.talk.desk) { pixels.forget(mut d.screen, desk.CARRIED) }
-    (mut d.talk.chores.unname).reset()
-    (mut d.talk.chores.drop).reset()
 }
 
 /// The screen has this size and scale from the start.
