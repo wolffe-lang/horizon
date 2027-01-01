@@ -585,6 +585,46 @@ fn test_a_bar_without_session_ask_is_not_told_of_the_commit_and_cannot_cancel_af
     assert(bar_hears(mut t, mut bar).cancelled == 0 && reads(mut t, mut new).kept == 0)
 }
 
+fn test_a_program_that_hangs_after_it_agreed_does_not_keep_the_session() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var first = program(mut t, "First", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = hear(mut t, mut first).turn
+    ready(mut first, turn)
+    let _f = reads(mut t, mut first)
+    talk.settle(mut t, 1)
+    // It is told to close, and from here on says nothing at all.
+    let _h = hear(mut t, mut first)
+    talk.judge(mut t, first.slot, session.silence_ns())
+    talk.settle(mut t, session.silence_ns())
+    assert(!talk.session_ended(t))
+    talk.judge(mut t, first.slot, session.silence_ns() + 1)
+    talk.settle(mut t, session.silence_ns() + 1)
+    assert(talk.session_ended(t))
+}
+
+// Nothing of the attempt could be asked when it began, so it goes window by window; one that opens during it and holds
+// session_ask is told to close like the rest, and is told when the attempt is off.
+fn test_a_new_program_that_opens_during_a_one_by_one_attempt_is_told_when_it_is_off() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var old = program(mut t, "Old", OLD)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = hear(mut t, mut old).turn
+    var new = program(mut t, "New", NEW)
+    talk.settle(mut t, 1)
+    closes(mut old)
+    let _o = reads(mut t, mut old)
+    talk.settle(mut t, 2)
+    let n = reads(mut t, mut new)
+    assert(n.asked == 0 && n.closes == 1)
+    no(mut new, turn)
+    assert(reads(mut t, mut new).kept == 1)
+}
+
 // A server that has no session_ask, as every server built before it, says that it does not know it, and the rest of the
 // conversation is as it was.
 fn test_a_program_that_asks_a_server_without_session_ask_is_told_so_and_carries_on() {
