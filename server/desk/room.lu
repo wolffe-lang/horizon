@@ -94,7 +94,21 @@ fn head_for(mut d: Desk, mut o: effect.Out, at: int, kind: int) {
     } else {
         arrive(mut d, at)
     }
+    // It may be that already, and its program be busy with another place.
+    if d.faces[at].aim == STAYS { wish_free(mut d, at) }
     ask_size(mut d, mut o, at)
+}
+
+// A window with a frame of its own again is asked for the size of that
+// until it answers, whatever else it is told meanwhile: the picture that it
+// still has was made for another place.
+fn wish_free(mut d: Desk, at: int) {
+    let i = floating.find(d.layout, at + 1)
+    if i < 0 || d.layout.spots[i].kind != floating.FREE then return
+    let (w, h) = size_in(d, at, d.layout.spots[i].frame, floating.FREE)
+    if surface.is_settled(d.faces[at].s, w, h) then return
+    d.faces[at].wish_w = w
+    d.faces[at].wish_h = h
 }
 
 // The place that was awaited takes effect.
@@ -104,6 +118,7 @@ fn arrive(mut d: Desk, at: int) {
     d.faces[at].aim = STAYS
     harm_window(mut d, at)
     floating.step(mut d.layout, turn_to(d, at, to))
+    wish_free(mut d, at)
     harm_window(mut d, at)
     if !is_awaited(d) { d.aim_until = -1 }
 }

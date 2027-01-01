@@ -335,6 +335,17 @@ pub fn again(
     true
 }
 
+/// Whether the picture in force answers this size, whatever else was asked.
+pub fn answers(s: Surface, w: int, h: int) -> bool {
+    s.accepted.serial > 0 && s.accepted.wanted.w == w && s.accepted.wanted.h == h
+}
+
+/// Whether it answers this size, and no answer for another one is to come.
+pub fn is_settled(s: Surface, w: int, h: int) -> bool {
+    let same = s.asked.serial == 0 || s.asked.wanted.w == w && s.asked.wanted.h == h
+    same && answers(s, w, h)
+}
+
 /// Whether the client still has to answer that.
 pub fn owes(s: Surface) -> bool {
     s.look != 0

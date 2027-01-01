@@ -735,9 +735,11 @@ pub fn commit(mut d: Desk, mut o: effect.Out, at: int) -> int {
         show_panel(mut d, mut o, at, claimed, first)
         return 0
     }
-    // Whatever size the client made of it, this was the answer.
+    // Whatever size the client made of it, this was the answer. A picture
+    // that answers nothing ends no wish while another answer is to come.
     let asked = copy d.faces[at].s.accepted.wanted
-    if asked.w == d.faces[at].wish_w && asked.h == d.faces[at].wish_h {
+    let ends = answers || d.faces[at].s.asked.serial == 0
+    if ends && asked.w == d.faces[at].wish_w && asked.h == d.faces[at].wish_h {
         d.faces[at].wish_w = 0
         d.faces[at].wish_h = 0
     }
