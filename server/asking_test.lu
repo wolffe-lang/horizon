@@ -625,6 +625,43 @@ fn test_a_new_program_that_opens_during_a_one_by_one_attempt_is_told_when_it_is_
     assert(reads(mut t, mut new).kept == 1)
 }
 
+fn test_a_button_on_a_window_that_had_agreed_asks_it_again() {
+    var t = desktop()
+    let _came = talk.feel(mut t, 0, input.Input.PointerCame(2))
+    var bar = panel(mut t, true)
+    var holds = program(mut t, "Holds", NEW)
+    var agreed = program(mut t, "Agreed", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = hear(mut t, mut agreed).turn
+    ready(mut agreed, turn)
+    let _a = reads(mut t, mut agreed)
+    let _h = hear(mut t, mut holds)
+    talk.settle(mut t, 1)
+    // The pointer goes over the screen until it stands on the one that had agreed.
+    var on = false
+    var step = 0
+    while !on && step < 192 {
+        let x = 20 + 40 * (step % 16)
+        let y = 20 + 40 * (step / 16)
+        let _move = talk.feel(mut t, 2, input.Input.Moved(2, 2, x - t.desk.x, y - t.desk.y))
+        talk.settle(mut t, 2)
+        for event in app_events(mut t, mut agreed) {
+            if event.kind == app.POINTER_ENTER { on = true }
+        }
+        step += 1
+    }
+    assert(on)
+    let _down = talk.feel(mut t, 3, input.Input.ButtonChanged(3, 2, 0, true))
+    let _up = talk.feel(mut t, 4, input.Input.ButtonChanged(4, 2, 0, false))
+    talk.settle(mut t, 5)
+    assert(hear(mut t, mut agreed).asked == 1)
+    ready(mut holds, turn)
+    let _h2 = reads(mut t, mut holds)
+    talk.settle(mut t, 6)
+    assert(bar_hears(mut t, mut bar).committed == 0)
+}
+
 // A server that has no session_ask, as every server built before it, says that it does not know it, and the rest of the
 // conversation is as it was.
 fn test_a_program_that_asks_a_server_without_session_ask_is_told_so_and_carries_on() {
