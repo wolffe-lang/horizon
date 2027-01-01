@@ -888,6 +888,103 @@ fn test_pictures_and_pools_that_end() {
     stop(take d, "ends")
 }
 
+// A pool that ends leaves its slot free at once, and the next pool may get
+// it in the same turn. The file of the old one goes then, and not that of
+// the new one, which has the same name. `quick` is a client that opens and
+// ends its pool in one breath: the old file still has its name.
+fn gets_the_slot_again(name: str, quick: bool) {
+    var d = start(name) else {
+        assert(false)
+        return
+    }
+    var a = dial(d)
+    rest(mut d, mut a)
+    var b = dial(d)
+    rest(mut d, mut b)
+    let old = pool_of(mut d, mut a, 4096)
+    let path = a.path
+    if !quick {
+        let _o = app.pool_opened(mut a.c, old)
+        rest(mut d, mut a)
+        assert(files(d).len == 0)
+    }
+    let _told = heard(mut b)
+    // The one that ends a pool is heard first, the one that asks for a pool
+    // after it, both in one turn.
+    if quick { let _o = app.pool_opened(mut a.c, old) }
+    let _e = app.pool_end(mut a.c, old)
+    let new = app.desk_make_pool(mut b.c, app.root_desk(b.c), 8192)
+    speak(mut a)
+    speak(mut b)
+    d.first = 0
+    for _ in 0..4 {
+        turn(mut d)
+        listen(mut b)
+    }
+    assert(heard(mut b) == "pool.ready\n" && b.path == path)
+    let info = fs.stat(b.path) else |_| {
+        print("the new pool has no file")
+        assert(false)
+        return
+    }
+    assert(info.size == 8192 && files(d).len == 1 && d.screen.files.len == 1)
+    // From here on it is a pool as any other.
+    let _n = app.pool_opened(mut b.c, new)
+    rest(mut d, mut b)
+    assert(files(d).len == 0 && d.screen.files.len == 1 && a.open && b.open)
+    let _f = app.pool_end(mut b.c, new)
+    rest(mut d, mut b)
+    assert(d.screen.files.len == 0 && b.open)
+    stop(take d, name)
+}
+
+fn test_a_new_pool_in_a_slot_that_was_just_left_keeps_its_file() {
+    gets_the_slot_again("again", false)
+}
+
+fn test_a_new_pool_in_a_slot_whose_file_still_has_its_name() {
+    gets_the_slot_again("named", true)
+}
+
+// Each picture in a pool of its own, as a dock draws them: the next pool is
+// asked for right behind the commit. The second picture comes before a frame
+// has taken the first, so the first one's pool ends with that commit.
+fn test_a_pool_for_each_picture_when_two_come_within_a_frame() {
+    var d = start("each") else {
+        assert(false)
+        return
+    }
+    var f = dial(d)
+    rest(mut d, mut f)
+    let root = app.root_desk(f.c)
+    let s = app.desk_make_surface(mut f.c, root)
+    let w = app.desk_make_window(mut f.c, root, s)
+    let _o = app.window_open(mut f.c, w)
+    var pool_ = pool_of(mut d, mut f, PICTURE)
+    let _x = app.surface_accept(mut f.c, s, f.serial)
+    // No frame from here on, however slow this machine is.
+    d.talk.desk.pace.last = time.monotonic_ns()
+    d.talk.desk.pace.interval = 3600000 * MS
+    for n in 0..4 {
+        assert(heard(mut f).ends_with("pool.ready\n"))
+        let info = fs.stat(f.path) else |_| {
+            print("pool {n} has no file")
+            assert(false)
+            return
+        }
+        assert(info.size == PICTURE)
+        let _p = app.pool_opened(mut f.c, pool_)
+        let b = app.pool_make_buffer(mut f.c, pool_, 0, 100, 80, 400, 0)
+        let _a = app.surface_attach(mut f.c, s, b)
+        let _c = app.surface_commit(mut f.c, s)
+        let _b = app.buffer_end(mut f.c, b)
+        let _e = app.pool_end(mut f.c, pool_)
+        pool_ = pool_of(mut d, mut f, PICTURE)
+    }
+    assert(f.open)
+    stop(take d, "each")
+}
+
 // The shell's answer counts when it is in the socket already, however late
 // the server looks. Without one the shell is put out.
 fn test_what_arrived_is_read_before_the_shell_is_judged() {
