@@ -205,7 +205,7 @@ fn main() -> int {
     if wrong != "" then return fail(wrong)
     let chosen = fs.join(s.home, settings.FILE)
     let wishes = settings.load(chosen)
-    for what in wishes.wrong { say("settings: {chosen}: {what}") }
+    for what in wishes.wrong { say("settings: {chosen}: {settings.said(what)}") }
     if look < 0 { look = if wishes.set.look < 0 then desk.DARK else wishes.set.look }
     if scale[0] == 0 {
         scale = if wishes.set.num == 0 then [1, 1] else [wishes.set.num, wishes.set.den]

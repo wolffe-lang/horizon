@@ -97,6 +97,7 @@ pub struct Talk {
     /// how often it was read anew.
     theme: List[byte],
     revision: int,
+    wishes: Wishes,
     chores: Chores,
 }
 
@@ -121,6 +122,7 @@ pub fn talk(w: int, h: int, interval: int) -> Talk {
         paths: List[str](),
         theme: List[byte](),
         revision: 0,
+        wishes: wishes(),
         chores: Chores {
             unname: List[int](),
             drop: List[int](),
