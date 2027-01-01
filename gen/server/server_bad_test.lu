@@ -7,7 +7,7 @@ fn staged() -> Server {
     var s = open(room, List[str](), List[str]())
     s.highest = 100
     s.sequence = 9
-    for i in 1..=27 { s.agreed[interface_group(i)] = 65535 }
+    for i in 1..=28 { s.agreed[interface_group(i)] = 65535 }
     s
 }
 
@@ -3320,6 +3320,34 @@ fn bad_glass_plate(mut t: Tally) {
     judge(mut t, "glass.plate padding", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000001", 1)
 }
 
+fn stage_settings_read_again(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[2147483653] = SETTINGS
+    s.states[2147483653] = state
+    let _ = other
+    s
+}
+
+fn bad_settings_read_again(mut t: Tally) {
+    judge(mut t, "settings.read_again whole", take stage_settings_read_again(0, 0), "18000000 05000080 01000000 09000000 07000000 00000000", 0)
+    judge(mut t, "settings.read_again size", take stage_settings_read_again(0, 0), "00000000 05000080 01000000 09000000 07000000 00000000", 1)
+    judge(mut t, "settings.read_again size", take stage_settings_read_again(0, 0), "08000000 05000080 01000000 09000000 07000000 00000000", 1)
+    judge(mut t, "settings.read_again size", take stage_settings_read_again(0, 0), "11000000 05000080 01000000 09000000 07000000 00000000", 1)
+    judge(mut t, "settings.read_again size", take stage_settings_read_again(0, 0), "08000100 05000080 01000000 09000000 07000000 00000000", 1)
+    judge(mut t, "settings.read_again short", take stage_settings_read_again(0, 0), "10000000 05000080 01000000 09000000", 1)
+    judge(mut t, "settings.read_again long", take stage_settings_read_again(0, 0), "20000000 05000080 01000000 09000000 07000000 00000000*3", 1)
+    judge(mut t, "settings.read_again zero", take stage_settings_read_again(0, 0), "18000000 05000080 01000001 09000000 07000000 00000000", 1)
+    judge(mut t, "settings.read_again descriptors", take stage_settings_read_again(0, 0), "18000000 05000080 01000100 09000000 07000000 00000000", 1)
+    judge(mut t, "settings.read_again sequence", take stage_settings_read_again(0, 0), "18000000 05000080 01000000 08000000 07000000 00000000", 1)
+    judge(mut t, "settings.read_again sequence", take stage_settings_read_again(0, 0), "18000000 05000080 01000000 0A000000 07000000 00000000", 1)
+    judge(mut t, "settings.read_again object", take stage_settings_read_again(0, 0), "18000000 C0C62D00 01000000 09000000 07000000 00000000", 3)
+    judge(mut t, "settings.read_again number", take stage_settings_read_again(0, 0), "18000000 05000080 60EA0000 09000000 07000000 00000000", 6)
+    judge(mut t, "settings.read_again padding", take stage_settings_read_again(0, 0), "18000000 05000080 01000000 09000000 07000000 01000000", 1)
+    judge(mut t, "settings.read_again padding", take stage_settings_read_again(0, 0), "18000000 05000080 01000000 09000000 07000000 00010000", 1)
+    judge(mut t, "settings.read_again padding", take stage_settings_read_again(0, 0), "18000000 05000080 01000000 09000000 07000000 00000100", 1)
+    judge(mut t, "settings.read_again padding", take stage_settings_read_again(0, 0), "18000000 05000080 01000000 09000000 07000000 00000001", 1)
+}
+
 /// The ordinary case of each message.
 fn samples() -> List[List[byte]] {
     var out = List[List[byte]]()
@@ -3433,6 +3461,7 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("18000000 05000080 02000000 09000000 0710A5D4 E8000000"))
     (mut out).push(unhex("18000000 05000080 03000000 09000000 0710A5D4 E8000000"))
     (mut out).push(unhex("38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000"))
+    (mut out).push(unhex("18000000 05000080 01000000 09000000 07000000 00000000"))
     out
 }
 
@@ -3549,6 +3578,7 @@ fn stage(i: int) -> Server {
         107 => stage_closing_cancel_end(0, 0),
         108 => stage_closing_end_now(0, 0),
         109 => stage_glass_plate(0, 0),
+        110 => stage_settings_read_again(0, 0),
         _ => staged(),
     }
 }
@@ -3664,6 +3694,7 @@ fn all_bad(mut t: Tally) {
     bad_closing_cancel_end(mut t)
     bad_closing_end_now(mut t)
     bad_glass_plate(mut t)
+    bad_settings_read_again(mut t)
 }
 
 /// What became of the bytes that were fed: the fault, 0 for a message that was taken, or -1 if it waits for more.

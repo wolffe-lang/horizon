@@ -1,0 +1,12 @@
+group settings version 0 open "What the user has set for the desktop, in a text file of their own. No message carries a value to set: who would change one changes the file, and says so here."
+
+flags decided "What an option at the desktop's start decided, so that the file does not count." {
+  look = 0 "Light or dark."
+}
+
+interface settings made by server root "The root of settings." {
+  request read_again = 1 (tag: u32) "Read the file now. Answered by wrong for the lines that are not used, then by taken."
+  event file = 1 (path: bytes max 4096) "Where the file is, or would be. Sent once, before anything else here."
+  event wrong = 2 (line: u32, why: string max 256) "This line is not used. Line 0 is the whole file. As many are told as a client may well leave unread; taken says how many there are."
+  event taken = 3 (tag: u32, look: core.scheme, repeat_delay: u32, repeat_interval: u32, decided: decided, wrong: u32) "What holds now: light or dark, and after how many milliseconds a held key repeats, and how often then; and how many lines are not used. Sent at the start, and to everybody here after each reading. The tag is that of the last read_again it answers, or 0 for who did not ask."
+}
