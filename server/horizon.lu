@@ -116,7 +116,7 @@ fn write_in(mut d: conn.Door, l: dress.Letters) {
 }
 
 fn start_if_due(mut panel: start.Panel, mut d: conn.Door, argv: List[str]) {
-    if !start.panel_due(panel, d) then return
+    if !start.panel_due(panel, d, time.monotonic_ns()) then return
     let why = start.start_panel(mut panel, mut d, argv, start.secret(16), time.monotonic_ns())
     if why != "" { say(why) }
 }
@@ -297,7 +297,8 @@ fn main() -> int {
         // Whatever a turn makes for itself is given back at its end.
         region turn {
             var others = List[int]()
-            let came = conn.wait(mut d, ends | signal.child(), -1, mut others)
+            let wait = start.patience(panel, -1, time.monotonic_ns())
+            let came = conn.wait(mut d, ends | signal.child(), wait, mut others)
             if came & ends != 0 {
                 status = ended_by(came & ends)
                 going = false

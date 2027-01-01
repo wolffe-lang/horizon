@@ -13,17 +13,28 @@ use talk
 pub struct Panel {
     slot: int,
     again: bool,
+    /// When it is to be started, while a pause is going on, or -1.
+    due: int,
     starts: keeper.Keeper,
 }
 
 /// A newly configured panel needs its first start; otherwise none is due.
 pub fn panel(configured: bool) -> Panel {
-    Panel { slot: -1, again: configured, starts: keeper.keeper() }
+    Panel { slot: -1, again: configured, due: -1, starts: keeper.keeper() }
 }
 
-/// Wait for the old connection to be gone before replacing its child.
-pub fn panel_due(p: Panel, d: conn.Door) -> bool {
-    p.again && p.slot < 0 && d.talk.shell < 0
+/// Wait for the old connection to be gone before replacing its child, and for
+/// the end of a pause.
+pub fn panel_due(p: Panel, d: conn.Door, now: int) -> bool {
+    p.again && p.slot < 0 && d.talk.shell < 0 && now >= p.due
+}
+
+/// How long the next wait may be, in milliseconds, so that it ends with the
+/// shell's pause at the latest. `most` is what it may be otherwise, or -1.
+pub fn patience(p: Panel, most: int, now: int) -> int {
+    if !p.again || p.due < 0 then return most
+    let left = if p.due <= now then 0 else (p.due - now + 999999) / 1000000
+    if most < 0 || left < most then left else most
 }
 
 fn number(bytes: List[byte], from: int) -> u64 {
@@ -42,16 +53,30 @@ pub fn start_panel(
     secret: List[byte],
     now: int,
 ) -> str {
-    if !panel_due(p, d) then return ""
-    p.again = false
+    if !panel_due(p, d, now) then return ""
     if argv.len == 0 {
+        p.again = false
         talk.give_up_shell(mut d.talk)
         return "cannot start the shell: no program was configured"
     }
-    if !keeper.may_start(mut p.starts, now) {
-        talk.give_up_shell(mut d.talk)
-        return "the shell ended {keeper.STARTS} times in a minute and is not started again"
+    if p.due < 0 {
+        let first = p.starts.pause == 0
+        let pause = keeper.ended(mut p.starts, now)
+        if pause > 0 {
+            // No window waits so long for room that nobody uses.
+            p.due = now + pause
+            talk.give_up_shell(mut d.talk)
+            let seconds = pause / 1000000000
+            return if first {
+                "the shell ended {keeper.STARTS} times in a minute and is started again in {seconds} s"
+            } else {
+                "the shell ended again and is started again in {seconds} s"
+            }
+        }
     }
+    p.again = false
+    p.due = -1
+    keeper.started(mut p.starts, now)
     if secret.len != 16 {
         talk.give_up_shell(mut d.talk)
         return "cannot start the shell: no random bytes"

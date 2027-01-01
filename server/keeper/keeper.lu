@@ -1,34 +1,66 @@
-//! Whether a program that ended is started again: at once, but not for ever.
-//! One that ends as soon as it is started would keep the desk busy and never
-//! show anything. The rule is the service manager's, for the time until that
-//! starts the shell itself.
+//! When a program that ended is started again: at once, unless it ends so
+//! often that this only keeps the desk busy. Then a pause comes before each
+//! further start, and each is twice as long as the last. It is never given
+//! up: what ends it may be over, and a desktop cannot be used without its
+//! bar. One that has lived long enough is started at once again.
 
-/// So many starts within `WITHIN`, the first one among them.
+/// So many starts within `WITHIN` come without a pause, the first one among
+/// them.
 pub const STARTS: int = 4
 
 /// A minute, in nanoseconds.
 pub const WITHIN: int = 60000000000
 
-/// When the program was started, lately.
+/// The first pause.
+pub const PAUSE: int = 2000000000
+
+/// The longest one: from then on there is a start about once a minute.
+pub const LONGEST: int = 60000000000
+
+/// When the program was started, lately, and how long the last pause was, or
+/// 0 while there is none.
 pub struct Keeper {
     starts: List[int],
+    pause: int,
 }
 
 /// Nothing was started yet.
 pub fn keeper() -> Keeper {
-    Keeper { starts: List[int]() }
+    Keeper { starts: List[int](), pause: 0 }
 }
 
-/// The program is to be started at `now`. Answers whether it may; if so it
-/// counts.
-pub fn may_start(mut k: Keeper, now: int) -> bool {
+/// The program is started at `now`.
+pub fn started(mut k: Keeper, now: int) {
     var late = List[int]()
     for t in k.starts {
         if now - t < WITHIN then (mut late).push(t)
     }
     (mut k.starts).reset()
     for t in late { (mut k.starts).push(t) }
-    if k.starts.len >= STARTS then return false
     (mut k.starts).push(now)
-    true
+}
+
+/// The program has ended at `now`, or was never there. Answers how long to
+/// wait before it is started.
+pub fn ended(mut k: Keeper, now: int) -> int {
+    var late = 0
+    var last = now - WITHIN
+    for t in k.starts {
+        if now - t < WITHIN { late += 1 }
+        if t > last { last = t }
+    }
+    // It has lived for long, or there was none.
+    if now - last >= WITHIN {
+        k.pause = 0
+        return 0
+    }
+    if k.pause == 0 && late < STARTS then return 0
+    k.pause = if k.pause == 0 {
+        PAUSE
+    } else if 2 * k.pause < LONGEST {
+        2 * k.pause
+    } else {
+        LONGEST
+    }
+    k.pause
 }

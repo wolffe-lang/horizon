@@ -26,9 +26,10 @@
 //! says what the steps are. Without a scenario nobody touches the keyboard.
 //!
 //! With a shell, it starts that one as well, on a connection that may have
-//! panels, and again when it ends: at once, and at most three times in a
-//! minute. The words are split at spaces in this test driver. It shares
-//! startup and restart with the real session's optional panel path.
+//! panels, and again when it ends: at once, and after three times in a
+//! minute with a pause that grows to a minute. The words are split at spaces
+//! in this test driver. It shares startup and restart with the real session's
+//! optional panel path.
 //!
 //! Titles have the console's letters, unless `--fonts DIR` says where the
 //! font files of the theme are.
@@ -76,7 +77,7 @@ fn launch(argv: List[str]) -> int {
 }
 
 fn start_if_due(mut panel: start.Panel, mut d: conn.Door, argv: List[str]) {
-    if !start.panel_due(panel, d) then return
+    if !start.panel_due(panel, d, time.monotonic_ns()) then return
     let secret = start.secret(16)
     let why = start.start_panel(mut panel, mut d, argv, secret, time.monotonic_ns())
     if why != "" { say(why) }
@@ -340,7 +341,8 @@ fn main() -> int {
             var others = List[int]()
             let most = if !playing then -1 else if begun then until(script) else 0
             begun = true
-            let came = conn.wait(mut d, ends | signal.child(), most, mut others)
+            let wait = start.patience(panel, most, time.monotonic_ns())
+            let came = conn.wait(mut d, ends | signal.child(), wait, mut others)
             if came & ends != 0 { going = false }
             if came == signal.child() {
                 for one in start.reap() {

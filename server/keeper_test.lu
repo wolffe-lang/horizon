@@ -2,16 +2,47 @@ use keeper
 
 const SECOND: int = 1000000000
 
-fn test_three_times_again_in_a_minute() {
+fn test_three_times_again_in_a_minute_and_then_after_pauses() {
     var k = keeper.keeper()
-    for i in 0..4 { assert(keeper.may_start(mut k, i * SECOND)) }
-    assert(!keeper.may_start(mut k, 4 * SECOND) && !keeper.may_start(mut k, 60 * SECOND - 1))
-    // The first start is a minute ago: one more, and not two.
-    assert(keeper.may_start(mut k, 60 * SECOND) && !keeper.may_start(mut k, 60 * SECOND))
+    assert(keeper.ended(mut k, 0) == 0)
+    for i in 0..3 {
+        keeper.started(mut k, i * SECOND)
+        assert(keeper.ended(mut k, i * SECOND + 1) == 0)
+    }
+    var now = 3 * SECOND
+    // It is never given up, and the pauses do not grow for ever.
+    for pause in [2, 4, 8, 16, 32, 60, 60, 60] {
+        keeper.started(mut k, now)
+        assert(keeper.ended(mut k, now + 1) == pause * SECOND)
+        now += pause * SECOND + 1
+    }
+    // Only the last minute's starts are kept.
+    assert(k.starts.len <= 2)
+}
+
+// What lived for a minute begins anew, also after the longest pause; what
+// lived a moment less does not.
+fn test_one_that_lived_for_a_minute_is_started_at_once() {
+    var k = keeper.keeper()
+    for i in 0..4 { keeper.started(mut k, i) }
+    assert(keeper.ended(mut k, 4) == 2 * SECOND)
+    keeper.started(mut k, 2 * SECOND)
+    assert(keeper.ended(mut k, 62 * SECOND - 1) == 4 * SECOND)
+    keeper.started(mut k, 70 * SECOND)
+    assert(keeper.ended(mut k, 130 * SECOND) == 0)
+    for i in 0..3 {
+        keeper.started(mut k, 130 * SECOND + i)
+        assert(keeper.ended(mut k, 130 * SECOND + i) == 0)
+    }
+    keeper.started(mut k, 130 * SECOND + 3)
+    assert(keeper.ended(mut k, 130 * SECOND + 3) == 2 * SECOND)
 }
 
 fn test_one_that_lives_is_always_started_again() {
     var k = keeper.keeper()
-    for i in 0..1000 { assert(keeper.may_start(mut k, i * 21 * SECOND)) }
+    for i in 0..1000 {
+        keeper.started(mut k, i * 21 * SECOND)
+        assert(keeper.ended(mut k, (i + 1) * 21 * SECOND) == 0)
+    }
     assert(k.starts.len <= 3)
 }
