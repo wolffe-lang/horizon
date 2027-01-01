@@ -102,11 +102,3 @@ pub fn end_hung_panel(p: Panel, mut d: conn.Door) -> str {
     process.kill(mut child) else |e| return "the shell cannot be ended: {e}"
     "the shell does not answer and is ended"
 }
-
-/// When the session ends, do not leave a hung panel behind or restart it.
-pub fn close_panel(take p: Panel) {
-    if p.slot < 0 then return
-    var child = process.Child { slot: p.slot }
-    process.kill(mut child) else |_| {}
-    let _ = process.wait_status(take child) else |_| -1
-}
