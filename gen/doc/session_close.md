@@ -2,7 +2,7 @@
 
 # session_close, version 0
 
-Applications can decline a close during a managed session end.
+Applications can decline a close during a managed session end. However a session ends, the shell is sent goodbye and then SIGTERM, and has the closing interval to finish before it is killed.
 Every client may use it.
 
 ## Interface `closing`

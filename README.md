@@ -62,6 +62,12 @@ programs already closed stay closed. A silent program gets three seconds
 plus a clock step to answer. At shutdown, an owned program still running
 gets the same time to finish after it is told to terminate, then is ended.
 
+However the session ends, the panel gets that time too. The screen is
+given back first; then the panel is sent the farewell and, right after it,
+the terminate signal (SIGTERM). A panel that wants the time, to save its
+state for example, must handle that signal: one that does not is ended by
+it. A panel still running when the time is over is killed.
+
 For a single-program session, pass the program after `--`. The optional
 `--panel` names one installed executable by absolute path. It receives the
 shell connection; the ordinary program starts immediately and does not

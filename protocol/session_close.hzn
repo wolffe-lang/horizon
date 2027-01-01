@@ -1,4 +1,4 @@
-group session_close version 0 open "Applications can decline a close during a managed session end."
+group session_close version 0 open "Applications can decline a close during a managed session end. However a session ends, the shell is sent goodbye and then SIGTERM, and has the closing interval to finish before it is killed."
 
 interface closing made by server root "The root of session close negotiation." {
   request cancel_window = 1 (turn: u64, window: ref core.window) "Declines an outstanding close of this window for this attempt."
