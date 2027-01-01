@@ -65,6 +65,19 @@ fn test_an_unknown_name_is_said() {
     assert(read("lok = dark\nlook = light\n").set.look == desk.LIGHT)
 }
 
+// A program may keep what is its own here too, as `glade.view`. The desktop
+// has nothing to say of it, nor of two lines for one such name.
+fn test_a_name_of_a_program_is_passed_over_in_silence() {
+    let r = read("glade.view = icons\nlook = light\nglade.view = list\nsome.long.name =\n")
+    assert(r.wrong.len == 0)
+    assert(r.set.look == desk.LIGHT)
+    // Not every point makes a program's name.
+    expect(
+        wrong(".look = dark\nlook. = dark\n.= 1\nglade.view\n"),
+        "line 1: nothing is known of .look\nline 2: nothing is known of look.\nline 3: nothing is known of .\nline 4: this is not NAME = VALUE\n",
+    )
+}
+
 fn test_of_two_the_later_counts_and_it_is_said() {
     let text = "look = dark\nscale = 2\nlook = light\n"
     assert(read(text).set.look == desk.LIGHT)
