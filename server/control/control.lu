@@ -673,8 +673,8 @@ fn until(r: Run) -> int {
     if ms == 0 then r.since else r.since + ms * MS + TICK
 }
 
-/// Do every step whose time has come. Whoever is told of a theme reads it
-/// and calls again at once.
+/// Do every step whose time has come. Whoever is told of a theme reads it,
+/// or writes the screen where it is wanted, and calls again at once.
 pub fn turn(mut r: Run, mut t: talk.Talk, now: int) -> Told {
     var lines = List[str]()
     var saves = List[str]()
@@ -721,9 +721,13 @@ pub fn turn(mut r: Run, mut t: talk.Talk, now: int) -> Told {
                 wrong: "line {s.line}: {wrong}",
             }
         }
-        if s.what == SAVE { (mut saves).push(copy s.text) }
         r.at += 1
         r.since = -1
+        if s.what == SAVE {
+            (mut saves).push(copy s.text)
+            // To write it may take seconds, and nothing else goes on then.
+            return Told { lines: lines, saves: saves, theme: "", over: false, wrong: "" }
+        }
     }
     Told { lines: lines, saves: saves, theme: "", over: true, wrong: "" }
 }
