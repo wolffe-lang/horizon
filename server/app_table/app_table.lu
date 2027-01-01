@@ -29,6 +29,16 @@ pub fn load_from(descriptors: str, primary: str, secondary: str) -> Table {
     Table { apps: snapshot.apps, primary: copy primary, secondary: copy secondary }
 }
 
+/// The lines the manager writes for this load.
+pub fn notes(table: Table) -> List[str] {
+    List[str]()
+}
+
+/// One line about the file of this name in `dir`.
+pub fn note_line(dir: str, file: List[byte], why: str) -> str {
+    ""
+}
+
 /// Take a snapshot with one trusted program directory, for a fixture.
 pub fn load(descriptors: str, programs: str) -> Table {
     load_from(descriptors, programs, "")

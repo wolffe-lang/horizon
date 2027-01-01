@@ -1,5 +1,6 @@
 use std.env
 use std.fs
+use std.process
 use std.time
 use app_table
 use manager
@@ -311,4 +312,236 @@ fn test_two_units_that_start_one_file() {
     ]
     remove_fixture(f)
     assert(found[0] == "hollow" && found[1] == "terminal" && found[2] == "")
+}
+
+// The rows below are about the lines the manager writes for what a load passed over.
+
+fn put(f: Fixture, file: str, text: str) {
+    fs.write_text(fs.join(f.apps, file), text) else |_| assert(false)
+}
+
+fn good(f: Fixture, unit: str) {
+    put(f, "{unit}.aurora-app", "aurora-app 1\nunit = {unit}\nname = {unit}\n")
+}
+
+fn said_of(f: Fixture) -> List[str] {
+    app_table.notes(app_table.load(f.apps, f.programs))
+}
+
+fn line(f: Fixture, file: str, why: str) -> str {
+    "horizon-manager: {f.apps}/{file}: {why}"
+}
+
+fn test_one_broken_file_gives_one_line_with_its_name() {
+    let f = fixture("one-broken")
+    put(f, "broken.aurora-app", "unit = broken\n")
+    good(f, "hollow")
+    let lines = said_of(f)
+    let want = line(f, "broken.aurora-app", "expected aurora-app 1")
+    remove_fixture(f)
+    assert(lines.len == 1 && lines[0] == want)
+}
+
+fn test_an_unknown_key_gives_a_line_and_the_program_is_offered() {
+    let f = fixture("unknown-key")
+    put(f, "hollow.aurora-app", "aurora-app 1\nunit = hollow\nname = Terminal\nOpens = md\n")
+    let table = app_table.load(f.apps, f.programs)
+    let lines = app_table.notes(table)
+    let want = line(f, "hollow.aurora-app", "passed over 1 line with an unknown key: Opens")
+    remove_fixture(f)
+    assert(app_table.offers(table, "hollow"))
+    assert(lines.len == 1 && lines[0] == want)
+}
+
+fn test_an_unreadable_file_gives_a_line() {
+    let f = fixture("unreadable")
+    var file = fs.create_new_with_mode(fs.join(f.apps, "shut.aurora-app"), 0) else |_| {
+        assert(false)
+        return
+    }
+    fs.close(take file) else |_| assert(false)
+    let lines = said_of(f)
+    let want = line(f, "shut.aurora-app", "cannot be read")
+    remove_fixture(f)
+    assert(lines.len == 1 && lines[0] == want)
+}
+
+fn test_a_file_that_is_not_text_gives_a_line() {
+    let f = fixture("not-text")
+    var bytes = "aurora-app 1\nunit = glade\nname = Files ".bytes()
+    (mut bytes).push(255 as byte)
+    fs.write_bytes(fs.join(f.apps, "glade.aurora-app"), bytes) else |_| assert(false)
+    let lines = said_of(f)
+    let want = line(f, "glade.aurora-app", "is not text")
+    remove_fixture(f)
+    assert(lines.len == 1 && lines[0] == want)
+}
+
+fn test_a_link_or_a_directory_of_a_program_files_name_gives_a_line() {
+    let f = fixture("not-files")
+    good(f, "hollow")
+    fs.create_dir_all(fs.join(f.apps, "a.aurora-app")) else |_| assert(false)
+    fs.symlink("hollow.aurora-app", fs.join(f.apps, "b.aurora-app")) else |_| assert(false)
+    // What is not named like a program file is none of the manager's business.
+    fs.create_dir_all(fs.join(f.apps, "other")) else |_| assert(false)
+    let table = app_table.load(f.apps, f.programs)
+    let lines = app_table.notes(table)
+    let first = line(f, "a.aurora-app", "is not a regular file")
+    let second = line(f, "b.aurora-app", "is not a regular file")
+    remove_fixture(f)
+    assert(app_table.offers(table, "hollow"))
+    assert(lines.len == 2 && lines[0] == first && lines[1] == second)
+}
+
+fn test_a_name_that_is_not_text_is_shown_by_its_bytes() {
+    var name = "x".bytes()
+    (mut name).push(255 as byte)
+    (mut name).push(10 as byte)
+    (mut name).push(92 as byte)
+    for b in ".aurora-app".bytes() {
+        (mut name).push(b)
+    }
+    let said = app_table.note_line("/d", name, "file name is not text")
+    assert(said == "horizon-manager: /d/x\\xff\\x0a\\x5c.aurora-app: file name is not text")
+}
+
+// A host that refuses such a name (macOS does) cannot have this file: the row above holds the words there.
+fn test_a_name_that_is_not_text_does_not_take_the_others_with_it() {
+    let f = fixture("odd-name")
+    good(f, "hollow")
+    let made = process.run(
+        process.from_argv(
+            [
+                "/bin/sh",
+                "-c",
+                "touch \"$1/$(printf 'x\\377.aurora-app')\" 2>/dev/null",
+                "sh",
+                f.apps,
+            ],
+        ),
+    ) else 1
+    if made != 0 {
+        print("SKIP: this host refuses a file name that is not text\n")
+        remove_fixture(f)
+        return
+    }
+    let table = app_table.load(f.apps, f.programs)
+    let lines = app_table.notes(table)
+    let want = line(f, "x\\xff.aurora-app", "file name is not text")
+    let _gone = process.run(process.from_argv(["/bin/rm", "-rf", f.dir])) else 1
+    assert(app_table.offers(table, "hollow"))
+    assert(lines.len == 1 && lines[0] == want)
+}
+
+fn broken(f: Fixture, count: int) {
+    for n in 0..count {
+        put(f, "b{1000 + n}.aurora-app", "unit = broken\n")
+    }
+}
+
+fn test_thirty_two_broken_files_give_thirty_two_lines() {
+    let f = fixture("thirty-two")
+    broken(f, 32)
+    let lines = said_of(f)
+    let last = line(f, "b1031.aurora-app", "expected aurora-app 1")
+    remove_fixture(f)
+    assert(lines.len == 32 && lines[31] == last)
+}
+
+fn test_a_thousand_broken_files_give_thirty_two_lines_and_a_count() {
+    let f = fixture("thousand")
+    broken(f, 1000)
+    let lines = said_of(f)
+    let first = line(f, "b1000.aurora-app", "expected aurora-app 1")
+    let count = "horizon-manager: 968 more lines about {f.apps} not written"
+    remove_fixture(f)
+    assert(lines.len == 33 && lines[0] == first && lines[32] == count)
+    let g = fixture("thirty-three")
+    broken(g, 33)
+    let more = said_of(g)
+    let one = "horizon-manager: 1 more line about {g.apps} not written"
+    remove_fixture(g)
+    assert(more.len == 33 && more[32] == one)
+}
+
+fn test_a_long_key_gives_a_line_of_at_most_512_bytes() {
+    let f = fixture("long-key")
+    var key = ""
+    for _ in 0..200 {
+        key = "{key}0123456789"
+    }
+    put(f, "hollow.aurora-app", "aurora-app 1\nunit = hollow\nname = T\n{key} = 1\n")
+    let lines = said_of(f)
+    let start = line(f, "hollow.aurora-app", "passed over 1 line with an unknown key: 0123")
+    remove_fixture(f)
+    assert(lines.len == 1 && lines[0].len == 512)
+    assert(lines[0].starts_with(start) && lines[0].ends_with("..."))
+    // The cut falls between characters: this one would be cut in two.
+    var wide = ""
+    for _ in 0..300 {
+        wide = "{wide}é"
+    }
+    for lead in ["", "a"] {
+        let said = app_table.note_line("/d", "f".bytes(), "{lead}{wide}")
+        assert(said.len <= 512 && said.len >= 511 && said.ends_with("é..."))
+    }
+    // A line of 512 bytes is not cut.
+    var fits = ""
+    for _ in 0..512 - "horizon-manager: /d/f: ".len {
+        fits = "{fits}a"
+    }
+    let whole = app_table.note_line("/d", "f".bytes(), fits)
+    assert(whole.len == 512 && !whole.ends_with("..."))
+}
+
+fn test_a_name_or_a_reason_cannot_make_a_line_or_drive_the_terminal() {
+    // A newline, an escape, a delete, the C1 control U+009B, and letters that stay.
+    let said = app_table.note_line("/d", "a\nb\u{1b}c\u{7f}d\u{9b}é".bytes(), "r\rs\u{85}t")
+    assert(said == "horizon-manager: /d/a?b?c?d?é: r?s?t")
+    let f = fixture("newline")
+    put(f, "a\nb.aurora-app", "unit = broken\n")
+    let lines = said_of(f)
+    let want = line(f, "a?b.aurora-app", "expected aurora-app 1")
+    remove_fixture(f)
+    assert(lines.len == 1 && lines[0] == want)
+}
+
+fn test_a_good_directory_gives_nothing() {
+    let f = fixture("good")
+    good(f, "hollow")
+    good(f, "glade")
+    put(f, "notes.txt", "not a program file")
+    let table = app_table.load(f.apps, f.programs)
+    let lines = app_table.notes(table)
+    remove_fixture(f)
+    assert(app_table.offers(table, "hollow") && app_table.offers(table, "glade"))
+    assert(lines.len == 0)
+}
+
+fn test_a_missing_directory_is_silent_and_one_that_cannot_be_read_says_so() {
+    let f = fixture("directory")
+    let none = app_table.notes(app_table.load(fs.join(f.dir, "none"), f.programs))
+    let shut = fs.join(f.dir, "shut")
+    fs.create_dir_mode(shut, 0) else |_| assert(false)
+    let lines = app_table.notes(app_table.load(shut, f.programs))
+    fs.remove_dir(shut) else |_| assert(false)
+    remove_fixture(f)
+    assert(none.len == 0)
+    assert(lines.len == 1 && lines[0] == "horizon-manager: {shut}: cannot be read")
+}
+
+fn test_lines_come_in_the_order_of_file_names_and_again_at_each_load() {
+    let f = fixture("order")
+    put(f, "c.aurora-app", "unit = broken\n")
+    fs.create_dir_all(fs.join(f.apps, "b.aurora-app")) else |_| assert(false)
+    put(f, "a.aurora-app", "aurora-app 1\nunit = a\nname = A\nsize = 1\n")
+    let first = said_of(f)
+    let second = said_of(f)
+    let a = line(f, "a.aurora-app", "passed over 1 line with an unknown key: size")
+    let b = line(f, "b.aurora-app", "is not a regular file")
+    let c = line(f, "c.aurora-app", "expected aurora-app 1")
+    remove_fixture(f)
+    assert(first.len == 3 && second.len == 3)
+    assert(first[0] == a && first[1] == b && first[2] == c)
+    assert(second[0] == a && second[1] == b && second[2] == c)
 }
