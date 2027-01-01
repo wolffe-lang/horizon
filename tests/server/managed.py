@@ -1,4 +1,7 @@
-"""Separate processes: authenticated End Session, application Cancel and timed owner cleanup."""
+"""Separate processes: authenticated End Session, application Cancel, timed owner cleanup, and the time a shell gets at the end.
+
+    managed.py [--release] [ROW...]
+"""
 import os
 from pathlib import Path
 import shlex
@@ -11,6 +14,8 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 TIER = 'release' if '--release' in sys.argv else 'native'
 BIN = ROOT / 'target' / TIER
+# Three seconds and a clock step: what a program gets after it is told to terminate.
+INTERVAL = 3.01
 
 
 def contents(path):
@@ -91,6 +96,80 @@ def case(kind):
     print(f'PASS managed.{kind}', flush=True)
 
 
+def shell(kind):
+    """The shell hears the farewell, is told to terminate, and is ended only when its interval is over."""
+    with tempfile.TemporaryDirectory(prefix='hz-') as where:
+        place = Path(where)
+        (place / 'apps').mkdir()
+        shutil.copy(ROOT / 'server/app_table/hollow.aurora-app', place / 'apps')
+        manager = place / 'manager'
+        if kind == 'both':
+            # It never ends by itself. The real one would do its work while the shell has its time.
+            executable(manager, '/bin/sleep', '60')
+        else:
+            executable(manager, BIN / 'horizon-manager', '--catalogue', place / 'apps', '--programs', place)
+        output = place / 'output'
+        with output.open('w') as log:
+            server = subprocess.Popen([BIN / 'horizon-headless', '--manager', manager, '--shell',
+                                       f'{BIN / "horizon-close-probe"} shell {place} {kind}', place / 'screen'],
+                                      stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                      env={'HOME': where, 'SHELL': '/bin/sh', 'PATH': '/usr/bin:/bin'})
+            try:
+                limit = time.monotonic() + 10
+                while not contents(place / 'panel-ready') or kind != 'both' and 'horizon-manager: ready' not in contents(output):
+                    assert server.poll() is None and time.monotonic() < limit, ('no shell or no manager', contents(output))
+                    time.sleep(0.02)
+                pid = int(contents(place / 'panel-ready'))
+                began = time.monotonic()
+                if kind == 'signal':
+                    server.terminate()
+                else:
+                    (place / 'start').touch()
+                status = server.wait(timeout=15)
+                took = time.monotonic() - began
+            finally:
+                if server.poll() is None:
+                    server.kill()
+                    server.wait()
+        said = contents(output)
+        late = 'the shell did not end in time and is ended' in said
+        assert status == 0, (status, said)
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            pass
+        else:
+            raise AssertionError(f'the shell is still there: {said}')
+        if kind in ('saves', 'signal'):
+            assert contents(place / 'saved') == 'goodbye', f'the shell had no time to save: {took:.2f} s, {said}'
+            assert not late and took < INTERVAL, (took, said)
+        elif kind == 'prompt':
+            assert not late and took < INTERVAL - 1, f'a shell that left at once was waited for: {took:.2f} s, {said}'
+        elif kind == 'stays':
+            assert contents(place / 'term') == 'TERM', f'the shell was not told to terminate: {took:.2f} s, {said}'
+            assert late and INTERVAL <= took < INTERVAL + 2, (took, said)
+        else:
+            assert 2 * INTERVAL <= took < 2 * INTERVAL + 2, f'the shell and the manager together: {took:.2f} s, {said}'
+    print(f'PASS managed.{kind} ({took:.2f} s)', flush=True)
+
+
+ROWS = {'decline': case, 'silent': case, 'saves': shell, 'signal': shell, 'stays': shell, 'prompt': shell, 'both': shell}
+
+
+def main():
+    asked = [a for a in sys.argv[1:] if a != '--release']
+    unknown = [a for a in asked if a not in ROWS]
+    if unknown:
+        sys.exit(f'managed: no such row: {unknown}')
+    bad = 0
+    for name in asked or ROWS:
+        try:
+            ROWS[name](name)
+        except (AssertionError, subprocess.TimeoutExpired) as e:
+            print(f'FAIL managed.{name}: {e!r}', flush=True)
+            bad += 1
+    sys.exit(1 if bad else 0)
+
+
 if __name__ == '__main__':
-    for mode in ('decline', 'silent'):
-        case(mode)
+    main()
