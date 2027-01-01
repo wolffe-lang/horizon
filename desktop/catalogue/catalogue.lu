@@ -3,9 +3,21 @@
 //! A package snapshot supplies ordinary `.aurora-app` files. A file starts
 //! with `aurora-app 1`, then one `key = value` per line. Blank lines and whole
 //! lines starting with `#` are ignored. `unit` and `name` are required;
-//! `keywords` and `icon` are optional. No key takes a command or a path.
+//! `keywords`, `icon`, `opens` and `reads` are optional. Each is given at most
+//! once, and a key that is not known is passed over and named in the
+//! diagnostics. No key takes a command or a path.
+//!
+//! `opens` and `reads` say which files a program shows, by the endings of their
+//! names: one or more endings parted by spaces, without the dot. An ending is 1
+//! to 32 of `a` to `z`, `0` to `9`, `+`, `-` and `_`, and no ending is given
+//! twice, in one key or in both. A program is offered as the usual one for what
+//! it `opens`; what it `reads` it can show too, and does not put itself first.
+//! Whoever says either starts, for a file, as `/bin/UNIT`, or else
+//! `/usr/bin/UNIT`, with `--` and the file's absolute path as its only words
+//! and no shell between.
 
 use std.cmp
+use std.map
 use std.sort
 
 /// A named descriptor from a package snapshot.
@@ -24,7 +36,8 @@ pub struct App {
     pub reads: List[str],
 }
 
-/// A descriptor that could not be offered, with the reason.
+/// One line about a descriptor: why it could not be offered, or which of its
+/// keys was passed over.
 pub struct Diagnostic {
     pub file: str,
     pub why: str,
@@ -39,6 +52,8 @@ pub struct Catalogue {
 struct Parsed {
     app: App,
     why: str,
+    // The keys that were passed over, each named once.
+    unknown: List[str],
 }
 
 struct Candidate {
@@ -58,7 +73,7 @@ fn blank() -> App {
 }
 
 fn refused(why: str) -> Parsed {
-    Parsed { app: blank(), why: why }
+    Parsed { app: blank(), why: why, unknown: List[str]() }
 }
 
 fn token(text: str) -> bool {
@@ -85,9 +100,34 @@ fn printable(text: str) -> bool {
     true
 }
 
+fn ending_word(text: str) -> bool {
+    if text.len == 0 || text.len > 32 then return false
+    for b in text.bytes() {
+        let n = b as int
+        let alnum = n >= 97 && n <= 122 || n >= 48 && n <= 57
+        if !alnum && n != 43 && n != 45 && n != 95 then return false
+    }
+    true
+}
+
+// Add the endings of one value to a key's list. `seen` holds the endings of the
+// file so far, of both keys.
+fn endings(mut list: List[str], mut seen: Map[str, bool], value: str) -> bool {
+    for word in value.split(" ") {
+        if word == "" then continue
+        if !ending_word(word) || map.has(seen, word) then return false
+        seen[copy word] = true
+        (mut list).push(copy word)
+    }
+    list.len > 0
+}
+
 fn parse(text: str) -> Parsed {
     var seen_header = false
     var app = blank()
+    var seen = Map[str, bool]()
+    var unknown = List[str]()
+    var named = Map[str, bool]()
     for raw in text.split("\n") {
         let line = raw.trim()
         if line == "" || line.starts_with("#") then continue
@@ -112,13 +152,28 @@ fn parse(text: str) -> Parsed {
         } else if key == "icon" {
             if app.icon != "" || !token(value) then return refused("invalid or repeated icon")
             app.icon = copy value
+        } else if key == "opens" {
+            if app.opens.len > 0 || !endings(mut app.opens, mut seen, value) {
+                return refused("invalid or repeated opens")
+            }
+        } else if key == "reads" {
+            if app.reads.len > 0 || !endings(mut app.reads, mut seen, value) {
+                return refused("invalid or repeated reads")
+            }
         } else {
-            return refused("unknown descriptor key")
+            // A later key must not take a program out of an older menu.
+            if !printable(key) {
+                return refused("expected key = value")
+            }
+            if !map.has(named, key) {
+                named[copy key] = true
+                (mut unknown).push(copy key)
+            }
         }
     }
     if !seen_header then return refused("expected aurora-app 1")
     if app.unit == "" || app.name == "" then return refused("unit and name are required")
-    Parsed { app: app, why: "" }
+    Parsed { app: app, why: "", unknown: unknown }
 }
 
 fn order(a: str, b: str) -> cmp.Ordering {
@@ -161,6 +216,12 @@ pub fn collect(sources: List[Source]) -> Catalogue {
         if !source.file.ends_with(".aurora-app") then continue
         let item = parse(source.text)
         if item.why == "" {
+            for key in item.unknown {
+                (mut diagnostics).push(Diagnostic {
+                    file: copy source.file,
+                    why: "unknown key {key}, passed over",
+                })
+            }
             (mut candidates).push(Candidate { file: copy source.file, app: copy item.app })
         } else {
             (mut diagnostics).push(Diagnostic { file: copy source.file, why: copy item.why })
@@ -191,13 +252,67 @@ pub fn collect(sources: List[Source]) -> Catalogue {
     Catalogue { apps: apps, diagnostics: diagnostics }
 }
 
+// The text with its ASCII capital letters made small, and nothing else changed.
+fn small(text: str) -> str {
+    var out = List[byte]()
+    for b in text.bytes() {
+        let n = b as int
+        if n >= 65 && n <= 90 {
+            (mut out).push((n + 32) as byte)
+        } else {
+            (mut out).push(b)
+        }
+    }
+    // Only ASCII bytes changed, so the bytes are still text.
+    str_from_utf8(out) else ""
+}
+
 /// The ending of a file's name in small letters, or "" if it has none.
 pub fn ending(name: str) -> str {
-    ""
+    let dot = name.rfind(".") else -1
+    if dot <= 0 then return ""
+    small(name[dot + 1..])
+}
+
+struct Offer {
+    unit: str,
+    at: int,
+}
+
+fn by_offer(a: Offer, b: Offer) -> cmp.Ordering {
+    order(a.unit, b.unit)
+}
+
+fn names(list: List[str], ending: str) -> bool {
+    for each in list {
+        if each == ending then return true
+    }
+    false
 }
 
 /// The programs for an ending: first those that open it, then those that read
 /// it, each in the order of their units.
 pub fn for_ending(c: Catalogue, ending: str) -> List[int] {
-    List[int]()
+    let want = small(ending)
+    var openers = List[Offer]()
+    var readers = List[Offer]()
+    var at: int = 0
+    while at < c.apps.len {
+        if names(c.apps[at].opens, want) {
+            (mut openers).push(Offer { unit: copy c.apps[at].unit, at: at })
+        } else if names(c.apps[at].reads, want) {
+            (mut readers).push(Offer { unit: copy c.apps[at].unit, at: at })
+        }
+        at += 1
+    }
+    sort.sort_by(mut openers, by_offer)
+    sort.sort_by(mut readers, by_offer)
+    var out = List[int]()
+    for offer in openers {
+        (mut out).push(offer.at)
+    }
+    for offer in readers {
+        (mut out).push(offer.at)
+    }
+    out
 }
