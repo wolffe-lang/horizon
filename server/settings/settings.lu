@@ -13,6 +13,9 @@ pub const FILE: str = ".config/aurora/settings"
 // As much as a theme's file may have.
 const LARGEST: int = 1048576
 
+// As much of a name as is said of it: a program is told why in 256 bytes.
+const LONGEST: int = 100
+
 // The protocol tells programs no larger numbers.
 const SCALE: int = 1024
 
@@ -38,6 +41,8 @@ pub struct Wrong {
 pub struct Reading {
     pub set: Settings,
     pub wrong: List[Wrong],
+    // Whether the file could be read, or there is none.
+    is_read: bool,
     // The names that a line gave something they cannot be.
     spoilt: List[str],
 }
@@ -61,10 +66,42 @@ pub fn usual() -> Holds {
 /// What holds once the file was read. What it does not name is as usual. What
 /// it gives a name that cannot be changes nothing, and neither does a file
 /// that cannot be read.
-pub fn next(now: Holds, r: Reading) -> Holds { copy now }
+pub fn next(now: Holds, r: Reading) -> Holds {
+    if !r.is_read { return copy now }
+    let all = usual()
+    Holds {
+        look: one(r, "look", r.set.look, now.look, all.look, -1),
+        delay: one(r, "repeat_delay", r.set.delay, now.delay, all.delay, 0),
+        interval: one(r, "repeat_interval", r.set.interval, now.interval, all.interval, 0),
+    }
+}
+
+// What was set, or what holds if that could not be, or the usual. `unset` is
+// how `set` says that there was nothing.
+fn one(r: Reading, name: str, set: int, now: int, usual_: int, unset: int) -> int {
+    if set != unset { return set }
+    for s in r.spoilt { if s == name { return now } }
+    usual_
+}
 
 /// What is wrong, in words.
 pub fn said(w: Wrong) -> str { if w.line == 0 then copy w.why else "line {w.line}: {w.why}" }
+
+// The number, if it lies between these two, or 0.
+fn within(value: str, least: int, most: int) -> int {
+    let n = value.to_int() else 0
+    if n >= least && n <= most then n else 0
+}
+
+// The beginning of a name that is too long to be said whole.
+fn short(name: str) -> str {
+    if name.len <= LONGEST { return copy name }
+    let all = name.bytes()
+    var end = LONGEST
+    // Not in the middle of a letter.
+    while end > 0 && all[end] as int & 0xc0 == 0x80 { end -= 1 }
+    "{name[0..end]}..."
+}
 
 // Set one. Answers why it cannot be that, or "".
 fn put(mut s: Settings, name: str, value: str, home: str) -> str {
@@ -90,7 +127,19 @@ fn put(mut s: Settings, name: str, value: str, home: str) -> str {
         s.theme = if value.starts_with("/") then copy value else fs.join(home, value)
         return ""
     }
-    "nothing is known of {name}"
+    if name == "repeat_delay" {
+        let n = within(value, 100, 2000)
+        if n == 0 then return "repeat_delay is a number of milliseconds from 100 to 2000"
+        s.delay = n
+        return ""
+    }
+    if name == "repeat_interval" {
+        let n = within(value, 10, 500)
+        if n == 0 then return "repeat_interval is a number of milliseconds from 10 to 500"
+        s.interval = n
+        return ""
+    }
+    "nothing is known of {short(name)}"
 }
 
 // Whether the name belongs to a program: PROGRAM.NAME.
@@ -134,18 +183,23 @@ pub fn read(text: str, home: str) -> Reading {
         }
         (mut seen).push(copy name)
     }
-    Reading { set: set, wrong: wrong, spoilt: spoilt }
+    Reading { set: set, wrong: wrong, is_read: true, spoilt: spoilt }
 }
 
 fn unread(why: str) -> Reading {
-    Reading { set: nothing(), wrong: [Wrong { line: 0, why: copy why }], spoilt: List[str]() }
+    Reading {
+        set: nothing(),
+        wrong: [Wrong { line: 0, why: copy why }],
+        is_read: false,
+        spoilt: List[str](),
+    }
 }
 
 /// Read them from this file. Without one nothing is set, and that is no
 /// mistake.
 pub fn load(file: str) -> Reading {
     if !fs.exists(file) {
-        return Reading { set: nothing(), wrong: List[Wrong](), spoilt: List[str]() }
+        return Reading { set: nothing(), wrong: List[Wrong](), is_read: true, spoilt: List[str]() }
     }
     // A pipe would keep the desktop from starting.
     if !fs.is_file(file) {
