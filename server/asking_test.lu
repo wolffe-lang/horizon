@@ -1,0 +1,817 @@
+// Asking every window before closing any: independent application and shell clients, with only protocol bytes between
+// them and Talk. The recording at the end is what a bar and programs built before session_ask said and heard.
+use app
+use input
+use pool
+use session
+use shell
+use talk
+use wire
+
+struct AppPeer {
+    slot: int,
+    client: app.Client,
+    window: app.WindowId,
+}
+
+struct PanelPeer {
+    slot: int,
+    client: shell.Client,
+}
+
+// What a program heard since the last look.
+struct Heard {
+    asked: int,
+    closes: int,
+    plain: int,
+    kept: int,
+    keys: int,
+    turn: u64,
+}
+
+fn serve(mut t: talk.Talk, slot: int, bytes: List[byte]) -> List[byte] {
+    talk.hear(mut t, slot, bytes)
+    while talk.serve(mut t, slot, 7) {}
+    while pool.piece(t.desk.book).pool >= 0 { talk.wrote(mut t, pool.piece(t.desk.book)) }
+    let out = talk.to_send(t, slot)
+    talk.sent(mut t, slot, out.len)
+    out
+}
+
+fn app_events(mut t: talk.Talk, mut p: AppPeer) -> List[app.Event] {
+    let bytes = app.output(p.client)
+    app.taken(mut p.client, bytes.len)
+    app.feed(mut p.client, serve(mut t, p.slot, bytes))
+    var result = List[app.Event]()
+    loop {
+        let event = app.next(mut p.client)
+        if event.kind == app.NOTHING then return result
+        assert(event.kind != app.BROKEN && event.kind != app.LINK_FAULT)
+        (mut result).push(event)
+    }
+}
+
+fn panel_events(mut t: talk.Talk, mut p: PanelPeer) -> List[shell.Event] {
+    let bytes = shell.output(p.client)
+    shell.taken(mut p.client, bytes.len)
+    shell.feed(mut p.client, serve(mut t, p.slot, bytes))
+    var result = List[shell.Event]()
+    loop {
+        let event = shell.next(mut p.client)
+        if event.kind == shell.NOTHING then return result
+        assert(event.kind != shell.BROKEN && event.kind != shell.LINK_FAULT)
+        (mut result).push(event)
+    }
+}
+
+// What is said to this program now. Its answer to a ping goes with the next look.
+fn hear(mut t: talk.Talk, mut p: AppPeer) -> Heard {
+    var h = Heard { asked: 0, closes: 0, plain: 0, kept: 0, keys: 0, turn: 0 }
+    for event in app_events(mut t, mut p) {
+        if event.kind == app.WINDOW_CLOSE_WANTED {
+            h.plain += 1
+        } else if event.kind == app.KEYBOARD_KEY {
+            h.keys += 1
+        } else if event.kind == app.ASKING_ASKED {
+            let m = app.as_asking_asked(event) else |_| continue
+            assert(m.window.id == p.window.id)
+            h.asked += 1
+            h.turn = m.turn
+        } else if event.kind == app.CLOSING_CLOSE_WANTED {
+            let m = app.as_closing_close_wanted(event) else |_| continue
+            assert(m.window.id == p.window.id)
+            h.closes += 1
+            h.turn = m.turn
+        } else if event.kind == app.ASKING_KEPT {
+            let m = app.as_asking_kept(event) else |_| continue
+            h.kept += 1
+            h.turn = m.turn
+        }
+    }
+    h
+}
+
+// The program reads what it was sent and answers the ping.
+fn reads(mut t: talk.Talk, mut p: AppPeer) -> Heard {
+    let h = hear(mut t, mut p)
+    let after = hear(mut t, mut p)
+    Heard {
+        asked: h.asked + after.asked,
+        closes: h.closes + after.closes,
+        plain: h.plain + after.plain,
+        kept: h.kept + after.kept,
+        keys: h.keys + after.keys,
+        turn: if after.turn != 0 then after.turn else h.turn,
+    }
+}
+
+// What the bar heard since the last look.
+struct Bar {
+    // The name and the count in the last word about who is waited for.
+    waiting: str,
+    left: int,
+    committed: int,
+    cancelled: int,
+}
+
+fn bar_hears(mut t: talk.Talk, mut p: PanelPeer) -> Bar {
+    var b = Bar { waiting: "", left: 0, committed: 0, cancelled: 0 }
+    for event in panel_events(mut t, mut p) {
+        if event.kind == shell.CLOSING_WAITING {
+            let m = shell.as_closing_waiting(event) else |_| continue
+            b.waiting = m.program
+            b.left = m.remaining
+        } else if event.kind == shell.CLOSING_CANCELLED {
+            b.cancelled += 1
+        } else if event.kind == shell.ASKING_COMMITTED {
+            b.committed += 1
+        }
+    }
+    b
+}
+
+fn desktop() -> talk.Talk {
+    var t = talk.talk(640, 480, 20000000)
+    talk.enable_session_end(mut t)
+    for i in 0..8 { talk.name_path(mut t, "/fixture/{i}") }
+    t
+}
+
+fn panel(mut t: talk.Talk, new: bool) -> PanelPeer {
+    let slot = talk.join(mut t)
+    talk.grant_shell(mut t, slot)
+    let groups = if new {
+        ["core", "commands", "session_close", "session_ask"]
+    } else {
+        ["core", "commands", "session_close"]
+    }
+    var p = PanelPeer { slot: slot, client: shell.open("canopy", groups) }
+    let _hello = panel_events(mut t, mut p)
+    assert(shell.root_closing(p.client).id != 0)
+    assert((shell.root_asking(p.client).id != 0) == new)
+    p
+}
+
+// A program built today holds session_close; one built with this also holds session_ask; an older one neither.
+const PLAIN: int = 0
+
+const OLD: int = 1
+
+const NEW: int = 2
+
+fn program(mut t: talk.Talk, name: str, kind: int) -> AppPeer {
+    var groups = ["core"]
+    if kind != PLAIN { (mut groups).push("session_close") }
+    if kind == NEW { (mut groups).push("session_ask") }
+    var p = AppPeer {
+        slot: talk.join(mut t),
+        client: app.open(name, groups),
+        window: app.WindowId { id: 0 },
+    }
+    let _hello = app_events(mut t, mut p)
+    let window = mapped_window(mut t, mut p)
+    p.window = window
+    p
+}
+
+fn mapped_window(mut t: talk.Talk, mut p: AppPeer) -> app.WindowId {
+    let d = app.root_desk(p.client)
+    let s = app.desk_make_surface(mut p.client, d)
+    let w = app.desk_make_window(mut p.client, d, s)
+    assert(app.window_open(mut p.client, w))
+    let m = app.desk_make_pool(mut p.client, d, 65536)
+    var serial: u64 = 0
+    for event in app_events(mut t, mut p) {
+        let configured = app.as_surface_configure(event) else |_| continue
+        serial = configured.serial
+    }
+    assert(serial != 0)
+    assert(app.pool_opened(mut p.client, m))
+    let b = app.pool_make_buffer(mut p.client, m, 0, 100, 80, 400, 0)
+    assert(app.surface_accept(mut p.client, s, serial))
+    assert(app.surface_attach(mut p.client, s, b))
+    assert(app.surface_commit(mut p.client, s))
+    let _shown = app_events(mut t, mut p)
+    w
+}
+
+fn end_session(mut t: talk.Talk, mut p: PanelPeer, tag: int) {
+    let root = shell.root_control(p.client)
+    let steps = shell.control_make_steps(mut p.client, root)
+    assert(shell.steps_end_session(mut p.client, steps))
+    assert(shell.control_run(mut p.client, root, steps, tag))
+    assert(shell.steps_end(mut p.client, steps))
+    let events = panel_events(mut t, mut p)
+    let answer = shell.as_control_ran(events[0]) else |_| {
+        assert(false)
+        return
+    }
+    assert(answer.tag == tag && answer.outcome == shell.OUTCOME_DONE)
+}
+
+fn ready(mut p: AppPeer, turn: u64) {
+    let root = app.root_asking(p.client)
+    assert(app.asking_ready(mut p.client, root, turn, p.window))
+}
+
+fn no(mut p: AppPeer, turn: u64) {
+    let root = app.root_closing(p.client)
+    assert(app.closing_cancel_window(mut p.client, root, turn, p.window))
+}
+
+fn closes(mut p: AppPeer) { assert(app.window_end(mut p.client, p.window)) }
+
+// A key goes down and comes up; the window that has the keyboard gets it.
+fn key(mut t: talk.Talk, at: int) {
+    let _down = talk.feel(mut t, at, input.Input.KeyChanged(at, 1, 40, true))
+    let _up = talk.feel(mut t, at + 1, input.Input.KeyChanged(at + 1, 1, 40, false))
+}
+
+fn test_every_window_is_asked_at_once_and_none_closes() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var first = program(mut t, "First", NEW)
+    var second = program(mut t, "Second", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let a = hear(mut t, mut first)
+    let b = hear(mut t, mut second)
+    assert(a.asked == 1 && b.asked == 1 && a.turn == b.turn && a.turn != 0)
+    assert(a.closes == 0 && a.plain == 0 && b.closes == 0 && b.plain == 0)
+    let told = bar_hears(mut t, mut bar)
+    assert(told.waiting == "First" && told.left == 2 && told.committed == 0)
+}
+
+fn test_only_when_every_window_is_ready_are_they_all_told_to_close() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var first = program(mut t, "First", NEW)
+    var second = program(mut t, "Second", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = hear(mut t, mut first).turn
+    ready(mut first, turn)
+    let a = reads(mut t, mut first)
+    talk.settle(mut t, 1)
+    assert(a.closes == 0 && hear(mut t, mut first).closes == 0)
+    let b = hear(mut t, mut second)
+    let waiting = bar_hears(mut t, mut bar)
+    assert(
+        b.asked == 1 && waiting.committed == 0 && waiting.waiting == "Second" && waiting.left == 1,
+    )
+    ready(mut second, turn)
+    let second_now = hear(mut t, mut second)
+    assert(second_now.closes == 0)
+    talk.settle(mut t, 2)
+    assert(hear(mut t, mut first).closes == 1 && hear(mut t, mut second).closes == 1)
+    assert(bar_hears(mut t, mut bar).committed == 1 && !talk.session_ended(t))
+    closes(mut first)
+    closes(mut second)
+    let _a = hear(mut t, mut first)
+    let _b = hear(mut t, mut second)
+    talk.settle(mut t, 3)
+    assert(talk.session_ended(t))
+}
+
+fn test_one_no_leaves_every_window_and_tells_those_that_agreed() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var first = program(mut t, "First", NEW)
+    var second = program(mut t, "Second", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = hear(mut t, mut first).turn
+    ready(mut first, turn)
+    let _a = reads(mut t, mut first)
+    let _b = hear(mut t, mut second)
+    no(mut second, turn)
+    let b = reads(mut t, mut second)
+    let a = reads(mut t, mut first)
+    talk.settle(mut t, 1)
+    assert(a.kept == 1 && a.closes == 0 && a.plain == 0 && b.kept == 1 && b.closes == 0)
+    assert(bar_hears(mut t, mut bar).cancelled == 1 && !talk.session_ended(t))
+    // The next attempt asks both again, and what was said to the last one counts for nothing.
+    end_session(mut t, mut bar, 2)
+    talk.settle(mut t, 2)
+    let next = hear(mut t, mut first).turn
+    assert(next != turn && next != 0)
+    ready(mut first, turn)
+    ready(mut second, turn)
+    let _c = reads(mut t, mut first)
+    let _d = reads(mut t, mut second)
+    talk.settle(mut t, 3)
+    assert(bar_hears(mut t, mut bar).committed == 0)
+}
+
+fn test_the_bars_cancel_tells_every_asked_program_that_the_attempt_is_off() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var first = program(mut t, "First", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = reads(mut t, mut first).turn
+    let _told = bar_hears(mut t, mut bar)
+    let root = shell.root_closing(bar.client)
+    assert(shell.closing_cancel_end(mut bar.client, root, turn))
+    assert(bar_hears(mut t, mut bar).cancelled == 1)
+    assert(reads(mut t, mut first).kept == 1 && !talk.session_ended(t))
+}
+
+fn test_a_silent_program_counts_as_agreeing_at_the_clock_edge_and_not_before() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var quiet = program(mut t, "Silent", NEW)
+    var other = program(mut t, "Other", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = hear(mut t, mut other).turn
+    ready(mut other, turn)
+    let _o = reads(mut t, mut other)
+    // The silent one has read what it was sent and has not answered even the ping.
+    let _q = hear(mut t, mut quiet)
+    talk.judge(mut t, quiet.slot, session.silence_ns() - 1)
+    talk.settle(mut t, session.silence_ns() - 1)
+    assert(bar_hears(mut t, mut bar).committed == 0)
+    talk.judge(mut t, quiet.slot, session.silence_ns())
+    talk.settle(mut t, session.silence_ns())
+    assert(bar_hears(mut t, mut bar).committed == 1 && !talk.session_ended(t))
+    assert(hear(mut t, mut other).closes == 1)
+    closes(mut other)
+    let _gone = hear(mut t, mut other)
+    talk.settle(mut t, session.silence_ns() + 1)
+    assert(talk.session_ended(t))
+}
+
+fn test_a_program_that_answers_the_ping_is_waited_for_without_limit_and_shown() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var asks = program(mut t, "Asks", NEW)
+    var idle = program(mut t, "Idle", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    // The newest window has the keyboard, and stays on top while nobody is known to hold out.
+    assert(t.desk.focused == 1)
+    let turn = hear(mut t, mut idle).turn
+    ready(mut idle, turn)
+    let _i = reads(mut t, mut idle)
+    talk.settle(mut t, 1)
+    assert(t.desk.focused == 1)
+    let _a = reads(mut t, mut asks)
+    talk.settle(mut t, 2)
+    assert(t.desk.focused == 0)
+    talk.judge(mut t, asks.slot, 9 * session.silence_ns())
+    talk.settle(mut t, 9 * session.silence_ns())
+    assert(!talk.session_ended(t) && talk.next_due(t) < 0)
+    assert(bar_hears(mut t, mut bar).committed == 0)
+}
+
+fn test_a_window_that_agrees_at_once_is_not_raised() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var older = program(mut t, "Older", NEW)
+    var newer = program(mut t, "Newer", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = hear(mut t, mut older).turn
+    ready(mut older, turn)
+    let _o = reads(mut t, mut older)
+    talk.settle(mut t, 1)
+    assert(t.desk.focused == 1)
+    let _n = hear(mut t, mut newer)
+}
+
+fn test_a_key_to_a_window_that_had_agreed_asks_it_again() {
+    var t = desktop()
+    let _came = talk.feel(mut t, 0, input.Input.KeyboardCame(1))
+    var bar = panel(mut t, true)
+    var holds = program(mut t, "Holds", NEW)
+    var agreed = program(mut t, "Agreed", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = hear(mut t, mut agreed).turn
+    ready(mut agreed, turn)
+    let _a = reads(mut t, mut agreed)
+    let _h = hear(mut t, mut holds)
+    talk.settle(mut t, 1)
+    key(mut t, 2)
+    talk.settle(mut t, 4)
+    let again = hear(mut t, mut agreed)
+    assert(again.keys == 2 && again.asked == 1 && again.closes == 0)
+    // The other agrees now, and the server does not commit: the first has not answered the second question.
+    ready(mut holds, turn)
+    let _h2 = reads(mut t, mut holds)
+    talk.settle(mut t, 5)
+    assert(bar_hears(mut t, mut bar).committed == 0 && hear(mut t, mut holds).closes == 0)
+    ready(mut agreed, turn)
+    let _a2 = reads(mut t, mut agreed)
+    talk.settle(mut t, 6)
+    assert(bar_hears(mut t, mut bar).committed == 1)
+}
+
+fn test_a_key_while_the_question_is_on_its_way_asks_again_after_the_answer() {
+    var t = desktop()
+    let _came = talk.feel(mut t, 0, input.Input.KeyboardCame(1))
+    var bar = panel(mut t, true)
+    var only = program(mut t, "Only", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    key(mut t, 1)
+    talk.settle(mut t, 3)
+    // It read the question before the key, so its answer says nothing about what the key started.
+    let first = hear(mut t, mut only)
+    assert(first.asked == 1)
+    ready(mut only, first.turn)
+    let second = reads(mut t, mut only)
+    talk.settle(mut t, 4)
+    assert(second.asked == 1 && second.closes == 0 && bar_hears(mut t, mut bar).committed == 0)
+    ready(mut only, first.turn)
+    let _o = reads(mut t, mut only)
+    talk.settle(mut t, 5)
+    assert(bar_hears(mut t, mut bar).committed == 1)
+}
+
+fn test_a_key_to_a_window_that_shows_its_question_is_its_users_answer() {
+    var t = desktop()
+    let _came = talk.feel(mut t, 0, input.Input.KeyboardCame(1))
+    var bar = panel(mut t, true)
+    var only = program(mut t, "Only", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = reads(mut t, mut only).turn
+    talk.settle(mut t, 1)
+    key(mut t, 2)
+    talk.settle(mut t, 4)
+    let pressed = hear(mut t, mut only)
+    assert(pressed.keys == 2 && pressed.asked == 0)
+    ready(mut only, turn)
+    let _o = reads(mut t, mut only)
+    talk.settle(mut t, 5)
+    assert(bar_hears(mut t, mut bar).committed == 1)
+}
+
+fn test_after_the_commit_nothing_cancels_and_end_now_still_ends() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var first = program(mut t, "First", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = hear(mut t, mut first).turn
+    ready(mut first, turn)
+    let _r = reads(mut t, mut first)
+    talk.settle(mut t, 1)
+    assert(hear(mut t, mut first).closes == 1)
+    no(mut first, turn)
+    let late = reads(mut t, mut first)
+    let _c = bar_hears(mut t, mut bar)
+    let root = shell.root_closing(bar.client)
+    assert(shell.closing_cancel_end(mut bar.client, root, turn))
+    let after = bar_hears(mut t, mut bar)
+    talk.settle(mut t, 2)
+    assert(late.kept == 0 && after.cancelled == 0 && !talk.session_ended(t))
+    assert(shell.closing_end_now(mut bar.client, root, turn))
+    let _e = bar_hears(mut t, mut bar)
+    assert(talk.session_ended(t))
+}
+
+fn test_end_now_while_windows_are_asked_ends_without_them() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var first = program(mut t, "First", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = reads(mut t, mut first).turn
+    let _c = bar_hears(mut t, mut bar)
+    let root = shell.root_closing(bar.client)
+    assert(shell.closing_end_now(mut bar.client, root, turn))
+    let _e = bar_hears(mut t, mut bar)
+    assert(talk.session_ended(t))
+}
+
+fn test_a_window_opened_while_windows_are_asked_is_asked_and_waited_for() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var first = program(mut t, "First", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = hear(mut t, mut first).turn
+    var late = program(mut t, "Late", NEW)
+    talk.settle(mut t, 1)
+    ready(mut first, turn)
+    let _f = reads(mut t, mut first)
+    talk.settle(mut t, 2)
+    let l = hear(mut t, mut late)
+    assert(l.asked == 1 && l.closes == 0 && bar_hears(mut t, mut bar).committed == 0)
+    closes(mut late)
+    let _g = hear(mut t, mut late)
+    talk.settle(mut t, 3)
+    // One that closes is no longer waited for.
+    assert(bar_hears(mut t, mut bar).committed == 1)
+}
+
+fn test_a_window_opened_after_the_commit_is_asked_and_told_to_close() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var first = program(mut t, "First", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = hear(mut t, mut first).turn
+    ready(mut first, turn)
+    let _f = reads(mut t, mut first)
+    talk.settle(mut t, 1)
+    var late = program(mut t, "Late", NEW)
+    talk.settle(mut t, 2)
+    let l = hear(mut t, mut late)
+    assert(l.asked == 1 && l.closes == 1)
+    closes(mut first)
+    let _g = hear(mut t, mut first)
+    talk.settle(mut t, 3)
+    assert(!talk.session_ended(t))
+    closes(mut late)
+    let _h = hear(mut t, mut late)
+    talk.settle(mut t, 4)
+    assert(talk.session_ended(t))
+}
+
+fn test_old_windows_agree_and_after_the_commit_can_delay_but_not_cancel() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var old = program(mut t, "Held", OLD)
+    var plain = program(mut t, "Plain", PLAIN)
+    var new = program(mut t, "New", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let o = hear(mut t, mut old)
+    let p = hear(mut t, mut plain)
+    assert(o.asked == 0 && o.closes == 0 && o.plain == 0 && p.closes == 0 && p.plain == 0)
+    let turn = hear(mut t, mut new).turn
+    let told = bar_hears(mut t, mut bar)
+    assert(told.waiting == "New" && told.left == 1)
+    ready(mut new, turn)
+    let _n = reads(mut t, mut new)
+    talk.settle(mut t, 1)
+    let o2 = hear(mut t, mut old)
+    let p2 = hear(mut t, mut plain)
+    assert(o2.closes == 1 && p2.plain == 1 && hear(mut t, mut new).closes == 1)
+    no(mut old, o2.turn)
+    let o3 = reads(mut t, mut old)
+    let _p = reads(mut t, mut plain)
+    closes(mut new)
+    let _gone = hear(mut t, mut new)
+    talk.settle(mut t, 2)
+    let after = bar_hears(mut t, mut bar)
+    assert(o3.kept == 0 && after.cancelled == 0 && after.waiting == "Held" && after.left == 2)
+    assert(!talk.session_ended(t))
+    closes(mut old)
+    let _a = hear(mut t, mut old)
+    closes(mut plain)
+    let _b = hear(mut t, mut plain)
+    talk.settle(mut t, 3)
+    assert(talk.session_ended(t))
+}
+
+fn test_a_bar_without_session_ask_is_not_told_of_the_commit_and_cannot_cancel_after_it() {
+    var t = desktop()
+    var bar = panel(mut t, false)
+    var new = program(mut t, "New", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = hear(mut t, mut new).turn
+    ready(mut new, turn)
+    let _n = reads(mut t, mut new)
+    talk.settle(mut t, 1)
+    assert(bar_hears(mut t, mut bar).committed == 0 && hear(mut t, mut new).closes == 1)
+    let root = shell.root_closing(bar.client)
+    assert(shell.closing_cancel_end(mut bar.client, root, turn))
+    assert(bar_hears(mut t, mut bar).cancelled == 0 && reads(mut t, mut new).kept == 0)
+}
+
+fn test_a_program_that_hangs_after_it_agreed_does_not_keep_the_session() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var first = program(mut t, "First", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = hear(mut t, mut first).turn
+    ready(mut first, turn)
+    let _f = reads(mut t, mut first)
+    talk.settle(mut t, 1)
+    // It is told to close, and from here on says nothing at all.
+    let _h = hear(mut t, mut first)
+    talk.judge(mut t, first.slot, session.silence_ns())
+    talk.settle(mut t, session.silence_ns())
+    assert(!talk.session_ended(t))
+    talk.judge(mut t, first.slot, session.silence_ns() + 1)
+    talk.settle(mut t, session.silence_ns() + 1)
+    assert(talk.session_ended(t))
+}
+
+// Nothing of the attempt could be asked when it began, so it goes window by window; one that opens during it and holds
+// session_ask is told to close like the rest, and is told when the attempt is off.
+fn test_a_new_program_that_opens_during_a_one_by_one_attempt_is_told_when_it_is_off() {
+    var t = desktop()
+    var bar = panel(mut t, true)
+    var old = program(mut t, "Old", OLD)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = hear(mut t, mut old).turn
+    var new = program(mut t, "New", NEW)
+    talk.settle(mut t, 1)
+    closes(mut old)
+    let _o = reads(mut t, mut old)
+    talk.settle(mut t, 2)
+    let n = reads(mut t, mut new)
+    assert(n.asked == 0 && n.closes == 1)
+    no(mut new, turn)
+    assert(reads(mut t, mut new).kept == 1)
+}
+
+fn test_a_button_on_a_window_that_had_agreed_asks_it_again() {
+    var t = desktop()
+    let _came = talk.feel(mut t, 0, input.Input.PointerCame(2))
+    var bar = panel(mut t, true)
+    var holds = program(mut t, "Holds", NEW)
+    var agreed = program(mut t, "Agreed", NEW)
+    end_session(mut t, mut bar, 1)
+    talk.settle(mut t, 0)
+    let turn = hear(mut t, mut agreed).turn
+    ready(mut agreed, turn)
+    let _a = reads(mut t, mut agreed)
+    let _h = hear(mut t, mut holds)
+    talk.settle(mut t, 1)
+    // The pointer goes over the screen until it stands on the one that had agreed.
+    var on = false
+    var step = 0
+    while !on && step < 192 {
+        let x = 20 + 40 * (step % 16)
+        let y = 20 + 40 * (step / 16)
+        let _move = talk.feel(mut t, 2, input.Input.Moved(2, 2, x - t.desk.x, y - t.desk.y))
+        talk.settle(mut t, 2)
+        for event in app_events(mut t, mut agreed) {
+            if event.kind == app.POINTER_ENTER { on = true }
+        }
+        step += 1
+    }
+    assert(on)
+    let _down = talk.feel(mut t, 3, input.Input.ButtonChanged(3, 2, 0, true))
+    let _up = talk.feel(mut t, 4, input.Input.ButtonChanged(4, 2, 0, false))
+    talk.settle(mut t, 5)
+    assert(hear(mut t, mut agreed).asked == 1)
+    ready(mut holds, turn)
+    let _h2 = reads(mut t, mut holds)
+    talk.settle(mut t, 6)
+    assert(bar_hears(mut t, mut bar).committed == 0)
+}
+
+// A server that has no session_ask, as every server built before it, says that it does not know it, and the rest of the
+// conversation is as it was.
+fn test_a_program_that_asks_a_server_without_session_ask_is_told_so_and_carries_on() {
+    var t = desktop()
+    var client = app.open("New", ["core", "session_close", "session_ask"])
+    var old = wire.open(
+        wire.Allowance {
+            objects: 64,
+            pools: 4,
+            pool_bytes: 65536,
+            surfaces: 8,
+            unread_bytes: 65536,
+        },
+        ["core", "session_close"],
+        [],
+    )
+    wire.feed(mut old, app.output(client))
+    loop {
+        match wire.next(mut old) {
+            wire.Request.More => { break },
+            _ => {},
+        }
+    }
+    app.feed(mut client, wire.output(old))
+    var refused = 0
+    var ready_seen = false
+    loop {
+        let event = app.next(mut client)
+        if event.kind == app.NOTHING { break }
+        if event.kind == app.LINK_GROUP_REFUSED {
+            let m = app.as_link_group_refused(event) else |_| continue
+            assert(m.name == "session_ask" && m.reason == app.REFUSAL_UNKNOWN)
+            refused += 1
+        }
+        if event.kind == app.LINK_READY { ready_seen = true }
+        assert(event.kind != app.BROKEN && event.kind != app.LINK_FAULT)
+    }
+    assert(refused == 1 && ready_seen)
+    assert(app.root_closing(client).id != 0 && app.root_asking(client).id == 0)
+}
+
+fn nibble(b: byte) -> int {
+    if b as int >= 97 then b as int - 87 else b as int - 48
+}
+
+fn unhex(s: str) -> List[byte] {
+    var out = List[byte]()
+    if s == "-" then return out
+    let b = s.bytes()
+    for i in 0..b.len / 2 { (mut out).push((nibble(b[2 * i]) * 16 + nibble(b[2 * i + 1])) as byte) }
+    out
+}
+
+fn number(s: str) -> int {
+    var n = 0
+    for b in s.bytes() { n = n * 10 + (b as int - 48) }
+    n
+}
+
+fn same(a: List[byte], b: List[byte]) -> bool {
+    if a.len != b.len then return false
+    for i in 0..a.len {
+        if a[i] != b[i] then return false
+    }
+    true
+}
+
+// A bar, two programs that hold session_close and one that holds nothing, all built before session_ask, and the server's
+// part of what was said, byte for byte, as a server built before session_ask said it. The bar ends the session; one
+// program declines; it ends it again; one closes, one goes silent, one closes; the session ends.
+fn test_a_bar_and_programs_built_before_session_ask_hear_what_they_heard_before() {
+    var t = desktop()
+    var spoken = 0
+    for line in recorded() {
+        let w = line.split(" ")
+        if w[0] == "N" {
+            assert(talk.join(mut t) == number(w[1]))
+        } else if w[0] == "G" {
+            talk.grant_shell(mut t, number(w[1]))
+        } else if w[0] == "T" {
+            talk.settle(mut t, number(w[1]))
+        } else if w[0] == "J" {
+            talk.judge(mut t, number(w[1]), number(w[2]))
+        } else {
+            assert(same(serve(mut t, number(w[1]), unhex(w[2])), unhex(w[3])))
+            spoken += 1
+        }
+    }
+    assert(spoken == 24 && talk.session_ended(t))
+}
+
+// The first things that such a program says name session_close by the digest that it was built with.
+fn test_session_close_version_0_is_still_given_to_a_program_built_before() {
+    var t = desktop()
+    var first = true
+    for line in recorded() {
+        let w = line.split(" ")
+        if w[0] == "N" {
+            let _slot = talk.join(mut t)
+        } else if w[0] == "S" && number(w[1]) == 1 && first {
+            first = false
+            var client = app.open("Held", ["core", "session_close"])
+            let _theirs = app.output(client)
+            app.feed(mut client, serve(mut t, 0, unhex(w[2])))
+            loop {
+                if app.next(mut client).kind == app.NOTHING { break }
+            }
+            assert(app.root_closing(client).id != 0)
+        }
+    }
+    assert(!first)
+}
+
+fn recorded() -> List[str] {
+    [
+        "N 0",
+        "G 0",
+        "S 0 700000000100000002000000010000000600000063616e6f70790000000000000300000004000000636f7265000000001b52aee18450bb3f08000000636f6d6d616e647300000000134c07ae12cdbf680d00000073657373696f6e5f636c6f736500000000000000c15fe689c776a4b7 2000000001000000010000000100000004000000636f726500000000000000802800000001000000010000000200000008000000636f6d6d616e6473000000000100008000000000300000000100000001000000030000000d00000073657373696f6e5f636c6f73650000000000000002000080000000002800000001000000030000000400000000100000100000000000001000000000000100000000100020000000000000800300000005000000000000100000000000000040000000002000000000000080040000000600000001000000000000000000000000000000180000000000008001000000070000000300008000000000400000000300008001000000080000000600000073637265656e00000000000080020000e0010000010000000100000000000000000000000000000000000000180000000000008002000000090000000400008000000000",
+        "N 1",
+        "S 1 580000000100000002000000010000000400000048656c64000000000200000004000000636f726500000000000000001b52aee18450bb3f0d00000073657373696f6e5f636c6f736500000000000000c15fe689c776a4b7 2000000001000000010000000100000004000000636f72650000000000000080300000000100000001000000020000000d00000073657373696f6e5f636c6f73650000000000000001000080000000002800000001000000030000000300000000100000100000000000001000000000000100000000100020000000000000800300000004000000000000100000000000000040000000002000000000000080040000000500000001000000000000000000000000000000180000000000008001000000060000000200008000000000400000000200008001000000070000000600000073637265656e00000000000080020000e0010000010000000100000000000000000000000000000000000000180000000000008002000000080000000300008000000000",
+        "S 1 180000000000008001000000020000000200000000000000180000000000008003000000030000000300000002000000100000000300000006000000040000002000000000000080020000000500000004000000000000000000010000000000 480000000200000001000000090000000100000000000000a60100003c010000010000000100000004000000020000800000000000000000000000000000000000000000000000002800000004000000010000000a000000000000000a0000002f666978747572652f30000000000000",
+        "S 1 100000000400000001000000060000003000000004000000020000000700000005000000000000000000000000000000640000005000000090010000000000001800000002000000050000000800000001000000000000001800000002000000010000000900000005000000000000001000000002000000070000000a000000 4800000002000000010000000b0000000300000000000000640000005000000001000000010000000500000002000080000000000000000000000000000000000000000000000000",
+        "N 2",
+        "S 2 58000000010000000200000001000000050000005175696574000000000000000200000004000000636f7265000000001b52aee18450bb3f0d00000073657373696f6e5f636c6f736500000000000000c15fe689c776a4b7 2000000001000000010000000100000004000000636f72650000000000000080300000000100000001000000020000000d00000073657373696f6e5f636c6f73650000000000000001000080000000002800000001000000030000000300000000100000100000000000001000000000000100000000100020000000000000800300000004000000000000100000000000000040000000002000000000000080040000000500000001000000000000000000000000000000180000000000008001000000060000000200008000000000400000000200008001000000070000000600000073637265656e00000000000080020000e0010000010000000100000000000000000000000000000000000000180000000000008002000000080000000300008000000000",
+        "S 2 180000000000008001000000020000000200000000000000180000000000008003000000030000000300000002000000100000000300000006000000040000002000000000000080020000000500000004000000000000000000010000000000 480000000200000001000000090000000400000000000000a60100003c010000010000000100000004000000020000800000000000000000000000000000000000000000000000002800000004000000010000000a000000000000000a0000002f666978747572652f31000000000000",
+        "S 2 100000000400000001000000060000003000000004000000020000000700000005000000000000000000000000000000640000005000000090010000000000001800000002000000050000000800000004000000000000001800000002000000010000000900000005000000000000001000000002000000070000000a000000 4800000002000000010000000b0000000600000000000000640000005000000001000000010000000500000002000080000000000000000000000000000000000000000000000000",
+        "N 3",
+        "S 3 38000000010000000200000001000000060000004c65676163790000000000000100000004000000636f7265000000001b52aee18450bb3f 2000000001000000010000000100000004000000636f726500000000000000802800000001000000030000000200000000100000100000000000001000000000000100000000100020000000000000800300000003000000000000100000000000000040000000002000000000000080040000000400000001000000000000000000000000000000180000000000008001000000050000000100008000000000400000000100008001000000060000000600000073637265656e00000000000080020000e0010000010000000100000000000000000000000000000000000000180000000000008002000000070000000200008000000000",
+        "S 3 180000000000008001000000020000000200000000000000180000000000008003000000030000000300000002000000100000000300000006000000040000002000000000000080020000000500000004000000000000000000010000000000 480000000200000001000000080000000700000000000000a60100003c0100000100000001000000040000000100008000000000000000000000000000000000000000000000000028000000040000000100000009000000000000000a0000002f666978747572652f32000000000000",
+        "S 3 100000000400000001000000060000003000000004000000020000000700000005000000000000000000000000000000640000005000000090010000000000001800000002000000050000000800000007000000000000001800000002000000010000000900000005000000000000001000000002000000070000000a000000 4800000002000000010000000a0000000900000000000000640000005000000001000000010000000500000001000080000000000000000000000000000000000000000000000000",
+        "S 0 18000000010000800100000002000000020000000000000010000000020000001b0000000300000018000000010000800400000004000000020000000100000010000000020000000000000005000000 2000000001000080010000000a00000001000000000000000000000000000000",
+        "T 0",
+        "S 1 - 2000000001000080010000000c000000010000000000000003000000000000001800000001000000050000000d0000000100000000000080",
+        "S 0 - 2800000002000080020000000b00000001000000000000000400000048656c640300000000000000",
+        "S 1 1800000001000000040000000b00000001000000000000802000000001000080010000000c00000001000000000000000300000000000000 -",
+        "T 1",
+        "S 0 - 2000000002000080030000000c00000001000000000000000400000048656c64",
+        "S 0 18000000010000800100000006000000030000000000000010000000030000001b0000000700000018000000010000800400000008000000030000000200000010000000030000000000000009000000 2000000001000080010000000d00000002000000000000000000000000000000",
+        "T 2",
+        "S 1 - 2000000001000080010000000e000000020000000000000003000000000000001800000001000000050000000f0000000200000000000080",
+        "S 1 1800000001000000040000000d00000002000000000000801000000003000000000000000e000000 10000000050000000100000010000000",
+        "T 3",
+        "S 2 - 2000000001000080010000000c000000020000000000000003000000000000001800000001000000050000000d0000000300000000000080",
+        "S 0 - 2800000002000080020000000e00000002000000000000000400000048656c6403000000000000002800000002000080020000000f000000020000000000000005000000517569657400000002000000",
+        "J 2 6020000000",
+        "T 6020000000",
+        "S 3 - 1000000003000000010000000b0000001800000001000000050000000c0000000400000000000080",
+        "S 0 - 280000000200008002000000100000000200000000000000060000004c6567616379000001000000",
+        "S 3 1800000001000000040000000b00000004000000000000801000000003000000000000000c000000 1000000005000000010000000d000000",
+        "T 6020000001",
+        "S 0 - -",
+    ]
+}

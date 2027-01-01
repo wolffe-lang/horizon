@@ -7,7 +7,7 @@ fn staged() -> Client {
     c.fresh = 100
     c.highest = 2147483748
     c.sequence = 9
-    for i in 1..=17 { c.agreed[interface_group(i)] = 65535 }
+    for i in 1..=18 { c.agreed[interface_group(i)] = 65535 }
     c
 }
 
@@ -2134,6 +2134,101 @@ fn bad_closing_cancelled(mut t: Tally) {
     judge(mut t, "closing.cancelled padding", take stage_closing_cancelled(), "28000000 05000080 03000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000001", 1)
 }
 
+fn stage_asking_asked() -> Client {
+    var c = staged()
+    c.interfaces[2147483653] = ASKING
+    c.interfaces[6] = WINDOW
+    c
+}
+
+fn again_asking_asked(e: Event) -> int {
+    var c = cursor(take copy e.bytes)
+    let _ = read_asking_asked(mut c, 0)
+    finished(mut c)
+    c.fault
+}
+
+fn bad_asking_asked(mut t: Tally) {
+    judge(mut t, "asking.asked whole", take stage_asking_asked(), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 0)
+    judge(mut t, "asking.asked size", take stage_asking_asked(), "00000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.asked size", take stage_asking_asked(), "08000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.asked size", take stage_asking_asked(), "11000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.asked size", take stage_asking_asked(), "08000100 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.asked short", take stage_asking_asked(), "18000000 05000080 01000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.asked long", take stage_asking_asked(), "28000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000*3", 1)
+    judge(mut t, "asking.asked zero", take stage_asking_asked(), "20000000 05000080 01000001 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.asked descriptors", take stage_asking_asked(), "20000000 05000080 01000100 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.asked sequence", take stage_asking_asked(), "20000000 05000080 01000000 08000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.asked sequence", take stage_asking_asked(), "20000000 05000080 01000000 0A000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.asked object", take stage_asking_asked(), "20000000 C0C62D00 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 3)
+    judge(mut t, "asking.asked number", take stage_asking_asked(), "20000000 05000080 60EA0000 09000000 0710A5D4 E8000000 06000000 00000000", 6)
+    judge(mut t, "asking.asked ref", take stage_asking_asked(), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 C0C62D00 00000000", 3)
+    judge(mut t, "asking.asked ref", take stage_asking_asked(), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 01000000 00000000", 5)
+    judge(mut t, "asking.asked ref", take stage_asking_asked(), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 00000000 00000000", 3)
+    judge(mut t, "asking.asked padding", take stage_asking_asked(), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 01000000", 1)
+    judge(mut t, "asking.asked padding", take stage_asking_asked(), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00010000", 1)
+    judge(mut t, "asking.asked padding", take stage_asking_asked(), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000100", 1)
+    judge(mut t, "asking.asked padding", take stage_asking_asked(), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000001", 1)
+}
+
+fn stage_asking_kept() -> Client {
+    var c = staged()
+    c.interfaces[2147483653] = ASKING
+    c
+}
+
+fn again_asking_kept(e: Event) -> int {
+    var c = cursor(take copy e.bytes)
+    let _ = read_asking_kept(mut c, 0)
+    finished(mut c)
+    c.fault
+}
+
+fn bad_asking_kept(mut t: Tally) {
+    judge(mut t, "asking.kept whole", take stage_asking_kept(), "18000000 05000080 02000000 09000000 0710A5D4 E8000000", 0)
+    judge(mut t, "asking.kept size", take stage_asking_kept(), "00000000 05000080 02000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.kept size", take stage_asking_kept(), "08000000 05000080 02000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.kept size", take stage_asking_kept(), "11000000 05000080 02000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.kept size", take stage_asking_kept(), "08000100 05000080 02000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.kept short", take stage_asking_kept(), "10000000 05000080 02000000 09000000", 1)
+    judge(mut t, "asking.kept long", take stage_asking_kept(), "20000000 05000080 02000000 09000000 0710A5D4 E8000000 00000000 00000000", 1)
+    judge(mut t, "asking.kept zero", take stage_asking_kept(), "18000000 05000080 02000001 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.kept descriptors", take stage_asking_kept(), "18000000 05000080 02000100 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.kept sequence", take stage_asking_kept(), "18000000 05000080 02000000 08000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.kept sequence", take stage_asking_kept(), "18000000 05000080 02000000 0A000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.kept object", take stage_asking_kept(), "18000000 C0C62D00 02000000 09000000 0710A5D4 E8000000", 3)
+    judge(mut t, "asking.kept number", take stage_asking_kept(), "18000000 05000080 60EA0000 09000000 0710A5D4 E8000000", 6)
+}
+
+fn stage_asking_committed() -> Client {
+    var c = staged()
+    c.interfaces[2147483653] = ASKING
+    c
+}
+
+fn again_asking_committed(e: Event) -> int {
+    var c = cursor(take copy e.bytes)
+    let _ = read_asking_committed(mut c, 0)
+    finished(mut c)
+    c.fault
+}
+
+fn bad_asking_committed(mut t: Tally) {
+    judge(mut t, "asking.committed whole", take stage_asking_committed(), "18000000 05000080 03000000 09000000 0710A5D4 E8000000", 0)
+    judge(mut t, "asking.committed size", take stage_asking_committed(), "00000000 05000080 03000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.committed size", take stage_asking_committed(), "08000000 05000080 03000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.committed size", take stage_asking_committed(), "11000000 05000080 03000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.committed size", take stage_asking_committed(), "08000100 05000080 03000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.committed short", take stage_asking_committed(), "10000000 05000080 03000000 09000000", 1)
+    judge(mut t, "asking.committed long", take stage_asking_committed(), "20000000 05000080 03000000 09000000 0710A5D4 E8000000 00000000 00000000", 1)
+    judge(mut t, "asking.committed zero", take stage_asking_committed(), "18000000 05000080 03000001 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.committed descriptors", take stage_asking_committed(), "18000000 05000080 03000100 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.committed sequence", take stage_asking_committed(), "18000000 05000080 03000000 08000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.committed sequence", take stage_asking_committed(), "18000000 05000080 03000000 0A000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.committed object", take stage_asking_committed(), "18000000 C0C62D00 03000000 09000000 0710A5D4 E8000000", 3)
+    judge(mut t, "asking.committed number", take stage_asking_committed(), "18000000 05000080 60EA0000 09000000 0710A5D4 E8000000", 6)
+}
+
 /// Reads an event that `next` gave, and says what was wrong with it.
 fn again(e: Event) -> int {
     if e.kind == LINK_GROUP then return again_link_group(e)
@@ -2197,6 +2292,9 @@ fn again(e: Event) -> int {
     if e.kind == CLOSING_CLOSE_WANTED then return again_closing_close_wanted(e)
     if e.kind == CLOSING_WAITING then return again_closing_waiting(e)
     if e.kind == CLOSING_CANCELLED then return again_closing_cancelled(e)
+    if e.kind == ASKING_ASKED then return again_asking_asked(e)
+    if e.kind == ASKING_KEPT then return again_asking_kept(e)
+    if e.kind == ASKING_COMMITTED then return again_asking_committed(e)
     0
 }
 
@@ -2264,6 +2362,9 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000"))
     (mut out).push(unhex("28000000 05000080 02000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 07000000"))
     (mut out).push(unhex("28000000 05000080 03000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000"))
+    (mut out).push(unhex("20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000"))
+    (mut out).push(unhex("18000000 05000080 02000000 09000000 0710A5D4 E8000000"))
+    (mut out).push(unhex("18000000 05000080 03000000 09000000 0710A5D4 E8000000"))
     out
 }
 
@@ -2331,6 +2432,9 @@ fn stage(i: int) -> Client {
         58 => stage_closing_close_wanted(),
         59 => stage_closing_waiting(),
         60 => stage_closing_cancelled(),
+        61 => stage_asking_asked(),
+        62 => stage_asking_kept(),
+        63 => stage_asking_committed(),
         _ => staged(),
     }
 }
@@ -2397,6 +2501,9 @@ fn all_bad(mut t: Tally) {
     bad_closing_close_wanted(mut t)
     bad_closing_waiting(mut t)
     bad_closing_cancelled(mut t)
+    bad_asking_asked(mut t)
+    bad_asking_kept(mut t)
+    bad_asking_committed(mut t)
 }
 
 /// What became of the bytes that were fed: the fault, 0 for a message that was taken, or -1 if it waits for more.

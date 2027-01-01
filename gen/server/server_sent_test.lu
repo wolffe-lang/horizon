@@ -101,7 +101,7 @@ fn sent(mut t: Tally, name: str, ok: bool, w: Writer, want: str, after: str) {
 fn at_work(object: int, interface: int, state: int) -> Server {
     let room = Allowance { objects: 9, pools: 9, pool_bytes: 9, surfaces: 9, unread_bytes: 9 }
     var s = open(room, List[str](), List[str]())
-    for i in 1..28 { s.agreed[interface_group(i)] = 65535 }
+    for i in 1..29 { s.agreed[interface_group(i)] = 65535 }
     s.interfaces[object] = interface
     s.states[object] = state
     s.out = ninth()
@@ -1716,6 +1716,60 @@ fn sent_closing_cancelled(mut t: Tally) {
     sent(mut t, "closing.cancelled ordinary, state 0", ok, s.out, "28000000 05000080 03000000 09000000 0710A5D4 E8000000 07000000 436166C3 A92F3100 00000000", left(s, 2147483653, 0, false, false))
 }
 
+fn sent_asking_asked(mut t: Tally) {
+    var s = at_work(1, 0, 0)
+    var ok = false
+    s = at_work(2147483653, ASKING, 0)
+    ok = send_asking_asked(mut s, 2147483653, 0, 6)
+    sent(mut t, "asking.asked smallest, state 0", ok, s.out, "20000000 05000080 01000000 09000000 00000000 00000000 06000000 00000000", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, ASKING, 0)
+    ok = send_asking_asked(mut s, 2147483653, 18446744073709551615, 6)
+    sent(mut t, "asking.asked largest, state 0", ok, s.out, "20000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 06000000 00000000", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, ASKING, 0)
+    ok = send_asking_asked(mut s, 2147483653, 1000000000007, 6)
+    sent(mut t, "asking.asked ordinary, state 0", ok, s.out, "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", left(s, 2147483653, 0, false, false))
+}
+
+fn sent_asking_kept(mut t: Tally) {
+    var s = at_work(1, 0, 0)
+    var ok = false
+    s = at_work(2147483653, ASKING, 0)
+    ok = send_asking_kept(mut s, 2147483653, 0)
+    sent(mut t, "asking.kept smallest, state 0", ok, s.out, "18000000 05000080 02000000 09000000 00000000 00000000", left(s, 2147483653, 0, false, false))
+    ok = replace_asking_kept(mut s, 2147483653, 0)
+    sent(mut t, "asking.kept smallest, replacing", ok, s.out, "18000000 05000080 02000000 09000000 00000000 00000000", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, ASKING, 0)
+    ok = send_asking_kept(mut s, 2147483653, 18446744073709551615)
+    sent(mut t, "asking.kept largest, state 0", ok, s.out, "18000000 05000080 02000000 09000000 FFFFFFFF FFFFFFFF", left(s, 2147483653, 0, false, false))
+    ok = replace_asking_kept(mut s, 2147483653, 18446744073709551615)
+    sent(mut t, "asking.kept largest, replacing", ok, s.out, "18000000 05000080 02000000 09000000 FFFFFFFF FFFFFFFF", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, ASKING, 0)
+    ok = send_asking_kept(mut s, 2147483653, 1000000000007)
+    sent(mut t, "asking.kept ordinary, state 0", ok, s.out, "18000000 05000080 02000000 09000000 0710A5D4 E8000000", left(s, 2147483653, 0, false, false))
+    ok = replace_asking_kept(mut s, 2147483653, 1000000000007)
+    sent(mut t, "asking.kept ordinary, replacing", ok, s.out, "18000000 05000080 02000000 09000000 0710A5D4 E8000000", left(s, 2147483653, 0, false, false))
+}
+
+fn sent_asking_committed(mut t: Tally) {
+    var s = at_work(1, 0, 0)
+    var ok = false
+    s = at_work(2147483653, ASKING, 0)
+    ok = send_asking_committed(mut s, 2147483653, 0)
+    sent(mut t, "asking.committed smallest, state 0", ok, s.out, "18000000 05000080 03000000 09000000 00000000 00000000", left(s, 2147483653, 0, false, false))
+    ok = replace_asking_committed(mut s, 2147483653, 0)
+    sent(mut t, "asking.committed smallest, replacing", ok, s.out, "18000000 05000080 03000000 09000000 00000000 00000000", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, ASKING, 0)
+    ok = send_asking_committed(mut s, 2147483653, 18446744073709551615)
+    sent(mut t, "asking.committed largest, state 0", ok, s.out, "18000000 05000080 03000000 09000000 FFFFFFFF FFFFFFFF", left(s, 2147483653, 0, false, false))
+    ok = replace_asking_committed(mut s, 2147483653, 18446744073709551615)
+    sent(mut t, "asking.committed largest, replacing", ok, s.out, "18000000 05000080 03000000 09000000 FFFFFFFF FFFFFFFF", left(s, 2147483653, 0, false, false))
+    s = at_work(2147483653, ASKING, 0)
+    ok = send_asking_committed(mut s, 2147483653, 1000000000007)
+    sent(mut t, "asking.committed ordinary, state 0", ok, s.out, "18000000 05000080 03000000 09000000 0710A5D4 E8000000", left(s, 2147483653, 0, false, false))
+    ok = replace_asking_committed(mut s, 2147483653, 1000000000007)
+    sent(mut t, "asking.committed ordinary, replacing", ok, s.out, "18000000 05000080 03000000 09000000 0710A5D4 E8000000", left(s, 2147483653, 0, false, false))
+}
+
 fn main() -> int {
     var t = Tally { cases: 0, bad: 0 }
     sent_link_group(mut t)
@@ -1799,5 +1853,8 @@ fn main() -> int {
     sent_closing_close_wanted(mut t)
     sent_closing_waiting(mut t)
     sent_closing_cancelled(mut t)
+    sent_asking_asked(mut t)
+    sent_asking_kept(mut t)
+    sent_asking_committed(mut t)
     verdict(t)
 }

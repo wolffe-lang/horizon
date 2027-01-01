@@ -1,3 +1,3 @@
-app link core menus notices clipboard drag session_close
-shell link core commands shell session_close glass
+app link core menus notices clipboard drag session_close session_ask
+shell link core commands shell session_close glass session_ask
 manager link core commands launch

@@ -430,11 +430,16 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             answered(mut t, slot, m.token)
             answer_close(mut t, slot, m.token)
         },
+        wire.Request.AskingReady(m) => {
+            application_ready(mut t, slot, m.turn, m.window)
+        },
         wire.Request.ClosingCancelWindow(m) => {
             application_cancel(mut t, slot, m.turn, m.window)
         },
         wire.Request.ClosingCancelEnd(m) => {
-            if slot == t.shell && pending_turn(t, m.turn) { cancel_close(mut t, "") }
+            if slot == t.shell && pending_turn(t, m.turn) && t.closing.mode != CLOSING {
+                cancel_close(mut t, "")
+            }
         },
         wire.Request.ClosingEndNow(m) => {
             if slot == t.shell && pending_turn(t, m.turn) { t.closing.ready = true }
@@ -772,6 +777,7 @@ fn tell(mut t: Talk, e: effect.Effect) {
                     press,
                     m,
                 )
+                if press == PRESSED { pressed_close(mut t, c) }
             }
         },
         effect.Effect.Text(c, n, character) => {
@@ -840,6 +846,7 @@ fn tell(mut t: Talk, e: effect.Effect) {
                     down,
                     m,
                 )
+                if down { pressed_close(mut t, c) }
             }
         },
         effect.Effect.Wheel(c, time, y, notches) => {

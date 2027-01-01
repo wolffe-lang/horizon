@@ -800,6 +800,21 @@ pub const GLASS: int = 27
 /// The request glass.plate.
 pub const GLASS_PLATE: int = 191
 
+/// The interface asking: The root of asking before a session ends.
+pub const ASKING: int = 28
+
+/// The request asking.ready.
+pub const ASKING_READY: int = 192
+
+/// The event asking.asked.
+pub const ASKING_ASKED: int = 193
+
+/// The event asking.kept.
+pub const ASKING_KEPT: int = 194
+
+/// The event asking.committed.
+pub const ASKING_COMMITTED: int = 195
+
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
 
@@ -2129,6 +2144,14 @@ pub struct GlassPlate {
     plain: int,
 }
 
+/// The application would close this window. It does not close it yet.
+pub struct AskingReady {
+    /// The id of the asking it is for.
+    object: int,
+    turn: u64,
+    window: int,
+}
+
 struct Known {
     interface: int,
     version: int,
@@ -2199,6 +2222,12 @@ fn known_group(name: str) -> Known {
             digest: 5088951439189800455,
             granted: true,
         },
+        "session_ask" => Known {
+            interface: 28,
+            version: 0,
+            digest: 13131010234865928122,
+            granted: false,
+        },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
     }
 }
@@ -2233,6 +2262,7 @@ fn interface_group(interface: int) -> int {
         25 => 24,
         26 => 26,
         27 => 27,
+        28 => 28,
         _ => 0,
     }
 }
@@ -2350,6 +2380,7 @@ fn request_kind(interface: int, number: int) -> int {
         1703938 => 186,
         1703939 => 187,
         1769473 => 191,
+        1835009 => 192,
         _ => 0,
     }
 }
@@ -4699,6 +4730,33 @@ fn read_glass_plate(mut c: Cursor, object: int) -> GlassPlate {
     }
 }
 
+fn read_asking_ready(mut c: Cursor, object: int) -> AskingReady {
+    AskingReady {
+        object: object,
+        turn: pull_u64(mut c),
+        window: pull_ref(mut c, WINDOW, false),
+    }
+}
+
+fn write_asking_asked(mut w: Writer, object: int, turn: u64, window: int) -> bool {
+    begin(mut w, object, 1)
+    put_u64(mut w, turn)
+    put_id(mut w, window, false)
+    end_message(mut w, object, ASKING_ASKED)
+}
+
+fn write_asking_kept(mut w: Writer, object: int, turn: u64) -> bool {
+    begin(mut w, object, 2)
+    put_u64(mut w, turn)
+    end_message(mut w, object, ASKING_KEPT)
+}
+
+fn write_asking_committed(mut w: Writer, object: int, turn: u64) -> bool {
+    begin(mut w, object, 3)
+    put_u64(mut w, turn)
+    end_message(mut w, object, ASKING_COMMITTED)
+}
+
 /// A request that passed every check.
 pub enum Request {
     More,
@@ -4813,6 +4871,7 @@ pub enum Request {
     ClosingCancelEnd(ClosingCancelEnd),
     ClosingEndNow(ClosingEndNow),
     GlassPlate(GlassPlate),
+    AskingReady(AskingReady),
 }
 
 fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
@@ -4927,6 +4986,7 @@ fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
         186 => Request.ClosingCancelEnd(read_closing_cancel_end(mut c, object)),
         187 => Request.ClosingEndNow(read_closing_end_now(mut c, object)),
         191 => Request.GlassPlate(read_glass_plate(mut c, object)),
+        192 => Request.AskingReady(read_asking_ready(mut c, object)),
         _ => Request.More,
     }
 }
@@ -5015,6 +5075,9 @@ fn own_name(kind: int) -> str {
         188 => "closing.close_wanted",
         189 => "closing.waiting",
         190 => "closing.cancelled",
+        193 => "asking.asked",
+        194 => "asking.kept",
+        195 => "asking.committed",
         _ => "nothing",
     }
 }
@@ -5845,6 +5908,41 @@ pub fn send_closing_cancelled(mut s: Server, object: int, turn: u64, program: st
     if !may_send(s, object, CLOSING, 0) then return false
     if !write_closing_cancelled(mut s.out, object, turn, program) then return false
     true
+}
+
+/// Would the application close this window? It answers ready, or declines with session_close, or first asks its user. It must not close for this. The answer is false if it could not be sent.
+pub fn send_asking_asked(mut s: Server, object: int, turn: u64, window: int) -> bool {
+    if !may_send(s, object, ASKING, 0) then return false
+    if !write_asking_asked(mut s.out, object, turn, window) then return false
+    true
+}
+
+/// The attempt is off and every window stays. A question about this turn may be taken down. The answer is false if it could not be sent.
+pub fn send_asking_kept(mut s: Server, object: int, turn: u64) -> bool {
+    if !may_send(s, object, ASKING, 0) then return false
+    if !write_asking_kept(mut s.out, object, turn) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_asking_kept(mut s: Server, object: int, turn: u64) -> bool {
+    if !take_back(mut s.out, object, ASKING_KEPT) then return false
+    write_asking_kept(mut s.out, object, turn)
+}
+
+/// Tells the admitted shell that every window has answered and is being closed: the end can no longer be cancelled. The answer is false if it could not be sent.
+pub fn send_asking_committed(mut s: Server, object: int, turn: u64) -> bool {
+    if !may_send(s, object, ASKING, 0) then return false
+    if !write_asking_committed(mut s.out, object, turn) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_asking_committed(mut s: Server, object: int, turn: u64) -> bool {
+    if !take_back(mut s.out, object, ASKING_COMMITTED) then return false
+    write_asking_committed(mut s.out, object, turn)
 }
 
 // ---- Reading and writing bytes. The same text stands in every generated file.

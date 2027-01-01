@@ -584,6 +584,21 @@ pub const GLASS: int = 17
 /// The request glass.plate.
 pub const GLASS_PLATE: int = 145
 
+/// The interface asking: The root of asking before a session ends.
+pub const ASKING: int = 18
+
+/// The request asking.ready.
+pub const ASKING_READY: int = 146
+
+/// The event asking.asked.
+pub const ASKING_ASKED: int = 147
+
+/// The event asking.kept.
+pub const ASKING_KEPT: int = 148
+
+/// The event asking.committed.
+pub const ASKING_COMMITTED: int = 149
+
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
 
@@ -1654,6 +1669,33 @@ pub struct GlassId {
     id: int,
 }
 
+/// The root of asking before a session ends. An id of 0 is none.
+pub struct AskingId {
+    id: int,
+}
+
+/// Would the application close this window? It answers ready, or declines with session_close, or first asks its user. It must not close for this.
+pub struct AskingAsked {
+    /// The id of the asking it is for.
+    object: int,
+    turn: u64,
+    window: WindowId,
+}
+
+/// The attempt is off and every window stays. A question about this turn may be taken down.
+pub struct AskingKept {
+    /// The id of the asking it is for.
+    object: int,
+    turn: u64,
+}
+
+/// Tells the admitted shell that every window has answered and is being closed: the end can no longer be cancelled.
+pub struct AskingCommitted {
+    /// The id of the asking it is for.
+    object: int,
+    turn: u64,
+}
+
 struct Known {
     interface: int,
     version: int,
@@ -1694,6 +1736,12 @@ fn known_group(name: str) -> Known {
             digest: 5088951439189800455,
             granted: true,
         },
+        "session_ask" => Known {
+            interface: 18,
+            version: 0,
+            digest: 13131010234865928122,
+            granted: false,
+        },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
     }
 }
@@ -1718,6 +1766,7 @@ fn interface_group(interface: int) -> int {
         15 => 14,
         16 => 16,
         17 => 17,
+        18 => 18,
         _ => 0,
     }
 }
@@ -1786,6 +1835,9 @@ fn event_kind(interface: int, number: int) -> int {
         1048577 => 142,
         1048578 => 143,
         1048579 => 144,
+        1179649 => 147,
+        1179650 => 148,
+        1179651 => 149,
         _ => 0,
     }
 }
@@ -3630,6 +3682,35 @@ fn write_glass_plate(mut w: Writer, object: int, panel: PanelId, x: int, y: int,
     end_message(mut w, object, GLASS_PLATE)
 }
 
+fn write_asking_ready(mut w: Writer, object: int, turn: u64, window: WindowId) -> bool {
+    begin(mut w, object, 1)
+    put_u64(mut w, turn)
+    put_id(mut w, window.id, false)
+    end_message(mut w, object, ASKING_READY)
+}
+
+fn read_asking_asked(mut c: Cursor, object: int) -> AskingAsked {
+    AskingAsked {
+        object: object,
+        turn: pull_u64(mut c),
+        window: WindowId { id: pull_ref(mut c, WINDOW, false) },
+    }
+}
+
+fn read_asking_kept(mut c: Cursor, object: int) -> AskingKept {
+    AskingKept {
+        object: object,
+        turn: pull_u64(mut c),
+    }
+}
+
+fn read_asking_committed(mut c: Cursor, object: int) -> AskingCommitted {
+    AskingCommitted {
+        object: object,
+        turn: pull_u64(mut c),
+    }
+}
+
 /// Reads an event that names objects, and says whether it did. The others are checked when the program reads them,
 /// so that nothing is read twice.
 fn check_event(kind: int, mut c: Cursor) -> bool {
@@ -3686,6 +3767,10 @@ fn check_event(kind: int, mut c: Cursor) -> bool {
         138 => true,
         142 => {
             let _ = read_closing_close_wanted(mut c, 0)
+            true
+        },
+        147 => {
+            let _ = read_asking_asked(mut c, 0)
             true
         },
         _ => false,
@@ -3756,6 +3841,9 @@ fn event_name(kind: int) -> str {
         142 => "closing.close_wanted",
         143 => "closing.waiting",
         144 => "closing.cancelled",
+        147 => "asking.asked",
+        148 => "asking.kept",
+        149 => "asking.committed",
         _ => "nothing",
     }
 }
@@ -3847,6 +3935,7 @@ fn own_name(kind: int) -> str {
         140 => "closing.cancel_end",
         141 => "closing.end_now",
         145 => "glass.plate",
+        146 => "asking.ready",
         _ => "nothing",
     }
 }
@@ -4957,6 +5046,47 @@ pub fn root_glass(c: Client) -> GlassId {
 pub fn glass_plate(mut c: Client, glass_: GlassId, panel: PanelId, x: int, y: int, width: int, height: int, radius: int, tint: int, strength: int, plain: int) -> bool {
     if !may_ask(c, glass_.id, GLASS, 0) then return false
     write_glass_plate(mut c.out, glass_.id, panel, x, y, width, height, radius, tint, strength, plain)
+}
+
+/// The root of session_ask. Its id is 0 if the group was not given.
+pub fn root_asking(c: Client) -> AskingId {
+    AskingId { id: root(c, "session_ask") }
+}
+
+/// The application would close this window. It does not close it yet. The answer is false if nothing was sent.
+pub fn asking_ready(mut c: Client, asking_: AskingId, turn: u64, window: WindowId) -> bool {
+    if !may_ask(c, asking_.id, ASKING, 0) then return false
+    write_asking_ready(mut c.out, asking_.id, turn, window)
+}
+
+/// Would the application close this window? It answers ready, or declines with session_close, or first asks its user. It must not close for this.
+pub fn as_asking_asked(e: Event) -> AskingAsked ! {other} {
+    if e.kind != ASKING_ASKED then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_asking_asked(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// The attempt is off and every window stays. A question about this turn may be taken down.
+pub fn as_asking_kept(e: Event) -> AskingKept ! {other} {
+    if e.kind != ASKING_KEPT then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_asking_kept(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// Tells the admitted shell that every window has answered and is being closed: the end can no longer be cancelled.
+pub fn as_asking_committed(e: Event) -> AskingCommitted ! {other} {
+    if e.kind != ASKING_COMMITTED then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_asking_committed(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
 }
 
 // ---- Reading and writing bytes. The same text stands in every generated file.
