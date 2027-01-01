@@ -179,9 +179,11 @@ fn test_a_file_that_is_all_wrong_puts_nobody_out() {
     let _p = hear(mut t, mut p)
     var lines = List[int]()
     var reasons = List[str]()
-    for i in 1..100001 {
+    var long = "this is not NAME = VALUE"
+    while long.len < 240 { long += "." }
+    for i in 1..6001 {
         (mut lines).push(i)
-        (mut reasons).push("this is not NAME = VALUE")
+        (mut reasons).push(copy long)
     }
     talk.take_settings(mut t, 0, desk.DARK, 400, 30, lines, reasons)
     talk.settle(mut t, 0)
@@ -199,5 +201,5 @@ fn test_a_file_that_is_all_wrong_puts_nobody_out() {
             all = m.wrong
         }
     }
-    assert(all == 100000 && told >= 1000 && told < all)
+    assert(all == 6000 && told >= 1000 && told < all)
 }
