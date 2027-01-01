@@ -1,0 +1,519 @@
+use std.map
+use std.rand
+use layout.floating
+use layout.spaces
+use layout.tiled
+use zone
+
+// Three screens: 1 and 2 side by side, the second of other size and scale,
+// and 3 above them with a gap between.
+fn setup(id: int) -> spaces.Setup {
+    var area = zone.rect(0, 0, 1280, 1024)
+    var num = 1
+    if id == 2 {
+        area = zone.rect(1280, 100, 2560, 1440)
+        num = 2
+    }
+    if id == 3 { area = zone.rect(300, -900, 800, 600) }
+    spaces.Setup {
+        area: copy area,
+        room: zone.rect(area.x, area.y + 30 * num, area.w, area.h - 30 * num),
+        gap: 12 * num,
+        outer: 16 * num,
+        least_w: 160 * num,
+        least_h: 120 * num,
+        num: num,
+        den: 1,
+    }
+}
+
+fn start(screens: int, tiles: bool) -> spaces.Spaces {
+    var s = spaces.spaces(setup(1), tiles)
+    for id in 1..screens + 1 { spaces.put_screen(mut s, id, setup(id)) }
+    s
+}
+
+fn open(mut s: spaces.Spaces, window: int, id: int) {
+    let area = setup(id).area
+    spaces.open(mut s, window, 0, 0, 0, id, area.x + area.w - 1, area.y + area.h - 1)
+}
+
+fn say_screen(s: spaces.Spaces, id: int) -> str {
+    var text = "screen {id} shows {spaces.shown_on(s, id)}:"
+    for one in spaces.seen(s, id) {
+        let f = copy one.frame
+        text += " {one.window} {f.x},{f.y} {f.w}x{f.h} {one.many};"
+    }
+    text + "\n"
+}
+
+fn say(s: spaces.Spaces) -> str {
+    var text = "in use {spaces.screen_in_use(s)} focus {spaces.focused(s)}\n"
+    for id in 1..4 { text += say_screen(s, id) }
+    text
+}
+
+fn is_apart(a: zone.Rect, b: zone.Rect) -> bool {
+    a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y
+}
+
+fn is_in(r: zone.Rect, room: zone.Rect) -> bool {
+    r.x >= room.x && r.y >= room.y && r.x + r.w <= room.x + room.w && r.y + r.h <= room.y + room.h
+}
+
+// What is wrong with the lists: each window that is open is in one place.
+fn wrong_places(s: spaces.Spaces, open: List[bool]) -> str {
+    var number = 0
+    for w in 1..open.len {
+        if open[w] != spaces.has(s, w) then return "window {w} is lost, or still there"
+        if open[w] { number += 1 }
+        var places = 0
+        for i in 0..s.spaces.len {
+            if !s.spaces[i].used { continue }
+            let here = floating.find(s.spaces[i].loose, w) >= 0
+            if here { places += 1 }
+            let m = map.get_or(s.at, w, -1)
+            let tile = here && m >= 0 && !s.windows[m].apart
+            if tiled.has(s.spaces[i].tiles, w) && !tile then return "window {w} is a tile and should not be"
+            if tile && s.spaces[i].tiled && !tiled.has(s.spaces[i].tiles, w) then return "window {w} is no tile"
+            if here && s.windows[m].space != i then return "window {w} says that it is elsewhere"
+        }
+        for i in 0..s.pads.len {
+            for other in s.pads[i].windows {
+                if other != w { continue }
+                places += 1
+                if s.windows[map.get_or(s.at, w, 0)].pad != i then return "window {w} is in another pad"
+            }
+        }
+        if places != (if open[w] then 1 else 0) then return "window {w} is in {places} places"
+        if !open[w] { continue }
+        let m = copy s.windows[map.get_or(s.at, w, 0)]
+        if m.window != w then return "window {w} is not found"
+        if m.parent == 0 { continue }
+        if !spaces.has(s, m.parent) then return "window {w} belongs to one that is gone"
+        let over = copy s.windows[map.get_or(s.at, m.parent, 0)]
+        if over.space != m.space || over.pad != m.pad then return "window {w} is not with its parent"
+    }
+    if number != s.windows.len then return "a window too many is known"
+    for pad in s.pads { if pad.windows.len == 0 then return "an empty pad is kept" }
+    ""
+}
+
+// What is wrong with workspaces and screens.
+fn wrong_screens(s: spaces.Spaces, there: List[bool]) -> str {
+    var any = false
+    for id in 1..there.len { if there[id] { any = true } }
+    for i in 0..s.spaces.len {
+        if !s.spaces[i].used { continue }
+        let number = s.spaces[i].number
+        for j in 0..i {
+            if s.spaces[j].used && s.spaces[j].number == number then return "there are two workspaces {number}"
+        }
+        if any && !s.screens[s.spaces[i].screen].used then return "workspace {number} is on no screen"
+        var shown = 0
+        for on in s.screens { if on.used && on.shows == i { shown += 1 } }
+        if shown > 1 then return "workspace {number} is shown twice"
+        if shown == 0 && s.spaces[i].loose.spots.len == 0 then return "workspace {number} is empty and kept"
+        let home = s.spaces[i].home
+        if home >= 1 && there[home] && s.screens[s.spaces[i].screen].id != home {
+            return "workspace {number} is not at home"
+        }
+    }
+    for i in 0..s.screens.len {
+        if !s.screens[i].used { continue }
+        let sp = s.screens[i].shows
+        if !there[s.screens[i].id] then return "a screen is still there"
+        if sp < 0 || !s.spaces[sp].used || s.spaces[sp].screen != i then return "a screen shows nothing"
+    }
+    for id in 1..there.len {
+        if there[id] && spaces.shown_on(s, id) == 0 then return "screen {id} is not known"
+    }
+    if any != (spaces.screen_in_use(s) >= 0) then return "no screen is in use"
+    ""
+}
+
+// What is wrong with that which is seen.
+fn wrong_view(s: spaces.Spaces, there: List[bool]) -> str {
+    let focus = spaces.focused(s)
+    var focus_seen = false
+    for id in 1..there.len {
+        let all = spaces.seen(s, id)
+        if !there[id] {
+            if all.len > 0 then return "something is seen where no screen is"
+            continue
+        }
+        let u = setup(id)
+        let inside = zone.rect(
+            u.room.x + u.outer,
+            u.room.y + u.outer,
+            u.room.w - 2 * u.outer,
+            u.room.h - 2 * u.outer,
+        )
+        var tiles = 0
+        var area = 0
+        for i in 0..all.len {
+            let one = copy all[i]
+            if one.window == focus && id == spaces.screen_in_use(s) { focus_seen = true }
+            for j in 0..i {
+                if all[j].window == one.window then return "window {one.window} is seen twice"
+            }
+            if one.frame.w < 1 || one.frame.h < 1 then return "window {one.window} has no size"
+            if is_apart(one.frame, u.area) then return "window {one.window} is off its screen"
+            let how = spaces.how_of(s, one.window)
+            if how == spaces.COVERS && !zone.same(one.frame, u.area) then return "window {one.window} does not cover"
+            if how == spaces.FILLS && !zone.same(one.frame, u.room) then return "window {one.window} does not fill"
+            if !one.tiled { continue }
+            tiles += one.many
+            area += (one.frame.w + u.gap) * (one.frame.h + u.gap)
+            if !is_in(one.frame, inside) then return "tile {one.window} is outside"
+            for j in 0..i {
+                if all[j].tiled && !is_apart(all[j].frame, one.frame) then return "tile {one.window} overlaps"
+            }
+        }
+        let sp = spaces_shown(s, id)
+        if s.spaces[sp].tiled && s.spaces[sp].cover == 0 {
+            if tiles != tiled.count(s.spaces[sp].tiles) then return "a tile is not seen"
+            if tiles > 0 && area != (inside.w + u.gap) * (inside.h + u.gap) then return "screen {id} is not filled"
+        }
+        if id == spaces.screen_in_use(s) && all.len > 0 && focus == 0 then return "nothing has the focus"
+    }
+    if focus != 0 && !focus_seen then return "the focus is on window {focus}, which is not seen"
+    ""
+}
+
+fn spaces_shown(s: spaces.Spaces, id: int) -> int {
+    for on in s.screens { if on.used && on.id == id then return on.shows }
+    -1
+}
+
+fn wrong(s: spaces.Spaces, open: List[bool], there: List[bool]) -> str {
+    let places = wrong_places(s, open)
+    if places != "" then return places
+    let screens = wrong_screens(s, there)
+    if screens != "" then return screens
+    wrong_view(s, there)
+}
+
+const KINDS: int = 20
+
+const WINDOWS: int = 20
+
+fn random_step(
+    mut s: spaces.Spaces,
+    mut r: rand.Rng,
+    mut open: List[bool],
+    mut there: List[bool],
+    kind: int,
+) {
+    // Half of what a user does is done to the window in use.
+    let focus = spaces.focused(s)
+    let any = 1 + rand.below(mut r, WINDOWS)
+    let w = if focus != 0 && rand.below(mut r, 2) == 0 then focus else any
+    let way = rand.below(mut r, 4)
+    let number = 1 + rand.below(mut r, 6)
+    let id = 1 + rand.below(mut r, 3)
+    let x = rand.below(mut r, 4200) - 100
+    let y = rand.below(mut r, 2600) - 1000
+    let name = if way < 2 then "one" else "two"
+    if kind < 3 {
+        let parent = if kind == 2 then focus else 0
+        let low = rand.below(mut r, 2) * rand.below(mut r, 500)
+        spaces.open(mut s, any, parent, low, low / 2, id, x, y)
+        open[any] = true
+    }
+    if kind == 3 || kind == 4 {
+        spaces.close(mut s, w)
+        open[w] = false
+    }
+    if kind == 5 { spaces.focus(mut s, any) }
+    if kind == 6 { let _ = spaces.focus_way(mut s, way) }
+    if kind == 7 { let _ = spaces.shift(mut s, if focus != 0 then focus else any, way) }
+    if kind == 8 { spaces.show(mut s, number) }
+    if kind == 9 { let _ = spaces.send(mut s, w, number) }
+    if kind == 10 {
+        // Mostly the workspace that is seen: of another one nothing shows.
+        let seen = spaces.shown_on(s, spaces.screen_in_use(s))
+        spaces.change_mode(mut s, if way < 3 && seen > 0 then seen else number, x % 3 != 0)
+    }
+    if kind == 11 { let _ = spaces.float(mut s, w, way < 2, x, y) }
+    if kind == 12 { let _ = spaces.cover(mut s, w, way % 3) }
+    if kind == 13 { let _ = spaces.move_space(mut s, way) }
+    if kind == 14 && way < 2 { let _ = spaces.stow(mut s, w, name) }
+    if kind == 15 { let _ = spaces.toggle_pad(mut s, name) }
+    if kind == 16 {
+        let pad = rand.below(mut r, 2)
+        let stowed = if pad < s.pads.len then s.pads[pad].windows[0] else any
+        let _ = spaces.unstow(mut s, stowed)
+    }
+    if kind == 17 {
+        spaces.take_screen(mut s, id)
+        there[id] = false
+    }
+    if kind == 18 {
+        spaces.put_screen(mut s, id, setup(id))
+        there[id] = true
+    }
+    if kind == 19 { spaces.use_screen(mut s, id) }
+}
+
+fn none(n: int) -> List[bool] {
+    var out = List[bool]()
+    for _ in 0..n { (mut out).push(false) }
+    out
+}
+
+// A hundred thousand steps, and everything is looked at after each.
+fn test_random() {
+    var r = rand.new(20270101)
+    var s = spaces.spaces(setup(1), true)
+    var open = none(WINDOWS + 1)
+    var there = none(4)
+    var did = List[int]()
+    for _ in 0..KINDS { (mut did).push(0) }
+    var before = say(s)
+    for i in 0..100000 {
+        let kind = rand.below(mut r, KINDS)
+        random_step(mut s, mut r, mut open, mut there, kind)
+        let bad = wrong(s, open, there)
+        let now = say(s)
+        if bad != "" { print("step {i} of kind {kind}: {bad}\nbefore: {before}now: {now}") }
+        assert(bad == "")
+        if now != before { did[kind] += 1 }
+        before = now
+    }
+    var counts = ""
+    var fewest = did[0]
+    for n in did {
+        counts += " {n}"
+        if n < fewest { fewest = n }
+    }
+    if fewest < 300 { print("steps that did something, by kind:{counts}") }
+    assert(fewest >= 300)
+}
+
+// The desk of the next rows: two workspaces a screen, tiled and floating.
+fn busy() -> spaces.Spaces {
+    var s = start(3, true)
+    for id in 1..4 {
+        spaces.use_screen(mut s, id)
+        spaces.show(mut s, id + 3)
+        for w in 1..4 { open(mut s, 10 * id + w, id) }
+        spaces.show(mut s, id)
+        spaces.change_mode(mut s, id, id != 2)
+        for w in 4..7 { open(mut s, 10 * id + w, id) }
+    }
+    let _ = spaces.float(mut s, 15, true, 0, 0)
+    let _ = spaces.float(mut s, 31, true, 0, 0)
+    spaces.use_screen(mut s, 1)
+    s
+}
+
+// Screens that go, in any order, and come back, in any order: everything is
+// where it was.
+fn test_unplug_and_back() {
+    let orders = [[1], [2], [3], [1, 2], [2, 1], [3, 1], [2, 3], [1, 2, 3], [3, 2, 1], [2, 3, 1]]
+    for out in orders {
+        for turned in [false, true] {
+            var s = busy()
+            let before = say(s)
+            for id in out { spaces.take_screen(mut s, id) }
+            for i in 0..out.len { assert(spaces.shown_on(s, out[i]) == 0) }
+            for i in 0..out.len {
+                let id = if turned then out[out.len - 1 - i] else out[i]
+                spaces.put_screen(mut s, id, setup(id))
+            }
+            spaces.use_screen(mut s, 1)
+            assert(say(s) == before)
+            // And the workspaces that were hidden.
+            for id in 1..4 { spaces.show(mut s, id + 3) }
+            var t = busy()
+            for id in 1..4 { spaces.show(mut t, id + 3) }
+            assert(say(s) == say(t))
+        }
+    }
+}
+
+// Windows stay with no screen at all, and one opens meanwhile.
+fn test_no_screen() {
+    var s = start(1, true)
+    open(mut s, 1, 1)
+    spaces.take_screen(mut s, 1)
+    assert(spaces.focused(s) == 0 && spaces.screen_in_use(s) == -1 && spaces.has(s, 1))
+    spaces.open(mut s, 2, 0, 0, 0, 1, 5, 5)
+    spaces.put_screen(mut s, 3, setup(3))
+    assert(spaces.focused(s) == 2 && spaces.seen(s, 3).len == 2)
+    var never = spaces.spaces(setup(1), false)
+    spaces.open(mut never, 1, 0, 0, 0, 1, 5, 5)
+    spaces.put_screen(mut never, 2, setup(2))
+    assert(spaces.focused(never) == 1 && spaces.workspace_of(never, 1) == 1)
+}
+
+// Where each window of the first screen is when it floats.
+fn say_free(s: spaces.Spaces) -> str {
+    var text = ""
+    let sp = spaces_shown(s, 1)
+    for w in 1..5 {
+        let at = floating.find(s.spaces[sp].loose, w)
+        if at >= 0 {
+            let f = copy s.spaces[sp].loose.spots[at].frame
+            text += "{w} {f.x},{f.y} {f.w}x{f.h}\n"
+        }
+    }
+    text
+}
+
+// Tiled, floating and tiled again: both arrangements are kept.
+fn test_mode_and_back() {
+    var s = start(1, false)
+    for w in 1..5 { open(mut s, w, 1) }
+    let free = say(s)
+    let free_then = say_free(s)
+    spaces.change_mode(mut s, 1, true)
+    // Not as they would be if they were opened one after the other.
+    assert(spaces.shift(mut s, 1, tiled.RIGHT))
+    spaces.focus(mut s, 2)
+    let tiles = say(s)
+    assert(tiles != free && spaces.seen(s, 1).len == 4)
+    spaces.change_mode(mut s, 1, false)
+    assert(say_free(s) == free_then && spaces.seen(s, 1)[3].window == 2)
+    spaces.change_mode(mut s, 1, true)
+    assert(say(s) == tiles)
+    // One that comes and one that goes while it floats.
+    spaces.change_mode(mut s, 1, false)
+    open(mut s, 5, 1)
+    spaces.close(mut s, 2)
+    spaces.change_mode(mut s, 1, true)
+    assert(spaces.seen(s, 1).len == 4 && spaces.focused(s) == 5)
+}
+
+// What covers stays in front of a new window, and gives way to a chosen one.
+fn test_cover() {
+    for how in [spaces.COVERS, spaces.FILLS] {
+        var s = start(1, true)
+        for w in 1..4 { open(mut s, w, 1) }
+        spaces.focus(mut s, 2)
+        let tiles = say(s)
+        assert(spaces.cover(mut s, 2, how) && !spaces.cover(mut s, 2, how))
+        assert(spaces.seen(s, 1).len == 1 && spaces.focused(s) == 2)
+        assert(spaces.cover(mut s, 2, spaces.PLAIN) && say(s) == tiles)
+        assert(spaces.cover(mut s, 2, how))
+        open(mut s, 4, 1)
+        assert(spaces.seen(s, 1).len == 1 && spaces.focused(s) == 2)
+        // Its own dialog is over it.
+        spaces.open(mut s, 5, 2, 0, 0, 1, 0, 0)
+        assert(spaces.seen(s, 1).len == 2 && spaces.focused(s) == 5 && spaces.how_of(s, 2) == how)
+        spaces.focus(mut s, 4)
+        assert(
+            spaces.how_of(s, 2) == spaces.PLAIN &&
+                spaces.focused(s) == 4 &&
+                spaces.seen(s, 1).len == 5,
+        )
+        assert(spaces.cover(mut s, 4, how))
+        spaces.close(mut s, 4)
+        assert(spaces.focused(s) != 0 && spaces.seen(s, 1).len == 4)
+    }
+}
+
+// A dialog floats and goes where its window goes.
+fn test_dialog() {
+    var s = start(2, true)
+    open(mut s, 1, 1)
+    open(mut s, 2, 1)
+    spaces.open(mut s, 3, 1, 0, 0, 1, 0, 0)
+    spaces.open(mut s, 4, 3, 0, 0, 2, 0, 0)
+    assert(spaces.seen(s, 1).len == 4 && spaces.focused(s) == 4)
+    assert(!spaces.float(mut s, 3, false, 0, 0))
+    // Clicked on, the window comes with both in front of it.
+    spaces.focus(mut s, 1)
+    let all = spaces.seen(s, 1)
+    assert(all[2].window == 3 && all[3].window == 4)
+    assert(spaces.send(mut s, 4, 7))
+    for w in [1, 3, 4] { assert(spaces.workspace_of(s, w) == 7) }
+    assert(spaces.seen(s, 1).len == 1 && spaces.focused(s) == 2)
+    assert(spaces.stow(mut s, 3, "one") && !spaces.stow(mut s, 1, "one"))
+    for w in [1, 3, 4] { assert(spaces.workspace_of(s, w) == 0) }
+    spaces.close(mut s, 1)
+    assert(
+        spaces.unstow(mut s, 4) && spaces.workspace_of(s, 3) == 1 && spaces.workspace_of(s, 4) == 1,
+    )
+}
+
+// Over the edge to the next screen: with the focus, and with the window.
+fn test_edges() {
+    var s = start(3, true)
+    spaces.use_screen(mut s, 1)
+    for w in 1..3 { open(mut s, w, 1) }
+    for w in 3..5 { open(mut s, w, 2) }
+    spaces.focus(mut s, 1)
+    assert(spaces.focus_way(mut s, tiled.RIGHT) && spaces.focused(s) == 2)
+    assert(
+        spaces.focus_way(mut s, tiled.RIGHT) &&
+            spaces.focused(s) == 3 &&
+            spaces.screen_in_use(s) == 2,
+    )
+    assert(spaces.focus_way(mut s, tiled.LEFT) && spaces.focused(s) == 2)
+    // Up there is a screen without a window; it is in use, and down leads back.
+    assert(
+        spaces.focus_way(mut s, tiled.UP) && spaces.focused(s) == 0 && spaces.screen_in_use(s) == 3,
+    )
+    assert(!spaces.focus_way(mut s, tiled.UP) && spaces.focus_way(mut s, tiled.DOWN))
+    assert(spaces.screen_in_use(s) != 3 && spaces.focused(s) != 0)
+    // Shift: first within, then over the edge, and there it stays.
+    spaces.focus(mut s, 1)
+    assert(spaces.shift(mut s, 1, tiled.RIGHT) && spaces.screen_in_use(s) == 1)
+    assert(
+        spaces.shift(mut s, 1, tiled.RIGHT) &&
+            spaces.screen_in_use(s) == 2 &&
+            spaces.focused(s) == 1,
+    )
+    let there = spaces.seen(s, 2)
+    assert(there.len == 3 && there[0].window == 1 && there[0].frame.x == 1280 + 32)
+    assert(
+        spaces.seen(s, 1).len == 1 &&
+            spaces.shift(mut s, 1, tiled.LEFT) &&
+            spaces.screen_in_use(s) == 1,
+    )
+    // It came over the right edge, so it is the right one of the two.
+    let back = spaces.seen(s, 1)
+    assert(back.len == 2 && back[0].window == 2 && back[1].window == 1 && back[1].frame.x > 640)
+    assert(!spaces.shift(mut s, 1, tiled.DOWN) && spaces.seen(s, 1).len == 2)
+}
+
+fn test_showing_and_sending() {
+    var s = start(2, true)
+    spaces.use_screen(mut s, 1)
+    open(mut s, 1, 1)
+    open(mut s, 2, 1)
+    assert(spaces.send(mut s, 2, 40) && !spaces.send(mut s, 2, 40) && spaces.focused(s) == 1)
+    spaces.show(mut s, 40)
+    assert(spaces.shown_on(s, 1) == 40 && spaces.focused(s) == 2)
+    // Shown on the other screen, that is in use, and nothing else moves.
+    spaces.show(mut s, 2)
+    assert(spaces.screen_in_use(s) == 2 && spaces.shown_on(s, 1) == 40)
+    // Shown on its own screen, and not on the one in use.
+    spaces.show(mut s, 1)
+    assert(spaces.screen_in_use(s) == 1 && spaces.shown_on(s, 1) == 1 && spaces.shown_on(s, 2) == 2)
+    // Taken to the other one, that is its own.
+    assert(spaces.move_space(mut s, tiled.RIGHT) && !spaces.move_space(mut s, tiled.RIGHT))
+    assert(spaces.shown_on(s, 2) == 1 && spaces.shown_on(s, 1) == 40 && spaces.focused(s) == 1)
+}
+
+fn test_scratchpad() {
+    var s = start(2, true)
+    spaces.use_screen(mut s, 1)
+    for w in 1..4 { open(mut s, w, 1) }
+    assert(!spaces.toggle_pad(mut s, "one"))
+    assert(spaces.stow(mut s, 1, "one") && spaces.stow(mut s, 2, "one") && spaces.focused(s) == 3)
+    let hidden = say(s)
+    assert(spaces.toggle_pad(mut s, "one") && spaces.focused(s) == 2)
+    let all = spaces.seen(s, 1)
+    assert(all.len == 2 && all[1].many == 2 && all[1].frame.w == 1280 * 2 / 3)
+    // On another screen it leaves this one.
+    spaces.use_screen(mut s, 2)
+    assert(spaces.toggle_pad(mut s, "one") && spaces.seen(s, 1).len == 1 && spaces.focused(s) == 2)
+    assert(spaces.toggle_pad(mut s, "one") && spaces.focused(s) == 0)
+    spaces.focus(mut s, 3)
+    assert(say(s) == hidden)
+    assert(spaces.unstow(mut s, 1) && spaces.unstow(mut s, 2) && spaces.seen(s, 1).len == 3)
+    assert(!spaces.toggle_pad(mut s, "one"))
+}
