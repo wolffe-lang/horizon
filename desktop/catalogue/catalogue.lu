@@ -20,6 +20,8 @@ pub struct App {
     pub name: str,
     pub keywords: str,
     pub icon: str,
+    pub opens: List[str],
+    pub reads: List[str],
 }
 
 /// A descriptor that could not be offered, with the reason.
@@ -45,7 +47,14 @@ struct Candidate {
 }
 
 fn blank() -> App {
-    App { unit: "", name: "", keywords: "", icon: "" }
+    App {
+        unit: "",
+        name: "",
+        keywords: "",
+        icon: "",
+        opens: List[str](),
+        reads: List[str](),
+    }
 }
 
 fn refused(why: str) -> Parsed {
@@ -180,4 +189,15 @@ pub fn collect(sources: List[Source]) -> Catalogue {
     sort.sort_by(mut apps, by_name)
     sort.sort_by(mut diagnostics, by_file)
     Catalogue { apps: apps, diagnostics: diagnostics }
+}
+
+/// The ending of a file's name in small letters, or "" if it has none.
+pub fn ending(name: str) -> str {
+    ""
+}
+
+/// The programs for an ending: first those that open it, then those that read
+/// it, each in the order of their units.
+pub fn for_ending(c: Catalogue, ending: str) -> List[int] {
+    List[int]()
 }

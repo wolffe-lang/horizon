@@ -44,9 +44,11 @@ fn test_all_duplicate_units_and_invalid_descriptors_are_reported() {
             ),
         ],
     )
-    assert(c.apps.len == 1 && c.apps[0].name == "Café")
+    // A key that is not known is passed over: exec.aurora-app is offered and never run.
+    assert(c.apps.len == 2 && c.apps[0].name == "Café" && c.apps[1].name == "Execution")
     assert(c.diagnostics.len == 7)
     assert(c.diagnostics[0].file == "exec.aurora-app")
+    assert(c.diagnostics[0].why == "unknown key exec, passed over")
     assert(c.diagnostics[1].file == "first.aurora-app" && c.diagnostics[1].why == "duplicate unit")
     assert(c.diagnostics[5].file == "second.aurora-app" && c.diagnostics[5].why == "duplicate unit")
 }
@@ -59,4 +61,215 @@ fn test_a_catalogue_has_no_entry_count_limit() {
     let c = catalogue.collect(files)
     assert(c.apps.len == 1025)
     assert(c.diagnostics.len == 0)
+}
+
+// The rows below are about the keys opens and reads.
+
+// One program's file, unit birch, with these lines after its name.
+fn birch(lines: str) -> catalogue.Catalogue {
+    catalogue.collect([item("birch.aurora-app", app("birch", "Birch") + lines)])
+}
+
+fn words(list: List[str]) -> str {
+    var out = ""
+    for word in list {
+        if out != "" {
+            out = "{out} "
+        }
+        out = "{out}{word}"
+    }
+    out
+}
+
+fn units(c: catalogue.Catalogue, ending: str) -> str {
+    var found = List[str]()
+    for at in catalogue.for_ending(c, ending) {
+        (mut found).push(copy c.apps[at].unit)
+    }
+    words(found)
+}
+
+// The file is not offered, and the one line about it says this.
+fn refused_as(lines: str, why: str) -> bool {
+    let c = birch(lines)
+    c.apps.len == 0 && c.diagnostics.len == 1 && c.diagnostics[0].why == why
+}
+
+fn test_opens_one() {
+    let c = birch("opens = epub\n")
+    assert(c.diagnostics.len == 0 && c.apps.len == 1)
+    assert(words(c.apps[0].opens) == "epub" && c.apps[0].reads.len == 0)
+}
+
+fn test_opens_many() {
+    let c = birch("opens = epub   html htm c++ tar-gz x_1 7z\n")
+    assert(c.diagnostics.len == 0 && c.apps.len == 1)
+    assert(words(c.apps[0].opens) == "epub html htm c++ tar-gz x_1 7z")
+}
+
+fn test_opens_and_reads() {
+    let c = birch("reads = md markdown txt\nopens = epub xht\n")
+    assert(c.diagnostics.len == 0 && c.apps.len == 1)
+    assert(words(c.apps[0].opens) == "epub xht")
+    assert(words(c.apps[0].reads) == "md markdown txt")
+}
+
+fn test_opens_none() {
+    let c = birch("")
+    assert(c.diagnostics.len == 0 && c.apps.len == 1)
+    assert(c.apps[0].opens.len == 0 && c.apps[0].reads.len == 0)
+}
+
+fn test_opens_twice() {
+    assert(refused_as("opens = epub epub\n", "invalid or repeated opens"))
+    assert(refused_as("reads = md txt md\n", "invalid or repeated reads"))
+}
+
+fn test_opens_key_given_twice() {
+    assert(refused_as("opens = epub\nopens = html\n", "invalid or repeated opens"))
+    assert(refused_as("reads = md\nreads = txt\n", "invalid or repeated reads"))
+}
+
+fn test_opens_in_both() {
+    assert(refused_as("opens = epub\nreads = md epub\n", "invalid or repeated reads"))
+    assert(refused_as("reads = md epub\nopens = epub\n", "invalid or repeated opens"))
+}
+
+fn test_opens_dot() {
+    assert(refused_as("opens = .epub\n", "invalid or repeated opens"))
+    assert(refused_as("reads = tar.gz\n", "invalid or repeated reads"))
+}
+
+fn test_opens_too_long() {
+    let longest = "abcdefghijklmnopqrstuvwxyz012345"
+    let c = birch("opens = {longest}\n")
+    assert(longest.len == 32 && c.apps.len == 1 && words(c.apps[0].opens) == longest)
+    assert(refused_as("opens = {longest}6\n", "invalid or repeated opens"))
+}
+
+fn test_opens_empty_value() {
+    assert(refused_as("opens =\n", "invalid or repeated opens"))
+    assert(refused_as("reads =   \n", "invalid or repeated reads"))
+}
+
+fn test_opens_capitals_in_a_value() {
+    assert(refused_as("opens = EPUB\n", "invalid or repeated opens"))
+    assert(refused_as("reads = md Txt\n", "invalid or repeated reads"))
+}
+
+fn test_opens_other_characters() {
+    assert(refused_as("opens = epub,html\n", "invalid or repeated opens"))
+    assert(refused_as("opens = epub\thtml\n", "invalid or repeated opens"))
+    assert(refused_as("opens = épub\n", "invalid or repeated opens"))
+    assert(refused_as("opens = a/b\n", "invalid or repeated opens"))
+}
+
+fn test_opens_upper_case_in_a_files_name() {
+    let c = birch("opens = epub\n")
+    assert(units(c, catalogue.ending("MOBY.EpUb")) == "birch")
+    assert(units(c, "EPUB") == "birch")
+}
+
+fn test_opens_has_no_count_limit() {
+    var line = "opens ="
+    for n in 0..2000 {
+        line = "{line} e{n}"
+    }
+    let c = birch("{line}\n")
+    assert(c.diagnostics.len == 0 && c.apps.len == 1 && c.apps[0].opens.len == 2000)
+    assert(units(c, "e1999") == "birch")
+    assert(refused_as("{line} e0\n", "invalid or repeated opens"))
+}
+
+fn test_ending_is_what_stands_behind_the_last_dot() {
+    assert(catalogue.ending("Moby Dick.EPUB") == "epub")
+    assert(catalogue.ending("a.tar.gz") == "gz")
+    assert(catalogue.ending(".a.txt") == "txt")
+    assert(catalogue.ending("..epub") == "epub")
+}
+
+fn test_ending_none() {
+    // A control: the same function does give an ending where there is one.
+    assert(catalogue.ending("a.b") == "b")
+    assert(catalogue.ending("notes") == "")
+    assert(catalogue.ending(".profile") == "")
+    assert(catalogue.ending("a.") == "")
+    assert(catalogue.ending("") == "")
+    assert(catalogue.ending(".") == "")
+}
+
+fn test_ending_makes_only_ascii_letters_small() {
+    assert(catalogue.ending("a.AZ09") == "az09")
+    assert(catalogue.ending("a.ÉPUB") == "Épub")
+}
+
+fn test_for_order() {
+    let c = catalogue.collect(
+        [
+            item("h.aurora-app", app("hollow", "A") + "reads = epub\n"),
+            item("b.aurora-app", app("birch", "B") + "opens = epub\n"),
+            item("z.aurora-app", app("alder", "Z") + "reads = epub\n"),
+            item("a.aurora-app", app("aspen", "Z") + "opens = md epub\n"),
+            item("n.aurora-app", app("none", "N") + "opens = md\n"),
+        ],
+    )
+    assert(c.diagnostics.len == 0)
+    assert(units(c, "epub") == "aspen birch alder hollow")
+}
+
+fn test_for_none() {
+    let c = birch("opens = epub\nreads = md\n")
+    // A control: both keys are found.
+    assert(units(c, "epub") == "birch" && units(c, "md") == "birch")
+    assert(units(c, "txt") == "")
+    assert(units(c, "") == "")
+    assert(units(c, ".epub") == "")
+    assert(units(c, "epu") == "")
+    assert(units(catalogue.collect([]), "epub") == "")
+}
+
+fn test_key_unknown() {
+    let c = birch("color = red\nopens = epub\nexec = /bin/sh\nColor =\n")
+    assert(c.apps.len == 1 && words(c.apps[0].opens) == "epub")
+    assert(c.diagnostics.len == 3)
+    for line in c.diagnostics {
+        assert(line.file == "birch.aurora-app")
+    }
+    assert(c.diagnostics[0].why == "unknown key Color, passed over")
+    assert(c.diagnostics[1].why == "unknown key color, passed over")
+    assert(c.diagnostics[2].why == "unknown key exec, passed over")
+}
+
+fn test_key_unknown_given_twice_is_named_once() {
+    let c = birch("color = red\ncolor = blue\n")
+    assert(c.apps.len == 1 && c.diagnostics.len == 1)
+    assert(c.diagnostics[0].why == "unknown key color, passed over")
+}
+
+fn test_key_unknown_does_not_excuse_the_rest() {
+    assert(refused_as("color = red\nopens = .epub\n", "invalid or repeated opens"))
+    assert(refused_as("color = red\nname = Again\n", "invalid or repeated name"))
+    assert(refused_as("color = red\nnot a line\n", "expected key = value"))
+}
+
+fn test_key_empty_or_with_a_control_byte() {
+    assert(refused_as("= red\n", "expected key = value"))
+    assert(refused_as("co\tlor = red\n", "expected key = value"))
+}
+
+fn test_files_accepted_before_keep_their_answer() {
+    let c = catalogue.collect(
+        [
+            item(
+                "h.aurora-app",
+                "\n# c\r\n  aurora-app 1  \r\nunit=hollow\r\n  name  =  A = b  \nkeywords = terminal shell\nicon = terminal\n\n",
+            ),
+            item("g.aurora-app", app("glade", "Files")),
+        ],
+    )
+    assert(c.diagnostics.len == 0 && c.apps.len == 2)
+    assert(c.apps[0].unit == "hollow" && c.apps[0].name == "A = b")
+    assert(c.apps[0].keywords == "terminal shell" && c.apps[0].icon == "terminal")
+    assert(c.apps[1].unit == "glade" && c.apps[1].name == "Files")
+    assert(c.apps[1].keywords == "" && c.apps[1].icon == "")
 }

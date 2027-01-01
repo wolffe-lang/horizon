@@ -78,6 +78,17 @@ fn test_manager_reads_one_unique_descriptor_snapshot() {
     assert(app_table.offers(last, "glade"))
 }
 
+fn test_manager_passes_over_a_descriptor_that_is_not_utf8() {
+    let f = fixture("bytes")
+    descriptor(f, "hollow.aurora-app", "hollow")
+    var bytes = "aurora-app 1\nunit = glade\nname = Files ".bytes()
+    (mut bytes).push(255 as byte)
+    fs.write_bytes(fs.join(f.apps, "glade.aurora-app"), bytes) else |_| assert(false)
+    let table = app_table.load(f.apps, f.programs)
+    remove_fixture(f)
+    assert(app_table.offers(table, "hollow") && !app_table.offers(table, "glade"))
+}
+
 fn test_manager_refuses_paths_and_arguments_even_with_a_valid_snapshot() {
     let f = fixture("invalid")
     descriptor(f, "hollow.aurora-app", "hollow")
