@@ -976,7 +976,8 @@ save {at("closed")}
 
 def shell():
     """A shell with a bar and a wallpaper, started by the server on a connection that may have panels: it is drawn, opens a menu,
-    dies and is there again as before, with no window moved; and after the fourth end within a minute its strip is given back."""
+    dies and is there again as before, with no window moved; and after the fourth end within a minute its strip is given back, and it is started
+    again after a pause: two seconds, and twice as long after the next end."""
     with tempfile.TemporaryDirectory(prefix="hz-") as there:
         def at(name):
             return os.path.join(there, name)
@@ -1016,14 +1017,22 @@ wait panels 0
 pause 200
 screen 5 110
 save {at("given-up")}
+wait shell 5
+wait panels 2
+save {at("returned")}
+screen 30 5
+press right
+release right
+wait panels 0
+pause 200
 """)
         assert (code, out) == (0, ""), (code, out, last)
-        assert last == "horizon-headless: the shell ended 4 times in a minute and is not started again", last
+        assert last == "horizon-headless: the shell ended again and is started again in 4 s", last
         # In the room under the bar's 14: a frame of 110 by 70 at 25, 32, with a strip of 40.
         window = "window 27 74 106 26 glass 3 focused\n"
         panels = "panel background 0 0 160 120 tiles 5\npanel above 0 0 160 12 tiles 6\n"
         whole = panels + window + "cursor arrow 5 110\n"
-        compare({"opened": whole, "again-2": whole, "again-3": whole, "again-4": whole,
+        compare({"opened": whole, "again-2": whole, "again-3": whole, "again-4": whole, "returned": whole,
                  "menu": panels + window + "popup menu 2 10 14 50 30 tiles 7\ncursor arrow 30 5\n",
                  "given-up": window + "cursor arrow 5 110\n"}, there)
 
