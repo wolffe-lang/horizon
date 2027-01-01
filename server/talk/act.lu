@@ -636,6 +636,7 @@ fn say_holds(mut t: Talk, slot: int) {
 
 // A client that has `core` learns its limits, the screen and the devices.
 fn greet(mut t: Talk, slot: int) {
+    greet_settings(mut t, slot)
     let desk_ = wire.root(t.lines[slot].wire, "core")
     if desk_ == 0 then return
     let _ = wire.send_desk_limits(mut t.lines[slot].wire, desk_, desk.IMAGE_BYTES, pool.ALL_BYTES)

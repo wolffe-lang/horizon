@@ -206,7 +206,9 @@ fn main() -> int {
     let chosen = fs.join(s.home, settings.FILE)
     let wishes = settings.load(chosen)
     for what in wishes.wrong { say("settings: {chosen}: {settings.said(what)}") }
-    if look < 0 { look = if wishes.set.look < 0 then desk.DARK else wishes.set.look }
+    let look_decided = look >= 0
+    var holds = settings.next(settings.usual(), wishes)
+    if !look_decided { look = holds.look }
     if scale[0] == 0 {
         scale = if wishes.set.num == 0 then [1, 1] else [wishes.set.num, wishes.set.den]
     }
@@ -229,6 +231,7 @@ fn main() -> int {
     }
     conn.set_screen(mut d, w, h, scale[0], scale[1])
     d.talk.desk.scheme = look
+    start.offer_settings(mut d, chosen, look_decided, holds, wishes)
     talk.change_theme(mut d.talk, 0, dress.usual(), "", 0)
     var closet = dress.closet(fs.join(dir, "theme"), theme.FONTS)
     var font = dress.usual_letters(theme.FONTS)
@@ -347,6 +350,7 @@ fn main() -> int {
                 going = false
             }
             conn.work(mut d)
+            start.read_settings(mut d, chosen, mut holds)
             if talk.session_ended(d.talk) { going = false }
             if going {
                 let why = start.end_hung_panel(panel, mut d)
