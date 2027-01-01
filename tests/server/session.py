@@ -90,11 +90,11 @@ WAITS = "echo $$ > waits; while kill -0 $PPID 2>/dev/null; do sleep 0.05; done"
 class Running:
     """A server with a program that only waits. It is gone soon after the server: the next rows may be the same user's."""
 
-    def __init__(self, place):
-        self.place = place
+    def __init__(self, place, env=None):
+        self.place, self.env = place, {"PATH": "/usr/bin:/bin", **(env or {})}
 
     def __enter__(self):
-        self.p = subprocess.Popen(self.place.command("/bin/sh", "-c", WAITS), env={"PATH": "/usr/bin:/bin"}, stdin=subprocess.DEVNULL,
+        self.p = subprocess.Popen(self.place.command("/bin/sh", "-c", WAITS), env=self.env, stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         limit = time.monotonic() + 20
         while not (os.path.exists(self.place.at) and self.waiting()):
@@ -340,6 +340,51 @@ def settings_again(place):
         is_(codes, [0])
 
 
+def settings_slow_disk(place):
+    """A limit: the server reads the file itself. While the disk does not answer, nobody in the session is answered; then all are, and
+    what was read holds. The disk is slow for this one file and from now on only, so the start is as always."""
+    place.as_the_system_does()
+    there = place.home
+    for name in (".config", "aurora"):
+        there = os.path.join(there, name)
+        place.make(there)
+    file, when, out, library = os.path.join(there, "settings"), *(os.path.join(place.home, n) for n in ("when", "look", "slow.so"))
+    how = ["-shared", "-fPIC", "-ldl"] if LINUX else ["-dynamiclib"]
+    subprocess.run(["cc", "-O0", "-U_FORTIFY_SOURCE", "-o", library, os.path.join(ROOT, "tests", "server", "slow.c"), *how], check=True)
+    as_user = {"user": place.uid, "group": place.gid, "extra_groups": []} if os.getuid() == 0 else {}
+    slow = {"LD_PRELOAD" if LINUX else "DYLD_INSERT_LIBRARIES": library, "SLOW": file, "SLOW_WHEN": when, "SLOW_MS": "2000"}
+    with Running(place, slow):
+        p = subprocess.Popen([place.steady, "settings"], env={"HORIZON_SOCKET": place.at}, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                             **as_user)
+        late = threading.Timer(30, p.kill)
+        late.start()
+        try:
+            is_([p.stdout.readline() for _ in range(2)], [f"file {file}\n", "taken 0 1 400 30 0 0\n"])
+            with open(file, "w") as f:
+                f.write("look = light\n")
+            place.own(file)
+            began = time.monotonic()
+            is_(place.client("told", out).returncode, 0)
+            quick = time.monotonic() - began
+            with open(when, "w"):
+                pass
+            p.stdin.write("\n")
+            p.stdin.flush()
+            time.sleep(0.3)
+            began = time.monotonic()
+            is_(place.client("told", out).returncode, 0)
+            stood = time.monotonic() - began
+            with open(out) as f:
+                is_((f.read().split()[0], p.stdout.readline()), ("0", "taken 1 0 400 30 0 0\n"))
+            assert quick < 1 < stood, (quick, stood)
+        finally:
+            late.cancel()
+            p.stdin.close()
+            code = p.wait(timeout=20)
+            p.stdout.close()
+        is_(code, 0)
+
+
 def private(place):
     """No other program of the user can look into the server: the system shows such a process as root's."""
     place.as_the_system_does()
@@ -409,7 +454,8 @@ def unsupported(place):
 
 
 COMMON = [("session.names", names), ("session.environment", environment), ("session.inherit", inherit), ("session.link", link),
-          ("session.whole", whole), ("session.settings", settings), ("session.settings-again", settings_again), *([("session.private", private)] if LINUX else [])]
+          ("session.whole", whole), ("session.settings", settings), ("session.settings-again", settings_again),
+          ("session.settings-slow-disk", settings_slow_disk), *([("session.private", private)] if LINUX else [])]
 AS_ROOT = [*COMMON, ("session.drop", drop), ("session.peers", peers)] if LINUX else [("session.unsupported", unsupported)]
 
 # A mistake in a file of the server, and the row that must find it. What only root's rows can find is tried with --root.
@@ -434,6 +480,7 @@ PLANTS = [
     ("settings/settings.lu", "if !fs.is_file(file) {", "if false {", "session.settings"),
     ("headless.lu", "            start.read_settings(mut d, chosen, mut holds)\n", "", "session.settings-again"),
     ("start/wishes.lu", "    holds.look = now.look\n", "", "session.settings-again"),
+    ("start/wishes.lu", "    let r = settings.load(file)\n", "    let r = settings.read(\"\", file)\n", "session.settings-slow-disk"),
     ("headless.lu", "if is_session { start.offer_settings(mut d, chosen, look_decided, holds, wishes) }", "", "session.settings-again"),
 ]
 
