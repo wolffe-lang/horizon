@@ -352,7 +352,7 @@ PLANTS = [
     ("start/start.lu", "let _mask = env.umask(0o022) else |_| 0", "", "session.environment"),
     # Only Linux has the list that this leaves unread.
     *([("start/start.lu", '"/proc/self/environ"', '"/proc/self/nothing"', "session.environment")] if LINUX else []),
-    ("headless.lu", "if look < 0 { look = wishes.set.look }", "look = wishes.set.look", "session.settings"),
+    ("headless.lu", "if !look_decided { look = holds.look }", "look = holds.look", "session.settings"),
     ("headless.lu", "scale = [wishes.set.num, wishes.set.den]", "scale = [1, 1]", "session.settings"),
     ("headless.lu", 'say("settings: {chosen}: {settings.said(what)}")', "", "session.settings"),
     ("settings/settings.lu", 'if value.starts_with("/") then copy value else fs.join(home, value)', "copy value", "session.settings"),

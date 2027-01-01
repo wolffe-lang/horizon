@@ -1,3 +1,4 @@
+use keys
 use wire
 
 /// What the user has set for the desktop, as the programs are told that ask.
@@ -29,8 +30,8 @@ fn wishes() -> Wishes {
 /// be said before anybody connects. `look_decided`: an option said light or
 /// dark, so that the file does not count for it.
 pub fn know_settings(mut t: Talk, file: str, look_decided: bool) {
-    t.wishes.is_asked = false
-    t.wishes.decided = if look_decided && file == "" then wire.DECIDED_LOOK else 0
+    for b in file.bytes() { (mut t.wishes.file).push(b) }
+    t.wishes.decided = if look_decided then wire.DECIDED_LOOK else 0
 }
 
 /// Whether the file is to be read again, once, however many have asked.
@@ -49,8 +50,64 @@ pub fn take_settings(
     reasons: List[str],
 ) {
     t.wishes.is_asked = false
+    (mut t.wishes.lines).reset()
+    (mut t.wishes.words).reset()
+    for i in 0..lines.len {
+        let words = reasons[i].bytes()
+        (mut t.wishes.lines).push(lines[i])
+        (mut t.wishes.lines).push(words.len)
+        for b in words { (mut t.wishes.words).push(b) }
+    }
+    if t.wishes.decided & wire.DECIDED_LOOK == 0 { change_look(mut t, now, look) }
+    keys.set_repeat(mut t.desk.keys, delay * keys.MS, interval * keys.MS)
+    for slot in 0..t.lines.len {
+        if !t.lines[slot].used || t.lines[slot].ended || is_over(t, slot) { continue }
+        say_settings(mut t, slot)
+    }
+}
+
+// The groups that a client may ask for.
+fn groups(t: Talk) -> List[str] {
+    var all = ["core", "shell", "clipboard", "drag", "commands", "launch", "session_close", "glass"]
+    if t.wishes.file.len > 0 { (mut all).push("settings") }
+    all
 }
 
 fn ask_settings(mut t: Talk, slot: int, tag: int) {
-    if tag < 0 && slot < 0 { t.wishes.is_asked = false }
+    t.lines[slot].tag = tag
+    t.wishes.is_asked = true
+}
+
+// The first that a client hears in this group.
+fn greet_settings(mut t: Talk, slot: int) {
+    let root = wire.root(t.lines[slot].wire, "settings")
+    if root == 0 then return
+    let _ = wire.send_settings_file(mut t.lines[slot].wire, root, t.wishes.file)
+    say_settings(mut t, slot)
+}
+
+fn say_settings(mut t: Talk, slot: int) {
+    let root = wire.root(t.lines[slot].wire, "settings")
+    if root == 0 then return
+    let all = t.wishes.lines.len / 2
+    var from = 0
+    for i in 0..all {
+        // Who leaves too much unread is put out. Half of it is for these.
+        if waiting(t, slot) > UNREAD / 2 { break }
+        let to = from + t.wishes.lines[2 * i + 1]
+        let why = str_from_utf8(t.wishes.words[from..to]) else ""
+        let _ = wire.send_settings_wrong(mut t.lines[slot].wire, root, t.wishes.lines[2 * i], why)
+        from = to
+    }
+    let _ = wire.send_settings_taken(
+        mut t.lines[slot].wire,
+        root,
+        t.lines[slot].tag,
+        t.desk.scheme,
+        t.desk.keys.delay / keys.MS,
+        t.desk.keys.interval / keys.MS,
+        t.wishes.decided,
+        all,
+    )
+    t.lines[slot].tag = 0
 }
