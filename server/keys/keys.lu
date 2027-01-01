@@ -227,7 +227,7 @@ pub fn change(
         say_key(k, mut o, time, key, PRESSED)
         if k.client >= 0 && keymap.held(k.map, key) == 0 && keymap.lock(k.map, key) == 0 {
             k.repeats = key
-            k.due = now + DELAY
+            k.due = now + k.delay
         }
         return 0
     }
@@ -304,7 +304,8 @@ pub fn announce(k: Keys, mut o: effect.Out) {
 /// From the next key on, a held one repeats after `delay` and then at each
 /// `interval`. One that is held now goes on as it began.
 pub fn set_repeat(mut k: Keys, delay: int, interval: int) {
-    if delay < 0 && interval < 0 { k.due = -1 }
+    k.delay = delay
+    k.interval = interval
 }
 
 /// When `tick` is next needed, or -1.
@@ -316,6 +317,6 @@ pub fn due(k: Keys) -> int {
 /// its events yet is `busy`: it is not given more.
 pub fn tick(mut k: Keys, mut o: effect.Out, now: int, busy: bool) {
     if k.due < 0 || now < k.due then return
-    k.due = now + EVERY
+    k.due = now + k.interval
     if !busy then say_key(k, mut o, now, k.repeats, REPEATED)
 }
