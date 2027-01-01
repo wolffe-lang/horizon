@@ -16,6 +16,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -265,6 +266,80 @@ def settings(place):
     is_(play(), (dark, False, False, [f"horizon-headless: settings: {file}: it is not an ordinary file"]))
 
 
+def settings_again(place):
+    """A program asks, and what the user has written meanwhile holds at once, for it and for everybody. Before that it does not: nobody
+    looks at the file. What cannot be used changes nothing."""
+    place.as_the_system_does()
+    there = place.home
+    for name in (".config", "aurora"):
+        there = os.path.join(there, name)
+        place.make(there)
+    file = os.path.join(there, "settings")
+
+    def write(text):
+        with open(file, "w") as f:
+            f.write(text)
+        place.own(file)
+
+    def told(p):
+        lines = []
+        while not lines or not lines[-1].startswith("taken "):
+            line = p.stdout.readline()
+            assert line, lines
+            lines.append(line.rstrip("\n"))
+        return lines
+
+    def look():
+        """What a program is told that starts now: dark is 1."""
+        out = os.path.join(place.home, "look")
+        is_(place.client("told", out).returncode, 0)
+        with open(out) as f:
+            return f.read().split()[0]
+
+    as_user = {"user": place.uid, "group": place.gid, "extra_groups": []} if os.getuid() == 0 else {}
+    with Running(place):
+        both = [subprocess.Popen([place.steady, what], env={"HORIZON_SOCKET": place.at}, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                 text=True, **as_user) for what in ("settings", "hears")]
+        # A client that is told nothing would be waited for without end.
+        late = threading.Timer(30, lambda: [p.kill() for p in both])
+        late.start()
+        try:
+            one, other = both
+
+            def again():
+                one.stdin.write("\n")
+                one.stdin.flush()
+                return told(one), told(other)
+
+            for p in both:
+                is_(told(p), [f"file {file}", "taken 0 1 400 30 0 0"])
+            write("look = light\nrepeat_delay = 250\nlok = 1\nglade.view = icons\n")
+            is_(look(), "1")
+            is_(again(), (["wrong 3 nothing is known of lok", "taken 1 0 250 30 0 1"], ["wrong 3 nothing is known of lok", "taken 0 0 250 30 0 1"]))
+            is_(look(), "0")
+            write("look = pink\nrepeat_interval = 60\n")
+            is_(again()[0], ["wrong 1 look is light or dark", "taken 2 0 400 60 0 1"])
+            # Nobody writes into this pipe: who opened it to read would stop the desktop.
+            os.unlink(file)
+            os.mkfifo(file)
+            place.own(file)
+            is_(again()[0], ["wrong 0 it is not an ordinary file", "taken 3 0 400 60 0 1"])
+            is_(look(), "0")
+            os.unlink(file)
+            is_(again()[0], ["taken 4 1 400 30 0 0"])
+        finally:
+            late.cancel()
+            both[0].stdin.close()
+            codes = [both[0].wait(timeout=20)]
+            # The other one would hear as long as the server is there.
+            both[1].kill()
+            both[1].wait()
+            both[1].stdin.close()
+            for p in both:
+                p.stdout.close()
+        is_(codes, [0])
+
+
 def private(place):
     """No other program of the user can look into the server: the system shows such a process as root's."""
     place.as_the_system_does()
@@ -334,7 +409,7 @@ def unsupported(place):
 
 
 COMMON = [("session.names", names), ("session.environment", environment), ("session.inherit", inherit), ("session.link", link),
-          ("session.whole", whole), ("session.settings", settings), *([("session.private", private)] if LINUX else [])]
+          ("session.whole", whole), ("session.settings", settings), ("session.settings-again", settings_again), *([("session.private", private)] if LINUX else [])]
 AS_ROOT = [*COMMON, ("session.drop", drop), ("session.peers", peers)] if LINUX else [("session.unsupported", unsupported)]
 
 # A mistake in a file of the server, and the row that must find it. What only root's rows can find is tried with --root.
@@ -357,6 +432,9 @@ PLANTS = [
     ("headless.lu", 'say("settings: {chosen}: {settings.said(what)}")', "", "session.settings"),
     ("settings/settings.lu", 'if value.starts_with("/") then copy value else fs.join(home, value)', "copy value", "session.settings"),
     ("settings/settings.lu", "if !fs.is_file(file) {", "if false {", "session.settings"),
+    ("headless.lu", "            start.read_settings(mut d, chosen, mut holds)\n", "", "session.settings-again"),
+    ("start/wishes.lu", "    holds.look = now.look\n", "", "session.settings-again"),
+    ("headless.lu", "if is_session { start.offer_settings(mut d, chosen, look_decided, holds, wishes) }", "", "session.settings-again"),
 ]
 
 

@@ -29,6 +29,10 @@
 //!                     is, until the server ends; with so much memory for it
 //! steady told FILE    writes what it is told of the look and the theme into
 //!                     FILE, then what is in the theme's file, and ends
+//! steady settings     says what it is told of the user's settings, a line for
+//!                     each message; for each line that it is given it asks for
+//!                     them to be read again, and it ends when there is none
+//! steady hears        says the same and asks for nothing, until the server ends
 //! steady drag NAME [first|then FILE [MS]]
 //!                     a window of 200 by 120 from which two files are dragged,
 //!                     with a picture of 64 by 48 at the pointer:
@@ -46,6 +50,7 @@
 //! ```
 
 use app
+use chooser
 use patterns
 use std.env
 use std.fs
@@ -68,6 +73,65 @@ fn speak(mut f: Far) {
     if up.len == 0 then return
     net.write_bytes(mut f.s, up) else |_| {}
     app.taken(mut f.c, up.len)
+}
+
+// A line at once: whoever reads it through a pipe waits for it.
+fn say(line: str) {
+    var out = fs.stdout()
+    // `write` would keep it until the end.
+    let all = "{line}\n".bytes()
+    var from = 0
+    while from < all.len { from += fs.write_some(mut out, all[from..]) else |_| return }
+}
+
+// What is told of the settings, until all of it was: a line for each message.
+// Answers whether the server is still there.
+fn tell(mut c: chooser.Client, mut s: net.Socket) -> bool {
+    let up = chooser.output(c)
+    net.write_bytes(mut s, up) else |_| { return false }
+    chooser.taken(mut c, up.len)
+    loop {
+        let e = chooser.next(mut c)
+        if e.kind == chooser.BROKEN { return false }
+        if e.kind == chooser.LINK_GROUP_REFUSED {
+            say("refused")
+            return false
+        }
+        if e.kind == chooser.SETTINGS_FILE {
+            let m = chooser.as_settings_file(e) else return false
+            say("file {str_from_utf8(m.path) else "?"}")
+        }
+        if e.kind == chooser.SETTINGS_WRONG {
+            let m = chooser.as_settings_wrong(e) else return false
+            say("wrong {m.line} {m.why}")
+        }
+        if e.kind == chooser.SETTINGS_TAKEN {
+            let m = chooser.as_settings_taken(e) else return false
+            say("taken {m.tag} {m.look} {m.repeat_delay} {m.repeat_interval} {m.decided} {m.wrong}")
+            return true
+        }
+        if e.kind != chooser.NOTHING { continue }
+        let bytes = net.read_bytes(mut s, 65536) else |_| { return false }
+        chooser.feed(mut c, bytes)
+    }
+}
+
+fn settings(asks: bool) -> int {
+    var s = unix.connect(env.get("HORIZON_SOCKET") else "") else |_| { return 1 }
+    var c = chooser.open("steady", ["settings"])
+    var asked = 0
+    var hears = tell(mut c, mut s)
+    while hears && !asks { hears = tell(mut c, mut s) }
+    var words = fs.stdin()
+    while hears {
+        let _line = fs.read(mut words, 64) else |_| { break }
+        asked += 1
+        let root = chooser.root_settings(c)
+        let _ = chooser.settings_read_again(mut c, root, asked)
+        hears = tell(mut c, mut s)
+    }
+    net.close(take s) else |_| {}
+    if hears then 0 else 1
 }
 
 // Read until an event of this kind comes.
@@ -572,6 +636,7 @@ fn main() -> int {
         return colours(room)
     }
     if what == "told" && args.len > 1 then return theme(args[1])
+    if what == "settings" || what == "hears" then return settings(what == "settings")
     if what == "tabs" && args.len == 3 then return tabs(what)
     if what == "stubborn" && args.len == 3 then return tabs(what)
     if what == "stuck" && args.len == 4 then return tabs(what)
