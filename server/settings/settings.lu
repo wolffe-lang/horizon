@@ -1,6 +1,7 @@
 //! What a person has set for the desktop, in a text file of their own: one
 //! `name = value` a line. It is read when the desktop starts. A line that
-//! cannot be used is named, and all others count.
+//! cannot be used is named, and all others count. A name such as `glade.view`
+//! is that program's own, and is passed over.
 
 use desk
 use std.fs
@@ -58,6 +59,12 @@ fn put(mut s: Settings, name: str, value: str, home: str) -> str {
     "nothing is known of {name}"
 }
 
+// Whether the name belongs to a program: PROGRAM.NAME.
+fn is_of_program(name: str) -> bool {
+    let point = name.find(".") else -1
+    point > 0 && point < name.len - 1
+}
+
 /// Read them from the text of a file in the directory `home`.
 pub fn read(text: str, home: str) -> Reading {
     var set = nothing()
@@ -74,6 +81,7 @@ pub fn read(text: str, home: str) -> Reading {
             continue
         }
         let name = line[0..equals].trim()
+        if is_of_program(name) { continue }
         let why = put(mut set, name, line[equals + 1..].trim(), home)
         if why != "" {
             (mut wrong).push("line {number}: {why}")

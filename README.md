@@ -146,6 +146,9 @@ theme = night.conf
 | `scale` | how many pixels a point has: `2`, or `3/2` |
 | `theme` | a theme's file; without a whole path it lies beside the settings |
 
+A name with a program's before it, such as `glade.view`, is for that program:
+the desktop passes over it and says nothing.
+
 `--look`, `--scale` and `--theme` go before what stands there. A line that
 cannot be used is named on standard error, and the others count. If a scale
 leaves you with nothing to read, end the desktop with Ctrl+Alt+Backspace and
