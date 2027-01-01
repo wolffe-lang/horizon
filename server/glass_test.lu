@@ -14,6 +14,11 @@ const MS: int = 1000000
 // The wallpaper is surface 0 of a screen: a picture with something else in
 // every pixel near, read from a client's pool.
 fn show(mut d: desk.Desk, mut s: pixels.Screen, id: int, seed: int, w: int, h: int) {
+    put(mut d, mut s, 0, id, seed, w, h)
+}
+
+// The same as the picture of any surface.
+fn put(mut d: desk.Desk, mut s: pixels.Screen, at: int, id: int, seed: int, w: int, h: int) {
     var o = effect.out()
     let bytes = patterns.bytes("tiles", seed, w, h)
     let tmp = env.get("TMPDIR") else "/tmp"
@@ -27,7 +32,7 @@ fn show(mut d: desk.Desk, mut s: pixels.Screen, id: int, seed: int, w: int, h: i
     let b = pool.describe(mut d.book, p, id, 0, w, h, w * 4, 0)
     assert(b >= 0)
     let from = copy d.book.buffers[b]
-    assert(pixels.fetch(mut s, 0, from, zone.empty()) == pixels.READ)
+    assert(pixels.fetch(mut s, at, from, zone.empty()) == pixels.READ)
 }
 
 fn make(plate: zone.Rect) -> pixels.Make {
@@ -65,9 +70,21 @@ fn wanted(all: List[int], w: int, h: int, x: int, y: int, m: pixels.Make) -> int
 
 // Whether the kept picture is that of the wallpaper in surface 0 for this.
 fn is_of(mut g: pixels.Glass, mut s: pixels.Screen, w: int, h: int, m: pixels.Make) -> bool {
+    is_from(mut g, mut s, 0, w, h, m)
+}
+
+// The same for the wallpaper in any surface.
+fn is_from(
+    mut g: pixels.Glass,
+    mut s: pixels.Screen,
+    at: int,
+    w: int,
+    h: int,
+    m: pixels.Make,
+) -> bool {
     var all = List[int]()
     for y in 0..h {
-        for x in 0..w { (mut all).push(pixels.seen(mut s, 0, x, y)) }
+        for x in 0..w { (mut all).push(pixels.seen(mut s, at, x, y)) }
     }
     for y in 0..m.plate.h {
         for x in 0..m.plate.w {
@@ -133,6 +150,25 @@ fn test_it_is_made_once_and_anew_only_for_something_else() {
     m.strength = 200
     assert(pixels.frosted(mut g, mut s, 0, m, false) && is_of(mut g, mut s, 40, 24, m))
     assert(pixels.glass_made(g) == 9)
+    pixels.end_glass(mut g, mut s)
+    pixels.end(take s)
+}
+
+// Another program's surface can be the wallpaper from now on, and all else be
+// as it was.
+fn test_it_is_made_anew_for_another_surface() {
+    var s = pixels.screen(40, 24) else |_| {
+        assert(false)
+        return
+    }
+    var d = desk.desk(40, 24, 20 * MS)
+    var g = pixels.glass()
+    show(mut d, mut s, 100, 1, 40, 24)
+    put(mut d, mut s, 1, 200, 2, 40, 24)
+    let m = make(zone.rect(7, 9, 20, 8))
+    assert(pixels.frosted(mut g, mut s, 0, m, false) && is_of(mut g, mut s, 40, 24, m))
+    assert(pixels.frosted(mut g, mut s, 1, m, false) && is_from(mut g, mut s, 1, 40, 24, m))
+    assert(pixels.glass_made(g) == 2)
     pixels.end_glass(mut g, mut s)
     pixels.end(take s)
 }
