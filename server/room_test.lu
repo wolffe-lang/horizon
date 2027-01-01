@@ -71,6 +71,14 @@ fn turn(mut w: World) {
 // The client's next picture, of this size. It answers what it was asked for,
 // if it was asked for anything.
 fn say(mut w: World, at: int, width: int, height: int) {
+    if w.d.faces[at].s.asked.serial > 0 {
+        assert(surface.accept(mut w.d.faces[at].s, w.d.faces[at].s.asked.serial) == 0)
+    }
+    paint(mut w, at, width, height)
+}
+
+// A picture of the client's own, which answers nothing.
+fn paint(mut w: World, at: int, width: int, height: int) {
     let client = w.d.faces[at].s.client
     let id = effect.next(mut w.o) * 10 + 100000
     let p = pool.ask(mut w.d.book, mut w.o, client, id, width * height * 4 + 4096, 0)
@@ -78,9 +86,6 @@ fn say(mut w: World, at: int, width: int, height: int) {
     let b = pool.describe(mut w.d.book, p, id + 1, 0, width, height, width * 4, 0)
     assert(p >= 0 && b >= 0)
     pool.end_pool(mut w.d.book, mut w.o, p)
-    if w.d.faces[at].s.asked.serial > 0 {
-        assert(surface.accept(mut w.d.faces[at].s, w.d.faces[at].s.asked.serial) == 0)
-    }
     desk.attach(mut w.d, mut w.o, at, b)
     assert(desk.commit(mut w.d, mut w.o, at) == 0)
     pool.end_buffer(mut w.d.book, mut w.o, b)
@@ -307,6 +312,98 @@ fn test_a_late_picture_ends_at_its_frame() {
             }
         }
         assert(seen == 1)
+    }
+}
+
+// It goes back without its program's answer, and another window gets the
+// focus: what it is asked for is still the size of its own frame.
+fn test_who_goes_back_late_is_asked_for_its_own_size() {
+    for fills in [false, true] {
+        var w = world()
+        let at = window(mut w, 1, 100, 100)
+        let other = window(mut w, 2, 600, 400)
+        desk.raise_window(mut w.d, mut w.o, at)
+        turn(mut w)
+        obey(mut w, at)
+        for _ in 0..2 {
+            if fills { desk.fill(mut w.d, mut w.o, at) } else { desk.cover(mut w.d, mut w.o, at) }
+            turn(mut w)
+            desk.told(mut w.d, w.ms * MS)
+            if w.d.faces[at].s.now.w == 400 { obey(mut w, at) }
+        }
+        w.ms += 510
+        turn(mut w)
+        assert(frame(w, at) == "100,100 404x344" && w.d.faces[at].s.now.w > 1000)
+        desk.raise_window(mut w.d, mut w.o, other)
+        turn(mut w)
+        obey(mut w, at)
+        assert(frame(w, at) == "100,100 404x344" && w.d.faces[at].s.now.w == 400)
+        // What it makes of its size itself later is its own.
+        say(mut w, at, 500, 300)
+        desk.raise_window(mut w.d, mut w.o, at)
+        turn(mut w)
+        obey(mut w, at)
+        assert(w.d.faces[at].s.now.w == 500)
+    }
+}
+
+// It goes back before its program has answered for the place that it was to
+// have, and the answer to that comes late: it is still to be as it was.
+fn test_who_went_back_at_once_is_asked_for_its_own_size() {
+    for fills in [false, true] {
+        for paints in [false, true] {
+            var w = world()
+            let at = window(mut w, 1, 100, 100)
+            let other = window(mut w, 2, 600, 400)
+            desk.raise_window(mut w.d, mut w.o, at)
+            turn(mut w)
+            obey(mut w, at)
+            for _ in 0..2 {
+                if fills {
+                    desk.fill(mut w.d, mut w.o, at)
+                } else {
+                    desk.cover(mut w.d, mut w.o, at)
+                }
+                turn(mut w)
+            }
+            if paints { paint(mut w, at, 400, 300) }
+            let a = copy w.d.faces[at].s.asked.wanted
+            assert(a.w > 1000)
+            say(mut w, at, a.w, a.h)
+            desk.raise_window(mut w.d, mut w.o, other)
+            turn(mut w)
+            obey(mut w, at)
+            assert(frame(w, at) == "100,100 404x344" && w.d.faces[at].s.now.w == 400)
+        }
+    }
+}
+
+// One that goes back in time owes nothing. The size that it takes itself,
+// with its answer or later, stays, whatever it is told then.
+fn test_who_went_back_in_time_has_its_own_size() {
+    for answers_so in [false, true] {
+        var w = world()
+        let at = window(mut w, 1, 100, 100)
+        let other = window(mut w, 2, 600, 400)
+        desk.raise_window(mut w.d, mut w.o, at)
+        turn(mut w)
+        desk.cover(mut w.d, mut w.o, at)
+        turn(mut w)
+        obey(mut w, at)
+        desk.cover(mut w.d, mut w.o, at)
+        turn(mut w)
+        assert(w.d.faces[at].s.asked.wanted.w == 400)
+        if !answers_so {
+            obey(mut w, at)
+            assert(frame(w, at) == "100,100 404x344" && w.d.faces[at].s.now.w == 400)
+        }
+        say(mut w, at, 500, 300)
+        for one in [other, at] {
+            desk.raise_window(mut w.d, mut w.o, one)
+            turn(mut w)
+            obey(mut w, at)
+        }
+        assert(frame(w, at) == "100,100 504x344" && w.d.faces[at].s.now.w == 500)
     }
 }
 
