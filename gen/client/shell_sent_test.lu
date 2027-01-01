@@ -100,7 +100,7 @@ fn sent(mut t: Tally, name: str, ok: bool, w: Writer, want: str, after: str) {
 /// A connection with one object, about to send message 9. Its next new object gets the id `fresh`.
 fn at_work(object: int, interface: int, fresh: int) -> Client {
     var c = open("", List[str]())
-    for i in 1..18 { c.agreed[interface_group(i)] = 65535 }
+    for i in 1..19 { c.agreed[interface_group(i)] = 65535 }
     c.interfaces[object] = interface
     c.fresh = fresh
     c.out = ninth()
@@ -1232,6 +1232,20 @@ fn sent_glass_plate(mut t: Tally) {
     sent(mut t, "glass.plate ordinary", ok, c.out, "38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000", left(c, 2147483653, GLASS))
 }
 
+fn sent_asking_ready(mut t: Tally) {
+    var c = at_work(1, 0, 0)
+    var ok = false
+    c = at_work(2147483653, ASKING, 0)
+    ok = asking_ready(mut c, AskingId { id: 2147483653 }, 0, WindowId { id: 6 })
+    sent(mut t, "asking.ready smallest", ok, c.out, "20000000 05000080 01000000 09000000 00000000 00000000 06000000 00000000", left(c, 2147483653, ASKING))
+    c = at_work(2147483653, ASKING, 0)
+    ok = asking_ready(mut c, AskingId { id: 2147483653 }, 18446744073709551615, WindowId { id: 6 })
+    sent(mut t, "asking.ready largest", ok, c.out, "20000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 06000000 00000000", left(c, 2147483653, ASKING))
+    c = at_work(2147483653, ASKING, 0)
+    ok = asking_ready(mut c, AskingId { id: 2147483653 }, 1000000000007, WindowId { id: 6 })
+    sent(mut t, "asking.ready ordinary", ok, c.out, "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", left(c, 2147483653, ASKING))
+}
+
 fn main() -> int {
     var t = Tally { cases: 0, bad: 0 }
     sent_desk_make_surface(mut t)
@@ -1314,5 +1328,6 @@ fn main() -> int {
     sent_closing_cancel_end(mut t)
     sent_closing_end_now(mut t)
     sent_glass_plate(mut t)
+    sent_asking_ready(mut t)
     verdict(t)
 }

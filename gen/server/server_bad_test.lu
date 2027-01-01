@@ -7,7 +7,7 @@ fn staged() -> Server {
     var s = open(room, List[str](), List[str]())
     s.highest = 100
     s.sequence = 9
-    for i in 1..=27 { s.agreed[interface_group(i)] = 65535 }
+    for i in 1..=28 { s.agreed[interface_group(i)] = 65535 }
     s
 }
 
@@ -3320,6 +3320,39 @@ fn bad_glass_plate(mut t: Tally) {
     judge(mut t, "glass.plate padding", take stage_glass_plate(0, 0), "38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000001", 1)
 }
 
+fn stage_asking_ready(state: int, other: int) -> Server {
+    var s = staged()
+    s.interfaces[2147483653] = ASKING
+    s.states[2147483653] = state
+    s.interfaces[6] = WINDOW
+    s.states[6] = other
+    s
+}
+
+fn bad_asking_ready(mut t: Tally) {
+    judge(mut t, "asking.ready whole", take stage_asking_ready(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 0)
+    judge(mut t, "asking.ready size", take stage_asking_ready(0, 0), "00000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.ready size", take stage_asking_ready(0, 0), "08000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.ready size", take stage_asking_ready(0, 0), "11000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.ready size", take stage_asking_ready(0, 0), "08000100 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.ready short", take stage_asking_ready(0, 0), "18000000 05000080 01000000 09000000 0710A5D4 E8000000", 1)
+    judge(mut t, "asking.ready long", take stage_asking_ready(0, 0), "28000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000*3", 1)
+    judge(mut t, "asking.ready zero", take stage_asking_ready(0, 0), "20000000 05000080 01000001 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.ready descriptors", take stage_asking_ready(0, 0), "20000000 05000080 01000100 09000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.ready sequence", take stage_asking_ready(0, 0), "20000000 05000080 01000000 08000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.ready sequence", take stage_asking_ready(0, 0), "20000000 05000080 01000000 0A000000 0710A5D4 E8000000 06000000 00000000", 1)
+    judge(mut t, "asking.ready object", take stage_asking_ready(0, 0), "20000000 C0C62D00 01000000 09000000 0710A5D4 E8000000 06000000 00000000", 3)
+    judge(mut t, "asking.ready number", take stage_asking_ready(0, 0), "20000000 05000080 60EA0000 09000000 0710A5D4 E8000000 06000000 00000000", 6)
+    judge(mut t, "asking.ready ref", take stage_asking_ready(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 C0C62D00 00000000", 3)
+    judge(mut t, "asking.ready ref", take stage_asking_ready(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 01000000 00000000", 5)
+    judge(mut t, "asking.ready ref", take stage_asking_ready(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 00000000 00000000", 3)
+    judge(mut t, "asking.ready ref", take stage_asking_ready(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 2D000000 00000000", 4)
+    judge(mut t, "asking.ready padding", take stage_asking_ready(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 01000000", 1)
+    judge(mut t, "asking.ready padding", take stage_asking_ready(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00010000", 1)
+    judge(mut t, "asking.ready padding", take stage_asking_ready(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000100", 1)
+    judge(mut t, "asking.ready padding", take stage_asking_ready(0, 0), "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000001", 1)
+}
+
 /// The ordinary case of each message.
 fn samples() -> List[List[byte]] {
     var out = List[List[byte]]()
@@ -3433,6 +3466,7 @@ fn samples() -> List[List[byte]] {
     (mut out).push(unhex("18000000 05000080 02000000 09000000 0710A5D4 E8000000"))
     (mut out).push(unhex("18000000 05000080 03000000 09000000 0710A5D4 E8000000"))
     (mut out).push(unhex("38000000 05000080 01000000 09000000 06000000 55150000*4 55010000 55555500 55000000 55555500 00000000"))
+    (mut out).push(unhex("20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000"))
     out
 }
 
@@ -3549,6 +3583,7 @@ fn stage(i: int) -> Server {
         107 => stage_closing_cancel_end(0, 0),
         108 => stage_closing_end_now(0, 0),
         109 => stage_glass_plate(0, 0),
+        110 => stage_asking_ready(0, 0),
         _ => staged(),
     }
 }
@@ -3664,6 +3699,7 @@ fn all_bad(mut t: Tally) {
     bad_closing_cancel_end(mut t)
     bad_closing_end_now(mut t)
     bad_glass_plate(mut t)
+    bad_asking_ready(mut t)
 }
 
 /// What became of the bytes that were fed: the fault, 0 for a message that was taken, or -1 if it waits for more.

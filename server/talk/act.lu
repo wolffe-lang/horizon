@@ -430,6 +430,7 @@ fn act(mut t: Talk, mut o: effect.Out, slot: int, r: wire.Request) -> Wrong {
             answered(mut t, slot, m.token)
             answer_close(mut t, slot, m.token)
         },
+        wire.Request.AskingReady(_m) => {},
         wire.Request.ClosingCancelWindow(m) => {
             application_cancel(mut t, slot, m.turn, m.window)
         },

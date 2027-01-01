@@ -1845,6 +1845,72 @@ fn golden_closing_cancelled(mut t: Tally) {
     read_back(mut t, "closing.cancelled ordinary", c2.fault, "{got2}", "{want2}")
 }
 
+fn golden_asking_ready(mut t: Tally) {
+    var w0 = ninth()
+    let ok0 = write_asking_ready(mut w0, 2147483653, 0, WindowId { id: 6 })
+    wrote(mut t, "asking.ready smallest", ok0, w0, "20000000 05000080 01000000 09000000 00000000 00000000 06000000 00000000")
+    var w1 = ninth()
+    let ok1 = write_asking_ready(mut w1, 2147483653, 18446744073709551615, WindowId { id: 6 })
+    wrote(mut t, "asking.ready largest", ok1, w1, "20000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 06000000 00000000")
+    var w2 = ninth()
+    let ok2 = write_asking_ready(mut w2, 2147483653, 1000000000007, WindowId { id: 6 })
+    wrote(mut t, "asking.ready ordinary", ok2, w2, "20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000")
+}
+
+fn golden_asking_asked(mut t: Tally) {
+    var c0 = cursor(take unhex("20000000 05000080 01000000 09000000 00000000 00000000 06000000 00000000"))
+    let got0 = read_asking_asked(mut c0, 2147483653)
+    finished(mut c0)
+    let want0 = AskingAsked { object: 2147483653, turn: 0, window: WindowId { id: 6 } }
+    read_back(mut t, "asking.asked smallest", c0.fault, "{got0}", "{want0}")
+    var c1 = cursor(take unhex("20000000 05000080 01000000 09000000 FFFFFFFF FFFFFFFF 06000000 00000000"))
+    let got1 = read_asking_asked(mut c1, 2147483653)
+    finished(mut c1)
+    let want1 = AskingAsked { object: 2147483653, turn: 18446744073709551615, window: WindowId { id: 6 } }
+    read_back(mut t, "asking.asked largest", c1.fault, "{got1}", "{want1}")
+    var c2 = cursor(take unhex("20000000 05000080 01000000 09000000 0710A5D4 E8000000 06000000 00000000"))
+    let got2 = read_asking_asked(mut c2, 2147483653)
+    finished(mut c2)
+    let want2 = AskingAsked { object: 2147483653, turn: 1000000000007, window: WindowId { id: 6 } }
+    read_back(mut t, "asking.asked ordinary", c2.fault, "{got2}", "{want2}")
+}
+
+fn golden_asking_kept(mut t: Tally) {
+    var c0 = cursor(take unhex("18000000 05000080 02000000 09000000 00000000 00000000"))
+    let got0 = read_asking_kept(mut c0, 2147483653)
+    finished(mut c0)
+    let want0 = AskingKept { object: 2147483653, turn: 0 }
+    read_back(mut t, "asking.kept smallest", c0.fault, "{got0}", "{want0}")
+    var c1 = cursor(take unhex("18000000 05000080 02000000 09000000 FFFFFFFF FFFFFFFF"))
+    let got1 = read_asking_kept(mut c1, 2147483653)
+    finished(mut c1)
+    let want1 = AskingKept { object: 2147483653, turn: 18446744073709551615 }
+    read_back(mut t, "asking.kept largest", c1.fault, "{got1}", "{want1}")
+    var c2 = cursor(take unhex("18000000 05000080 02000000 09000000 0710A5D4 E8000000"))
+    let got2 = read_asking_kept(mut c2, 2147483653)
+    finished(mut c2)
+    let want2 = AskingKept { object: 2147483653, turn: 1000000000007 }
+    read_back(mut t, "asking.kept ordinary", c2.fault, "{got2}", "{want2}")
+}
+
+fn golden_asking_committed(mut t: Tally) {
+    var c0 = cursor(take unhex("18000000 05000080 03000000 09000000 00000000 00000000"))
+    let got0 = read_asking_committed(mut c0, 2147483653)
+    finished(mut c0)
+    let want0 = AskingCommitted { object: 2147483653, turn: 0 }
+    read_back(mut t, "asking.committed smallest", c0.fault, "{got0}", "{want0}")
+    var c1 = cursor(take unhex("18000000 05000080 03000000 09000000 FFFFFFFF FFFFFFFF"))
+    let got1 = read_asking_committed(mut c1, 2147483653)
+    finished(mut c1)
+    let want1 = AskingCommitted { object: 2147483653, turn: 18446744073709551615 }
+    read_back(mut t, "asking.committed largest", c1.fault, "{got1}", "{want1}")
+    var c2 = cursor(take unhex("18000000 05000080 03000000 09000000 0710A5D4 E8000000"))
+    let got2 = read_asking_committed(mut c2, 2147483653)
+    finished(mut c2)
+    let want2 = AskingCommitted { object: 2147483653, turn: 1000000000007 }
+    read_back(mut t, "asking.committed ordinary", c2.fault, "{got2}", "{want2}")
+}
+
 fn main() -> int {
     var t = Tally { cases: 0, bad: 0 }
     golden_link_admit(mut t)
@@ -1966,5 +2032,9 @@ fn main() -> int {
     golden_closing_close_wanted(mut t)
     golden_closing_waiting(mut t)
     golden_closing_cancelled(mut t)
+    golden_asking_ready(mut t)
+    golden_asking_asked(mut t)
+    golden_asking_kept(mut t)
+    golden_asking_committed(mut t)
     verdict(t)
 }

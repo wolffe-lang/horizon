@@ -551,6 +551,21 @@ pub const CLOSING_WAITING: int = 118
 /// The event closing.cancelled.
 pub const CLOSING_CANCELLED: int = 119
 
+/// The interface asking: The root of asking before a session ends.
+pub const ASKING: int = 22
+
+/// The request asking.ready.
+pub const ASKING_READY: int = 120
+
+/// The event asking.asked.
+pub const ASKING_ASKED: int = 121
+
+/// The event asking.kept.
+pub const ASKING_KEPT: int = 122
+
+/// The event asking.committed.
+pub const ASKING_COMMITTED: int = 123
+
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
 
@@ -1448,6 +1463,33 @@ pub struct ClosingCancelled {
     program: str,
 }
 
+/// The root of asking before a session ends. An id of 0 is none.
+pub struct AskingId {
+    id: int,
+}
+
+/// Would the application close this window? It answers ready, or declines with session_close, or first asks its user. It must not close for this.
+pub struct AskingAsked {
+    /// The id of the asking it is for.
+    object: int,
+    turn: u64,
+    window: WindowId,
+}
+
+/// The attempt is off and every window stays. A question about this turn may be taken down.
+pub struct AskingKept {
+    /// The id of the asking it is for.
+    object: int,
+    turn: u64,
+}
+
+/// Tells the admitted shell that every window has answered and is being closed: the end can no longer be cancelled.
+pub struct AskingCommitted {
+    /// The id of the asking it is for.
+    object: int,
+    turn: u64,
+}
+
 struct Known {
     interface: int,
     version: int,
@@ -1494,6 +1536,12 @@ fn known_group(name: str) -> Known {
             digest: 13232832204505505729,
             granted: false,
         },
+        "session_ask" => Known {
+            interface: 22,
+            version: 0,
+            digest: 13131010234865928122,
+            granted: false,
+        },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
     }
 }
@@ -1522,6 +1570,7 @@ fn interface_group(interface: int) -> int {
         19 => 19,
         20 => 19,
         21 => 21,
+        22 => 22,
         _ => 0,
     }
 }
@@ -1586,6 +1635,9 @@ fn event_kind(interface: int, number: int) -> int {
         1376257 => 117,
         1376258 => 118,
         1376259 => 119,
+        1441793 => 121,
+        1441794 => 122,
+        1441795 => 123,
         _ => 0,
     }
 }
@@ -3069,6 +3121,35 @@ fn read_closing_cancelled(mut c: Cursor, object: int) -> ClosingCancelled {
     }
 }
 
+fn write_asking_ready(mut w: Writer, object: int, turn: u64, window: WindowId) -> bool {
+    begin(mut w, object, 1)
+    put_u64(mut w, turn)
+    put_id(mut w, window.id, false)
+    end_message(mut w, object, ASKING_READY)
+}
+
+fn read_asking_asked(mut c: Cursor, object: int) -> AskingAsked {
+    AskingAsked {
+        object: object,
+        turn: pull_u64(mut c),
+        window: WindowId { id: pull_ref(mut c, WINDOW, false) },
+    }
+}
+
+fn read_asking_kept(mut c: Cursor, object: int) -> AskingKept {
+    AskingKept {
+        object: object,
+        turn: pull_u64(mut c),
+    }
+}
+
+fn read_asking_committed(mut c: Cursor, object: int) -> AskingCommitted {
+    AskingCommitted {
+        object: object,
+        turn: pull_u64(mut c),
+    }
+}
+
 /// Reads an event that names objects, and says whether it did. The others are checked when the program reads them,
 /// so that nothing is read twice.
 fn check_event(kind: int, mut c: Cursor) -> bool {
@@ -3128,6 +3209,10 @@ fn check_event(kind: int, mut c: Cursor) -> bool {
         110 => true,
         117 => {
             let _ = read_closing_close_wanted(mut c, 0)
+            true
+        },
+        121 => {
+            let _ = read_asking_asked(mut c, 0)
             true
         },
         _ => false,
@@ -3194,6 +3279,9 @@ fn event_name(kind: int) -> str {
         117 => "closing.close_wanted",
         118 => "closing.waiting",
         119 => "closing.cancelled",
+        121 => "asking.asked",
+        122 => "asking.kept",
+        123 => "asking.committed",
         _ => "nothing",
     }
 }
@@ -3263,6 +3351,7 @@ fn own_name(kind: int) -> str {
         114 => "closing.cancel_window",
         115 => "closing.cancel_end",
         116 => "closing.end_now",
+        120 => "asking.ready",
         _ => "nothing",
     }
 }
@@ -4225,6 +4314,47 @@ pub fn as_closing_cancelled(e: Event) -> ClosingCancelled ! {other} {
     if e.kind != CLOSING_CANCELLED then return other
     var c = cursor(take copy e.bytes)
     let m = read_closing_cancelled(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// The root of session_ask. Its id is 0 if the group was not given.
+pub fn root_asking(c: Client) -> AskingId {
+    AskingId { id: root(c, "session_ask") }
+}
+
+/// The application would close this window. It does not close it yet. The answer is false if nothing was sent.
+pub fn asking_ready(mut c: Client, asking_: AskingId, turn: u64, window: WindowId) -> bool {
+    if !may_ask(c, asking_.id, ASKING, 0) then return false
+    write_asking_ready(mut c.out, asking_.id, turn, window)
+}
+
+/// Would the application close this window? It answers ready, or declines with session_close, or first asks its user. It must not close for this.
+pub fn as_asking_asked(e: Event) -> AskingAsked ! {other} {
+    if e.kind != ASKING_ASKED then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_asking_asked(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// The attempt is off and every window stays. A question about this turn may be taken down.
+pub fn as_asking_kept(e: Event) -> AskingKept ! {other} {
+    if e.kind != ASKING_KEPT then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_asking_kept(mut c, e.object)
+    finished(mut c)
+    if c.fault != 0 then return other
+    m
+}
+
+/// Tells the admitted shell that every window has answered and is being closed: the end can no longer be cancelled.
+pub fn as_asking_committed(e: Event) -> AskingCommitted ! {other} {
+    if e.kind != ASKING_COMMITTED then return other
+    var c = cursor(take copy e.bytes)
+    let m = read_asking_committed(mut c, e.object)
     finished(mut c)
     if c.fault != 0 then return other
     m
