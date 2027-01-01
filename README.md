@@ -131,7 +131,8 @@ the number of windows or title changes.
 ## Settings
 
 What you want otherwise goes into `~/.config/aurora/settings`, one line for
-each. The desktop reads it when it starts.
+each. The desktop reads it when it starts, and again when a program asks for
+it: see below.
 
 ```
 # a line like this one is nothing
@@ -145,6 +146,8 @@ theme = night.conf
 | `look` | `dark`, if nothing is said, or `light` |
 | `scale` | how many pixels a point has: `2`, or `3/2` |
 | `theme` | a theme's file; without a whole path it lies beside the settings |
+| `repeat_delay` | after how many milliseconds a held key repeats, 100 to 2000; 400, if nothing is said |
+| `repeat_interval` | and how often then, 10 to 500; 30, if nothing is said |
 
 A name with a program's before it, such as `glade.view`, is for that program:
 the desktop passes over it and says nothing.
@@ -153,6 +156,15 @@ the desktop passes over it and says nothing.
 cannot be used is named on standard error, and the others count. If a scale
 leaves you with nothing to read, end the desktop with Ctrl+Alt+Backspace and
 start it with `--scale 1/1`, or correct the file.
+
+A program in the session may use the group `settings`. It is told where the
+file is, which lines are not used and why, and what holds. It can ask for the
+file to be read again; then `look`, `repeat_delay` and `repeat_interval` act at
+once, and every program of the group is told. `scale` and `theme` wait for the
+next start. No message carries a value: who wants to change one changes the
+file. While the desktop runs, a value that cannot be leaves what holds as it
+is, and so does a file that cannot be read. Nobody looks at the file by a
+timer. The desktop waits for the disk while it reads.
 
 ## Move a window or take half the room
 
