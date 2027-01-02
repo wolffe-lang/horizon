@@ -1,6 +1,7 @@
 // Which program a window belongs to: what the shell is told, by whom it is
 // known, and that no program can say it of itself.
 use app
+use kin
 use manager
 use pool
 use shell
@@ -52,10 +53,13 @@ fn turn(mut t: talk.Talk, mut p: Program) {
     }
 }
 
-// Somebody connects from the session that `leader` leads.
-fn comes(mut t: talk.Talk, leader: int) -> Program {
+// The leader of a session connects.
+fn comes(mut t: talk.Talk, leader: int) -> Program { comes_as(mut t, leader, leader) }
+
+// `process` connects, which is in the session that `leader` leads.
+fn comes_as(mut t: talk.Talk, leader: int, process: int) -> Program {
     let slot = talk.join(mut t)
-    talk.comes_from(mut t, slot, leader)
+    talk.comes_from(mut t, slot, leader, process)
     var p = Program { slot: slot, c: app.open("any", ["core"]) }
     turn(mut t, mut p)
     p
@@ -139,6 +143,21 @@ fn asked_of(mut t: talk.Talk, mut m: Manager, own: List[int]) -> Question {
     takes(mut t, m.slot, up)
     talk.ask_unit(mut t, own, "/bin/hollow")
     told_of(mut t, mut m)
+}
+
+// As the server does it in every turn, in a system in which only the process
+// `member` still lives, in the session that `its` leads.
+fn asked_where(mut t: talk.Talk, mut m: Manager, member: int, its: int) -> Question {
+    let up = manager.output(m.c)
+    manager.taken(mut m.c, up.len)
+    takes(mut t, m.slot, up)
+    loop {
+        if !talk.wants_unit(t) { break }
+        let like = kin.kept(t, kin.Kin.Only(member, its))
+        if like < 0 { break }
+        talk.share_unit(mut t, like)
+    }
+    asked(mut t, mut m)
 }
 
 // What the manager is asked in this turn. More than one is a mistake.
@@ -377,4 +396,122 @@ fn test_the_servers_own_connections() {
     var m = manager_comes(mut t, 31)
     let _p = comes(mut t, 0)
     assert(!talk.wants_unit(t) && asked(mut t, mut m).serial == 0)
+}
+
+// A program and its child, both known to be hollow.
+fn two_of_one(mut t: talk.Talk, mut m: Manager) -> List[int] {
+    let first = comes(mut t, 501)
+    let second = comes_as(mut t, 501, 502)
+    for _ in 0..2 {
+        let q = asked(mut t, mut m)
+        assert(q.leader == 501)
+        answers(mut m, q.serial, "hollow")
+    }
+    assert(asked(mut t, mut m).serial == 0)
+    [first.slot, second.slot]
+}
+
+// unit.lasting: the first has ended, and the manager has forgotten it. Whoever
+// comes from its session has its unit as long as the second is there, and so
+// has one that the third opens when the second has gone.
+fn test_a_session_outlives_its_first_program() {
+    var t = start()
+    var s = shell_comes(mut t)
+    var m = manager_comes(mut t, 31)
+    let both = two_of_one(mut t, mut m)
+    talk.part(mut t, both[0])
+    var third = comes_as(mut t, 501, 503)
+    opens(mut t, mut third, "c")
+    expect(told(mut t, mut s), "1: [] c\n")
+    assert(asked_where(mut t, mut m, 502, 501).serial == 0 && !talk.wants_unit(t))
+    expect(told(mut t, mut s), "1: [hollow] c\n")
+    talk.part(mut t, both[1])
+    var fourth = comes_as(mut t, 501, 504)
+    opens(mut t, mut fourth, "d")
+    assert(asked_where(mut t, mut m, 503, 501).serial == 0)
+    assert(told(mut t, mut s).contains("2: [hollow] d\n"))
+}
+
+// unit.lasting.now: it is said to the shell there and then. Nothing else need
+// happen for that, and when nothing does the server sleeps.
+fn test_the_shell_is_told_at_once() {
+    var t = start()
+    var s = shell_comes(mut t)
+    var m = manager_comes(mut t, 31)
+    let both = two_of_one(mut t, mut m)
+    var third = comes_as(mut t, 501, 503)
+    opens(mut t, mut third, "c")
+    expect(told(mut t, mut s), "1: [] c\n")
+    let before = talk.waiting(t, s.slot)
+    let like = kin.kept(t, kin.Kin.Only(502, 501))
+    assert(before == 0 && like == both[1])
+    talk.share_unit(mut t, like)
+    assert(talk.waiting(t, s.slot) > 0)
+    expect(told(mut t, mut s), "1: [hollow] c\n")
+}
+
+// unit.lasting.gone: a connection may be open though its process has ended or
+// is in another session now. Then the number may be another's, and it tells
+// nothing: the manager is asked. But a second one that is still there does.
+fn test_a_process_that_is_no_longer_there_tells_nothing() {
+    for its in [0, 777] {
+        var t = start()
+        var m = manager_comes(mut t, 31)
+        let _both = two_of_one(mut t, mut m)
+        let _third = comes_as(mut t, 501, 503)
+        let q = asked_where(mut t, mut m, 502, its)
+        assert(q.leader == 501 && q.serial > 0)
+        answers(mut m, q.serial, "")
+        assert(asked(mut t, mut m).serial == 0)
+    }
+    var t = start()
+    var m = manager_comes(mut t, 31)
+    let _both = two_of_one(mut t, mut m)
+    let _third = comes_as(mut t, 501, 503)
+    assert(asked_where(mut t, mut m, 502, 501).serial == 0 && !talk.wants_unit(t))
+}
+
+// unit.lasting.over: nobody of the session is connected any more.
+fn test_nobody_of_the_session_is_left() {
+    var t = start()
+    var m = manager_comes(mut t, 31)
+    let both = two_of_one(mut t, mut m)
+    for slot in both { talk.part(mut t, slot) }
+    let _third = comes_as(mut t, 501, 503)
+    assert(asked_where(mut t, mut m, 503, 501).leader == 501)
+}
+
+// unit.lasting.other: another session tells nothing, and neither does one of
+// which the manager knows nothing.
+fn test_what_tells_nothing_of_a_session() {
+    var t = start()
+    var m = manager_comes(mut t, 31)
+    let _both = two_of_one(mut t, mut m)
+    let _other = comes(mut t, 600)
+    let q = asked_where(mut t, mut m, 502, 501)
+    assert(q.leader == 600)
+    answers(mut m, q.serial, "")
+    assert(asked(mut t, mut m).serial == 0)
+    let _more = comes_as(mut t, 600, 601)
+    assert(asked_where(mut t, mut m, 600, 600).leader == 600)
+}
+
+// unit.lasting.own: so too for a program that the server has started itself.
+fn test_the_servers_own_program_has_ended() {
+    var t = start()
+    var s = shell_comes(mut t)
+    var m = manager_comes(mut t, 31)
+    let first = comes(mut t, 501)
+    let _second = comes_as(mut t, 501, 502)
+    for _ in 0..2 {
+        let q = asked_of(mut t, mut m, [501])
+        assert(q.program == "/bin/hollow")
+        answers(mut m, q.serial, "hollow")
+    }
+    assert(asked(mut t, mut m).serial == 0)
+    talk.part(mut t, first.slot)
+    var third = comes_as(mut t, 501, 503)
+    opens(mut t, mut third, "c")
+    assert(asked_where(mut t, mut m, 502, 501).serial == 0)
+    assert(told(mut t, mut s).contains("1: [hollow] c\n"))
 }
