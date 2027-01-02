@@ -85,7 +85,8 @@ class Place:
 
 
 # A program that only waits, as long as the server is there. It is no client, so nobody tells it. It writes down its number first.
-WAITS = "echo $$ > waits; while kill -0 $PPID 2>/dev/null; do sleep 0.05; done"
+# The slow disk is the server's alone: a system's own shell may not even start with a library that is made for the server.
+WAITS = "[ -z \"${SLOW:-}\" ] || { echo 'the program is on the slow disk as well' >&2; exit 9; }; echo $$ > waits; while kill -0 $PPID 2>/dev/null; do sleep 0.05; done"
 
 
 class Running:
@@ -95,13 +96,16 @@ class Running:
         self.place, self.env = place, {"PATH": "/usr/bin:/bin", **(env or {})}
 
     def __enter__(self):
-        self.p = subprocess.Popen(self.place.command("/bin/sh", "-c", WAITS), env=self.env, stdin=subprocess.DEVNULL,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        said = os.path.join(self.place.dir, "said")
+        with open(said, "wb") as f:
+            self.p = subprocess.Popen(self.place.command("/bin/sh", "-c", WAITS), env=self.env, stdin=subprocess.DEVNULL, stdout=f, stderr=f)
         limit = time.monotonic() + 20
         while not (os.path.exists(self.place.at) and self.waiting()):
             if self.p.poll() is not None or time.monotonic() > limit:
+                ended = self.p.poll()
                 self.__exit__()
-                raise AssertionError("the server does not listen, or its program does not start")
+                with open(said, errors="backslashreplace") as f:
+                    raise AssertionError(f"the server does not listen, or its program does not start: status {ended}, said {f.read()[-400:]!r}")
             time.sleep(0.02)
         return self.p
 
