@@ -164,7 +164,15 @@ once, and every program of the group is told. `scale` and `theme` wait for the
 next start. No message carries a value: who wants to change one changes the
 file. While the desktop runs, a value that cannot be leaves what holds as it
 is, and so does a file that cannot be read. Nobody looks at the file by a
-timer. The desktop waits for the disk while it reads.
+timer.
+
+The server starts itself once more with `--read-settings FILE` to read the file
+when it is asked to, so a disk that does not answer does not hold up the
+desktop. One such reading runs at a time. Whoever asks meanwhile gets the next
+one, however many ask, so an answer is never older than its question. While the
+disk is silent the questions stay open. When the session ends, the reader is
+ended and not waited for. At the start of the desktop the server still reads the
+file itself, and waits for it.
 
 ## Move a window or take half the room
 
