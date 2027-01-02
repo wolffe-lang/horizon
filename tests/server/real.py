@@ -1295,6 +1295,27 @@ def units():
                 one.wait()
 
 
+def ends_its_program():
+    """A row that fails while its program goes on leaves neither the desktop nor the program behind."""
+    began = []
+    try:
+        with managed("echo $$ > number.new; mv number.new number; while :; do sleep 0.02; done") as (there, server, manager, _):
+            number = os.path.join(there, "number")
+            until(lambda: os.path.exists(number), "the program does not run")
+            with open(number) as f:
+                began = [server, manager, int(f.read())]
+            assert there in command_of(began[2]), command_of(began[2])
+            raise LookupError
+    except LookupError:
+        pass
+    left = [there for pid in began if there in command_of(pid)]
+    for pid in began:
+        # It must not stay, whatever the answer is.
+        if there in command_of(pid):
+            os.kill(pid, signal.SIGKILL)
+    assert len(began) == 3 and not left, f"{len(left)} of {len(began)} are still there"
+
+
 def said_costs_nothing():
     """A program writes 20,000 lines. All are in its file, and neither the manager nor the server has woken for one of them."""
     lines = 20000
@@ -1339,7 +1360,7 @@ ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_progra
         ("real.glass", glass), ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.window_switch", window_switch),
         ("real.title_double_click", title_double_click),
         ("real.manager_starts_and_reaps", manager_starts_and_reaps), ("real.units", units),
-        ("real.said_costs_nothing", said_costs_nothing), ("real.said_full", said_full)]
+        ("real.ends_its_program", ends_its_program), ("real.said_costs_nothing", said_costs_nothing), ("real.said_full", said_full)]
 
 
 def main():
