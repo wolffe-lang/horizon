@@ -5,7 +5,7 @@
 //! draws into memory, on a screen of 1280x800 or of the size given.
 //!
 //! ```text
-//! horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--fonts DIR] [--scenario FILE] [--session NAME [--accounts DIR]] [--manager PATH] [--shell "PROGRAM ARGUMENT..."] DIR [-- PROGRAM ARGUMENT...]
+//! horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--fonts DIR] [--logs HOME] [--scenario FILE] [--session NAME [--accounts DIR]] [--manager PATH] [--shell "PROGRAM ARGUMENT..."] DIR [-- PROGRAM ARGUMENT...]
 //! ```
 //!
 //! With a scale, every program is told that a length in points is N/D as many
@@ -34,6 +34,9 @@
 //! Titles have the console's letters, unless `--fonts DIR` says where the
 //! font files of the theme are.
 //!
+//! With `--logs HOME` what the shell says and what is decided about it lie in
+//! files under HOME, as the real server keeps them in the user's home.
+//!
 //! An optional absolute `--manager PATH` starts one separate test-session
 //! manager with a one-use launch connection. It is not an app launcher or
 //! a production installed-catalogue setting.
@@ -54,6 +57,7 @@ use desk
 use dress
 use input
 use pixels
+use said
 use session
 use start
 use talk
@@ -76,11 +80,19 @@ fn launch(argv: List[str]) -> int {
     got.slot
 }
 
-fn start_if_due(mut panel: start.Panel, mut d: conn.Door, argv: List[str]) {
+// For a reader now, and for one who looks later.
+fn tell(mut shelf: said.Shelf, text: str) {
+    say(text)
+    said.note(mut shelf, text)
+}
+
+fn start_if_due(mut panel: start.Panel, mut d: conn.Door, mut shelf: said.Shelf, argv: List[str]) {
     if !start.panel_due(panel, d, time.monotonic_ns()) then return
     let secret = start.secret(16)
-    let why = start.start_panel(mut panel, mut d, argv, secret, time.monotonic_ns())
-    if why != "" { say(why) }
+    let why = start.start_panel(mut panel, mut d, mut shelf, argv, secret, time.monotonic_ns())
+    if why != "" { tell(mut shelf, why) }
+    let news = said.news(mut shelf)
+    if news != "" { tell(mut shelf, news) }
 }
 
 // The theme is this one now, if there is another one, and why not if it
@@ -162,7 +174,7 @@ fn settle(name: str, etc: str) -> session.Session ! {refused} {
 
 fn usage() -> int {
     say(
-        "usage: horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--fonts DIR] [--scenario FILE] [--session NAME [--accounts DIR]] [--manager PATH] [--shell \"PROGRAM ARGUMENT...\"] DIR [-- PROGRAM ARGUMENT...]",
+        "usage: horizon-headless [--screen WxH] [--scale N/D] [--look light|dark] [--theme FILE] [--fonts DIR] [--logs HOME] [--scenario FILE] [--session NAME [--accounts DIR]] [--manager PATH] [--shell \"PROGRAM ARGUMENT...\"] DIR [-- PROGRAM ARGUMENT...]",
     )
     2
 }
@@ -182,6 +194,7 @@ fn main() -> int {
     var shell = List[str]()
     var manager_path = ""
     var fonts = ""
+    var logs = ""
     while args.len > 1 && args[0].starts_with("--") && args[0] != "--" {
         let value = copy args[1]
         match copy args[0] {
@@ -195,6 +208,7 @@ fn main() -> int {
             },
             "--accounts" => { accounts = value },
             "--fonts" => { fonts = value },
+            "--logs" => { logs = value },
             "--shell" => { shell = value.split(" ") },
             "--manager" => {
                 if manager_path != "" ||
@@ -330,7 +344,9 @@ fn main() -> int {
         if owned.wrong != "" { say(owned.wrong) }
     }
     var panel = start.panel(shell.len > 0)
-    start_if_due(mut panel, mut d, shell)
+    var shelf = if logs == "" then said.nowhere() else said.shelf(logs, env.euid() else -1)
+    said.open_own(mut shelf, "horizon")
+    start_if_due(mut panel, mut d, mut shelf, shell)
     var going = true
     // The first step of a scenario waits for nothing.
     var begun = false
@@ -356,15 +372,16 @@ fn main() -> int {
                         manager_child = -1
                         talk.give_up_manager(mut d.talk)
                     }
-                    start.panel_ended(mut panel, one.slot)
+                    start.panel_ended(mut panel, mut shelf, one)
+                    said.ended(mut shelf, one.slot, one.code, one.killed)
                 }
             }
             conn.work(mut d)
             if talk.session_ended(d.talk) { going = false }
             if going {
                 let wrong = start.end_hung_panel(panel, mut d)
-                if wrong != "" { say(wrong) }
-                start_if_due(mut panel, mut d, shell)
+                if wrong != "" { tell(mut shelf, wrong) }
+                start_if_due(mut panel, mut d, mut shelf, shell)
             }
             if conn.is_frame_due(d) { let _drawn = conn.draw(mut d) }
             // After the drawing, for a step may want to see all of it.
@@ -389,8 +406,9 @@ fn main() -> int {
     say("woke {d.wakes} times")
     let ended = talk.session_ended(d.talk)
     conn.close(take d)
-    start.close_panel(take panel)
+    start.close_panel(take panel, mut shelf)
     if ended { start.finish_manager(manager_child) } else { start.close_manager(manager_child) }
     dress.end(mut closet)
+    said.close_own(mut shelf, status)
     status
 }

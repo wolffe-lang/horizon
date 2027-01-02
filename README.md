@@ -121,6 +121,15 @@ and more than half of that is used, runs that have ended are cut to their last
 64 KiB, and a program that starts then has no file if that was not enough. A
 program that goes on and never stops printing can still fill the rest.
 
+The program of the bar and the dock has such a file too, `canopy.log` for
+`/usr/bin/canopy`. What the server decides is in `horizon.log`, each line with
+its time: how the bar's program ended, when it is started again and how often
+that was in the last minute, when a pause comes first, and what ends the
+desktop. It also has when the first panel and the first window were on the
+screen, in milliseconds since the desktop itself began: whoever opens the
+first program after ten minutes reads ten minutes there. That file is cut to its first line and its last 64 KiB whenever it
+has grown to 128 KiB. When the desktop itself dies, its file has no last line.
+
 Window events use the connection's existing 1 MiB unread-output allowance,
 announced in `link.ready`. When the allowance is exceeded the server closes
 the connection, even if it cannot deliver the final fault. A subscriber

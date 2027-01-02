@@ -8,6 +8,7 @@ use std.time
 // the user has ended, with a client of this process on a real socket.
 use app
 use conn
+use said
 use start
 use talk
 
@@ -140,4 +141,48 @@ fn test_random_bytes_are_as_many_as_asked_for_and_never_the_same() {
         for other in all { assert(other != text) }
         (mut all).push(text)
     }
+}
+
+// The shell ran for twelve minutes and then ends again and again: the log
+// has every end, also the first, and every start after it.
+fn test_each_end_of_a_shell_is_in_the_log() {
+    let home = base("shell-home")
+    let dir = base("shell")
+    for one in [copy home, copy dir] {
+        fs.remove_dir_all(one) else |_| {}
+        fs.create_dir_all(one) else |_| assert(false)
+    }
+    var secret = List[byte]()
+    for i in 0..16 { (mut secret).push((i * 7 + 1) as byte) }
+    let uid = env.euid() else -1
+    var d = conn.open(take talk.talk(1200, 900, 20 * MS), dir, uid, secret, 1) else |_| {
+        assert(false)
+        return
+    }
+    var shelf = said.shelf(home, uid)
+    said.open_own(mut shelf, "horizon")
+    var p = start.panel(true)
+    let now = time.monotonic_ns()
+    let argv = ["/bin/sh", "-c", "exit 5"]
+    for n in 0..5 {
+        let at = if n == 0 then now - 720000 * MS else now + n
+        assert(start.start_panel(mut p, mut d, mut shelf, argv, secret, at) == "")
+        let all = reaped()
+        assert(all.len == 1)
+        start.panel_ended(mut p, mut shelf, all[0])
+        said.ended(mut shelf, all[0].slot, all[0].code, all[0].killed)
+    }
+    let pause = start.start_panel(mut p, mut d, mut shelf, argv, secret, now + 9)
+    assert(pause == "the shell ended after 4 starts within a minute and is started again in 2 s")
+    said.close_own(mut shelf, 0)
+    let text = fs.read_text(fs.join(home, ".local/state/aurora/programs/horizon.log")) else ""
+    let all = text.split("\n")
+    // The first line, five ends with four starts between them, and the last.
+    assert(all.len == 13 && all[1].contains("Z the shell ended with 5 after 720."))
+    for n in 1..5 {
+        assert(all[2 * n].ends_with("Z the shell is started again, start {n} within a minute"))
+        assert(all[2 * n + 1].contains("Z the shell ended with 5 after 0."))
+    }
+    conn.close(take d)
+    for one in [home, dir] { fs.remove_dir_all(one) else |_| {} }
 }

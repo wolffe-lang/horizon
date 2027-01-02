@@ -331,6 +331,27 @@ def said(seat):
     is_((got, "heard\n" in out, (out + err).count("not kept"), os.listdir(seat.home)), (0, True, 1, []))
 
 
+def words(seat):
+    """What the bar's program says is in the user's own file, and in the server's how it ended, each time, and when it is started again.
+    The console has what the server says and nothing of the bar's."""
+    bar, logs = seat.path("bar"), ".local/state/aurora/programs"
+    with open(bar, "w") as f:
+        f.write("#!/bin/sh\necho heard\necho 'cannot draw' >&2\nexit 5\n")
+    os.chmod(bar, 0o755)
+    pause = "the shell ended after 4 starts within a minute and is started again in 2 s"
+    wait = f"cd {seat.home}; n=0; until grep -qs '{pause}' {logs}/horizon.log || [ $n = 200 ]; do n=$((n+1)); sleep 0.05; done; exit 0"
+    is_(seat.play("/bin/sh", "-c", wait, args=["--panel", bar]), (0, "", f"{LETTERS}horizon: {pause}\n"))
+    for name in ("bar.log", "bar~1.log"):
+        text = seat.left(f"{logs}/{name}") or ""
+        assert text.startswith(f"-- {bar}, started 20") and "Z\nheard\ncannot draw\n\n-- ended with 5 after " in text, text
+    text = seat.left(f"{logs}/horizon.log") or ""
+    is_((text.count("Z the shell ended with 5 after "), [n for n in range(1, 6) if f"Z the shell is started again, start {n} within a minute\n" in text]), (4, [2, 3, 4]))
+    assert text.startswith("-- horizon, started 20") and f"Z {pause}\n" in text and "\n-- ended with 0 after " in text, text
+    for name in ("bar.log", "horizon.log"):
+        about = os.stat(os.path.join(seat.home, logs, name))
+        is_((name, about.st_uid, about.st_gid, about.st_mode & 0o777), (name, USER, OWN, 0o600))
+
+
 def short(seat):
     """A home in memory that is more than half full: what has ended keeps its last words, and when that does not help the next
     program starts without a file."""
@@ -437,7 +458,7 @@ def program_killed(seat):
 ANY = [("user.no-screen", no_screen), ("user.screen-denied", screen_denied), ("user.screen-busy", screen_busy), ("user.screen-odd", screen_odd),
        ("user.no-keyboard", no_keyboard), ("user.keyboard-denied", keyboard_denied), ("user.keyboard-strange", keyboard_strange),
        ("user.other-failure", other_failure), ("hold.busy", hold_busy), ("hold.denied", hold_denied)]
-AS_ROOT = [*ANY, ("user.number", number), ("user.whole", whole), ("user.said", said), ("user.short", short), ("user.no-mouse", no_mouse), ("user.hold-busy", user_hold_busy),
+AS_ROOT = [*ANY, ("user.number", number), ("user.whole", whole), ("user.said", said), ("user.words", words), ("user.short", short), ("user.no-mouse", no_mouse), ("user.hold-busy", user_hold_busy),
            ("user.hold-denied", user_hold_denied), ("user.map-denied", map_denied), ("user.session-fails", session_fails), ("user.signals", signals),
            ("user.program-killed", program_killed), ("root.whole", as_root)]
 
