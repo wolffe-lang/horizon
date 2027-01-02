@@ -1,9 +1,11 @@
-/* A disk that does not answer. It is loaded ahead of the C library of a program that knows nothing of it, and of every program
- * that this one starts.
+/* A disk that does not answer. It is loaded ahead of the C library of a program that knows nothing of it. Of the programs
+ * that this one starts, only those of the same file have it too: others may be made so that they cannot start with it.
  *
  *   SLOW        the file whose opening waits; every other one is opened as it is
  *   SLOW_WHEN   it waits as long as there is a file of this name
  *   SLOW_LOG    here each opening leaves a line, before it waits: the number of its process
+ *
+ *   SLOW_IN     the file of the program
  *
  * It waits with the file already open: what is put in its place meanwhile is not what this one will read. */
 #ifdef __linux__
@@ -31,8 +33,8 @@
     __attribute__((used, section("__DATA,__interpose"))) static const void *const pair_##name[2] = {(void *)my_##name, (void *)name};
 #endif
 
-enum { OWN = 4, MOST = 512 };
-static const char *const names[OWN] = {LOADS, "SLOW", "SLOW_WHEN", "SLOW_LOG"};
+enum { OWN = 5, MOST = 512 };
+static const char *const names[OWN] = {LOADS, "SLOW", "SLOW_WHEN", "SLOW_LOG", "SLOW_IN"};
 static char own[OWN][1200];
 static int is_set;
 
@@ -81,10 +83,10 @@ OPENS(open)
 OPENS(open64)
 #endif
 
-/* The same environment and what this library needs. */
-static char *const *with(char *const *env, char **room) {
+/* The same environment, and what this library needs if it is to be in this program. */
+static char *const *with(const char *path, char *const *env, char **room) {
     int n = 0;
-    if (!is_set) return env;
+    if (!is_set || !path || strcmp(path, value(4))) return env;
     for (; env && *env; env++) {
         int is_own = 0;
         for (int i = 0; i < OWN; i++) is_own |= !strncmp(*env, own[i], strlen(names[i]) + 1);
@@ -101,13 +103,13 @@ extern char **environ;
 
 int AS(execve)(const char *path, char *const argv[], char *const env[]) {
     char *room[MOST + OWN + 1];
-    return REAL(execve)(path, argv, with(env, room));
+    return REAL(execve)(path, argv, with(path, env, room));
 }
 INSTEAD(execve)
 
 int AS(execvp)(const char *path, char *const argv[]) {
     char *room[MOST + OWN + 1];
-    environ = (char **)with(environ, room);
+    environ = (char **)with(path, environ, room);
     return REAL(execvp)(path, argv);
 }
 INSTEAD(execvp)
@@ -116,7 +118,7 @@ INSTEAD(execvp)
     int AS(name)(pid_t * pid, const char *path, const posix_spawn_file_actions_t *files, const posix_spawnattr_t *how,       \
                  char *const argv[], char *const env[]) {                                                                    \
         char *room[MOST + OWN + 1];                                                                                          \
-        return REAL(name)(pid, path, files, how, argv, with(env, room));                                                     \
+        return REAL(name)(pid, path, files, how, argv, with(path, env, room));                                                     \
     }                                                                                                                        \
     INSTEAD(name)
 

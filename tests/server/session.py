@@ -377,7 +377,7 @@ class Disk:
         self.file, self.when, self.log, library = os.path.join(there, "settings"), *(os.path.join(place.home, n) for n in ("when", "log", "slow.so"))
         how = ["-shared", "-fPIC", "-ldl"] if LINUX else ["-dynamiclib"]
         subprocess.run(["cc", "-O0", "-U_FORTIFY_SOURCE", "-o", library, os.path.join(ROOT, "tests", "server", "slow.c"), *how], check=True)
-        self.env = {"LD_PRELOAD" if LINUX else "DYLD_INSERT_LIBRARIES": library, "SLOW": self.file, "SLOW_WHEN": self.when, "SLOW_LOG": self.log}
+        self.env = {"LD_PRELOAD" if LINUX else "DYLD_INSERT_LIBRARIES": library, "SLOW": self.file, "SLOW_WHEN": self.when, "SLOW_LOG": self.log, "SLOW_IN": place.server}
 
     def __enter__(self):
         # Whoever waits without end for an answer is ended, and the row fails.
