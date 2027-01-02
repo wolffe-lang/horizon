@@ -92,7 +92,7 @@ fn test_who_connects_is_told_the_file_and_what_holds() {
         hear(mut t, mut p),
         "file {FILE}\nwrong 3 look is light or dark\nwrong 9 nothing is known of lok\ntaken 0: 0 250 60, decided 0, wrong 2\n",
     )
-    assert(!talk.wants_settings(t))
+    assert(!talk.starts_reading(mut t))
     expect(hear(mut t, mut p), "")
 }
 
@@ -106,9 +106,9 @@ fn test_all_hear_what_one_has_asked_for() {
     let _b = hear(mut t, mut b)
     ask(mut a, 7)
     expect(hear(mut t, mut a), "")
-    assert(talk.wants_settings(t))
+    assert(talk.starts_reading(mut t))
     talk.take_settings(mut t, 0, desk.LIGHT, 400, 30, [1], ["it may not be read"])
-    assert(!talk.wants_settings(t))
+    assert(!talk.starts_reading(mut t))
     expect(
         hear(mut t, mut a),
         "wrong 1 it may not be read\ntaken 7: 0 400 30, decided 0, wrong 1\n",
@@ -129,12 +129,48 @@ fn test_many_questions_are_one_reading() {
     for i in 1..1001 { ask(mut p, i) }
     expect(hear(mut t, mut p), "")
     var readings = 0
-    while talk.wants_settings(t) {
+    while talk.starts_reading(mut t) {
         readings += 1
         talk.take_settings(mut t, 0, desk.DARK, 400, 30, List[int](), List[str]())
     }
     assert(readings == 1)
     expect(hear(mut t, mut p), "taken 1000: 1 400 30, decided 0, wrong 0\n")
+}
+
+// Who asks while a reading is under way may mean what was written after it
+// began, so it gets the next one.
+fn test_a_question_during_a_reading_is_for_the_next_one() {
+    var t = start(false)
+    var a = join(mut t)
+    var b = join(mut t)
+    let _a = hear(mut t, mut a)
+    let _b = hear(mut t, mut b)
+    ask(mut a, 1)
+    expect(hear(mut t, mut a), "")
+    assert(talk.starts_reading(mut t))
+    assert(!talk.starts_reading(mut t))
+    ask(mut a, 2)
+    ask(mut b, 9)
+    expect(hear(mut t, mut a), "")
+    expect(hear(mut t, mut b), "")
+    // Who comes now is told what holds, and no number.
+    var c = join(mut t)
+    expect(hear(mut t, mut c), "file {FILE}\ntaken 0: 1 400 30, decided 0, wrong 0\n")
+    talk.take_settings(mut t, 0, desk.LIGHT, 400, 30, List[int](), List[str]())
+    expect(hear(mut t, mut a), "taken 1: 0 400 30, decided 0, wrong 0\n")
+    expect(hear(mut t, mut b), "taken 0: 0 400 30, decided 0, wrong 0\n")
+    assert(talk.starts_reading(mut t))
+    talk.take_settings(mut t, 0, desk.DARK, 400, 30, List[int](), List[str]())
+    expect(hear(mut t, mut a), "taken 2: 1 400 30, decided 0, wrong 0\n")
+    expect(hear(mut t, mut b), "taken 9: 1 400 30, decided 0, wrong 0\n")
+    assert(!talk.starts_reading(mut t))
+    // A number is said once. What another one asks for later has none for `a`.
+    ask(mut b, 10)
+    expect(hear(mut t, mut b), "")
+    assert(talk.starts_reading(mut t))
+    talk.take_settings(mut t, 0, desk.DARK, 400, 30, List[int](), List[str]())
+    expect(hear(mut t, mut a), "taken 0: 1 400 30, decided 0, wrong 0\n")
+    expect(hear(mut t, mut b), "taken 10: 1 400 30, decided 0, wrong 0\n")
 }
 
 // What holds reaches the programs and the keyboard.

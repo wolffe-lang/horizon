@@ -158,3 +158,44 @@ fn test_a_long_name_is_cut_in_what_is_said() {
     let said = read("{name} = 1").wrong[0].why
     assert(said.len <= 256 && said.starts_with("nothing is known of éé") && said.ends_with("..."))
 }
+
+// What one process says and another one hears.
+fn across(text: str) -> settings.Reading {
+    settings.weigh(settings.unpacked(text.bytes()), "/home/ada/.config/aurora/settings")
+}
+
+fn test_a_reader_says_what_the_file_says() {
+    let dir = fs.join(env.get("TMPDIR") else "/tmp", "horizon-reader-{env.pid()}")
+    fs.create_dir(dir) else |e| {
+        print("{dir}: {e}")
+        assert(false)
+    }
+    let file = fs.join(dir, "settings")
+    for text in ["", "\n", "look = light\ntheme = n\u{e4}cht.conf\n", "text 4\nlook = dark\n"] {
+        fs.write_text(file, text) else |_| assert(false)
+        let f = settings.unpacked(settings.packed(settings.fetch(file)).bytes())
+        assert(f.is_there && f.why == "")
+        expect(f.text, text)
+    }
+    fs.remove(file) else |_| assert(false)
+    let none = settings.unpacked(settings.packed(settings.fetch(file)).bytes())
+    assert(!none.is_there && none.why == "")
+    let other = settings.unpacked(settings.packed(settings.fetch(dir)).bytes())
+    expect(other.why, "it is not an ordinary file")
+    fs.remove_dir(dir) else |_| {}
+}
+
+// A reader that ended before it had said everything has read nothing: half a
+// file would pass for a whole one.
+fn test_half_of_what_a_reader_says_is_nothing() {
+    let all = "text 26\nlook = light\nscale = 3/2\n\n"
+    assert(across(all).set.look == desk.LIGHT && across(all).wrong.len == 0)
+    for n in 0..all.len {
+        let r = across(all[0..n])
+        assert(r.set.look == -1 && r.wrong.len == 1)
+        expect(settings.said(r.wrong[0]), "the system could not read it")
+    }
+    for bad in ["text 2\nlook = light\n", "text\n", "text x\n", "other 0\n", "text 0 0\n"] {
+        expect(settings.said(across(bad).wrong[0]), "the system could not read it")
+    }
+}

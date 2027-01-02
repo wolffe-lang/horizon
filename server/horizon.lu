@@ -10,6 +10,10 @@
 //! ```
 //! Options: --session NAME, --scale N/D, --look light|dark, --theme FILE.
 //!
+//! It starts itself as `horizon --read-settings FILE` when a program asks for
+//! the user's settings to be read again. That process says what the file holds
+//! and ends; it has no screen and no clients.
+//!
 //! The user starts it at the console, in the foreground, and it is that
 //! user's from beginning to end. Whether this user may have the screen is
 //! for the kernel to say; nothing here goes around its answer. Root may start
@@ -156,7 +160,9 @@ fn feel(mut d: conn.Door, did: List[input.Input]) {
 
 fn main() -> int {
     var firsts = start.firsts(time.monotonic_ns())
+    let me = start.own_path()
     var args = env.args()
+    if args.len == 2 && args[0] == start.READ then return start.answer_settings(args[1])
     // What no option says is for the user's settings, and then the usual.
     var scale = [0, 0]
     var look = -1
@@ -305,6 +311,7 @@ fn main() -> int {
     // The optional primary program has already started; the panel cannot delay it.
     let shell = if asked.panel == "" then List[str]() else [copy asked.panel]
     var panel = start.panel(shell.len > 0)
+    var reader = start.reader(me, chosen)
     if going { start_if_due(mut panel, mut d, shell) }
     while going {
         // Whatever a turn makes for itself is given back at its end.
@@ -325,6 +332,7 @@ fn main() -> int {
                         talk.give_up_manager(mut d.talk)
                     }
                     start.panel_ended(mut panel, one.slot)
+                    start.reader_ended(mut reader, one.slot)
                     if has_program && one.slot == first {
                         going = false
                         if one.killed {
@@ -341,7 +349,7 @@ fn main() -> int {
                 if key == over {
                     (mut wrongs).push("the screen was taken away")
                     going = false
-                } else {
+                } else if !start.hear_reader(mut reader, mut d, mut holds, key) {
                     hands = true
                 }
             }
@@ -350,7 +358,7 @@ fn main() -> int {
                 going = false
             }
             conn.work(mut d)
-            start.read_settings(mut d, chosen, mut holds)
+            start.read_settings(mut reader, mut d, mut holds)
             if talk.session_ended(d.talk) { going = false }
             if going {
                 let why = start.end_hung_panel(panel, mut d)
@@ -394,6 +402,7 @@ fn main() -> int {
     poll.remove(mut d.waiter, typed) else |_| {}
     if moved >= 0 { poll.remove(mut d.waiter, moved) else |_| {} }
     pax.close_inputs(take inputs)
+    start.close_reader(take reader)
     let ended = talk.session_ended(d.talk)
     conn.close(take d)
     start.close_panel(take panel)

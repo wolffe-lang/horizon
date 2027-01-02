@@ -9,6 +9,7 @@ mistake in PLANTS is made in a copy of the server, and each must be found.
 """
 import ctypes
 import os
+import resource
 import shutil
 import signal
 import socket
@@ -84,23 +85,27 @@ class Place:
 
 
 # A program that only waits, as long as the server is there. It is no client, so nobody tells it. It writes down its number first.
-WAITS = "echo $$ > waits; while kill -0 $PPID 2>/dev/null; do sleep 0.05; done"
+# The slow disk is the server's alone: a system's own shell may not even start with a library that is made for the server.
+WAITS = "[ -z \"${SLOW:-}\" ] || { echo 'the program is on the slow disk as well' >&2; exit 9; }; echo $$ > waits; while kill -0 $PPID 2>/dev/null; do sleep 0.05; done"
 
 
 class Running:
     """A server with a program that only waits. It is gone soon after the server: the next rows may be the same user's."""
 
-    def __init__(self, place):
-        self.place = place
+    def __init__(self, place, env=None):
+        self.place, self.env = place, {"PATH": "/usr/bin:/bin", **(env or {})}
 
     def __enter__(self):
-        self.p = subprocess.Popen(self.place.command("/bin/sh", "-c", WAITS), env={"PATH": "/usr/bin:/bin"}, stdin=subprocess.DEVNULL,
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        said = os.path.join(self.place.dir, "said")
+        with open(said, "wb") as f:
+            self.p = subprocess.Popen(self.place.command("/bin/sh", "-c", WAITS), env=self.env, stdin=subprocess.DEVNULL, stdout=f, stderr=f)
         limit = time.monotonic() + 20
         while not (os.path.exists(self.place.at) and self.waiting()):
             if self.p.poll() is not None or time.monotonic() > limit:
+                ended = self.p.poll()
                 self.__exit__()
-                raise AssertionError("the server does not listen, or its program does not start")
+                with open(said, errors="backslashreplace") as f:
+                    raise AssertionError(f"the server does not listen, or its program does not start: status {ended}, said {f.read()[-400:]!r}")
             time.sleep(0.02)
         return self.p
 
@@ -129,6 +134,22 @@ def there(pid):
     except ProcessLookupError:
         return False
     return True
+
+
+def processes():
+    """The parent and the state of every process. Not every system that runs these rows has ps."""
+    if not LINUX:
+        said = subprocess.run(["ps", "-A", "-o", "ppid=", "-o", "stat="], capture_output=True, text=True, check=True).stdout
+        return [(int(l.split()[0]), l.split()[1]) for l in said.splitlines()]
+    all = []
+    for n in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            with open(f"/proc/{n}/stat", errors="replace") as f:
+                state, parent = f.read().rsplit(")", 1)[1].split()[:2]
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        all.append((int(parent), state))
+    return all
 
 
 def is_(got, want):
@@ -327,6 +348,9 @@ def settings_again(place):
             is_(look(), "0")
             os.unlink(file)
             is_(again()[0], ["taken 4 1 400 30 0 0"])
+            # More than a pipe holds at once.
+            write("# a line of no use\n" * 50000 + "look = light\n")
+            is_(again()[0], ["taken 5 0 400 30 0 0"])
         finally:
             late.cancel()
             both[0].stdin.close()
@@ -338,6 +362,239 @@ def settings_again(place):
             for p in both:
                 p.stdout.close()
         is_(codes, [0])
+
+
+class Disk:
+    """A session whose disk does not answer for the user's settings as long as it is held, and programs that ask for them."""
+
+    def __init__(self, place):
+        self.place, self.asking = place, []
+        place.as_the_system_does()
+        there = place.home
+        for name in (".config", "aurora"):
+            there = os.path.join(there, name)
+            place.make(there)
+        self.file, self.when, self.log, library = os.path.join(there, "settings"), *(os.path.join(place.home, n) for n in ("when", "log", "slow.so"))
+        how = ["-shared", "-fPIC", "-ldl"] if LINUX else ["-dynamiclib"]
+        subprocess.run(["cc", "-O0", "-U_FORTIFY_SOURCE", "-o", library, os.path.join(ROOT, "tests", "server", "slow.c"), *how], check=True)
+        self.env = {"LD_PRELOAD" if LINUX else "DYLD_INSERT_LIBRARIES": library, "SLOW": self.file, "SLOW_WHEN": self.when, "SLOW_LOG": self.log, "SLOW_IN": place.server}
+
+    def __enter__(self):
+        # Whoever waits without end for an answer is ended, and the row fails.
+        self.late = threading.Timer(40, lambda: [p.kill() for p in self.asking])
+        self.late.start()
+        return self
+
+    def __exit__(self, *_):
+        self.late.cancel()
+        self.answer()
+        for p in self.asking:
+            p.kill()
+            p.wait()
+            p.stdin.close()
+            p.stdout.close()
+
+    def write(self, text):
+        """As the program does that writes them: the new file takes the place of the old one."""
+        with open(self.file + ".new", "w") as f:
+            f.write(text)
+        self.place.own(self.file + ".new")
+        os.replace(self.file + ".new", self.file)
+
+    def hold(self):
+        with open(self.when, "w"):
+            pass
+
+    def answer(self):
+        if os.path.exists(self.when):
+            os.unlink(self.when)
+
+    def readers(self, number):
+        """The processes that have opened the file, once there are so many."""
+        limit = time.monotonic() + 10
+        while True:
+            try:
+                with open(self.log) as f:
+                    pids = [int(l) for l in f.read().split()]
+            except FileNotFoundError:
+                pids = []
+            if len(pids) >= number or time.monotonic() > limit:
+                is_(len(pids), number)
+                return pids
+            time.sleep(0.01)
+
+    def asker(self):
+        """A program that may ask. It was told what holds."""
+        as_user = {"user": self.place.uid, "group": self.place.gid, "extra_groups": []} if os.getuid() == 0 else {}
+        p = subprocess.Popen([self.place.steady, "settings"], env={"HORIZON_SOCKET": self.place.at}, stdin=subprocess.PIPE,
+                             stdout=subprocess.PIPE, text=True, **as_user)
+        self.asking.append(p)
+        is_([p.stdout.readline() for _ in range(2)], [f"file {self.file}\n", "taken 0 1 400 30 0 0\n"])
+        return p
+
+
+class Release:
+    """The disk answers before the server is ended, whatever became of the row: one that waits for it could not be ended."""
+
+    def __init__(self, disk):
+        self.disk = disk
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.disk.answer()
+
+
+def order(p, what, lines=0):
+    """One line for a program that may ask, and so many lines of its answer."""
+    p.stdin.write(what + "\n")
+    p.stdin.flush()
+    return [p.stdout.readline().rstrip("\n") for _ in range(lines)]
+
+
+def settings_slow_disk(place):
+    """While the disk does not answer, another program is served. What was read holds once the disk answers, and not before."""
+    out = os.path.join(place.home, "look")
+
+    def look():
+        try:
+            is_(place.client("told", out).returncode, 0)
+        except subprocess.TimeoutExpired:
+            raise AssertionError("no program is served while the disk does not answer") from None
+        with open(out) as f:
+            return f.read().split()[0]
+
+    with Disk(place) as disk, Running(place, disk.env), Release(disk):
+        one = disk.asker()
+        disk.write("look = light\n")
+        disk.hold()
+        order(one, "+")
+        disk.readers(1)
+        is_(look(), "1")
+        disk.answer()
+        is_(order(one, "-", 1), ["taken 1 0 400 30 0 0"])
+        is_(look(), "0")
+
+
+def settings_silent_disk(place):
+    """A disk that never answers does not keep the user from working: another window opens, what is typed arrives, a picture is
+    drawn, and the session can end."""
+    scenario, began, shot = (os.path.join(place.home, n) for n in ("scenario", "began", "shot"))
+    with open(scenario, "w") as f:
+        f.write(f"limit 8000\nwait windows 1\nsave {began}\nwait windows 2\nsay opened\nhide 2\nwait windows 1\ntype still here\n"
+                f"wait title still here\nsay typed\nresize 640 400 1\nwait size 640 400\nwait picture\nsave {shot}\nsay drawn\n")
+    with Disk(place) as disk:
+        p = subprocess.Popen(place.command(place.steady, "echo", scenario=scenario), env={"PATH": "/usr/bin:/bin", **disk.env}, cwd="/",
+                             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+        try:
+            limit = time.monotonic() + 20
+            while not os.path.exists(began):
+                assert p.poll() is None and time.monotonic() < limit, "the first window does not come"
+                time.sleep(0.02)
+            one = disk.asker()
+            disk.write("look = light\n")
+            disk.hold()
+            order(one, "+")
+            disk.readers(1)
+            as_user = {"user": place.uid, "group": place.gid, "extra_groups": []} if os.getuid() == 0 else {}
+            other = subprocess.Popen([place.steady, "pattern", "1", "1"], env={"HORIZON_SOCKET": place.at}, stdin=subprocess.PIPE,
+                                     stdout=subprocess.PIPE, text=True, **as_user)
+            disk.asking.append(other)
+            try:
+                said = p.communicate(timeout=20)[0]
+            except subprocess.TimeoutExpired:
+                raise AssertionError("nothing goes on while the disk does not answer") from None
+            is_((p.returncode, said), (0, "opened\ntyped\ndrawn\n"))
+            assert os.path.exists(disk.when)
+            with open(began) as a, open(shot) as b:
+                assert a.read() != b.read(), "the screen is as it was"
+        finally:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+            p.stdout.close()
+
+
+def settings_owed(place):
+    """Who asks while a reading is owed gets one that began later, however many ask: never what stood there before. So two at most
+    are owed at any time."""
+    with Disk(place) as disk, Running(place, disk.env), Release(disk):
+        one, two, three = (disk.asker() for _ in range(3))
+        disk.write("look = light\n")
+        disk.hold()
+        order(one, "+")
+        disk.readers(1)
+        disk.write("look = light\nrepeat_delay = 250\n")
+        for p in (one, two, three):
+            order(p, "+")
+        # They have said it, and the server may hear it.
+        time.sleep(0.3)
+        disk.answer()
+        is_([order(p, "-", 1) + order(p, "-", 1) for p in (one, two, three)],
+            [["taken 1 0 400 30 0 0", "taken 2 0 250 30 0 0"], *[["taken 0 0 400 30 0 0", "taken 1 0 250 30 0 0"]] * 2])
+        disk.readers(2)
+
+
+def settings_reader_dies(place):
+    """A reader that dies or cannot be started changes nothing, whoever asked is told, and the next one reads."""
+    with Disk(place) as disk, Running(place, disk.env) as p, Release(disk):
+        one = disk.asker()
+        disk.write("look = light\n")
+        disk.hold()
+        order(one, "+")
+        pid = disk.readers(1)[0]
+        assert pid != p.pid, "the server reads the file itself"
+        os.kill(pid, signal.SIGKILL)
+        is_(order(one, "-", 2), ["wrong 0 the system could not read it", "taken 1 1 400 30 0 1"])
+        disk.answer()
+        is_(order(one, "", 1), ["taken 2 0 400 30 0 0"])
+        # Without the program there is no reader either, and that is said.
+        os.unlink(place.server)
+        disk.write("look = dark\n")
+        is_(order(one, "", 2), ["wrong 0 no process can be started to read it", "taken 3 0 400 30 0 1"])
+
+
+def settings_many_readings(place):
+    """However often a program asks, nothing is left behind: the server may have 64 files open and is asked 200 times."""
+    before = resource.getrlimit(resource.RLIMIT_NOFILE)
+    with Disk(place) as disk:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (64, before[1]))
+        running = Running(place)
+        try:
+            running.__enter__()
+        finally:
+            resource.setrlimit(resource.RLIMIT_NOFILE, before)
+        try:
+            one = disk.asker()
+            for n in range(1, 201):
+                disk.write(f"repeat_delay = {1000 + n}\n")
+                is_(order(one, "", 1), [f"taken {n} 1 {1000 + n} 30 0 0"])
+            # Each reader was fetched as well, but perhaps the last one.
+            dead = [state for parent, state in processes() if parent == running.p.pid and "Z" in state]
+            assert len(dead) <= 1, dead
+        finally:
+            running.__exit__()
+
+
+def settings_reader_ends(place):
+    """The session ends although the disk does not answer, at once, and its reader with it."""
+    with Disk(place) as disk, Running(place, disk.env) as p, Release(disk):
+        one = disk.asker()
+        disk.write("look = light\n")
+        disk.hold()
+        order(one, "+")
+        pid = disk.readers(1)[0]
+        p.send_signal(signal.SIGTERM)
+        try:
+            p.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            raise AssertionError("the session does not end while the disk does not answer") from None
+        limit = time.monotonic() + 5
+        while there(pid):
+            assert time.monotonic() < limit, "the reader outlives the session"
+            time.sleep(0.02)
+        assert os.path.exists(disk.when)
 
 
 def private(place):
@@ -409,7 +666,10 @@ def unsupported(place):
 
 
 COMMON = [("session.names", names), ("session.environment", environment), ("session.inherit", inherit), ("session.link", link),
-          ("session.whole", whole), ("session.settings", settings), ("session.settings-again", settings_again), *([("session.private", private)] if LINUX else [])]
+          ("session.whole", whole), ("session.settings", settings), ("session.settings-again", settings_again),
+          ("session.settings-slow-disk", settings_slow_disk), ("session.settings-silent-disk", settings_silent_disk),
+          ("session.settings-owed", settings_owed), ("session.settings-reader-dies", settings_reader_dies),
+          ("session.settings-many-readings", settings_many_readings), ("session.settings-reader-ends", settings_reader_ends), *([("session.private", private)] if LINUX else [])]
 AS_ROOT = [*COMMON, ("session.drop", drop), ("session.peers", peers)] if LINUX else [("session.unsupported", unsupported)]
 
 # A mistake in a file of the server, and the row that must find it. What only root's rows can find is tried with --root.
@@ -432,8 +692,14 @@ PLANTS = [
     ("headless.lu", 'say("settings: {chosen}: {settings.said(what)}")', "", "session.settings"),
     ("settings/settings.lu", 'if value.starts_with("/") then copy value else fs.join(home, value)', "copy value", "session.settings"),
     ("settings/settings.lu", "if !fs.is_file(file) {", "if false {", "session.settings"),
-    ("headless.lu", "            start.read_settings(mut d, chosen, mut holds)\n", "", "session.settings-again"),
-    ("start/wishes.lu", "    holds.look = now.look\n", "", "session.settings-again"),
+    ("headless.lu", "            start.read_settings(mut reader, mut d, mut holds)\n", "", "session.settings-again"),
+    ("start/reader.lu", "    holds.look = now.look\n", "", "session.settings-again"),
+    *[("start/reader.lu", "    if !begin(mut r, mut d) {\n", "    if r.program != \"\" {\n        weigh(r, mut d, settings.fetch(r.file), mut holds)\n    } else if !begin(mut r, mut d) {\n", row)
+      for row in ("session.settings-slow-disk", "session.settings-silent-disk")],
+    ("start/reader.lu", "if r.pipe >= 0 || !talk", "if !talk", "session.settings-owed"),
+    ("settings/settings.lu", "    if end < 0 then return failed(LOST)\n", "    if end < 0 then return Found { why: \"\", is_there: false, text: \"\" }\n", "session.settings-reader-dies"),
+    ("start/reader.lu", "    fs.close(take from) else |_| {}\n", "", "session.settings-many-readings"),
+    ("start/reader.lu", "    process.kill(mut child) else |_| {}\n", "", "session.settings-reader-ends"),
     ("headless.lu", "if is_session { start.offer_settings(mut d, chosen, look_decided, holds, wishes) }", "", "session.settings-again"),
 ]
 

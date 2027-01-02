@@ -13,6 +13,10 @@ pub const FILE: str = ".config/aurora/settings"
 // As much as a theme's file may have.
 const LARGEST: int = 1048576
 
+const TOO_LARGE: str = "it is larger than 1 MiB"
+
+const LOST: str = "the system could not read it"
+
 // As much of a name as is said of it: a program is told why in 256 bytes.
 const LONGEST: int = 100
 
@@ -186,6 +190,65 @@ pub fn read(text: str, home: str) -> Reading {
     Reading { set: set, wrong: wrong, is_read: true, spoilt: spoilt }
 }
 
+/// What a look at the file gave: its text, or nothing if there is no file, or
+/// why it cannot be had.
+pub struct Found {
+    why: str,
+    is_there: bool,
+    text: str,
+}
+
+/// The file cannot be had, for this reason.
+pub fn failed(why: str) -> Found { Found { why: copy why, is_there: true, text: "" } }
+
+/// Look at the file. This is all that waits for a disk.
+pub fn fetch(file: str) -> Found {
+    if !fs.exists(file) then return Found { why: "", is_there: false, text: "" }
+    // A pipe would keep the desktop from starting.
+    if !fs.is_file(file) {
+        return failed("it is not an ordinary file")
+    }
+    if (fs.size(file) else 0) > LARGEST then return failed(TOO_LARGE)
+    let text = fs.read_text(file) else |e| {
+        let why = match e {
+            not_found => "there is no such file",
+            denied => "it may not be read",
+            io => LOST,
+            utf8 => "it is not UTF-8",
+        }
+        return failed(why)
+    }
+    // It may have grown.
+    if text.len > LARGEST {
+        return failed(TOO_LARGE)
+    }
+    Found { why: "", is_there: true, text: text }
+}
+
+/// The same for another process: a word, how many bytes follow, and they.
+pub fn packed(f: Found) -> str {
+    if !f.is_there then return "none 0\n"
+    if f.why != "" then return "why {f.why.len}\n{f.why}"
+    "text {f.text.len}\n{f.text}"
+}
+
+/// What another process said, all of it. One that ended before it had said
+/// everything has read nothing.
+pub fn unpacked(bytes: List[byte]) -> Found {
+    let all = str_from_utf8(bytes) else |_| return failed(LOST)
+    let end = all.find("\n") else -1
+    if end < 0 then return failed(LOST)
+    let words = all[0..end].split(" ")
+    let rest = all[end + 1..]
+    if words.len != 2 || (words[1].to_int() else -1) != rest.len then return failed(LOST)
+    match copy words[0] {
+        "none" => Found { why: "", is_there: false, text: "" },
+        "why" => failed(rest),
+        "text" => Found { why: "", is_there: true, text: copy rest },
+        _ => failed(LOST),
+    }
+}
+
 fn unread(why: str) -> Reading {
     Reading {
         set: nothing(),
@@ -195,25 +258,15 @@ fn unread(why: str) -> Reading {
     }
 }
 
-/// Read them from this file. Without one nothing is set, and that is no
+/// What was found in this file. Without one nothing is set, and that is no
 /// mistake.
-pub fn load(file: str) -> Reading {
-    if !fs.exists(file) {
+pub fn weigh(f: Found, file: str) -> Reading {
+    if f.why != "" then return unread(f.why)
+    if !f.is_there {
         return Reading { set: nothing(), wrong: List[Wrong](), is_read: true, spoilt: List[str]() }
     }
-    // A pipe would keep the desktop from starting.
-    if !fs.is_file(file) {
-        return unread("it is not an ordinary file")
-    }
-    if (fs.size(file) else 0) > LARGEST then return unread("it is larger than 1 MiB")
-    let text = fs.read_text(file) else |e| {
-        let why = match e {
-            not_found => "there is no such file",
-            denied => "it may not be read",
-            io => "the system could not read it",
-            utf8 => "it is not UTF-8",
-        }
-        return unread(why)
-    }
-    read(text, fs.parent(file) else "")
+    read(f.text, fs.parent(file) else "")
 }
+
+/// Read them from this file, here and now.
+pub fn load(file: str) -> Reading { weigh(fetch(file), file) }

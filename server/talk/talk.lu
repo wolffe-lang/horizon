@@ -54,8 +54,10 @@ pub struct Line {
     keyboard: int,
     output: int,
     origin: Origin,
-    // The number of its last wish to have the settings read, until it is answered.
+    // The number of its last wish to have the settings read, until that
+    // reading begins, and from then on until it is answered.
     tag: int,
+    due: int,
 }
 
 /// What only the loop can do, as numbers: the pool slots whose file's name
@@ -191,6 +193,7 @@ pub fn join(mut t: Talk) -> int {
         output: 0,
         origin: from_nowhere(),
         tag: 0,
+        due: 0,
     }
     (mut t.lines).push(copy line)
     t.lines.len - 1
