@@ -115,10 +115,19 @@ fn write_in(mut d: conn.Door, l: dress.Letters) {
     if wrong != "" { say(wrong) }
 }
 
-fn start_if_due(mut panel: start.Panel, mut d: conn.Door, argv: List[str]) {
+// For a reader at the console, and for one who looks later.
+fn tell(mut shelf: said.Shelf, text: str) {
+    say(text)
+    said.note(mut shelf, text)
+}
+
+fn start_if_due(mut panel: start.Panel, mut d: conn.Door, mut shelf: said.Shelf, argv: List[str]) {
     if !start.panel_due(panel, d, time.monotonic_ns()) then return
-    let why = start.start_panel(mut panel, mut d, argv, start.secret(16), time.monotonic_ns())
-    if why != "" { say(why) }
+    let now = time.monotonic_ns()
+    let why = start.start_panel(mut panel, mut d, mut shelf, argv, start.secret(16), now)
+    if why != "" { tell(mut shelf, why) }
+    let news = said.news(mut shelf)
+    if news != "" { tell(mut shelf, news) }
 }
 
 fn why(e: str) -> str {
@@ -270,6 +279,7 @@ fn main() -> int {
     var first: int = -1
     var mine = start.started(if asked.program.len > 0 then asked.program[0] else "")
     var shelf = said.shelf(env.get("HOME") else "", env.euid() else -1)
+    said.open_own(mut shelf, "horizon")
     let has_program = asked.program.len > 0
     if !has_program { talk.enable_session_end(mut d.talk) }
     if going && has_program {
@@ -287,12 +297,12 @@ fn main() -> int {
     if going && asked.manager != "" {
         let owned = start.start_manager(mut d, asked.manager, start.secret(16))
         manager_child = owned.slot
-        if owned.wrong != "" { say(owned.wrong) }
+        if owned.wrong != "" { tell(mut shelf, owned.wrong) }
     }
     // The optional primary program has already started; the panel cannot delay it.
     let shell = if asked.panel == "" then List[str]() else [copy asked.panel]
     var panel = start.panel(shell.len > 0)
-    if going { start_if_due(mut panel, mut d, shell) }
+    if going { start_if_due(mut panel, mut d, mut shelf, shell) }
     while going {
         // Whatever a turn makes for itself is given back at its end.
         region turn {
@@ -301,6 +311,7 @@ fn main() -> int {
             let came = conn.wait(mut d, ends | signal.child(), wait, mut others)
             if came & ends != 0 {
                 status = ended_by(came & ends)
+                said.note(mut shelf, "signal {status - 128} ends the desktop")
                 going = false
             }
             if came == signal.child() {
@@ -311,7 +322,7 @@ fn main() -> int {
                         manager_child = -1
                         talk.give_up_manager(mut d.talk)
                     }
-                    start.panel_ended(mut panel, one.slot)
+                    start.panel_ended(mut panel, mut shelf, one)
                     if has_program && one.slot == first {
                         going = false
                         if one.killed {
@@ -337,11 +348,14 @@ fn main() -> int {
                 going = false
             }
             conn.work(mut d)
-            if talk.session_ended(d.talk) { going = false }
+            if talk.session_ended(d.talk) {
+                said.note(mut shelf, "the session is ended")
+                going = false
+            }
             if going {
                 let why = start.end_hung_panel(panel, mut d)
-                if why != "" { say(why) }
-                start_if_due(mut panel, mut d, shell)
+                if why != "" { tell(mut shelf, why) }
+                start_if_due(mut panel, mut d, mut shelf, shell)
             }
             if going && conn.is_frame_due(d) {
                 let f = conn.draw(mut d)
@@ -350,21 +364,21 @@ fn main() -> int {
                     going = false
                 } else {
                     for what in start.seen(mut firsts, d.talk.desk, time.monotonic_ns()) {
-                        say(what)
+                        tell(mut shelf, what)
                     }
                 }
             }
-            for what in start.part_with(mut d, mine) { say(what) }
+            for what in start.part_with(mut d, mine) { tell(mut shelf, what) }
             start.ask_unit(mut d, mine)
             conn.send(mut d)
             dress.settle(mut closet)
-            for what in talk.look(mut d.talk) { say(what) }
+            for what in talk.look(mut d.talk) { tell(mut shelf, what) }
             if going && has_program {
                 for _ in 0..d.talk.chores.starts {
                     let more = said.start(mut shelf, asked.program)
                     let news = said.news(mut shelf)
-                    if news != "" { say(news) }
-                    if more.wrong != "" { say(more.wrong) }
+                    if news != "" { tell(mut shelf, news) }
+                    if more.wrong != "" { tell(mut shelf, more.wrong) }
                     start.count(mut mine, more.slot)
                 }
             }
@@ -382,9 +396,11 @@ fn main() -> int {
     pax.close_inputs(take inputs)
     let ended = talk.session_ended(d.talk)
     conn.close(take d)
-    start.close_panel(take panel)
+    start.close_panel(take panel, mut shelf)
     if ended { start.finish_manager(manager_child) } else { start.close_manager(manager_child) }
     dress.end(mut closet)
-    for one in wrongs { say(one) }
-    if status == 0 && wrongs.len > 0 then 1 else status
+    for one in wrongs { tell(mut shelf, one) }
+    if status == 0 && wrongs.len > 0 { status = 1 }
+    said.close_own(mut shelf, status)
+    status
 }

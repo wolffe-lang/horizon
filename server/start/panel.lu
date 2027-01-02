@@ -3,16 +3,20 @@
 use app
 use conn
 use keeper
+use said
 use std.env
 use std.net
 use std.net.unix
 use std.process
+use std.time
 use talk
 
 /// The panel's child slot and the shared restart allowance.
 pub struct Panel {
     slot: int,
     again: bool,
+    /// It was there before.
+    was: bool,
     /// When it is to be started, while a pause is going on, or -1.
     due: int,
     starts: keeper.Keeper,
@@ -20,13 +24,13 @@ pub struct Panel {
 
 /// A newly configured panel needs its first start; otherwise none is due.
 pub fn panel(configured: bool) -> Panel {
-    Panel { slot: -1, again: configured, due: -1, starts: keeper.keeper() }
+    Panel { slot: -1, again: configured, was: false, due: -1, starts: keeper.keeper() }
 }
 
 /// Wait for the old connection to be gone before replacing its child, and for
 /// the end of a pause.
 pub fn panel_due(p: Panel, d: conn.Door, now: int) -> bool {
-    p.again && p.slot < 0 && d.talk.shell < 0 && now >= p.due
+    p.again && p.slot < 0 && d.talk.shell < 0 && (p.due < 0 || now >= p.due)
 }
 
 /// How long the next wait may be, in milliseconds, so that it ends with the
@@ -49,6 +53,7 @@ fn number(bytes: List[byte], from: int) -> u64 {
 pub fn start_panel(
     mut p: Panel,
     mut d: conn.Door,
+    mut shelf: said.Shelf,
     argv: List[str],
     secret: List[byte],
     now: int,
@@ -68,7 +73,7 @@ pub fn start_panel(
             talk.give_up_shell(mut d.talk)
             let seconds = pause / 1000000000
             return if first {
-                "the shell ended {keeper.STARTS} times in a minute and is started again in {seconds} s"
+                "the shell ended after {keeper.STARTS} starts within a minute and is started again in {seconds} s"
             } else {
                 "the shell ended again and is started again in {seconds} s"
             }
@@ -91,29 +96,34 @@ pub fn start_panel(
     var why = ""
     net.write_bytes(mut line, app.admit(high, low)) else |e| { why = "{e}" }
     if why == "" { env.set("HORIZON_FD", "3") else |_| { why = "the environment is full" } }
+    if why != "" { why = "cannot start {argv[0]}: {why}" }
     if why == "" {
         // A connected socket is handed down in the same way as a listener.
-        let child = process.start_with(
-            process.from_argv(argv),
-            [net.Listener { fd: line.fd }],
-        ) else |e| {
-            why = "{e}"
-            process.Child { slot: -1 }
-        }
-        p.slot = child.slot
+        let got = said.start_given(mut shelf, argv, [net.Listener { fd: line.fd }])
+        why = copy got.wrong
+        p.slot = got.slot
     }
     env.unset("HORIZON_FD") else |_| {}
     net.close(take line) else |_| {}
     if why != "" {
         talk.give_up_shell(mut d.talk)
-        return "cannot start {argv[0]}: {why}"
+        return why
     }
+    // The first one of all may be long ago, and is not counted then.
+    let times = p.starts.starts.len
+    if p.was then said.note(mut shelf, "the shell is started again, start {times} within a minute")
+    p.was = true
     ""
 }
 
-/// Notice when the supervised shell has actually ended. Ignore other children.
-pub fn panel_ended(mut p: Panel, slot: int) {
-    if p.slot < 0 || p.slot != slot then return
+/// Notice when the supervised shell has actually ended, with this code as a
+/// shell says it or by a signal. Ignore other children.
+pub fn panel_ended(mut p: Panel, mut shelf: said.Shelf, one: Ended) {
+    if p.slot < 0 || p.slot != one.slot then return
+    let last = p.starts.starts.len - 1
+    let tenths = if last < 0 then 0 else (time.monotonic_ns() - p.starts.starts[last]) / 100000000
+    let how = if one.killed then "by signal {one.code - 128}" else "with {one.code}"
+    said.note(mut shelf, "the shell ended {how} after {tenths / 10}.{tenths % 10} s")
     p.slot = -1
     p.again = true
 }
@@ -129,9 +139,12 @@ pub fn end_hung_panel(p: Panel, mut d: conn.Door) -> str {
 }
 
 /// When the session ends, do not leave a hung panel behind or restart it.
-pub fn close_panel(take p: Panel) {
+pub fn close_panel(take p: Panel, mut shelf: said.Shelf) {
     if p.slot < 0 then return
-    var child = process.Child { slot: p.slot }
+    let slot = p.slot
+    var child = process.Child { slot: slot }
     process.kill(mut child) else |_| {}
-    let _ = process.wait_status(take child) else |_| -1
+    let value = process.wait_status(take child) else |_| return
+    let status = process.status_from(value)
+    said.ended(mut shelf, slot, process.shell_code(status), process.is_signalled(status))
 }

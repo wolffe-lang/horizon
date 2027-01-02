@@ -1,8 +1,10 @@
 //! What the started programs say is kept. Each writes straight into a file
 //! of its own in the user's home, from its first line to its last; nobody
 //! reads along. A program starts all the same when there can be no file.
+//! Whoever starts them has such a file too, for what it decides about them.
 
 use std.fs
+use std.net
 use std.process
 use std.time
 use store
@@ -44,7 +46,12 @@ pub struct Shelf {
     // told.
     wrong: List[str],
     told: bool,
+    // How long the starter's own file is, or -1 while there is none.
+    own: int,
 }
+
+// The number of the starter's own run. No program has it.
+const OWN: int = -2
 
 /// The files of the user `uid`, whose home directory is `home`.
 pub fn shelf(home: str, uid: int) -> Shelf {
@@ -55,12 +62,21 @@ pub fn shelf(home: str, uid: int) -> Shelf {
         runs: List[Run](),
         wrong: List[str](),
         told: true,
+        own: -1,
     }
 }
 
 /// No files at all: programs write where they always did.
 pub fn nowhere() -> Shelf {
-    Shelf { home: "", uid: -1, off: true, runs: List[Run](), wrong: List[str](), told: true }
+    Shelf {
+        home: "",
+        uid: -1,
+        off: true,
+        runs: List[Run](),
+        wrong: List[str](),
+        told: true,
+        own: -1,
+    }
 }
 
 /// Why the last program has no file, or "". The same reason comes once.
@@ -81,15 +97,7 @@ pub struct Started {
 pub fn start(mut s: Shelf, argv: List[str]) -> Started {
     var c = process.from_argv(argv)
     let name = if argv.len > 0 then copy argv[0] else ""
-    let stem = stem_of(name)
-    let made = if s.off then Made { file: -1, wrong: "" } else make(s, stem, name)
-    if made.wrong == "" {
-        (mut s.wrong).reset()
-    } else if s.wrong.len == 0 || s.wrong[0] != made.wrong {
-        (mut s.wrong).reset()
-        (mut s.wrong).push(copy made.wrong)
-        s.told = false
-    }
+    let made = open_for(mut s, name)
     if made.file >= 0 {
         process.set_stdout(mut c, fs.File { fd: made.file })
         process.set_stderr(mut c, fs.File { fd: made.file })
@@ -99,21 +107,113 @@ pub fn start(mut s: Shelf, argv: List[str]) -> Started {
         wrong = "cannot start {name}: {e}"
         process.Child { slot: -1 }
     }
+    begun(mut s, made, name, child.slot, wrong)
+    Started { slot: child.slot, wrong: wrong }
+}
+
+// Opens the file first and becomes the program then, in the same process and
+// with every descriptor that it was given. The system's call for a program
+// that is handed something has no place for files.
+const INTO: str = "exec \"$@\" >>\"$0\" 2>&1"
+
+/// The same for one that is handed these, from descriptor 3 on. It stays in
+/// the starter's own session.
+pub fn start_given(mut s: Shelf, argv: List[str], given: List[net.Listener]) -> Started {
+    let name = if argv.len > 0 then copy argv[0] else ""
+    // One that cannot be started says so itself, and not a shell for it.
+    var runs = true
+    fs.access(name, 1) else |_| { runs = false }
+    let made = if runs then open_for(mut s, name) else Made { file: -1, wrong: "" }
+    var all = List[str]()
     if made.file >= 0 {
-        if child.slot < 0 {
-            finish(made.file, "-- not started: {wrong}\n")
-            thin(place(s.home), stem)
-        } else {
-            let run = Run {
-                slot: child.slot,
-                file: made.file,
-                began: time.monotonic_ns(),
-                stem: copy stem,
-            }
-            (mut s.runs).push(copy run)
+        for a in ["/bin/sh", "-c", INTO, path_of(place(s.home), stem_of(name), 0)] {
+            (mut all).push(copy a)
         }
     }
+    for a in argv { (mut all).push(copy a) }
+    var wrong = ""
+    let child = process.start_with(process.from_argv(all), given) else |e| {
+        wrong = "cannot start {name}: {e}"
+        process.Child { slot: -1 }
+    }
+    begun(mut s, made, name, child.slot, wrong)
     Started { slot: child.slot, wrong: wrong }
+}
+
+// The file for a run that is about to begin. Why there is none is told once.
+fn open_for(mut s: Shelf, name: str) -> Made {
+    if s.off then return Made { file: -1, wrong: "" }
+    let made = make(s, stem_of(name), name)
+    if made.wrong == "" {
+        (mut s.wrong).reset()
+    } else if s.wrong.len == 0 || s.wrong[0] != made.wrong {
+        (mut s.wrong).reset()
+        (mut s.wrong).push(copy made.wrong)
+        s.told = false
+    }
+    made
+}
+
+// It began with this number, or did not with -1.
+fn begun(mut s: Shelf, made: Made, name: str, slot: int, wrong: str) {
+    if made.file < 0 then return
+    let stem = stem_of(name)
+    if slot == -1 {
+        finish(made.file, "-- not started: {wrong}\n")
+        thin(place(s.home), stem)
+        return
+    }
+    let run = Run { slot: slot, file: made.file, began: time.monotonic_ns(), stem: stem }
+    (mut s.runs).push(copy run)
+}
+
+/// The starter's own file, under this name.
+pub fn open_own(mut s: Shelf, name: str) {
+    if s.own >= 0 then return
+    let made = open_for(mut s, name)
+    if made.file < 0 then return
+    begun(mut s, made, name, OWN, "")
+    s.own = 0
+}
+
+/// One line in the starter's own file, with the time before it, if there is
+/// one. It never stops, so its file is cut to its last words now and then.
+pub fn note(mut s: Shelf, text: str) {
+    if s.own < 0 then return
+    for r in s.runs {
+        if r.slot != OWN then continue
+        let line = "{time.now_iso8601()} {plain(text)}\n"
+        var f = fs.File { fd: r.file }
+        fs.write(mut f, line) else |_| return
+        s.own += line.len
+        if s.own > 2 * LAST {
+            let path = path_of(place(s.home), r.stem, 0)
+            // By its name, for what is open here can only be added to.
+            var g = fs.open_mode(path, 3 + fs.NOFOLLOW) else |_| return
+            let size = fs.seek_end(mut g, 0) else |_| 0
+            if size > LAST { cut(mut g, size, "the file had grown long") }
+            s.own = fs.seek_end(mut g, 0) else |_| LAST
+            fs.close(take g) else |_| {}
+        }
+        return
+    }
+}
+
+/// The starter ends with this status.
+pub fn close_own(mut s: Shelf, status: int) {
+    if s.own < 0 then return
+    s.own = -1
+    ended(mut s, OWN, status, false)
+}
+
+// Without what would begin a line or drive a terminal.
+fn plain(text: str) -> str {
+    var out = List[byte]()
+    for b in text.bytes() {
+        let n = b as int
+        (mut out).push(if n < 32 || n == 127 then 63 as byte else b)
+    }
+    str_from_utf8(out) else "?"
 }
 
 /// A program has ended with `code`, as a shell says it, or by a signal.
@@ -203,7 +303,7 @@ fn make(s: Shelf, stem: str, program: str) -> Made {
     thin(dir, stem)
     if short_at(dir) {
         give_back(dir)
-        if short_at(dir) then return none("what {program} says is not kept: the memory for files is more than half full")
+        if short_at(dir) then return none("what programs say is not kept: the memory for files is more than half full")
     }
     move_on(dir, stem)
     let path = path_of(dir, stem, 0)
@@ -251,25 +351,28 @@ fn shorten(path: str, i: fs.Info) {
     var f = fs.open_mode(path, 3 + fs.NOFOLLOW) else |_| return
     var mine = true
     fs.lock(mut f, fs.LOCK_EXCLUSIVE) else |_| { mine = false }
-    if mine {
-        let from = i.size - LAST
-        let head = fs.read_at(mut f, 0, 4096) else |_| List[byte]()
-        let tail = fs.read_at(mut f, from, LAST) else |_| List[byte]()
-        if tail.len > 0 {
-            let first = line_end(head)
-            let on = line_end(tail)
-            // Of a line that is cut the rest goes as well.
-            let left_out = from + on - first
-            let note = "-- {left_out} bytes are left out here: the memory for files was short\n"
-            fs.truncate(mut f, 0) else |_| {}
-            fs.write_chunk(mut f, head[0..first]) else |_| {}
-            fs.write(mut f, note) else |_| {}
-            fs.write_chunk(mut f, tail[on..tail.len]) else |_| {}
-        }
-    }
+    if mine { cut(mut f, i.size, "the memory for files was short") }
     fs.close(take f) else |_| {}
     // When it was written to last says when it ended.
     fs.set_times(path, fs.time_keep(), fs.time(i.mtime_s, i.mtime_ns)) else |_| {}
+}
+
+// Of a file of this size the first line and the last words stay.
+fn cut(mut f: fs.File, size: int, why: str) {
+    let from = size - LAST
+    let head = fs.read_at(mut f, 0, 4096) else |_| List[byte]()
+    let tail = fs.read_at(mut f, from, LAST) else |_| List[byte]()
+    if tail.len == 0 then return
+    let first = line_end(head)
+    let on = line_end(tail)
+    // Of a line that is cut the rest goes as well.
+    let left_out = from + on - first
+    fs.truncate(mut f, 0) else |_| {}
+    // Or what is written stands where it was, behind nothing but zeros.
+    let _start = fs.seek(mut f, 0) else |_| return
+    fs.write_chunk(mut f, head[0..first]) else |_| {}
+    fs.write(mut f, "-- {left_out} bytes are left out here: {why}\n") else |_| {}
+    fs.write_chunk(mut f, tail[on..tail.len]) else |_| {}
 }
 
 // Where the first line is over, or 0 if it is not.
