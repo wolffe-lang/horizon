@@ -1,0 +1,135 @@
+//! The settings' file is read by a process of its own. A disk that does not
+//! answer holds up that one, and the desktop goes on. The process is this same
+//! program, which then does nothing else.
+
+use conn
+use settings
+use std.env
+use std.fs
+use std.poll
+use std.process
+use std.time
+use talk
+
+/// The word that makes a server's program the reader of the file behind it.
+pub const READ: str = "--read-settings"
+
+/// At most one reading is under way. Its process, and what came of it so far.
+pub struct Reader {
+    // This program, wherever it lies.
+    program: str,
+    file: str,
+    // -1 once the process has ended.
+    slot: int,
+    // The pipe from it, and its place among what the server waits for. -1
+    // when nothing is under way.
+    pipe: int,
+    key: int,
+    got: List[byte],
+}
+
+/// Where this program lies, or "". To be asked first of all: a server goes to
+/// another directory, and a path may begin where it was.
+pub fn own_path() -> str {
+    let me = os_exe() else |_| return ""
+    if me.starts_with("/") then return me
+    fs.join(env.cwd() else |_| return "", me)
+}
+
+/// Nothing is read yet.
+pub fn reader(program: str, file: str) -> Reader {
+    Reader {
+        program: copy program,
+        file: copy file,
+        slot: -1,
+        pipe: -1,
+        key: -1,
+        got: List[byte](),
+    }
+}
+
+/// The whole life of a reader: say what is in the file, and end.
+pub fn answer_settings(file: str) -> int {
+    // Whoever lends a program rights that its user has not must not lend them this.
+    if (env.uid() else -1) != (env.euid() else -2) { return 1 }
+    var out = fs.stdout()
+    fs.write(mut out, settings.packed(settings.fetch(file))) else |_| { return 1 }
+    0
+}
+
+/// In each turn: begin a reading if somebody has asked for one and none is
+/// under way. Who asks later gets another one, which begins when this is over.
+pub fn read_settings(mut r: Reader, mut d: conn.Door, mut holds: settings.Holds) {
+    if r.pipe >= 0 || !talk.starts_reading(mut d.talk) then return
+    if !begin(mut r, mut d) {
+        weigh(r, mut d, settings.failed("no process can be started to read it"), mut holds)
+    }
+}
+
+fn begin(mut r: Reader, mut d: conn.Door) -> bool {
+    if r.program == "" then return false
+    let made = process.pipe() else |_| return false
+    var c = process.from_argv([r.program, READ, r.file])
+    process.set_stdout(mut c, made.write)
+    let child = process.start(c) else |_| process.Child { slot: -1 }
+    fs.close(take made.write) else |_| {}
+    let key = if child.slot < 0 {
+        -1
+    } else {
+        poll.add_file(mut d.waiter, made.read, poll.READ) else |_| -1
+    }
+    if key < 0 {
+        fs.close(take made.read) else |_| {}
+        give_up(child.slot)
+        return false
+    }
+    r.slot = child.slot
+    r.pipe = made.read.fd
+    r.key = key
+    true
+}
+
+/// Something came from a reader, if this is its key. Answers whether it is.
+pub fn hear_reader(mut r: Reader, mut d: conn.Door, mut holds: settings.Holds, key: int) -> bool {
+    if r.pipe < 0 || key != r.key then return false
+    var from = fs.File { fd: r.pipe }
+    var over = false
+    let some = fs.read_chunk(mut from, 65536) else |_| {
+        over = true
+        List[byte]()
+    }
+    for b in some { (mut r.got).push(b) }
+    if !over then return true
+    poll.remove(mut d.waiter, r.key) else |_| {}
+    fs.close(take from) else |_| {}
+    r.pipe = -1
+    r.key = -1
+    let found = settings.unpacked(r.got)
+    (mut r.got).reset()
+    weigh(r, mut d, found, mut holds)
+    true
+}
+
+fn weigh(r: Reader, mut d: conn.Door, found: settings.Found, mut holds: settings.Holds) {
+    let read = settings.weigh(found, r.file)
+    let now = settings.next(holds, read)
+    holds.look = now.look
+    holds.delay = now.delay
+    holds.interval = now.interval
+    give(mut d, time.monotonic_ns(), now, read)
+}
+
+/// A process has ended. Another one may have its number from now on.
+pub fn reader_ended(mut r: Reader, slot: int) {
+    if slot == r.slot { r.slot = -1 }
+}
+
+/// The server ends, and its reader with it. Nobody waits: one that the disk
+/// holds may not go before the disk answers.
+pub fn close_reader(take r: Reader) { give_up(r.slot) }
+
+fn give_up(slot: int) {
+    if slot < 0 then return
+    var child = process.Child { slot: slot }
+    process.kill(mut child) else |_| {}
+}
