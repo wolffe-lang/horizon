@@ -373,6 +373,11 @@ def settings(seat):
         is_((got, out, "".join(l + "\n" for l in err.splitlines() if "settings" in l)), (0, "", says))
         is_(seat.left("told").split()[0], scheme)
         assert "at 1/1" in seat.left("scale"), seat.left("scale")
+    # And once more when a program asks, in a process of its own.
+    seat.file("display0", screen())
+    got, out, _ = seat.play("/bin/sh", "-c", f"echo 'look = light' > {file}; echo | {steady} settings > {seat.home}/asked; {steady} told {seat.home}/told")
+    is_((got, out, seat.left("asked")), (0, "", f"file {file}\nwrong 1 look is light or dark\ntaken 0 1 400 30 0 1\ntaken 1 0 400 30 0 0\n"))
+    is_(seat.left("told").split()[0], "0")
 
 
 def as_root(seat):
