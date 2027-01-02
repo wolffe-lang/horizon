@@ -139,7 +139,11 @@ fn settings(asks: bool) -> int {
             let root = chooser.root_settings(c)
             let _ = chooser.settings_read_again(mut c, root, asked)
         }
-        if line.starts_with("+") { hears = pass_on(mut c, mut s) } else { hears = tell(mut c, mut s) }
+        if line.starts_with("+") {
+            hears = pass_on(mut c, mut s)
+        } else {
+            hears = tell(mut c, mut s)
+        }
     }
     net.close(take s) else |_| {}
     if hears then 0 else 1
