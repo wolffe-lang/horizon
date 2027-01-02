@@ -10,6 +10,10 @@
 //! ```
 //! Options: --session NAME, --scale N/D, --look light|dark, --theme FILE.
 //!
+//! It starts itself as `horizon --read-settings FILE` when a program asks for
+//! the user's settings to be read again. That process says what the file holds
+//! and ends; it has no screen and no clients.
+//!
 //! The user starts it at the console, in the foreground, and it is that
 //! user's from beginning to end. Whether this user may have the screen is
 //! for the kernel to say; nothing here goes around its answer. Root may start
