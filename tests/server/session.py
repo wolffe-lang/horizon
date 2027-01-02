@@ -9,6 +9,7 @@ mistake in PLANTS is made in a copy of the server, and each must be found.
 """
 import ctypes
 import os
+import resource
 import shutil
 import signal
 import socket
@@ -534,6 +535,29 @@ def settings_reader_dies(place):
         is_(order(one, "", 2), ["wrong 0 no process can be started to read it", "taken 3 0 400 30 0 1"])
 
 
+def settings_many_readings(place):
+    """However often a program asks, nothing is left behind: the server may have 64 files open and is asked 200 times."""
+    before = resource.getrlimit(resource.RLIMIT_NOFILE)
+    with Disk(place) as disk:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (64, before[1]))
+        running = Running(place)
+        try:
+            running.__enter__()
+        finally:
+            resource.setrlimit(resource.RLIMIT_NOFILE, before)
+        try:
+            one = disk.asker()
+            for n in range(1, 201):
+                disk.write(f"repeat_delay = {1000 + n}\n")
+                is_(order(one, "", 1), [f"taken {n} 1 {1000 + n} 30 0 0"])
+            # Each reader was fetched as well, but perhaps the last one.
+            children = subprocess.run(["ps", "-A", "-o", "ppid=", "-o", "stat="], capture_output=True, text=True, check=True).stdout
+            dead = [l for l in children.splitlines() if l.split()[0] == str(running.p.pid) and "Z" in l]
+            assert len(dead) <= 1, dead
+        finally:
+            running.__exit__()
+
+
 def settings_reader_ends(place):
     """The session ends although the disk does not answer, at once, and its reader with it."""
     with Disk(place) as disk, Running(place, disk.env) as p, Release(disk):
@@ -626,7 +650,7 @@ COMMON = [("session.names", names), ("session.environment", environment), ("sess
           ("session.whole", whole), ("session.settings", settings), ("session.settings-again", settings_again),
           ("session.settings-slow-disk", settings_slow_disk), ("session.settings-silent-disk", settings_silent_disk),
           ("session.settings-owed", settings_owed), ("session.settings-reader-dies", settings_reader_dies),
-          ("session.settings-reader-ends", settings_reader_ends), *([("session.private", private)] if LINUX else [])]
+          ("session.settings-many-readings", settings_many_readings), ("session.settings-reader-ends", settings_reader_ends), *([("session.private", private)] if LINUX else [])]
 AS_ROOT = [*COMMON, ("session.drop", drop), ("session.peers", peers)] if LINUX else [("session.unsupported", unsupported)]
 
 # A mistake in a file of the server, and the row that must find it. What only root's rows can find is tried with --root.
@@ -655,6 +679,7 @@ PLANTS = [
       for row in ("session.settings-slow-disk", "session.settings-silent-disk")],
     ("start/reader.lu", "if r.pipe >= 0 || !talk", "if !talk", "session.settings-owed"),
     ("settings/settings.lu", "    if end < 0 then return failed(LOST)\n", "    if end < 0 then return Found { why: \"\", is_there: false, text: \"\" }\n", "session.settings-reader-dies"),
+    ("start/reader.lu", "    fs.close(take from) else |_| {}\n", "", "session.settings-many-readings"),
     ("start/reader.lu", "    process.kill(mut child) else |_| {}\n", "", "session.settings-reader-ends"),
     ("headless.lu", "if is_session { start.offer_settings(mut d, chosen, look_decided, holds, wishes) }", "", "session.settings-again"),
 ]
