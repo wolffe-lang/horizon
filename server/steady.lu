@@ -31,7 +31,9 @@
 //!                     FILE, then what is in the theme's file, and ends
 //! steady settings     says what it is told of the user's settings, a line for
 //!                     each message; for each line that it is given it asks for
-//!                     them to be read again, and it ends when there is none
+//!                     them to be read again and hears the answer, and it ends
+//!                     when there is none. For a line `+` it only asks, and for
+//!                     a line `-` it only hears
 //! steady hears        says the same and asks for nothing, until the server ends
 //! steady drag NAME [first|then FILE [MS]]
 //!                     a window of 200 by 120 from which two files are dragged,
@@ -84,12 +86,18 @@ fn say(line: str) {
     while from < all.len { from += fs.write_some(mut out, all[from..]) else |_| return }
 }
 
-// What is told of the settings, until all of it was: a line for each message.
-// Answers whether the server is still there.
-fn tell(mut c: chooser.Client, mut s: net.Socket) -> bool {
+// Send what is to be sent. Answers whether that could be done.
+fn pass_on(mut c: chooser.Client, mut s: net.Socket) -> bool {
     let up = chooser.output(c)
     net.write_bytes(mut s, up) else |_| { return false }
     chooser.taken(mut c, up.len)
+    true
+}
+
+// What is told of the settings, until all of it was: a line for each message.
+// Answers whether the server is still there.
+fn tell(mut c: chooser.Client, mut s: net.Socket) -> bool {
+    if !pass_on(mut c, mut s) { return false }
     loop {
         let e = chooser.next(mut c)
         if e.kind == chooser.BROKEN { return false }
@@ -124,11 +132,14 @@ fn settings(asks: bool) -> int {
     while hears && !asks { hears = tell(mut c, mut s) }
     var words = fs.stdin()
     while hears {
-        let _line = fs.read(mut words, 64) else |_| { break }
-        asked += 1
-        let root = chooser.root_settings(c)
-        let _ = chooser.settings_read_again(mut c, root, asked)
-        hears = tell(mut c, mut s)
+        // Whoever writes them waits for what comes of each, so they come one by one.
+        let line = fs.read(mut words, 64) else |_| { break }
+        if !line.starts_with("-") {
+            asked += 1
+            let root = chooser.root_settings(c)
+            let _ = chooser.settings_read_again(mut c, root, asked)
+        }
+        if line.starts_with("+") { hears = pass_on(mut c, mut s) } else { hears = tell(mut c, mut s) }
     }
     net.close(take s) else |_| {}
     if hears then 0 else 1
