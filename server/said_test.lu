@@ -1,6 +1,7 @@
 // What started programs say, with real programs in a home of their own.
 use std.env
 use std.fs
+use std.net
 use std.process
 use std.time
 use said
@@ -381,4 +382,101 @@ fn test_only_what_has_ended_is_cut_and_its_ends_stay() {
     let said_gone = new[1].split(" ")[1].to_int() else -1
     assert(said_gone == before.size - after.size + new[1].len + 1)
     assert(before.mtime_s == after.mtime_s && before.mtime_ns == after.mtime_ns)
+}
+
+// The starter's own log lies among those of its programs, and has the time
+// at each line.
+fn test_the_starters_own_words_have_a_file() {
+    let h = home("own")
+    var s = shelf(h)
+    said.note(mut s, "before there is a file")
+    said.open_own(mut s, "horizon")
+    said.note(mut s, "one thing")
+    said.note(mut s, "two\nlines \x1b[2J")
+    said.close_own(mut s, 3)
+    said.note(mut s, "after it")
+    let all = (fs.read_text(fs.join(h.logs, "horizon.log")) else "").split("\n")
+    assert(all.len == 6 && all[0].starts_with("-- horizon, started 20"))
+    assert(all[1].starts_with("20") && all[1].ends_with("Z one thing"))
+    // One thing is one line, and none that could drive a terminal.
+    assert(all[2].ends_with("Z two?lines ?[2J") && all[3] == "")
+    assert(all[4].starts_with("-- ended with 3 after ") && all[5] == "")
+    fs.remove_dir_all(h.dir) else |_| {}
+}
+
+// However long it goes on, its file stays small: the first line and the last
+// words.
+fn test_the_starters_own_file_does_not_grow_for_ever() {
+    let h = home("bound")
+    var s = shelf(h)
+    said.open_own(mut s, "horizon")
+    let path = fs.join(h.logs, "horizon.log")
+    var most = 0
+    for i in 0..6000 {
+        region line {
+            said.note(mut s, "{i} xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx")
+        }
+        if i % 50 == 0 {
+            let i_ = fs.stat(path) else |_| {
+                assert(false)
+                return
+            }
+            if i_.size > most { most = i_.size }
+        }
+    }
+    assert(most > 100000 && most < 140000)
+    let text = fs.read_text(path) else ""
+    let all = text.split("\n")
+    assert(
+        all[0].starts_with("-- horizon, started 20") && all[1].contains(" bytes are left out here"),
+    )
+    assert(all[2].starts_with("20") && all[all.len - 2].contains("Z 5999 x"))
+    said.close_own(mut s, 0)
+    fs.remove_dir_all(h.dir) else |_| {}
+}
+
+// One that died has no last line, and the next one's file does not take it
+// away.
+fn test_the_starters_last_file_outlives_it() {
+    let h = home("twice")
+    var s = shelf(h)
+    said.open_own(mut s, "horizon")
+    said.note(mut s, "the last words")
+    // As when it dies: only the descriptor goes.
+    fs.close(take fs.File { fd: s.runs[0].file }) else |_| {}
+    var t = shelf(h)
+    said.open_own(mut t, "horizon")
+    said.close_own(mut t, 0)
+    let old = fs.read_text(fs.join(h.logs, "horizon~1.log")) else ""
+    assert(old.ends_with("Z the last words\n"))
+    fs.remove_dir_all(h.dir) else |_| {}
+}
+
+fn test_without_a_home_the_starter_says_why_once() {
+    var s = said.shelf("", env.euid() else -1)
+    said.open_own(mut s, "horizon")
+    assert(said.news(mut s).contains("there is no home directory") && said.news(mut s) == "")
+    said.note(mut s, "nowhere")
+    said.close_own(mut s, 0)
+}
+
+// A program that gets a descriptor of the starter's has it beside its file.
+fn test_one_that_is_handed_something_has_a_file_too() {
+    let h = home("handed")
+    let p = program(
+        h,
+        "bar",
+        "if (exec 4>&3); then echo three; fi; echo out \"$1\"; echo err >&2; exit 5",
+    )
+    var s = shelf(h)
+    let l = net.listen(net.loopback(0)) else |_| {
+        assert(false)
+        return
+    }
+    let got = said.start_given(mut s, [p, "two words"], [net.Listener { fd: l.fd }])
+    assert(got.slot >= 0 && got.wrong == "" && wait_end(mut s))
+    let text = fs.read_text(fs.join(h.logs, "bar.log")) else ""
+    assert(text.contains("Z\nthree\nout two words\nerr\n\n-- ended with 5 after "))
+    net.close_listener(take l) else |_| {}
+    fs.remove_dir_all(h.dir) else |_| {}
 }

@@ -1104,6 +1104,48 @@ save {at("again")}
                           "cursor arrow 5 110\n"}, there)
 
 
+def words():
+    """What a shell says before it ends, and how it ended, is in a file of its own in the user's home, and the server's log says when
+    it is started again and when a pause comes first. The shell still has its connection, for it has shown its panels."""
+    with tempfile.TemporaryDirectory(prefix="hz-") as there:
+        def at(name):
+            return os.path.join(there, name)
+        os.mkdir(at("home"))
+        # It says something on both outputs, at its start and when its panels are gone.
+        with open(at("shell"), "x") as f:
+            f.write(f"#!/bin/sh\necho begun\n{BAR} tiles 5 12\necho 'cannot draw the bar' >&2\nexit 5\n")
+        os.chmod(at("shell"), 0o700)
+        end = "screen 30 5\npress right\nrelease right\n"
+        again = "".join(f"wait shell {n}\nwait panels 2\n{end}" for n in (1, 2, 3, 4))
+        got = play("", screen="160x120", more=["--logs", at("home")], shell=at("shell"), text=f"{again}wait panels 0\npause 300\n")
+        assert got == (0, "", "horizon-headless: the shell ended after 4 starts within a minute and is started again in 2 s"), got
+        logs = at("home/.local/state/aurora/programs")
+        # The last run, and one to compare it with.
+        assert sorted(os.listdir(logs)) == ["horizon.log", "shell.log", "shell~1.log"], os.listdir(logs)
+        for name in ("shell.log", "shell~1.log"):
+            with open(os.path.join(logs, name)) as f:
+                said = f.read()
+            assert re.fullmatch(rf"-- {re.escape(at('shell'))}, started 20\S+Z\nbegun\ncannot draw the bar\n\n-- ended with 5 after \d+\.\d s\n", said), said
+        with open(os.path.join(logs, "horizon.log")) as f:
+            said = f.read().splitlines()
+        when = r"20\S+Z "
+        ended = when + r"the shell ended with 5 after \d+\.\d s"
+        want = [r"-- horizon, started 20\S+Z"]
+        for n in (2, 3, 4):
+            want += [ended, when + f"the shell is started again, start {n} within a minute"]
+        want += [ended, when + "the shell ended after 4 starts within a minute and is started again in 2 s", "", r"-- ended with 0 after \d+\.\d s"]
+        assert len(said) == len(want) and all(re.fullmatch(w, l) for w, l in zip(want, said)), said
+
+
+def no_such_shell():
+    """A shell that is not there is said so at once and not tried again, with files as without them."""
+    for files in (False, True):
+        with tempfile.TemporaryDirectory(prefix="hz-") as there:
+            more = ["--logs", there] if files else []
+            got = play("", screen="160x120", more=more, shell="/nowhere/bar", text="pause 400\n")
+            assert got[:2] == (0, "") and got[2].startswith("horizon-headless: cannot start /nowhere/bar: "), got
+
+
 def manager_starts_and_reaps():
     """Exercise a real inherited manager and an immediate-exit program, not a fake receipt."""
     with tempfile.TemporaryDirectory(prefix="hz-") as there:
@@ -1345,7 +1387,7 @@ def said_full():
 ROWS = [("real.ends", ends), ("real.ends_with_its_program", ends_with_its_program), ("idle.zero", sleeps), ("steady.memory", does_not_grow),
         ("real.scale", scale), ("real.look", look), ("real.theme", theme), ("real.scenario", scenario), ("real.scenario_alone", scenario_alone), ("real.scenario_fails", scenario_fails), ("real.deep", deep), ("real.pictures", pictures), ("real.save", save_is_lean), ("real.strip", strip), ("real.own", own), ("real.fill", fill), ("real.pull", pull), ("real.letters", letters), ("real.drag", drag), ("real.drag_late", drag_late), ("real.large", large), ("real.stuck", stuck), ("real.stuck_later", stuck_later), ("real.stuck_at_once", stuck_at_once), ("real.stubborn", stubborn), ("real.menu", menu), ("real.shell", shell),
         ("real.side_strip", side_strip), ("real.side_super", side_super),
-        ("real.glass", glass), ("real.hung", hung), ("real.panel_before_map", panel_before_map), ("real.window_switch", window_switch),
+        ("real.glass", glass), ("real.hung", hung), ("real.words", words), ("real.no_such_shell", no_such_shell), ("real.panel_before_map", panel_before_map), ("real.window_switch", window_switch),
         ("real.title_double_click", title_double_click),
         ("real.manager_starts_and_reaps", manager_starts_and_reaps), ("real.units", units),
         ("real.said_costs_nothing", said_costs_nothing), ("real.said_full", said_full)]
