@@ -34,8 +34,17 @@ pub fn know_settings(mut t: Talk, file: str, look_decided: bool) {
     t.wishes.decided = if look_decided then wire.DECIDED_LOOK else 0
 }
 
-/// Whether the file is to be read again, once, however many have asked.
-pub fn wants_settings(t: Talk) -> bool { t.wishes.is_asked }
+/// Whether the file is to be read again, once, however many have asked. If so
+/// the reading begins now: who asks from here on is not answered by this one.
+pub fn starts_reading(mut t: Talk) -> bool {
+    if !t.wishes.is_asked then return false
+    t.wishes.is_asked = false
+    for slot in 0..t.lines.len {
+        t.lines[slot].due = t.lines[slot].tag
+        t.lines[slot].tag = 0
+    }
+    true
+}
 
 /// The file was read. This holds from now on, and everybody hears it who is
 /// in the group: the look, both times of repeat in milliseconds, and the
@@ -49,7 +58,6 @@ pub fn take_settings(
     lines: List[int],
     reasons: List[str],
 ) {
-    t.wishes.is_asked = false
     (mut t.wishes.lines).reset()
     (mut t.wishes.words).reset()
     for i in 0..lines.len {
@@ -102,12 +110,12 @@ fn say_settings(mut t: Talk, slot: int) {
     let _ = wire.send_settings_taken(
         mut t.lines[slot].wire,
         root,
-        t.lines[slot].tag,
+        t.lines[slot].due,
         t.desk.scheme,
         t.desk.keys.delay / keys.MS,
         t.desk.keys.interval / keys.MS,
         t.wishes.decided,
         all,
     )
-    t.lines[slot].tag = 0
+    t.lines[slot].due = 0
 }
