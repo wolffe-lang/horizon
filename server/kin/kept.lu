@@ -6,6 +6,10 @@ use talk
 /// from the same session, and its process is still there. So the session has
 /// never been without a member, and its number means what it meant.
 pub fn kept(t: talk.Talk, k: Kin) -> int {
-    if talk.relative(t, -1) >= 0 && leader(k, 0) > 0 then return -1
+    var at = talk.relative(t, -1)
+    while at >= 0 {
+        if leader(k, talk.process_of(t, at)) == talk.session_of(t, at) then return at
+        at = talk.relative(t, at)
+    }
     -1
 }
