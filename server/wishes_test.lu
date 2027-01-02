@@ -164,6 +164,13 @@ fn test_a_question_during_a_reading_is_for_the_next_one() {
     expect(hear(mut t, mut a), "taken 2: 1 400 30, decided 0, wrong 0\n")
     expect(hear(mut t, mut b), "taken 9: 1 400 30, decided 0, wrong 0\n")
     assert(!talk.starts_reading(mut t))
+    // A number is said once. What another one asks for later has none for `a`.
+    ask(mut b, 10)
+    expect(hear(mut t, mut b), "")
+    assert(talk.starts_reading(mut t))
+    talk.take_settings(mut t, 0, desk.DARK, 400, 30, List[int](), List[str]())
+    expect(hear(mut t, mut a), "taken 0: 1 400 30, decided 0, wrong 0\n")
+    expect(hear(mut t, mut b), "taken 10: 1 400 30, decided 0, wrong 0\n")
 }
 
 // What holds reaches the programs and the keyboard.
