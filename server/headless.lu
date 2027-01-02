@@ -112,13 +112,15 @@ fn play(mut r: control.Run, mut d: conn.Door, mut c: dress.Closet) -> int {
         }
         var out = fs.stdout()
         for l in told.lines { fs.write(mut out, "{l}\n") else |_| {} }
-        if told.theme == "" { break }
-        let found = if told.theme == "reload" {
-            dress.reload(mut c)
-        } else {
-            dress.change(mut c, told.theme)
+        if told.theme == "" && told.saves.len == 0 { break }
+        if told.theme != "" {
+            let found = if told.theme == "reload" {
+                dress.reload(mut c)
+            } else {
+                dress.change(mut c, told.theme)
+            }
+            wear(mut d, c, found)
         }
-        wear(mut d, c, found)
         told = control.turn(mut r, mut d.talk, time.monotonic_ns())
     }
     if !told.over then return -1

@@ -452,9 +452,30 @@ fn test_a_screen_is_saved_when_it_is_drawn() {
     assert(!first.over && first.saves.len == 0 && first.lines.len == 0)
     let _drawn = talk.draw(mut g.t, 1001 * MS)
     let next = control.turn(mut r, mut g.t, 1002 * MS)
-    assert(next.over && next.wrong == "" && next.lines.len == 1)
     assert(next.saves.len == 1 && next.saves[0] == "a file.px")
+    // What comes after it waits until the file is written.
+    assert(!next.over && next.wrong == "" && next.lines.len == 0)
+    let last = control.turn(mut r, mut g.t, 1003 * MS)
+    assert(last.over && last.wrong == "" && last.saves.len == 0 && last.lines.len == 1)
     assert(control.read("save").wrong != "")
+}
+
+// However long that takes, the next step that waits has all of its time.
+fn test_a_slow_save_takes_no_time_from_a_wait() {
+    // Straight after it, and after a step that needs no time.
+    for between in ["", "move 3 4\n"] {
+        var g = stage()
+        var r = script("limit 50\nsave a file.px\n{between}wait title three")
+        let _drawn = talk.draw(mut g.t, 1000 * MS)
+        let first = control.turn(mut r, mut g.t, 1001 * MS)
+        assert(first.saves.len == 1 && !first.over)
+        let later = control.turn(mut r, mut g.t, 9000 * MS)
+        assert(!later.over && later.wrong == "" && control.due(r) == 9060 * MS)
+        let _t = app.window_title(mut g.c, g.w, "three")
+        hear(mut g)
+        let last = control.turn(mut r, mut g.t, 9040 * MS)
+        assert(last.over && last.wrong == "")
+    }
 }
 
 fn test_the_clipboard() {
