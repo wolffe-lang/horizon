@@ -1,0 +1,108 @@
+use std.env
+use std.fs
+// The settings' file: what counts, what is named as wrong, and that nothing
+// wrong keeps the rest from counting.
+use desk
+use settings
+
+fn read(text: str) -> settings.Reading { settings.read(text, "/home/ada/.config/aurora") }
+
+fn wrong(text: str) -> str {
+    var all = ""
+    for one in read(text).wrong { all += one + "\n" }
+    all
+}
+
+fn expect(got: str, want: str) {
+    if got != want { print("got:\n{got}\nwant:\n{want}") }
+    assert(got == want)
+}
+
+fn is_nothing(s: settings.Settings) -> bool {
+    s.look == -1 && s.num == 0 && s.den == 0 && s.theme == ""
+}
+
+fn test_each_setting_is_taken() {
+    let r = read("# mine\n\nlook = light\n  scale=3/2  \r\ntheme = /themes/night sky.conf\n")
+    assert(r.wrong.len == 0)
+    assert(r.set.look == desk.LIGHT && r.set.num == 3 && r.set.den == 2)
+    expect(r.set.theme, "/themes/night sky.conf")
+    let other = read("scale = 2\nlook = dark").set
+    assert(other.look == desk.DARK && other.num == 2 && other.den == 1)
+}
+
+fn test_a_theme_without_a_whole_path_lies_beside_the_settings() {
+    expect(read("theme = night.conf\n").set.theme, "/home/ada/.config/aurora/night.conf")
+}
+
+fn test_what_is_not_set_is_left_to_the_desktop() {
+    for text in ["", "\n\n", "# look = light\n"] {
+        let r = read(text)
+        assert(r.wrong.len == 0 && is_nothing(r.set))
+    }
+}
+
+fn test_a_wrong_line_is_named_and_the_others_count() {
+    let r = read("look = Light\nscale = 2\ntheme =\nlight\n")
+    assert(r.set.look == -1 && r.set.num == 2 && r.set.theme == "")
+    expect(
+        wrong("look = Light\nscale = 2\ntheme =\nlight\n"),
+        "line 1: look is light or dark\nline 3: theme is the path of a file\nline 4: this is not NAME = VALUE\n",
+    )
+    for scale in ["0", "1/0", "-1", "1025", "1/1025", "3/2/1", "1.5", "big", "/", ""] {
+        assert(read("scale = {scale}\n").set.num == 0)
+        expect(
+            wrong("scale = {scale}\n"),
+            "line 1: scale is a number such as 2, or two such as 3/2\n",
+        )
+    }
+}
+
+// One of a newer desktop, or a slip: it is said, for a slip would else go
+// unseen.
+fn test_an_unknown_name_is_said() {
+    expect(wrong("lok = dark\n"), "line 1: nothing is known of lok\n")
+    assert(read("lok = dark\nlook = light\n").set.look == desk.LIGHT)
+}
+
+// A program may keep what is its own here too, as `glade.view`. The desktop
+// has nothing to say of it, nor of two lines for one such name.
+fn test_a_name_of_a_program_is_passed_over_in_silence() {
+    let r = read("glade.view = icons\nlook = light\nglade.view = list\nsome.long.name =\n")
+    assert(r.wrong.len == 0)
+    assert(r.set.look == desk.LIGHT)
+    // Not every point makes a program's name.
+    expect(
+        wrong(".look = dark\nlook. = dark\n.= 1\nglade.view\n"),
+        "line 1: nothing is known of .look\nline 2: nothing is known of look.\nline 3: nothing is known of .\nline 4: this is not NAME = VALUE\n",
+    )
+}
+
+fn test_of_two_the_later_counts_and_it_is_said() {
+    let text = "look = dark\nscale = 2\nlook = light\n"
+    assert(read(text).set.look == desk.LIGHT)
+    expect(wrong(text), "line 3: look was set before, and this counts\n")
+    // One that is wrong takes nothing away.
+    assert(read("look = dark\nlook = grey\n").set.look == desk.DARK)
+}
+
+fn test_a_file_that_is_none() {
+    let dir = "{env.get("TMPDIR") else "/tmp"}/hz-{env.pid()}-settings"
+    fs.remove_dir_all(dir) else |_| {}
+    fs.create_dir_all(dir) else |_| { assert(false) }
+    let none = settings.load("{dir}/none")
+    assert(none.wrong.len == 0 && is_nothing(none.set))
+    // A directory in its place is a mistake, and so is what is no text.
+    let other = settings.load(dir)
+    assert(is_nothing(other.set) && other.wrong.len == 1)
+    expect(other.wrong[0], "it is not an ordinary file")
+    fs.write_bytes("{dir}/bytes", [108 as byte, 0xff as byte]) else |_| { assert(false) }
+    let bytes = settings.load("{dir}/bytes")
+    assert(bytes.wrong.len == 1)
+    expect(bytes.wrong[0], "it is not UTF-8")
+    fs.write_text("{dir}/good", "theme = a.conf\nlook = light\n") else |_| { assert(false) }
+    let good = settings.load("{dir}/good")
+    assert(good.wrong.len == 0 && good.set.look == desk.LIGHT)
+    expect(good.set.theme, "{dir}/a.conf")
+    fs.remove_dir_all(dir) else |_| {}
+}

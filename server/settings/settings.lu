@@ -1,0 +1,122 @@
+//! What a person has set for the desktop, in a text file of their own: one
+//! `name = value` a line. It is read when the desktop starts. A line that
+//! cannot be used is named, and all others count. A name such as `glade.view`
+//! is that program's own, and is passed over.
+
+use desk
+use std.fs
+
+/// The file, in the home directory.
+pub const FILE: str = ".config/aurora/settings"
+
+// As much as a theme's file may have.
+const LARGEST: int = 1048576
+
+// The protocol tells programs no larger numbers.
+const SCALE: int = 1024
+
+/// What was set. What was not is -1, 0 or "".
+pub struct Settings {
+    pub look: int,
+    pub num: int,
+    pub den: int,
+    /// The path of the theme's file.
+    pub theme: str,
+}
+
+/// The settings, and what is wrong with their file, a line for each.
+pub struct Reading {
+    pub set: Settings,
+    pub wrong: List[str],
+}
+
+fn nothing() -> Settings { Settings { look: -1, num: 0, den: 0, theme: "" } }
+
+// Set one. Answers why it cannot be that, or "".
+fn put(mut s: Settings, name: str, value: str, home: str) -> str {
+    if name == "look" {
+        let look = desk.look_of(value)
+        if look < 0 then return "look is light or dark"
+        s.look = look
+        return ""
+    }
+    if name == "scale" {
+        let parts = value.split("/")
+        let num = parts[0].to_int() else 0
+        let den = if parts.len == 1 then 1 else (parts[1].to_int() else 0)
+        if parts.len > 2 || num < 1 || num > SCALE || den < 1 || den > SCALE {
+            return "scale is a number such as 2, or two such as 3/2"
+        }
+        s.num = num
+        s.den = den
+        return ""
+    }
+    if name == "theme" {
+        if value == "" then return "theme is the path of a file"
+        s.theme = if value.starts_with("/") then copy value else fs.join(home, value)
+        return ""
+    }
+    "nothing is known of {name}"
+}
+
+// Whether the name belongs to a program: PROGRAM.NAME.
+fn is_of_program(name: str) -> bool {
+    let point = name.find(".") else -1
+    point > 0 && point < name.len - 1
+}
+
+/// Read them from the text of a file in the directory `home`.
+pub fn read(text: str, home: str) -> Reading {
+    var set = nothing()
+    var wrong = List[str]()
+    var seen = List[str]()
+    var number = 0
+    for raw in text.split("\n") {
+        number += 1
+        let line = raw.trim()
+        if line == "" || line.starts_with("#") { continue }
+        let equals = line.find("=") else -1
+        if equals < 1 {
+            (mut wrong).push("line {number}: this is not NAME = VALUE")
+            continue
+        }
+        let name = line[0..equals].trim()
+        if is_of_program(name) { continue }
+        let why = put(mut set, name, line[equals + 1..].trim(), home)
+        if why != "" {
+            (mut wrong).push("line {number}: {why}")
+            continue
+        }
+        for one in seen {
+            if one == name {
+                (mut wrong).push("line {number}: {name} was set before, and this counts")
+                break
+            }
+        }
+        (mut seen).push(copy name)
+    }
+    Reading { set: set, wrong: wrong }
+}
+
+fn unread(why: str) -> Reading { Reading { set: nothing(), wrong: [copy why] } }
+
+/// Read them from this file. Without one nothing is set, and that is no
+/// mistake.
+pub fn load(file: str) -> Reading {
+    if !fs.exists(file) then return Reading { set: nothing(), wrong: List[str]() }
+    // A pipe would keep the desktop from starting.
+    if !fs.is_file(file) {
+        return unread("it is not an ordinary file")
+    }
+    if (fs.size(file) else 0) > LARGEST then return unread("it is larger than 1 MiB")
+    let text = fs.read_text(file) else |e| {
+        let why = match e {
+            not_found => "there is no such file",
+            denied => "it may not be read",
+            io => "the system could not read it",
+            utf8 => "it is not UTF-8",
+        }
+        return unread(why)
+    }
+    read(text, fs.parent(file) else "")
+}
