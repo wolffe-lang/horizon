@@ -255,6 +255,9 @@ fn main() -> int {
     var uid: int = env.euid() else -1
     var dir = copy args[0]
     var vars = List[str]()
+    var chosen = ""
+    var wishes = settings.read("", "")
+    let look_decided = look >= 0
     if is_session {
         let left = start.shed()
         if left != "" {
@@ -268,10 +271,9 @@ fn main() -> int {
             return 1
         }
         uid = s.uid
-        let chosen = fs.join(s.home, settings.FILE)
-        let wishes = settings.load(chosen)
-        for what in wishes.wrong { say("settings: {chosen}: {what}") }
-        if look < 0 { look = wishes.set.look }
+        chosen = fs.join(s.home, settings.FILE)
+        wishes = settings.load(chosen)
+        for what in wishes.wrong { say("settings: {chosen}: {settings.said(what)}") }
         if scale[0] == 0 && wishes.set.num != 0 { scale = [wishes.set.num, wishes.set.den] }
         if clothes == "" { clothes = copy wishes.set.theme }
         let own = start.directory(args[0], uid)
@@ -280,7 +282,8 @@ fn main() -> int {
         let rc = if fs.is_file("/etc/shrc") then "/etc/shrc" else ""
         vars = session.environment(s, path, own, fs.join(dir, "display-1"), rc)
     }
-    if look < 0 { look = desk.DARK }
+    var holds = settings.next(settings.usual(), wishes)
+    if !look_decided { look = holds.look }
     if scale[0] == 0 { scale = [1, 1] }
     var d = conn.open(take talk.talk(width, height, 20 * MS), dir, uid, secret, 1) else |e| {
         let wrong = conn.trouble(dir)
@@ -289,6 +292,7 @@ fn main() -> int {
     }
     conn.set_screen(mut d, width, height, scale[0], scale[1])
     d.talk.desk.scheme = look
+    if is_session { start.offer_settings(mut d, chosen, look_decided, holds, wishes) }
     talk.change_theme(mut d.talk, 0, dress.usual(), "", 0)
     var closet = dress.closet(fs.join(dir, "theme"), fonts)
     var font = dress.usual_letters(fonts)
@@ -370,6 +374,7 @@ fn main() -> int {
                 }
             }
             conn.work(mut d)
+            start.read_settings(mut d, chosen, mut holds)
             if talk.session_ended(d.talk) { going = false }
             if going {
                 let wrong = start.end_hung_panel(panel, mut d)

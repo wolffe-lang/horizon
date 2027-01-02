@@ -1,0 +1,113 @@
+use keys
+use wire
+
+/// What the user has set for the desktop, as the programs are told that ask.
+pub struct Wishes {
+    // The path of the file. Without one the group is not there.
+    file: List[byte],
+    // Somebody asked for the file to be read again.
+    is_asked: bool,
+    // What an option at the start decided.
+    decided: int,
+    // The lines that are not used: for each its number and how many bytes the
+    // reason has, and then all reasons one behind the other. What a turn of
+    // the server makes goes with it, and these stay.
+    lines: List[int],
+    words: List[byte],
+}
+
+fn wishes() -> Wishes {
+    Wishes {
+        file: List[byte](),
+        is_asked: false,
+        decided: 0,
+        lines: List[int](),
+        words: List[byte](),
+    }
+}
+
+/// The user's settings are in this file, and programs may ask about them. To
+/// be said before anybody connects. `look_decided`: an option said light or
+/// dark, so that the file does not count for it.
+pub fn know_settings(mut t: Talk, file: str, look_decided: bool) {
+    for b in file.bytes() { (mut t.wishes.file).push(b) }
+    t.wishes.decided = if look_decided then wire.DECIDED_LOOK else 0
+}
+
+/// Whether the file is to be read again, once, however many have asked.
+pub fn wants_settings(t: Talk) -> bool { t.wishes.is_asked }
+
+/// The file was read. This holds from now on, and everybody hears it who is
+/// in the group: the look, both times of repeat in milliseconds, and the
+/// lines that are not used, each with its reason.
+pub fn take_settings(
+    mut t: Talk,
+    now: int,
+    look: int,
+    delay: int,
+    interval: int,
+    lines: List[int],
+    reasons: List[str],
+) {
+    t.wishes.is_asked = false
+    (mut t.wishes.lines).reset()
+    (mut t.wishes.words).reset()
+    for i in 0..lines.len {
+        let words = reasons[i].bytes()
+        (mut t.wishes.lines).push(lines[i])
+        (mut t.wishes.lines).push(words.len)
+        for b in words { (mut t.wishes.words).push(b) }
+    }
+    if t.wishes.decided & wire.DECIDED_LOOK == 0 { change_look(mut t, now, look) }
+    keys.set_repeat(mut t.desk.keys, delay * keys.MS, interval * keys.MS)
+    for slot in 0..t.lines.len {
+        if !t.lines[slot].used || t.lines[slot].ended || is_over(t, slot) { continue }
+        say_settings(mut t, slot)
+    }
+}
+
+// The groups that a client may ask for.
+fn groups(t: Talk) -> List[str] {
+    var all = ["core", "shell", "clipboard", "drag", "commands", "launch", "session_close", "glass"]
+    if t.wishes.file.len > 0 { (mut all).push("settings") }
+    all
+}
+
+fn ask_settings(mut t: Talk, slot: int, tag: int) {
+    t.lines[slot].tag = tag
+    t.wishes.is_asked = true
+}
+
+// The first that a client hears in this group.
+fn greet_settings(mut t: Talk, slot: int) {
+    let root = wire.root(t.lines[slot].wire, "settings")
+    if root == 0 then return
+    let _ = wire.send_settings_file(mut t.lines[slot].wire, root, t.wishes.file)
+    say_settings(mut t, slot)
+}
+
+fn say_settings(mut t: Talk, slot: int) {
+    let root = wire.root(t.lines[slot].wire, "settings")
+    if root == 0 then return
+    let all = t.wishes.lines.len / 2
+    var from = 0
+    for i in 0..all {
+        // Who leaves too much unread is put out. Half of it is for these.
+        if waiting(t, slot) > UNREAD / 2 { break }
+        let to = from + t.wishes.lines[2 * i + 1]
+        let why = str_from_utf8(t.wishes.words[from..to]) else ""
+        let _ = wire.send_settings_wrong(mut t.lines[slot].wire, root, t.wishes.lines[2 * i], why)
+        from = to
+    }
+    let _ = wire.send_settings_taken(
+        mut t.lines[slot].wire,
+        root,
+        t.lines[slot].tag,
+        t.desk.scheme,
+        t.desk.keys.delay / keys.MS,
+        t.desk.keys.interval / keys.MS,
+        t.wishes.decided,
+        all,
+    )
+    t.lines[slot].tag = 0
+}

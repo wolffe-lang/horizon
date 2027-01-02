@@ -800,6 +800,21 @@ pub const GLASS: int = 27
 /// The request glass.plate.
 pub const GLASS_PLATE: int = 191
 
+/// The interface settings: The root of settings.
+pub const SETTINGS: int = 28
+
+/// The request settings.read_again.
+pub const SETTINGS_READ_AGAIN: int = 192
+
+/// The event settings.file.
+pub const SETTINGS_FILE: int = 193
+
+/// The event settings.wrong.
+pub const SETTINGS_WRONG: int = 194
+
+/// The event settings.taken.
+pub const SETTINGS_TAKEN: int = 195
+
 /// The server has no such group.
 pub const REFUSAL_UNKNOWN: int = 0
 
@@ -1237,6 +1252,9 @@ pub const WAY_COPIED: int = 1
 
 /// It is there and no longer here.
 pub const WAY_MOVED: int = 2
+
+/// Light or dark.
+pub const DECIDED_LOOK: int = 1
 
 /// One group the client wants.
 pub struct Wish {
@@ -2129,6 +2147,13 @@ pub struct GlassPlate {
     plain: int,
 }
 
+/// Read the file now. Answered by wrong for the lines that are not used, then by taken.
+pub struct SettingsReadAgain {
+    /// The id of the settings it is for.
+    object: int,
+    tag: int,
+}
+
 struct Known {
     interface: int,
     version: int,
@@ -2199,6 +2224,12 @@ fn known_group(name: str) -> Known {
             digest: 5088951439189800455,
             granted: true,
         },
+        "settings" => Known {
+            interface: 28,
+            version: 0,
+            digest: 3678748257571172455,
+            granted: false,
+        },
         _ => Known { interface: 0, version: 0, digest: 0, granted: false },
     }
 }
@@ -2233,6 +2264,7 @@ fn interface_group(interface: int) -> int {
         25 => 24,
         26 => 26,
         27 => 27,
+        28 => 28,
         _ => 0,
     }
 }
@@ -2350,6 +2382,7 @@ fn request_kind(interface: int, number: int) -> int {
         1703938 => 186,
         1703939 => 187,
         1769473 => 191,
+        1835009 => 192,
         _ => 0,
     }
 }
@@ -3226,6 +3259,14 @@ fn pull_flags_way(mut c: Cursor) -> int {
 
 fn put_flags_way(mut w: Writer, n: int) {
     put_flags(mut w, n, 3)
+}
+
+fn pull_flags_decided(mut c: Cursor) -> int {
+    pull_flags(mut c, 1)
+}
+
+fn put_flags_decided(mut w: Writer, n: int) {
+    put_flags(mut w, n, 1)
 }
 
 fn pull_list_32_link_wish_(mut c: Cursor) -> List[Wish] {
@@ -4699,6 +4740,37 @@ fn read_glass_plate(mut c: Cursor, object: int) -> GlassPlate {
     }
 }
 
+fn read_settings_read_again(mut c: Cursor, object: int) -> SettingsReadAgain {
+    SettingsReadAgain {
+        object: object,
+        tag: pull_u32(mut c, 0, 4294967295),
+    }
+}
+
+fn write_settings_file(mut w: Writer, object: int, path: List[byte]) -> bool {
+    begin(mut w, object, 1)
+    put_run(mut w, path, 4096)
+    end_message(mut w, object, SETTINGS_FILE)
+}
+
+fn write_settings_wrong(mut w: Writer, object: int, line: int, why: str) -> bool {
+    begin(mut w, object, 2)
+    put_u32(mut w, line, 0, 4294967295)
+    put_string(mut w, why, 256)
+    end_message(mut w, object, SETTINGS_WRONG)
+}
+
+fn write_settings_taken(mut w: Writer, object: int, tag: int, look: int, repeat_delay: int, repeat_interval: int, decided: int, wrong: int) -> bool {
+    begin(mut w, object, 3)
+    put_u32(mut w, tag, 0, 4294967295)
+    put_enum_scheme(mut w, look)
+    put_u32(mut w, repeat_delay, 0, 4294967295)
+    put_u32(mut w, repeat_interval, 0, 4294967295)
+    put_flags_decided(mut w, decided)
+    put_u32(mut w, wrong, 0, 4294967295)
+    end_message(mut w, object, SETTINGS_TAKEN)
+}
+
 /// A request that passed every check.
 pub enum Request {
     More,
@@ -4813,6 +4885,7 @@ pub enum Request {
     ClosingCancelEnd(ClosingCancelEnd),
     ClosingEndNow(ClosingEndNow),
     GlassPlate(GlassPlate),
+    SettingsReadAgain(SettingsReadAgain),
 }
 
 fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
@@ -4927,6 +5000,7 @@ fn read_request(kind: int, mut c: Cursor, object: int) -> Request {
         186 => Request.ClosingCancelEnd(read_closing_cancel_end(mut c, object)),
         187 => Request.ClosingEndNow(read_closing_end_now(mut c, object)),
         191 => Request.GlassPlate(read_glass_plate(mut c, object)),
+        192 => Request.SettingsReadAgain(read_settings_read_again(mut c, object)),
         _ => Request.More,
     }
 }
@@ -5015,6 +5089,9 @@ fn own_name(kind: int) -> str {
         188 => "closing.close_wanted",
         189 => "closing.waiting",
         190 => "closing.cancelled",
+        193 => "settings.file",
+        194 => "settings.wrong",
+        195 => "settings.taken",
         _ => "nothing",
     }
 }
@@ -5845,6 +5922,34 @@ pub fn send_closing_cancelled(mut s: Server, object: int, turn: u64, program: st
     if !may_send(s, object, CLOSING, 0) then return false
     if !write_closing_cancelled(mut s.out, object, turn, program) then return false
     true
+}
+
+/// Where the file is, or would be. Sent once, before anything else here. The answer is false if it could not be sent.
+pub fn send_settings_file(mut s: Server, object: int, path: List[byte]) -> bool {
+    if !may_send(s, object, SETTINGS, 0) then return false
+    if !write_settings_file(mut s.out, object, path) then return false
+    true
+}
+
+/// This line is not used. Line 0 is the whole file. As many are told as a client may well leave unread; taken says how many there are. The answer is false if it could not be sent.
+pub fn send_settings_wrong(mut s: Server, object: int, line: int, why: str) -> bool {
+    if !may_send(s, object, SETTINGS, 0) then return false
+    if !write_settings_wrong(mut s.out, object, line, why) then return false
+    true
+}
+
+/// What holds now: light or dark, and after how many milliseconds a held key repeats, and how often then; and how many lines are not used. Sent at the start, and to everybody here after each reading. The tag is that of the last read_again it answers, or 0 for who did not ask. The answer is false if it could not be sent.
+pub fn send_settings_taken(mut s: Server, object: int, tag: int, look: int, repeat_delay: int, repeat_interval: int, decided: int, wrong: int) -> bool {
+    if !may_send(s, object, SETTINGS, 0) then return false
+    if !write_settings_taken(mut s.out, object, tag, look, repeat_delay, repeat_interval, decided, wrong) then return false
+    true
+}
+
+/// Puts this in the place of the last event, if that is the same event for the same object and none
+/// of it was sent. Otherwise nothing happens and the answer is false.
+pub fn replace_settings_taken(mut s: Server, object: int, tag: int, look: int, repeat_delay: int, repeat_interval: int, decided: int, wrong: int) -> bool {
+    if !take_back(mut s.out, object, SETTINGS_TAKEN) then return false
+    write_settings_taken(mut s.out, object, tag, look, repeat_delay, repeat_interval, decided, wrong)
 }
 
 // ---- Reading and writing bytes. The same text stands in every generated file.

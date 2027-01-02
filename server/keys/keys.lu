@@ -8,7 +8,7 @@ use keymap
 /// A millisecond.
 pub const MS: int = 1000000
 
-/// A held key repeats after this long,
+/// A held key repeats after this long, if the user has set nothing,
 pub const DELAY: int = 400 * MS
 
 /// and then this often.
@@ -57,6 +57,9 @@ pub struct Keys {
     due: int,
     claims: List[Claim],
     last_claim: int,
+    /// After how long a held key repeats, and how often then.
+    pub delay: int,
+    pub interval: int,
 }
 
 fn nobody() -> int {
@@ -77,6 +80,8 @@ pub fn keys(map: keymap.Keymap) -> Keys {
         due: -1,
         claims: List[Claim](),
         last_claim: 0,
+        delay: DELAY,
+        interval: EVERY,
     }
 }
 
@@ -222,7 +227,7 @@ pub fn change(
         say_key(k, mut o, time, key, PRESSED)
         if k.client >= 0 && keymap.held(k.map, key) == 0 && keymap.lock(k.map, key) == 0 {
             k.repeats = key
-            k.due = now + DELAY
+            k.due = now + k.delay
         }
         return 0
     }
@@ -296,6 +301,13 @@ pub fn announce(k: Keys, mut o: effect.Out) {
     effect.push(mut o, effect.Effect.KeyboardEnter(k.client, k.surface, serial, held, modifiers(k)))
 }
 
+/// From the next key on, a held one repeats after `delay` and then at each
+/// `interval`. One that is held now goes on as it began.
+pub fn set_repeat(mut k: Keys, delay: int, interval: int) {
+    k.delay = delay
+    k.interval = interval
+}
+
 /// When `tick` is next needed, or -1.
 pub fn due(k: Keys) -> int {
     k.due
@@ -305,6 +317,6 @@ pub fn due(k: Keys) -> int {
 /// its events yet is `busy`: it is not given more.
 pub fn tick(mut k: Keys, mut o: effect.Out, now: int, busy: bool) {
     if k.due < 0 || now < k.due then return
-    k.due = now + EVERY
+    k.due = now + k.interval
     if !busy then say_key(k, mut o, now, k.repeats, REPEATED)
 }

@@ -54,6 +54,8 @@ pub struct Line {
     keyboard: int,
     output: int,
     origin: Origin,
+    // The number of its last wish to have the settings read, until it is answered.
+    tag: int,
 }
 
 /// What only the loop can do, as numbers: the pool slots whose file's name
@@ -97,6 +99,7 @@ pub struct Talk {
     /// how often it was read anew.
     theme: List[byte],
     revision: int,
+    wishes: Wishes,
     chores: Chores,
 }
 
@@ -121,6 +124,7 @@ pub fn talk(w: int, h: int, interval: int) -> Talk {
         paths: List[str](),
         theme: List[byte](),
         revision: 0,
+        wishes: wishes(),
         chores: Chores {
             unname: List[int](),
             drop: List[int](),
@@ -177,11 +181,7 @@ pub fn join(mut t: Talk) -> int {
         empty: false,
         watch: watch(),
         name: List[byte](),
-        wire: wire.open(
-            room(),
-            ["core", "shell", "clipboard", "drag", "commands", "launch", "session_close", "glass"],
-            [],
-        ),
+        wire: wire.open(room(), groups(t), []),
         slots: Map[int, int](),
         close_parents: Map[int, int](),
         surfaces: 0,
@@ -190,6 +190,7 @@ pub fn join(mut t: Talk) -> int {
         keyboard: 0,
         output: 0,
         origin: from_nowhere(),
+        tag: 0,
     }
     (mut t.lines).push(copy line)
     t.lines.len - 1

@@ -1,0 +1,39 @@
+use std.time
+use conn
+use settings
+use talk
+
+fn give(mut d: conn.Door, now: int, holds: settings.Holds, r: settings.Reading) {
+    var lines = List[int]()
+    var reasons = List[str]()
+    for w in r.wrong {
+        (mut lines).push(w.line)
+        (mut reasons).push(copy w.why)
+    }
+    talk.take_settings(mut d.talk, now, holds.look, holds.delay, holds.interval, lines, reasons)
+}
+
+/// Let programs ask about the settings in this file, which were just read.
+/// Before the first of them is heard.
+pub fn offer_settings(
+    mut d: conn.Door,
+    file: str,
+    look_decided: bool,
+    holds: settings.Holds,
+    r: settings.Reading,
+) {
+    talk.know_settings(mut d.talk, file, look_decided)
+    give(mut d, 0, holds, r)
+}
+
+/// In each turn: read the file if somebody has asked for it, and only then.
+/// The desktop waits for the disk meanwhile.
+pub fn read_settings(mut d: conn.Door, file: str, mut holds: settings.Holds) {
+    if !talk.wants_settings(d.talk) then return
+    let r = settings.load(file)
+    let now = settings.next(holds, r)
+    holds.look = now.look
+    holds.delay = now.delay
+    holds.interval = now.interval
+    give(mut d, time.monotonic_ns(), now, r)
+}

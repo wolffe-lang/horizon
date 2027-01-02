@@ -294,3 +294,20 @@ fn test_the_focus_ends_a_repeat() {
     keys.tick(mut k, mut o, 500 * keys.MS, false)
     expect(mut o, "")
 }
+
+// The user has set both times. What is held already keeps the time that it
+// waits for, and goes on with the new one.
+fn test_the_times_of_repeat_can_be_set() {
+    var o = effect.out()
+    var k = listening(mut o)
+    assert(k.delay == 400 * keys.MS && k.interval == 30 * keys.MS)
+    let _a = press(mut k, mut o, 0, A)
+    assert(keys.due(k) == 400 * keys.MS)
+    keys.set_repeat(mut k, 250 * keys.MS, 60 * keys.MS)
+    assert(keys.due(k) == 400 * keys.MS)
+    keys.tick(mut k, mut o, 400 * keys.MS, false)
+    assert(keys.due(k) == 460 * keys.MS)
+    let _b = lift(mut k, mut o, 410 * keys.MS, A)
+    let _c = press(mut k, mut o, 1000 * keys.MS, A)
+    assert(keys.due(k) == 1250 * keys.MS)
+}
