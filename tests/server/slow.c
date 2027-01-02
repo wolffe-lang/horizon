@@ -1,45 +1,65 @@
-/* A disk that does not answer for a while. It is loaded ahead of the C library of a program that knows nothing of it.
+/* A disk that does not answer. It is loaded ahead of the C library of a program that knows nothing of it, and of every program
+ * that this one starts.
  *
  *   SLOW        the file whose opening waits; every other one is opened as it is
- *   SLOW_WHEN   only while there is a file of this name
- *   SLOW_MS     so long */
+ *   SLOW_WHEN   it waits as long as there is a file of this name
+ *   SLOW_LOG    here each opening leaves a line, before it waits: the number of its process
+ *
+ * It waits with the file already open: what is put in its place meanwhile is not what this one will read. */
 #ifdef __linux__
 #define _GNU_SOURCE
 #include <dlfcn.h>
 #endif
 #include <fcntl.h>
+#include <spawn.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
-static char slow[1024], when[1024];
-static int ms;
-
-/* Now, for the program may forget its environment. */
-__attribute__((constructor)) static void begin(void) {
-    const char *a = getenv("SLOW"), *b = getenv("SLOW_WHEN"), *c = getenv("SLOW_MS");
-    if (!a || !b || !c) return;
-    snprintf(slow, sizeof slow, "%s", a);
-    snprintf(when, sizeof when, "%s", b);
-    ms = atoi(c);
-}
-
-static void wait_for(const char *path) {
-    if (ms && path && !strcmp(path, slow) && !access(when, F_OK)) usleep(ms * 1000);
-}
-
 #ifdef __linux__
+#define LOADS "LD_PRELOAD"
 #define REAL(name) ((__typeof__(&name))dlsym(RTLD_NEXT, #name))
 #define AS(name) name
 #define INSTEAD(name)
 #else
+#define LOADS "DYLD_INSERT_LIBRARIES"
 #define REAL(name) name
 #define AS(name) my_##name
 #define INSTEAD(name) \
     __attribute__((used, section("__DATA,__interpose"))) static const void *const pair_##name[2] = {(void *)my_##name, (void *)name};
 #endif
+
+enum { OWN = 4, MOST = 512 };
+static const char *const names[OWN] = {LOADS, "SLOW", "SLOW_WHEN", "SLOW_LOG"};
+static char own[OWN][1200];
+static int is_set;
+
+/* Now, for the program may forget its environment. */
+__attribute__((constructor)) static void begin(void) {
+    for (int i = 0; i < OWN; i++) {
+        const char *value = getenv(names[i]);
+        if (!value) return;
+        snprintf(own[i], sizeof own[i], "%s=%s", names[i], value);
+    }
+    is_set = 1;
+}
+
+static const char *value(int i) { return own[i] + strlen(names[i]) + 1; }
+
+static int is_slow(const char *path) { return is_set && path && !strcmp(path, value(1)); }
+
+static void hold(void) {
+    char line[32];
+    int n = snprintf(line, sizeof line, "%d\n", (int)getpid());
+    int log = REAL(open)(value(3), O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (log >= 0) {
+        if (write(log, line, n) != n) abort();
+        close(log);
+    }
+    while (!access(value(2), F_OK)) usleep(5000);
+}
 
 #define OPENS(name)                                     \
     int AS(name)(const char *path, int how, ...) {      \
@@ -50,8 +70,9 @@ static void wait_for(const char *path) {
             mode = va_arg(more, int);                   \
             va_end(more);                               \
         }                                               \
-        wait_for(path);                                 \
-        return REAL(name)(path, how, mode);             \
+        int fd = REAL(name)(path, how, mode);           \
+        if (fd >= 0 && is_slow(path)) hold();           \
+        return fd;                                      \
     }                                                   \
     INSTEAD(name)
 
@@ -59,3 +80,45 @@ OPENS(open)
 #ifdef __linux__
 OPENS(open64)
 #endif
+
+/* The same environment and what this library needs. */
+static char *const *with(char *const *env, char **room) {
+    int n = 0;
+    if (!is_set) return env;
+    for (; env && *env; env++) {
+        int is_own = 0;
+        for (int i = 0; i < OWN; i++) is_own |= !strncmp(*env, own[i], strlen(names[i]) + 1);
+        if (is_own) continue;
+        if (n == MOST) abort();
+        room[n++] = *env;
+    }
+    for (int i = 0; i < OWN; i++) room[n++] = own[i];
+    room[n] = NULL;
+    return room;
+}
+
+extern char **environ;
+
+int AS(execve)(const char *path, char *const argv[], char *const env[]) {
+    char *room[MOST + OWN + 1];
+    return REAL(execve)(path, argv, with(env, room));
+}
+INSTEAD(execve)
+
+int AS(execvp)(const char *path, char *const argv[]) {
+    char *room[MOST + OWN + 1];
+    environ = (char **)with(environ, room);
+    return REAL(execvp)(path, argv);
+}
+INSTEAD(execvp)
+
+#define SPAWNS(name)                                                                                                         \
+    int AS(name)(pid_t * pid, const char *path, const posix_spawn_file_actions_t *files, const posix_spawnattr_t *how,       \
+                 char *const argv[], char *const env[]) {                                                                    \
+        char *room[MOST + OWN + 1];                                                                                          \
+        return REAL(name)(pid, path, files, how, argv, with(env, room));                                                     \
+    }                                                                                                                        \
+    INSTEAD(name)
+
+SPAWNS(posix_spawn)
+SPAWNS(posix_spawnp)
