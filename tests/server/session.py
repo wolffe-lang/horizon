@@ -132,6 +132,22 @@ def there(pid):
     return True
 
 
+def processes():
+    """The parent and the state of every process. Not every system that runs these rows has ps."""
+    if not LINUX:
+        said = subprocess.run(["ps", "-A", "-o", "ppid=", "-o", "stat="], capture_output=True, text=True, check=True).stdout
+        return [(int(l.split()[0]), l.split()[1]) for l in said.splitlines()]
+    all = []
+    for n in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            with open(f"/proc/{n}/stat", errors="replace") as f:
+                state, parent = f.read().rsplit(")", 1)[1].split()[:2]
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        all.append((int(parent), state))
+    return all
+
+
 def is_(got, want):
     assert got == want, f"got {got!r}, wanted {want!r}"
 
@@ -551,8 +567,7 @@ def settings_many_readings(place):
                 disk.write(f"repeat_delay = {1000 + n}\n")
                 is_(order(one, "", 1), [f"taken {n} 1 {1000 + n} 30 0 0"])
             # Each reader was fetched as well, but perhaps the last one.
-            children = subprocess.run(["ps", "-A", "-o", "ppid=", "-o", "stat="], capture_output=True, text=True, check=True).stdout
-            dead = [l for l in children.splitlines() if l.split()[0] == str(running.p.pid) and "Z" in l]
+            dead = [state for parent, state in processes() if parent == running.p.pid and "Z" in state]
             assert len(dead) <= 1, dead
         finally:
             running.__exit__()
@@ -672,7 +687,7 @@ PLANTS = [
     ("headless.lu", "scale = [wishes.set.num, wishes.set.den]", "scale = [1, 1]", "session.settings"),
     ("headless.lu", 'say("settings: {chosen}: {settings.said(what)}")', "", "session.settings"),
     ("settings/settings.lu", 'if value.starts_with("/") then copy value else fs.join(home, value)', "copy value", "session.settings"),
-    ("settings/settings.lu", 'if !fs.is_file(file) then return failed("it is not an ordinary file")', "", "session.settings"),
+    ("settings/settings.lu", "if !fs.is_file(file) {", "if false {", "session.settings"),
     ("headless.lu", "            start.read_settings(mut reader, mut d, mut holds)\n", "", "session.settings-again"),
     ("start/reader.lu", "    holds.look = now.look\n", "", "session.settings-again"),
     *[("start/reader.lu", "    if !begin(mut r, mut d) {\n", "    if r.program != \"\" {\n        weigh(r, mut d, settings.fetch(r.file), mut holds)\n    } else if !begin(mut r, mut d) {\n", row)
