@@ -1,0 +1,476 @@
+# The first window has the room. The next halves the longer side, and the newest is halved again: a spiral.
+case spiral
+room 0 0 1000 600 10 100 100
+open 1 0 0
+show
+want 1 0 0 1000 600
+open 2 0 0
+open 3 0 0
+open 4 0 0
+show
+want 1 0 0 495 600
+want 2 505 0 495 295
+want 3 505 305 243 295
+want 4 758 305 242 295
+
+# At the pointer: the half that it is in.
+case at-the-pointer
+room 0 0 1000 600 10 100 100
+open_at 1 0 0 5 5
+open_at 2 0 0 499 300
+show
+want 2 0 0 495 600
+want 1 505 0 495 600
+open_at 3 0 0 700 299
+open_at 4 0 0 100 300
+show
+want 2 0 0 495 295
+want 4 0 305 495 295
+want 3 505 0 495 295
+want 1 505 305 495 295
+
+# The gap belongs to the nearest tile, and the first of equals.
+case in-the-gap
+room 0 0 1001 600 11 100 100
+open 1 0 0
+open 2 0 0
+at 499 300
+want 1
+at 501 300
+want 2
+at 500 300
+want 1
+at -50 -50
+want 1
+at 5000 300
+want 2
+
+case close
+room 0 0 1000 600 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+close 1
+show
+want 2 0 0 1000 295
+want 3 0 305 1000 295
+close 2
+close 3
+show
+at 1 1
+want 0
+
+# Side by side they only change sides, and keep the line between them.
+case move-a-pair
+room 0 0 1000 600 10 100 100
+open 1 0 0
+open 2 0 0
+resize 2 right 60
+show
+want 1 0 0 555 600
+want 2 565 0 435 600
+move 2 left
+show
+want 2 0 0 555 600
+want 1 565 0 435 600
+move 2 left
+show
+want 2 0 0 555 600
+want 1 565 0 435 600
+
+# 3 is half as high as 1, so it goes between; a second time it is beside all of 1 and goes past it.
+case move-between-and-past
+room 0 0 1600 600 0 100 100
+open 1 0 0
+open 2 0 0
+open_at 3 0 0 1000 500
+show
+want 1 0 0 800 600
+want 3 800 0 400 600
+want 2 1200 0 400 600
+turn 3
+show
+want 1 0 0 800 600
+want 3 800 0 800 300
+want 2 800 300 800 300
+move 3 left
+show
+want 1 0 0 400 600
+want 3 400 0 400 600
+want 2 800 0 800 600
+move 2 left
+show
+want 1 0 0 800 600
+want 2 800 0 400 600
+want 3 1200 0 400 600
+
+case swap
+room 0 0 1000 600 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+swap 1 right
+show
+want 3 0 0 495 600
+want 2 505 0 495 295
+want 1 505 305 495 295
+
+# No space for two tiles of 160 by 120: they share one, and come back with the space.
+case shared
+room 0 0 330 200 10 160 120
+open 1 0 0
+open 2 0 0
+open 3 0 0
+show
+want 1 0 0 160 200
+want 3 170 0 160 200 : 2 3
+focus 2
+show
+want 1 0 0 160 200
+want 2 170 0 160 200 : 2 3
+room 0 0 330 250 10 160 120
+show
+want 1 0 0 160 250
+want 2 170 0 160 120
+want 3 170 130 160 120
+room 0 0 90 80 10 160 120
+show
+want 2 0 0 90 80 : 1 2 3
+
+# What a program needs moves the line while there is space for it.
+case needs
+room 0 0 1000 600 0 100 100
+open 1 700 0
+open 2 0 0
+show
+want 1 0 0 700 600
+want 2 700 0 300 600
+needs 2 400 0
+show
+want 1 0 0 500 600
+want 2 500 0 500 600
+
+# The line stops where a tile would be too small.
+case resize
+room 0 0 1000 600 0 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+resize 3 left 50
+show
+want 1 0 0 450 600
+want 2 450 0 550 300
+want 3 450 300 550 300
+resize 1 right 5000
+resize 2 up 5000
+show
+want 1 0 0 900 600
+want 2 900 0 100 100
+want 3 900 100 100 500
+
+case even
+room 0 0 900 300 0 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+show
+want 1 0 0 450 300
+want 2 450 0 225 300
+want 3 675 0 225 300
+even
+show
+want 1 0 0 300 300
+want 2 300 0 300 300
+want 3 600 0 300 300
+
+# With gaps too, all are equally wide.
+case even-with-gaps
+room 0 0 920 300 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+even
+show
+want 1 0 0 300 300
+want 2 310 0 300 300
+want 3 620 0 300 300
+
+case stack
+room 0 0 1000 600 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+gather 2
+show
+want 1 0 0 495 600
+want 2 505 0 495 600 : 2 3
+next 2
+show
+want 1 0 0 495 600
+want 3 505 0 495 600 : 2 3
+open 4 0 0
+show
+want 1 0 0 495 600
+want 4 505 0 495 600 : 2 3 4
+close 3
+show
+want 1 0 0 495 600
+want 4 505 0 495 600 : 2 4
+spread 2
+show
+want 1 0 0 495 600
+want 2 505 0 495 295
+want 4 505 305 495 295
+
+case promote
+room 0 0 1000 600 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+promote 3
+show
+want 3 0 0 495 600
+want 1 505 0 243 600
+want 2 758 0 242 600
+
+# Of two that are equally near, the newer.
+case neighbour
+room 0 0 1000 600 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+ask 1 right
+want 3
+focus 2
+ask 1 right
+want 2
+ask 1 left
+want 0
+ask 2 down
+want 3
+ask 9 down
+want 0
+
+# By key through a stack of three: 2 3 4, with 1 at its left and the edge of the room at its right.
+case stack-by-key
+room 0 0 1000 600 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+open 4 0 0
+gather 4
+gather 4
+look 4 left
+want 3
+look 4 right
+want 0
+look 2 left
+want 1
+look 3 down
+want 0
+shift 4 left
+show
+want 1 0 0 495 600
+want 4 505 0 495 600 : 2 4 3
+shift 3 left
+shift 3 right
+shift 3 right
+show
+want 1 0 0 495 600
+want 4 505 0 243 600 : 2 4
+want 3 758 0 242 600
+shift 2 left
+show
+want 1 0 0 495 600
+want 2 505 0 117 600
+want 4 632 0 116 600
+want 3 758 0 242 600
+shift 2 left
+show
+want 2 0 0 495 600
+want 1 505 0 117 600
+want 4 632 0 116 600
+want 3 758 0 242 600
+
+# Up and down the stack is one tile.
+case stack-across
+room 0 0 600 1000 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+gather 3
+shift 3 up
+show
+want 3 0 0 600 495 : 2 3
+want 1 0 505 600 495
+look 2 down
+want 1
+
+# Shared for want of space: at the end into the neighbour, and without one nothing.
+case shared-by-key
+room 0 0 330 200 10 160 120
+open 1 0 0
+open 2 0 0
+open 3 0 0
+shift 3 right
+show
+want 1 0 0 160 200
+want 3 170 0 160 200 : 2 3
+shift 2 left
+show
+want 2 0 0 160 200 : 1 2
+want 3 170 0 160 200
+
+# To the first place of the stack; again, alone, or not there: nothing.
+case top
+room 0 0 1000 600 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+open 4 0 0
+gather 4
+gather 4
+top 4
+show
+want 1 0 0 495 600
+want 4 505 0 495 600 : 4 2 3
+top 4
+top 1
+top 9
+show
+want 1 0 0 495 600
+want 4 505 0 495 600 : 4 2 3
+top 3
+show
+want 1 0 0 495 600
+want 4 505 0 495 600 : 3 4 2
+
+# One main window with the rest beside it; a new one comes after the newest.
+case main
+room 0 0 1000 620 10 100 100
+form main
+open 1 0 0
+open 2 0 0
+open 3 0 0
+open 4 0 0
+show
+want 1 0 0 545 620
+want 2 555 0 445 200
+want 3 555 210 445 200
+want 4 555 420 445 200
+focus 1
+open 5 0 0
+close 4
+show
+want 1 0 0 545 620
+want 5 555 0 445 200
+want 2 555 210 445 200
+want 3 555 420 445 200
+close 1
+show
+want 5 0 0 545 620
+want 2 555 0 445 305
+want 3 555 315 445 305
+promote 3
+show
+want 3 0 0 545 620
+want 5 555 0 445 305
+want 2 555 315 445 305
+
+case main-sides
+room 0 0 1000 620 10 100 100
+form main
+open 1 0 0
+open 2 0 0
+open 3 0 0
+resize 1 right 55
+side right
+show
+want 2 0 0 390 305
+want 3 0 315 390 305
+want 1 400 0 600 620
+turn 1
+show
+want 2 0 0 495 240
+want 3 505 0 495 240
+want 1 0 250 1000 370
+mains 2
+side left
+show
+want 1 0 0 600 305
+want 2 0 315 600 305
+want 3 610 0 390 620
+mains 3
+show
+want 1 0 0 1000 200
+want 2 0 210 1000 200
+want 3 0 420 1000 200
+
+# The tree comes back, and knows which window was used last meanwhile, unless one changed places.
+case main-and-back
+room 0 0 1000 600 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+resize 1 right 55
+form main
+focus 1
+form one
+show
+want 1 0 0 1000 600 : 1 2 3
+form tree
+show
+want 1 0 0 550 600
+want 2 560 0 440 295
+want 3 560 305 440 295
+form one
+show
+want 1 0 0 1000 600 : 1 2 3
+form main
+swap 1 right
+form tree
+show
+want 3 0 0 545 600
+want 2 555 0 445 295
+want 1 555 305 445 295
+
+# One at a time: the keys go through all windows.
+case one
+room 0 0 1000 600 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+form one
+look 3 left
+want 2
+look 3 right
+want 0
+shift 3 left
+show
+want 3 0 0 1000 600 : 1 3 2
+form tree
+show
+want 1 0 0 495 600
+want 3 505 0 495 295
+want 2 505 305 495 295
+
+# To the last place of the stack; again, alone, or not there: nothing.
+case bottom
+room 0 0 1000 600 10 100 100
+open 1 0 0
+open 2 0 0
+open 3 0 0
+open 4 0 0
+gather 4
+gather 4
+bottom 2
+show
+want 1 0 0 495 600
+want 4 505 0 495 600 : 3 4 2
+bottom 2
+bottom 1
+bottom 9
+bottom 4
+show
+want 1 0 0 495 600
+want 4 505 0 495 600 : 3 2 4
