@@ -1139,6 +1139,8 @@ def manager_starts_and_reaps():
         os.mkdir(at("apps"))
         os.mkdir(at("bin"))
         shutil.copy(os.path.join(ROOT, "server", "app_table", "hollow.aurora-app"), at("apps"))
+        with open(at("apps/broken.aurora-app"), "x") as f:
+            f.write("unit = broken\n")
         script(at("bin/hollow"), f"printf '%s\\n' $$ >> {shlex.quote(at('app-pid'))}\necho heard\necho wrong >&2\nexit 23")
         script(at("manager"), f"printf '%s\\n' $$ > {shlex.quote(at('manager-pid'))}\n"
                f"exec {shlex.join([MANAGER, '--catalogue', at('apps'), '--programs', at('bin')])}")
@@ -1150,6 +1152,10 @@ def manager_starts_and_reaps():
             try:
                 await_value(lambda: "horizon-manager: ready" in contents(at("out")).splitlines(),
                             "manager did not authenticate")
+                # What the load passed over is in the manager's output, before it is ready.
+                lines = [line for line in contents(at("out")).splitlines() if line.startswith("horizon-manager: ")]
+                assert lines[:2] == [f"horizon-manager: {at('apps/broken.aurora-app')}: expected aurora-app 1",
+                                     "horizon-manager: ready"], lines
                 with open(at("ready"), "x"):
                     pass
                 await_value(lambda: "manager-probe started 77 0" in contents(at("out")).splitlines(),
