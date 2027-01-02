@@ -6,7 +6,8 @@ use kin
 use start
 
 fn test_the_stand_in_asks_nobody() {
-    assert(kin.leader(kin.Kin.Always(7), 1) == 7 && kin.leader(kin.Kin.Always(0), 1) == 0)
+    let k = kin.Kin.Only(3, 7)
+    assert(kin.leader(k, 3) == 7 && kin.leader(k, 7) == 0 && kin.leader(k, 0) == 0)
 }
 
 fn test_a_number_that_is_no_process() {

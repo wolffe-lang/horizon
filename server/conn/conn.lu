@@ -233,7 +233,7 @@ fn accept(mut d: Door) {
     // At once, before the process can end. What the server connected itself,
     // for the shell and the manager, is nobody's program.
     let leader = if who.pid == env.pid() then 0 else kin.leader(d.kin, who.pid)
-    talk.comes_from(mut d.talk, slot, leader)
+    talk.comes_from(mut d.talk, slot, leader, who.pid)
     let key = poll.add_socket(mut d.waiter, s, poll.READ) else |_| {
         talk.part(mut d.talk, slot)
         shut(s.fd)

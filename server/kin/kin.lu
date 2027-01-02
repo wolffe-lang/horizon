@@ -7,8 +7,8 @@ extern "c" fn getsid(pid: i32) -> i32
 pub enum Kin {
     /// the system
     System,
-    /// nobody: every process is said to be in the session of this one
-    Always(int),
+    /// nobody: this process is in the session that the second one leads, and every other has ended
+    Only(int, int),
 }
 
 /// The process that leads the session of this one, or 0 when it is gone. A
@@ -17,7 +17,7 @@ pub enum Kin {
 /// a shell in a terminal does.
 pub fn leader(k: Kin, pid: int) -> int {
     match copy k {
-        Kin.Always(one) => one,
+        Kin.Only(one, its) => if pid == one then its else 0,
         Kin.System => ask(pid),
     }
 }
