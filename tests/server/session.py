@@ -516,7 +516,7 @@ def settings_owed(place):
 
 
 def settings_reader_dies(place):
-    """A reader that dies changes nothing, whoever asked is told, and the next one reads."""
+    """A reader that dies or cannot be started changes nothing, whoever asked is told, and the next one reads."""
     with Disk(place) as disk, Running(place, disk.env) as p, Release(disk):
         one = disk.asker()
         disk.write("look = light\n")
@@ -528,6 +528,10 @@ def settings_reader_dies(place):
         is_(order(one, "-", 2), ["wrong 0 the system could not read it", "taken 1 1 400 30 0 1"])
         disk.answer()
         is_(order(one, "", 1), ["taken 2 0 400 30 0 0"])
+        # Without the program there is no reader either, and that is said.
+        os.unlink(place.server)
+        disk.write("look = dark\n")
+        is_(order(one, "", 2), ["wrong 0 no process can be started to read it", "taken 3 0 400 30 0 1"])
 
 
 def settings_reader_ends(place):
@@ -644,10 +648,14 @@ PLANTS = [
     ("headless.lu", "scale = [wishes.set.num, wishes.set.den]", "scale = [1, 1]", "session.settings"),
     ("headless.lu", 'say("settings: {chosen}: {settings.said(what)}")', "", "session.settings"),
     ("settings/settings.lu", 'if value.starts_with("/") then copy value else fs.join(home, value)', "copy value", "session.settings"),
-    ("settings/settings.lu", "if !fs.is_file(file) {", "if false {", "session.settings"),
-    ("headless.lu", "            start.read_settings(mut d, chosen, mut holds)\n", "", "session.settings-again"),
-    ("start/wishes.lu", "    holds.look = now.look\n", "", "session.settings-again"),
-    ("start/wishes.lu", "    let r = settings.load(file)\n", "    let r = settings.read(\"\", file)\n", "session.settings-slow-disk"),
+    ("settings/settings.lu", 'if !fs.is_file(file) then return failed("it is not an ordinary file")', "", "session.settings"),
+    ("headless.lu", "            start.read_settings(mut reader, mut d, mut holds)\n", "", "session.settings-again"),
+    ("start/reader.lu", "    holds.look = now.look\n", "", "session.settings-again"),
+    *[("start/reader.lu", "    if !begin(mut r, mut d) {\n", "    if r.program != \"\" {\n        weigh(r, mut d, settings.fetch(r.file), mut holds)\n    } else if !begin(mut r, mut d) {\n", row)
+      for row in ("session.settings-slow-disk", "session.settings-silent-disk")],
+    ("start/reader.lu", "if r.pipe >= 0 || !talk", "if !talk", "session.settings-owed"),
+    ("settings/settings.lu", "    if end < 0 then return failed(LOST)\n", "    if end < 0 then return Found { why: \"\", is_there: false, text: \"\" }\n", "session.settings-reader-dies"),
+    ("start/reader.lu", "    process.kill(mut child) else |_| {}\n", "", "session.settings-reader-ends"),
     ("headless.lu", "if is_session { start.offer_settings(mut d, chosen, look_decided, holds, wishes) }", "", "session.settings-again"),
 ]
 
