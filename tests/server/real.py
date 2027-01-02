@@ -1225,9 +1225,10 @@ def until(check, failure, seconds=20):
 def units():
     """Which program a window belongs to, with real processes. A started program and its child are its unit, whatever they call
     themselves; a child in a session of its own, as a terminal makes one, and a stranger are none, though that one says that it is
-    Hollow. The program that the server began with is the unit that starts this file. When the leader has ended, its child keeps the unit
-    of its window; who connects from there later has none, for the manager knows only whom it has not taken leave of. When the manager is
-    gone, what was said stays."""
+    Hollow. The program that the server began with is the unit that starts this file. A program opens a further window as a terminal does:
+    another process, in the session and with a process group of its own. That has the unit too, and so has one that comes when the leader
+    has ended and the manager has forgotten it, as long as one of them is connected. When none is, whoever comes from the session has none.
+    When the manager is gone, what was said stays."""
     with tempfile.TemporaryDirectory(prefix="hz-") as there:
         at = lambda name: os.path.join(there, name)
         os.mkdir(at("apps"))
@@ -1235,10 +1236,17 @@ def units():
         shutil.copy(os.path.join(ROOT, "server", "app_table", "hollow.aurora-app"), at("apps"))
         with open(at("apps/glade.aurora-app"), "x") as f:
             f.write("aurora-app 1\nunit = glade\nname = Glade\n")
-        apart = "import os, sys; os.setsid(); os.execv(sys.argv[1], sys.argv[1:])"
-        for name, text in (("bin/hollow", f"echo $$ > {at('leader')}\n{STEADY} echo child &\n"
-                                          f"(while [ -d {there} ] && [ ! -e {at('go')} ]; do sleep 0.05; done; [ -d {there} ] && exec {STEADY} echo orphan) &\n{shlex.join([sys.executable, '-I', '-c', apart, STEADY, 'echo', 'apart'])} &\n"
-                                          f"exec {STEADY} echo leader"),
+
+        def own(call, name):
+            return shlex.join([sys.executable, "-I", "-c", f"import os, sys; {call}; os.execv(sys.argv[1], sys.argv[1:])", STEADY, "echo", name])
+        group, session = "os.setpgid(0, 0)", "os.setsid()"
+
+        def when(word, what):
+            return f"(while [ -d {there} ] && [ ! -e {at(word)} ]; do sleep 0.05; done; [ -d {there} ] && exec {what}) &\n"
+        for name, text in (("bin/hollow", f"echo $$ > {at('leader')}\n{STEADY} echo child &\necho $! > {at('members')}\n"
+                                          f"{own(group, 'further')} &\necho $! >> {at('members')}\n{own(session, 'apart')} &\n"
+                                          + when("go", f"/bin/sh -c 'echo $$ >> {at('members')}; exec \"$@\"' sh {own(group, 'third')}") + when("last", f"{STEADY} echo nobody")
+                                          + f"exec {STEADY} echo leader"),
                            ("bin/glade", f"exec {STEADY} echo first"),
                            ("manager", f"echo $$ > {at('pid')}\n"
                                        f"exec {shlex.join([MANAGER, '--catalogue', at('apps'), '--programs', at('bin')])} > {at('words')} 2>&1")):
@@ -1272,7 +1280,7 @@ def units():
             until(lambda: contents(at("words")) == "horizon-manager: ready\n", "the manager is not ready")
             open(at("ready"), "x").close()
             others.append(stranger("hollow"))
-            want = {"first": "glade", "leader": "hollow", "child": "hollow", "apart": "", "hollow": ""}
+            want = {"first": "glade", "leader": "hollow", "child": "hollow", "further": "hollow", "apart": "", "hollow": ""}
             with contextlib.suppress(AssertionError):
                 until(lambda: told() == want, "")
             # Whatever would still be said wrongly has time to be.
@@ -1283,9 +1291,21 @@ def units():
             os.kill(leader, signal.SIGKILL)
             until(lambda: not alive(leader), "the manager does not take leave of the program")
             open(at("go"), "x").close()
-            want["orphan"] = ""
+            want["third"] = "hollow"
             with contextlib.suppress(AssertionError):
-                until(lambda: "orphan" in told(), "")
+                until(lambda: told() == want, "")
+            time.sleep(0.3)
+            assert told() == want, told()
+            members = [int(n) for n in contents(at("members")).split()]
+            assert len(members) == 3, members
+            for one in members:
+                os.kill(one, signal.SIGKILL)
+            until(lambda: not any(map(alive, members)), "the program's windows do not go")
+            time.sleep(0.3)
+            open(at("last"), "x").close()
+            want["nobody"] = ""
+            with contextlib.suppress(AssertionError):
+                until(lambda: "nobody" in told(), "")
             time.sleep(0.3)
             assert told() == want, told()
             with open(at("pid")) as f:

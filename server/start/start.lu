@@ -4,6 +4,7 @@
 //! the user put there.
 
 use conn
+use kin
 use session
 use talk
 use std.env
@@ -201,7 +202,13 @@ pub fn count(mut s: Started, slot: int) {
 /// Ask the manager which unit a client is, if there is one to ask about. Call
 /// it in every turn before `conn.send`.
 pub fn ask_unit(mut d: conn.Door, s: Started) {
-    if !talk.wants_unit(d.talk) then return
+    loop {
+        if !talk.wants_unit(d.talk) then return
+        // A program that has ended is forgotten, here and by the manager. Its windows may have opened others.
+        let like = kin.kept(d.talk, d.kin)
+        if like < 0 { break }
+        talk.share_unit(mut d.talk, like)
+    }
     var own = List[int]()
     for slot in s.slots {
         if slot < 0 { continue }

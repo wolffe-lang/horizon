@@ -1,0 +1,15 @@
+// What is known already of a session that outlives the program it began with.
+
+use talk
+
+/// The connection that tells of which unit the next one is, or -1. It came
+/// from the same session, and its process is still there. So the session has
+/// never been without a member, and its number means what it meant.
+pub fn kept(t: talk.Talk, k: Kin) -> int {
+    var at = talk.relative(t, -1)
+    while at >= 0 {
+        if leader(k, talk.process_of(t, at)) == talk.session_of(t, at) then return at
+        at = talk.relative(t, at)
+    }
+    -1
+}

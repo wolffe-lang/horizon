@@ -11,6 +11,9 @@ pub struct Origin {
     /// The process that leads the session of whoever made the connection, or
     /// 0 when nobody is asked about it.
     leader: int,
+    /// Who made it, and who leads the session that this was in, for as long as the connection is there.
+    process: int,
+    session: int,
     /// How many had come by then: the first is asked about first.
     came: int,
     /// The last start that was asked for when the connection came. One after
@@ -23,11 +26,13 @@ pub struct Origin {
 }
 
 fn from_nowhere() -> Origin {
-    Origin { leader: 0, came: 0, before: 0, serial: 0, unit: List[byte]() }
+    Origin { leader: 0, process: 0, session: 0, came: 0, before: 0, serial: 0, unit: List[byte]() }
 }
 
 fn forget_origin(mut o: Origin) {
     o.leader = 0
+    o.process = 0
+    o.session = 0
     o.came = 0
     o.before = 0
     o.serial = 0
@@ -122,12 +127,14 @@ fn launch_root(t: Talk) -> int {
     wire.root(t.lines[at].wire, "launch")
 }
 
-/// This connection was made by a process of the session that `leader` leads.
+/// This connection was made by `process`, in the session that `leader` leads.
 /// The system says that, and not the client. 0 is for the server's own. To
 /// be said once, when it has just joined.
-pub fn comes_from(mut t: Talk, slot: int, leader: int) {
+pub fn comes_from(mut t: Talk, slot: int, leader: int, process: int) {
     t.launch.arrivals += 1
     t.lines[slot].origin.leader = leader
+    t.lines[slot].origin.session = leader
+    t.lines[slot].origin.process = process
     t.lines[slot].origin.came = t.launch.arrivals
     t.lines[slot].origin.before = t.launch.serial
 }
@@ -146,6 +153,42 @@ fn unasked(t: Talk) -> int {
 /// Whether the manager is to be asked about a connection.
 pub fn wants_unit(t: Talk) -> bool {
     unasked(t) >= 0
+}
+
+/// A connection after `past` whose unit is known, and that came from the
+/// session of the one that the manager is to be asked about next. There are no
+/// more at -1.
+///
+/// A session keeps its number as long as it has a member, and after that the
+/// number may be another's. So this tells something only while the process of
+/// that connection is still in the session, which the system must be asked.
+pub fn relative(t: Talk, past: int) -> int {
+    let slot = unasked(t)
+    if slot < 0 then return -1
+    for i in past + 1..t.lines.len {
+        if !t.lines[i].used || t.lines[i].origin.unit.len == 0 { continue }
+        if t.lines[i].origin.session == t.lines[slot].origin.session then return i
+    }
+    -1
+}
+
+/// The process that made this connection.
+pub fn process_of(t: Talk, slot: int) -> int { t.lines[slot].origin.process }
+
+/// The process that led its session then. It may have ended.
+pub fn session_of(t: Talk, slot: int) -> int { t.lines[slot].origin.session }
+
+/// The one that the manager would be asked about next is of the same unit as
+/// the connection `from`, and nobody is asked.
+pub fn share_unit(mut t: Talk, from: int) {
+    let slot = unasked(t)
+    if slot < 0 || slot == from then return
+    t.lines[slot].origin.leader = 0
+    for i in 0..t.lines[from].origin.unit.len {
+        let b = t.lines[from].origin.unit[i]
+        (mut t.lines[slot].origin.unit).push(b)
+    }
+    refresh_windows(mut t)
 }
 
 /// Ask it about one, the first that came. `own` are the processes that the
